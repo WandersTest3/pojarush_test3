@@ -18,6 +18,7 @@
 
 mod biomes;
 mod block_ids;
+mod compat;
 mod condition;
 mod config;
 mod core_shader;
@@ -52,7 +53,7 @@ pub use options::{
 pub use pack::{Pack, PackError};
 pub use post::{
     Blend, BufferObject, BufferSize, CELESTIAL_BLEND, CustomImage, Factor, GameInputs, Group,
-    ImageSize, Post, PostProgram, ShadowCulling, TRANSLUCENT_BLEND, dimension_folder, load_post,
+    ImageSize, Post, PostProgram, ShadowCulling, SkyParts, TRANSLUCENT_BLEND, dimension_folder, load_post,
 };
 pub use preprocess::{Diagnostic, Origin, Preprocessed, preprocess};
 pub use properties::{Entry, Note, Properties};

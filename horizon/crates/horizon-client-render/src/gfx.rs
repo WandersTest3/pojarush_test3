@@ -1158,7 +1158,14 @@ async fn open_backend(
                 | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
                 | wgpu::Features::RG11B10UFLOAT_RENDERABLE
                 | wgpu::Features::VERTEX_WRITABLE_STORAGE
-                | wgpu::Features::TEXTURE_ATOMIC));
+                | wgpu::Features::TEXTURE_ATOMIC
+                | wgpu::Features::FLOAT32_FILTERABLE
+                | wgpu::Features::DEPTH_CLIP_CONTROL));
+    let features = if pack_post::mobile_formats() && !cfg!(target_os = "android") {
+        features - wgpu::Features::FLOAT32_FILTERABLE
+    } else {
+        features
+    };
     let driver = format!("{} {}", info.driver, info.driver_info);
     startup_step(format_args!(
         "requesting the device (driver {}) with features [{features}] and the adapter's \
@@ -3823,10 +3830,12 @@ impl Renderer {
         }
         // Flat draws whenever the device has them (`render` keeps them on with a pack).
         self.pack_terrain_flat = self.flat.is_some() && self.flat_on;
+        let ids = self.pack_terrain_flat
+            || pack_post::reads_block_ids(&self.adapter, self.device.features());
         Some(
             self.pack_atlas
                 .as_ref()?
-                .terrain_inputs(self.pack_terrain_flat),
+                .terrain_inputs_with_ids(self.pack_terrain_flat, ids),
         )
     }
     /// Times the shader pack's passes on the GPU while `on` (the F3 overlay is open), or always
@@ -4314,9 +4323,12 @@ impl Renderer {
             let radius = v
                 .distance
                 .map_or(radius, |d| radius.min((d / 16.0).ceil() as i32));
-            let light = Frustum {
-                planes: frustum(v.cull),
-            };
+            let light = light_frustum(
+                v.cull,
+                self.device
+                    .features()
+                    .contains(wgpu::Features::DEPTH_CLIP_CONTROL),
+            );
             crate::spans::time("shadow visibility", || {
                 // Within the unculled distance every section, then those in the light's box.
                 if let Some(d) = v.unculled {
@@ -4739,6 +4751,7 @@ impl Renderer {
                 &self.queue,
                 frame.entities,
                 frame.entity_spans,
+                frame.end_portal_sprites[1],
                 &mut self.pack_entity_rest,
             );
             entities = &self.pack_entity_rest;
@@ -6185,6 +6198,17 @@ fn facing_runs(sides: &Sides, eye: Option<Vec3>, origin: [f32; 3], mut draw: imp
         None => {}
     }
 }
+/// What a shader pack's shadow camera draws (`cull`: its view-projection, wgpu depth). With depth
+/// clamping, also everything between the light and the camera's near plane, drawn at that plane:
+/// with the sun low, terrain farther along its rays than the near plane still casts its shadow.
+fn light_frustum(cull: Mat4, clamped: bool) -> Frustum {
+    let mut planes = frustum(cull);
+    if clamped {
+        planes[4] = Vec4::W;
+    }
+    Frustum { planes }
+}
+
 fn frustum(m: Mat4) -> [Vec4; 6] {
     let r = |i| m.row(i);
     let planes = [

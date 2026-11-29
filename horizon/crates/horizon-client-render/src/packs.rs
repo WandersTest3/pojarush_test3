@@ -245,13 +245,18 @@ fn overlay_applies(entry: &serde_json::Value) -> bool {
     }
 }
 fn overlays_of(meta: &serde_json::Value) -> Vec<String> {
-    meta["overlays"]["entries"]
+    let mut out: Vec<String> = meta["overlays"]["entries"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|e| overlay_applies(e))
         .filter_map(|e| e["directory"].as_str().map(str::to_owned))
-        .collect()
+        .collect();
+    // Fusion's `overrides_folder`: models and blockstates for when Fusion is there.
+    if let Some(dir) = meta["fusion"]["overrides_folder"].as_str().filter(|d| !d.is_empty() && !d.contains("..")) {
+        out.push(dir.to_owned());
+    }
+    out
 }
 fn filter_of(meta: &serde_json::Value) -> Vec<Filter> {
     meta["filter"]["block"]

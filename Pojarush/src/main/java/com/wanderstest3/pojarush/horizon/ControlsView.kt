@@ -69,6 +69,7 @@ class ControlsView(
     private val scaledDensity = density * resources.configuration.fontScale
     private val uiHandler = Handler(Looper.getMainLooper())
     private val spamRunners = HashMap<Int, Runnable>()
+    private val spamHeld = HashSet<Int>()
 
     var layout: ControlLayout = initial
         private set
@@ -516,7 +517,8 @@ class ControlsView(
     }
 
     fun releaseAll() {
-        spamRunners.keys.toList().forEach(::stopSpam)
+        spamRunners.keys.toList().forEach { i -> layout.buttons.getOrNull(i)?.let { stopSpam(i, it) } ?: stopSpam(i) }
+        spamHeld.clear()
         roles.values.forEach { role ->
             when (role) {
                 is Role.Look -> role.longPress?.let(uiHandler::removeCallbacks)
@@ -651,7 +653,7 @@ class ControlsView(
 
     private fun key(code: Int, down: Boolean) {
         val count = heldKeys[code] ?: 0
-        if (down && count == 0 && typing && !textActions && !captured && types(code)) return
+        if (down && count == 0 && !textActions && !captured && types(code) && (typing || HorizonBridge.isTyping())) return
         if (down) {
             heldKeys[code] = count + 1
             if (count == 0) host.sendKey(code, true)
@@ -796,24 +798,55 @@ class ControlsView(
         spamRunners.remove(i)?.let(uiHandler::removeCallbacks)
     }
 
-    private fun startSpam(i: Int, b: ControlButton) {
+    private fun stopSpam(i: Int, b: ControlButton) {
         stopSpam(i)
-        val delay = (1000f / b.spamCps.coerceIn(1f, 40f)).toLong().coerceAtLeast(10L)
+        if (spamHeld.remove(i)) b.press.forEach(::up)
+    }
+
+
+    private fun startSpam(i: Int, b: ControlButton) {
+        stopSpam(i, b)
+        val period = 1000.0 / b.spamCps.coerceIn(1f, 40f)
+        val hold = (period / 2.0).coerceAtMost(40.0).toLong().coerceAtLeast(8L)
+        val start = android.os.SystemClock.uptimeMillis()
+        var n = 0L
         val r = object : Runnable {
             override fun run() {
-                b.press.forEach(::tap)
-                uiHandler.postDelayed(this, delay)
+                if (spamHeld.remove(i)) {
+                    b.press.forEach(::up)
+                    n++
+                    uiHandler.postAtTime(this, start + (n * period).toLong())
+                } else {
+                    spamHeld += i
+                    b.press.forEach(::down)
+                    uiHandler.postAtTime(this, android.os.SystemClock.uptimeMillis() + hold)
+                }
             }
         }
         spamRunners[i] = r
         uiHandler.post(r)
     }
 
+    private fun stunSlam(b: ControlButton) {
+        if (!captured || editMode) return
+        val breaker = b.slamBreaker.coerceIn(1, 9)
+        val mace = b.slamMace.coerceIn(1, 9)
+        HorizonBridge.command("hotbar $breaker")
+        holdMouse(0, true)
+        uiHandler.postDelayed({ holdMouse(0, false) }, 15)
+        uiHandler.postDelayed({
+            HorizonBridge.command("hotbar $mace")
+            holdMouse(0, true)
+            uiHandler.postDelayed({ holdMouse(0, false) }, 15)
+        }, SLAM_GAP_MS)
+    }
+
     private fun pressButton(i: Int) {
         val b = layout.buttons[i]
         pressed[i]++
         vibrate()
-        if (b.spam && b.press.isNotEmpty()) startSpam(i, b) else b.press.forEach(::down)
+        if (b.stunSlam) stunSlam(b)
+        else if (b.spam && b.press.isNotEmpty()) startSpam(i, b) else b.press.forEach(::down)
         if (b.toggle.isNotEmpty()) {
             toggled[i] = !toggled[i]
             savedToggles?.let { if (i < it.size) it[i] = toggled[i] }
@@ -825,7 +858,8 @@ class ControlsView(
     private fun releaseButton(i: Int, tapped: Boolean) {
         val b = layout.buttons[i]
         if (pressed[i] > 0) pressed[i]--
-        if (b.spam && b.press.isNotEmpty()) stopSpam(i) else b.press.forEach(::up)
+        if (b.stunSlam) Unit
+        else if (b.spam && b.press.isNotEmpty()) stopSpam(i, b) else b.press.forEach(::up)
         if (tapped) b.tap.forEach(::tap)
         invalidate()
     }
@@ -938,6 +972,7 @@ class ControlsView(
     }
 
     private companion object {
+        const val SLAM_GAP_MS = 60L
         const val GYRO_PIXELS_PER_RADIAN = 380f
         const val GYRO_DEAD_ZONE = 0.02f
         const val PHYSICAL_LOOK = 1.3f

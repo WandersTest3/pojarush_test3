@@ -150,6 +150,21 @@ fn format(texture: &Texture) -> wgpu::TextureFormat {
     }
 }
 
+/// 32-bit floats as halves where the device can't filter them: packs sample them with linear
+/// filtering, as OpenGL drivers allow.
+fn filterable(format: wgpu::TextureFormat, features: wgpu::Features) -> wgpu::TextureFormat {
+    use wgpu::TextureFormat as T;
+    if features.contains(wgpu::Features::FLOAT32_FILTERABLE) {
+        return format;
+    }
+    match format {
+        T::R32Float => T::R16Float,
+        T::Rg32Float => T::Rg16Float,
+        T::Rgba32Float => T::Rgba16Float,
+        f => f,
+    }
+}
+
 /// `texture`'s texels as the bytes of `format`, row after row.
 fn bytes(texture: &Texture, format: wgpu::TextureFormat) -> Vec<u8> {
     match (&texture.texels, format) {
@@ -176,7 +191,7 @@ fn bytes(texture: &Texture, format: wgpu::TextureFormat) -> Vec<u8> {
         }
         (Texels::Float(v), _) => v
             .iter()
-            .flat_map(|&x| half::f16::from_f32(x).to_le_bytes())
+            .flat_map(|&x| half::f16::from_f32(x.clamp(-65504.0, 65504.0)).to_le_bytes())
             .collect(),
         (Texels::Int(v), f) => {
             let width = f.block_copy_size(None).unwrap_or(4) as usize / texture.components();
@@ -199,7 +214,7 @@ fn create(
     texture: &Texture,
     features: wgpu::Features,
 ) -> Result<(wgpu::TextureView, wgpu::TextureSampleType), String> {
-    let format = format(texture);
+    let format = filterable(format(texture), features);
     let bytes = bytes(texture, format);
     let [width, height, depth] = texture.size;
     let limits = device.limits();
@@ -335,5 +350,22 @@ mod tests {
         let t = texture("R8UI", Texels::Uint(vec![7]));
         assert_eq!(format(&t), wgpu::TextureFormat::R8Uint);
         assert_eq!(bytes(&t, format(&t)), [7]);
+    }
+
+    #[test]
+    fn unfilterable_floats_become_halves() {
+        use wgpu::TextureFormat as T;
+        let t = texture("RGBA32F", Texels::Float(vec![1.0, 1e6, -1e6, 0.5]));
+        let half = filterable(format(&t), wgpu::Features::empty());
+        assert_eq!(half, T::Rgba16Float);
+        assert_eq!(
+            bytes(&t, half),
+            [0x00, 0x3c, 0xff, 0x7b, 0xff, 0xfb, 0x00, 0x38]
+        );
+        assert_eq!(
+            filterable(format(&t), wgpu::Features::FLOAT32_FILTERABLE),
+            T::Rgba32Float
+        );
+        assert_eq!(filterable(T::R8Unorm, wgpu::Features::empty()), T::R8Unorm);
     }
 }

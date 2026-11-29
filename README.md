@@ -55,6 +55,13 @@ With "Clear logs and crash reports regularly" on (the default), only the 3 most 
 In **Other → Extras**, "Clear junk" deletes only caches (shaders and the app's) and leftovers of old versions. The
 downloaded Minecraft, worlds, packs, mods, controls and settings are never touched.
 
+The account's skin preview spins and can be dragged sideways (vertical swipes scroll the page); the chips under it
+make the player stand, walk, run, sneak, jump or wave. Overlay pixels keep their transparency, as in the game.
+
+In the controls editor, a button can run a **Stun Slam**: the axe or spear slot and an attack, then, one game tick
+later, the mace slot and another attack. **Continuous clicking** holds each click for part of its interval, at a steady
+rate. Servers may forbid such macros.
+
 The launcher's language is chosen in **Other → Interface → Language** (English, Brazilian and European Portuguese,
 Spanish, French, German, Italian, Russian, Ukrainian, Polish, Turkish, Arabic, Simplified and Traditional Chinese,
 Japanese, Korean, Thai, Vietnamese and Indonesian). In languages other than English and Portuguese, the long help texts
@@ -321,6 +328,11 @@ Molang expressions in animations still count as 0; numeric values, `lerp_mode` `
 OptiFine CEM: resource packs with `assets/minecraft/optifine/cem/<entity>.jem` (and `.jpm`) replace or add parts of
 the mobs' models and animate them with expressions (`cem_animation.txt`: functions, `var.*`, `this`/`part`/ids,
 `limb_swing`, `head_pitch`, `health`, `is_on_ground`...). The jem's textures must be in `textures/entity/`.
+`var.*` and `varb.*` belong to the mob and are shared by all its models (body and layers: wool, saddle, armour,
+charged creeper), as in OptiFine; `global_var.*` and `global_varb.*` are shared by every mob. `frame_time`,
+`frame_counter`, `day_time`, `day_count`, `dimension`, `player_pos_*`, `player_rot_*` and `rule_index` (the Random
+Entities rule that matched) come from the real frame. Layer models take OptiFine's names (`creeper_charge`,
+`sheep_wool`, `puffer_fish_*`, `tropical_fish_a/b`...).
 
 Full examples in this repository:
 
@@ -365,6 +377,12 @@ The game takes two formats in the `shaderpacks/` folder:
 |---|---|---|
 | Horizon | `.hshader` (WGSL) | Checked before it runs; the recommended format |
 | OptiFine/Iris | `.zip` or a folder with `shaders/` | Starling 0.7.8's translator with fixes; heavy packs may have visual glitches |
+
+`shaders.properties` directives honoured besides programs and buffers include `clouds=off` (no game clouds),
+`sun`, `moon` and `stars` (`false` leaves that part of the vanilla sky out), and `shadowNearPlane`/`shadowFarPlane`
+taken as Iris takes them (unset: -100.05 and 156). The shadow pass clamps depth where the GPU allows it, so terrain
+between the light and the shadow camera still casts. End portals and gateways go to the pack's `gbuffers_block`
+with `end_portal.png` and their `blockEntityId`.
 
 To check an OptiFine/Iris pack on a PC (translation and pipeline creation; it doesn't show the image), put the
 `.zip` files in a folder and run, inside `horizon/`:

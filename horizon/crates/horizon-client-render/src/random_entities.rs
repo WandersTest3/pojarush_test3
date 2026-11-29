@@ -14,6 +14,8 @@ use std::sync::RwLock;
 
 #[derive(Debug)]
 struct Rule {
+    /// Its position among the file's numbered rules, skipped ones counted.
+    index: usize,
     textures: Vec<u32>,
     weights: Vec<u32>,
     name: Option<Name>,
@@ -75,7 +77,7 @@ fn parse(props: &Properties) -> Vec<Rule> {
     indices.dedup();
     let known = ["textures", "skins", "weights", "name", "heights", "minHeight", "maxHeight", "baby", "health"];
     let mut out = Vec::new();
-    for n in indices {
+    for (position, n) in indices.into_iter().enumerate() {
         let get = |k: &str| props.get(&format!("{k}.{n}"));
         if props.entries.iter().any(|(k, _)| {
             k.rsplit_once('.').is_some_and(|(key, i)| i == n.to_string() && !known.contains(&key))
@@ -95,6 +97,7 @@ fn parse(props: &Properties) -> Vec<Rule> {
             (min.is_some() || max.is_some()).then(|| RangeList(vec![(min.unwrap_or(i32::MIN), max.unwrap_or(i32::MAX))]))
         });
         out.push(Rule {
+            index: position,
             textures,
             weights: get("weights").map(|w| w.split_whitespace().filter_map(|x| x.parse().ok()).collect()).unwrap_or_default(),
             name: get("name").and_then(Name::parse),
@@ -127,17 +130,29 @@ fn mix(mut x: u64) -> u64 {
 /// The texture `texture` is drawn with for `m`: a variant the atlas holds (`has`), or `None` to
 /// keep `texture`.
 pub fn pick(texture: &str, m: &Subject<'_>, has: &dyn Fn(&str) -> bool) -> Option<String> {
+    pick_rule(texture, m, has).0
+}
+
+/// `pick`, and the index of the rule that matched (`rule_index` in custom entity models'
+/// animations; 0 when no rule did).
+pub fn pick_rule(
+    texture: &str,
+    m: &Subject<'_>,
+    has: &dyn Fn(&str) -> bool,
+) -> (Option<String>, usize) {
     let variant = |n: u32| (n > 1).then(|| format!("{texture}{n}")).filter(|t| has(t));
     let r = mix(m.seed);
     if let Ok(rules) = RULES.read()
         && let Some(rules) = rules.as_ref().and_then(|r| r.get(texture))
     {
-        let rule = rules.iter().find(|rule| {
+        let Some(rule) = rules.iter().find(|rule| {
             rule.name.as_ref().is_none_or(|n| m.name.is_some_and(|name| n.matches(name)))
                 && rule.heights.as_ref().is_none_or(|h| h.contains(m.y))
                 && rule.baby.is_none_or(|b| b == m.baby)
                 && rule.health.as_ref().is_none_or(|h| h.contains(m.health as i32))
-        })?;
+        }) else {
+            return (None, 0);
+        };
         let n = rule.textures.len();
         let i = if rule.weights.len() == n && rule.weights.iter().any(|w| *w > 0) {
             let total: u64 = rule.weights.iter().map(|w| u64::from(*w)).sum();
@@ -157,17 +172,17 @@ pub fn pick(texture: &str, m: &Subject<'_>, has: &dyn Fn(&str) -> bool) -> Optio
         } else {
             (r % n as u64) as usize
         };
-        return variant(rule.textures[i]);
+        return (variant(rule.textures[i]), rule.index);
     }
     // Without rules: the texture and every numbered variant from 2 up, evenly.
     if !has(&format!("{texture}2")) {
-        return None;
+        return (None, 0);
     }
     let mut count = 2;
     while count < 64 && has(&format!("{texture}{}", count + 1)) {
         count += 1;
     }
-    variant((r % count as u64) as u32 + 1)
+    (variant((r % count as u64) as u32 + 1), 0)
 }
 
 #[cfg(test)]

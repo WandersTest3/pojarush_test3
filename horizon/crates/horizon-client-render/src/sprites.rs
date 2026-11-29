@@ -246,7 +246,8 @@ impl Sprites {
     }
     /// Read and decode one texture and its `.mcmeta`.
     fn decode(root: &Path, name: &str) -> Result<crate::sprite_cache::Decoded> {
-        let (namespace, path) = name.split_once(':').ok_or("invalid sprite identifier")?;
+        let (base, fusion_tile) = crate::fusion::split_name(name);
+        let (namespace, path) = base.split_once(':').ok_or("invalid sprite identifier")?;
         let path = root.join(format!("assets/{namespace}/textures/{path}.png"));
         let metadata = match fs::read_to_string(path.with_extension("png.mcmeta")) {
             Ok(text) => Some(serde_json::from_str::<
@@ -255,9 +256,16 @@ impl Sprites {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => return Err(error.into()),
         };
+        let fusion = metadata
+            .as_ref()
+            .and_then(|v| v.get("fusion"))
+            .and_then(|v| serde_json::from_str::<serde_json::Value>(v.get()).ok())
+            .as_ref()
+            .and_then(crate::fusion::layout);
         let animation_text = metadata
             .as_ref()
             .and_then(|v| v.get("animation"))
+            .filter(|_| fusion.is_none())
             .map(|v| v.get().to_owned());
         let animation = animation_text
             .as_deref()
@@ -272,7 +280,21 @@ impl Sprites {
                 .output_buffer_size()
                 .ok_or("sprite exceeds decoder limits")?
         ];
-        let info = reader.next_frame(&mut bytes)?;
+        let mut info = reader.next_frame(&mut bytes)?;
+        if let Some(layout) = fusion {
+            let channels = info.color_type.samples();
+            let (x, y, w, h) = layout
+                .rect(fusion_tile.unwrap_or(0), info.width, info.height)
+                .ok_or("Fusion texture smaller than its tiles")?;
+            let mut cut = Vec::with_capacity((w * h) as usize * channels);
+            for row in y..y + h {
+                let start = (row * info.width + x) as usize * channels;
+                cut.extend_from_slice(&bytes[start..start + w as usize * channels]);
+            }
+            bytes = cut;
+            info.width = w;
+            info.height = h;
+        }
         let (width, height) = if let Some(animation) = &animation {
             let [width, height] =
                 animation.frame_size(i32::try_from(info.width)?, i32::try_from(info.height)?);
@@ -285,7 +307,8 @@ impl Sprites {
         }
         let channels = info.color_type.samples();
         let mut pixels = Vec::with_capacity(info.width as usize * info.height as usize * 4);
-        for pixel in bytes[..info.buffer_size()].chunks_exact(channels) {
+        let used = info.width as usize * info.height as usize * channels;
+        for pixel in bytes[..used].chunks_exact(channels) {
             let rgba = match info.color_type {
                 png::ColorType::Rgba => [pixel[0], pixel[1], pixel[2], pixel[3]],
                 png::ColorType::Rgb => [pixel[0], pixel[1], pixel[2], 255],

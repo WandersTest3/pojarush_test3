@@ -106,6 +106,10 @@
     <string name="editor_swipe">Deslizar entre botões</string>
     <string name="editor_spam">Clicar sem parar (spam ao segurar)</string>
     <string name="editor_spam_cps">Cliques por segundo</string>
+    <string name="editor_stun_slam">Stun Slam</string>
+    <string name="editor_stun_slam_desc">Cada toque: seleciona o slot do machado ou da lança e ataca (quebra o escudo); um tick depois, seleciona o slot da maça e ataca de novo. Caia sobre o alvo antes de tocar. Servidores podem proibir macros assim.</string>
+    <string name="editor_slam_breaker">Slot do machado/lança</string>
+    <string name="editor_slam_mace">Slot da maça</string>
     <string name="editor_penetrable">Também move a câmera</string>
     <string name="editor_sprint_lock">Correr ao empurrar além da borda</string>
     <string name="editor_duplicate">Duplicar</string>
@@ -168,6 +172,12 @@
     <string name="skin_none">Nenhuma skin para mostrar.</string>
     <string name="skin_choose">Escolher skin (PNG)</string>
     <string name="skin_remove">Remover skin</string>
+    <string name="skin_action_idle">Parado</string>
+    <string name="skin_action_walk">Andar</string>
+    <string name="skin_action_run">Correr</string>
+    <string name="skin_action_crouch">Agachar</string>
+    <string name="skin_action_jump">Pular</string>
+    <string name="skin_action_wave">Acenar</string>
     <string name="skin_offline_note">A skin é salva como o pacote "Pojarush Skin" em resourcepacks/. Ative no jogo em Opções → Pacotes de recursos. Não testado no jogo.</string>
     <string name="skin_microsoft_note">A skin e a capa vêm da sua conta Microsoft. Altere-as em minecraft.net.</string>
     <string name="mods_tab_mods">Mods</string>

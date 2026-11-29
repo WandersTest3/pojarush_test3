@@ -1,8 +1,11 @@
 //! OptiFine Connected Textures (`optifine/ctm/**/*.properties`), as `ctm.properties` documents
 //! them: the `ctm` (47 tiles), `ctm_compact` (5 tiles, drawn in quarters), `horizontal`,
 //! `vertical`, `top`, `random`, `repeat` and `fixed` methods, matched by tile or by block, with
-//! `connect`, `faces`, `heights`, `weights`, `symmetry` and `innerSeams`. The overlay methods,
-//! `horizontal+vertical`, `vertical+horizontal` and rules limited to `biomes` are left out.
+//! `connect`, `faces`, `heights`, `weights`, `symmetry` and `innerSeams`, and the `overlay` method
+//! (17 tiles drawn over the faces next to `connectTiles`/`connectBlocks`). Fusion's connecting
+//! textures (`pieced`, `horizontal`, `vertical` layouts and `continuous`) become rules of the same
+//! kinds. `overlay_ctm` and the other overlay variants, `horizontal+vertical`,
+//! `vertical+horizontal` and rules limited to `biomes` are left out.
 //!
 //! Written from OptiFine's public documentation and its tile templates; no mod's source was read.
 
@@ -21,6 +24,7 @@ pub enum Method {
     Random,
     Repeat(u32, u32),
     Fixed,
+    Overlay,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,7 +57,16 @@ pub struct Rule {
     pub inner_seams: bool,
     /// `ctm_compact`'s `ctm.<case>=<tile>` replacements.
     pub compact_cases: HashMap<u8, usize>,
+    /// `overlay`: what the overlay comes from, its tint and its layer.
+    pub connect_blocks: Vec<BlockMatch>,
+    pub connect_tiles: Vec<u32>,
+    pub tint_index: i32,
+    pub tint_block: Option<String>,
+    pub translucent: bool,
 }
+
+/// A tile list entry that `<skip>` left empty (overlay methods).
+pub const SKIP: u32 = u32::MAX;
 
 /// The rules of the enabled packs, tile rules before block rules, each set in the order
 /// OptiFine applies them (higher `weight` first, then by file name).
@@ -62,11 +75,15 @@ pub struct Rules {
     pub rules: Vec<Rule>,
     /// A sprite layer's first tile rule.
     pub by_tile: HashMap<u32, usize>,
+    /// `overlay` rules, drawn over a face besides the rule that picks its tile.
+    pub overlays: Vec<Rule>,
+    /// A sprite layer's overlay rules.
+    pub overlays_by_tile: HashMap<u32, Vec<usize>>,
 }
 
 impl Rules {
     pub fn is_empty(&self) -> bool {
-        self.rules.is_empty()
+        self.rules.is_empty() && self.overlays.is_empty()
     }
 }
 
@@ -120,13 +137,19 @@ pub enum Pick {
 pub fn load(root: &Path, sprites: &mut Sprites) -> Rules {
     let mut tile_rules = Vec::new();
     let mut block_rules = Vec::new();
+    let mut overlays = Vec::new();
+    for (i, rule) in crate::fusion::rules(root, sprites).into_iter().enumerate() {
+        tile_rules.push((0, format!("~fusion/{i:05}"), rule));
+    }
     for file in properties_files(root, "ctm") {
         let Ok(text) = std::fs::read_to_string(root.join(&file)) else { continue };
         let props = Properties::parse(&text);
         let weight: i32 = props.get("weight").and_then(|w| w.trim().parse().ok()).unwrap_or(0);
         if let Some(rule) = rule(root, &file, &props, sprites) {
             let entry = (-weight, file.clone(), rule);
-            if entry.2.tile_layers.is_empty() {
+            if entry.2.method == Method::Overlay {
+                overlays.push(entry);
+            } else if entry.2.tile_layers.is_empty() {
                 block_rules.push(entry);
             } else {
                 tile_rules.push(entry);
@@ -143,8 +166,20 @@ pub fn load(root: &Path, sprites: &mut Sprites) -> Rules {
         }
         out.rules.push(r);
     }
-    if !out.rules.is_empty() {
-        log::info!("Connected textures: {} rule(s) from the resource packs", out.rules.len());
+    overlays.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    for (_, _, r) in overlays {
+        let i = out.overlays.len();
+        for &l in &r.tile_layers {
+            out.overlays_by_tile.entry(l).or_default().push(i);
+        }
+        out.overlays.push(r);
+    }
+    if !out.is_empty() {
+        log::info!(
+            "Connected textures: {} rule(s) and {} overlay(s) from the resource packs",
+            out.rules.len(),
+            out.overlays.len()
+        );
     }
     out
 }
@@ -200,6 +235,7 @@ fn rule(root: &Path, file: &str, props: &Properties, sprites: &mut Sprites) -> O
         "top" | "sandstone" => Method::Top,
         "random" => Method::Random,
         "fixed" | "static" => Method::Fixed,
+        "overlay" => Method::Overlay,
         "repeat" | "pattern" => {
             let w = props.get("width")?.trim().parse().ok()?;
             let h = props.get("height")?.trim().parse().ok()?;
@@ -209,8 +245,18 @@ fn rule(root: &Path, file: &str, props: &Properties, sprites: &mut Sprites) -> O
     };
     let mut tiles = Vec::new();
     for path in tile_paths(file, props.get("tiles")?) {
-        let path = path?;
+        let Some(path) = path else {
+            if method == Method::Overlay {
+                tiles.push(SKIP);
+                continue;
+            }
+            return None;
+        };
         if !root.join(&path).is_file() {
+            if method == Method::Overlay {
+                tiles.push(SKIP);
+                continue;
+            }
             return None;
         }
         tiles.push(sprites.insert(root, &sprite_name(&path)?).ok()?);
@@ -221,6 +267,7 @@ fn rule(root: &Path, file: &str, props: &Properties, sprites: &mut Sprites) -> O
         Method::Horizontal | Method::Vertical => 4,
         Method::Repeat(w, h) => (w * h) as usize,
         Method::Top | Method::Random | Method::Fixed => 1,
+        Method::Overlay => 17,
     };
     if tiles.len() < needed {
         return None;
@@ -237,20 +284,33 @@ fn rule(root: &Path, file: &str, props: &Properties, sprites: &mut Sprites) -> O
             None => tile_names.push(stem.to_owned()),
         }
     }
-    let tile_layers: Vec<u32> = tile_names
-        .iter()
-        .filter_map(|t| {
-            let t = t.strip_suffix(".png").unwrap_or(t);
-            let name = if let Some((ns, rest)) = t.split_once(':') {
-                if rest.contains('/') { format!("{ns}:{rest}") } else { format!("{ns}:block/{rest}") }
-            } else if t.contains('/') {
-                format!("minecraft:../{t}").replace("../textures/", "")
-            } else {
-                format!("minecraft:block/{t}")
-            };
-            sprites.layers.get(&name).copied()
-        })
-        .collect();
+    let mut layer_of = |t: &str| {
+        let t = t.strip_suffix(".png").unwrap_or(t);
+        let name = if let Some((ns, rest)) = t.split_once(':') {
+            if rest.contains('/') { format!("{ns}:{rest}") } else { format!("{ns}:block/{rest}") }
+        } else if t.contains('/') {
+            format!("minecraft:../{t}").replace("../textures/", "")
+        } else {
+            format!("minecraft:block/{t}")
+        };
+        if let Some(&layer) = sprites.layers.get(&name) {
+            return Some(layer);
+        }
+        let (ns, path) = name.split_once(':')?;
+        root.join(format!("assets/{ns}/textures/{path}.png"))
+            .is_file()
+            .then(|| sprites.insert(root, &name).ok())
+            .flatten()
+    };
+    let tile_layers: Vec<u32> = tile_names.iter().filter_map(|t| layer_of(t)).collect();
+    let connect_tiles: Vec<u32> = props
+        .get("connectTiles")
+        .map(|v| v.split_whitespace().filter_map(&mut layer_of).collect())
+        .unwrap_or_default();
+    let connect_blocks = props.get("connectBlocks").map(BlockMatch::parse_list).unwrap_or_default();
+    if props.get("connectTiles").is_some_and(|v| !v.trim().is_empty()) && connect_tiles.is_empty() {
+        return None;
+    }
     if tile_layers.is_empty() && blocks.is_empty() {
         return None;
     }
@@ -307,7 +367,78 @@ fn rule(root: &Path, file: &str, props: &Properties, sprites: &mut Sprites) -> O
         symmetry,
         inner_seams: props.get("innerSeams").is_some_and(|v| v.trim() == "true"),
         compact_cases,
+        connect_blocks,
+        connect_tiles,
+        tint_index: props.get("tintIndex").and_then(|v| v.trim().parse().ok()).unwrap_or(-1),
+        tint_block: props.get("tintBlock").map(|v| {
+            let v = v.trim();
+            if v.contains(':') { v.to_owned() } else { format!("minecraft:{v}") }
+        }),
+        translucent: props.get("layer").is_some_and(|v| v.trim() == "translucent"),
     })
+}
+
+/// What the overlay of a face sees around it, in the face's texture directions: left, down,
+/// right, up (`d0`..`d3`), each a side neighbour, and the corners between two of them.
+pub trait OverlaySides {
+    /// The side neighbour `i` would draw the overlay here (its front is open, it is a full block
+    /// the rule connects to and not one this face connects with).
+    fn applies(&self, i: usize) -> bool;
+    /// The side neighbour `i`'s front is open and it would get this overlay itself.
+    fn same(&self, i: usize) -> bool;
+    /// The corner between side neighbours `i` and `j` applies the overlay and its front is open.
+    fn corner(&self, i: usize, j: usize) -> bool;
+}
+
+/// `overlay`: the tiles (indices into `tiles`) drawn over a face, as `overlay_template.png` lays
+/// them out: 0, 2, 14 and 16 corners, 1/7/9/15 single sides, 3-6 and 10-13 two or three sides,
+/// 8 all four.
+pub fn overlay_tiles(sides: &dyn OverlaySides) -> Vec<usize> {
+    let a = |i: usize| sides.applies(i);
+    let bits = (0..4).fold(0u8, |m, i| m | (u8::from(a(i)) << i));
+    let mut out = Vec::new();
+    let two = |out: &mut Vec<usize>, tile, i: usize, j: usize, k: usize, l: usize, corner| {
+        out.push(tile);
+        if (sides.same(i) || sides.same(j)) && sides.corner(k, l) {
+            out.push(corner);
+        }
+    };
+    let one = |out: &mut Vec<usize>, tile, o: [usize; 3], c01, c12| {
+        out.push(tile);
+        let (x01, x12) = if sides.same(o[1]) { (true, true) } else { (sides.same(o[0]), sides.same(o[2])) };
+        if x01 && sides.corner(o[0], o[1]) {
+            out.push(c01);
+        }
+        if x12 && sides.corner(o[1], o[2]) {
+            out.push(c12);
+        }
+    };
+    match bits {
+        0b1111 => out.push(8),
+        0b0111 => out.push(5),
+        0b1011 => out.push(6),
+        0b1101 => out.push(13),
+        0b1110 => out.push(12),
+        0b0101 => out.extend([9, 7]),
+        0b1010 => out.extend([1, 15]),
+        0b0011 => two(&mut out, 4, 2, 3, 2, 3, 14),
+        0b0110 => two(&mut out, 3, 3, 0, 3, 0, 16),
+        0b1100 => two(&mut out, 10, 0, 1, 0, 1, 2),
+        0b1001 => two(&mut out, 11, 1, 2, 1, 2, 0),
+        0b0001 => one(&mut out, 9, [1, 2, 3], 0, 14),
+        0b0010 => one(&mut out, 1, [2, 3, 0], 14, 16),
+        0b0100 => one(&mut out, 7, [3, 0, 1], 16, 2),
+        0b1000 => one(&mut out, 15, [0, 1, 2], 2, 0),
+        _ => {
+            let s: [bool; 4] = std::array::from_fn(|i| sides.same(i));
+            for (i, j, tile) in [(0, 1, 2), (1, 2, 0), (2, 3, 14), (3, 0, 16)] {
+                if (s[i] || s[j]) && sides.corner(i, j) {
+                    out.push(tile);
+                }
+            }
+        }
+    }
+    out
 }
 
 fn hash(x: i32, y: i32, z: i32, salt: u32) -> u32 {
@@ -344,6 +475,7 @@ impl Rule {
         let tile = |i: usize| self.tiles.get(i).copied();
         match self.method {
             Method::Fixed => tile(0).map(Pick::Tile),
+            Method::Overlay => None,
             Method::Top => {
                 if f < 2 {
                     return None;
@@ -499,6 +631,11 @@ mod tests {
             symmetry: Symmetry::None,
             inner_seams: false,
             compact_cases: HashMap::new(),
+            connect_blocks: Vec::new(),
+            connect_tiles: Vec::new(),
+            tint_index: -1,
+            tint_block: None,
+            translucent: false,
         };
         let only_east = |o: [i32; 3]| o == [1, 0, 0];
         assert_eq!(r.pick(3, [0, 0, 0], &only_east), Some(Pick::Tile(10)));

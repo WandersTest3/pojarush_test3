@@ -528,6 +528,11 @@ private fun ButtonEditor(
     if (b.spam) {
         SettingSlider(stringResource(R.string.editor_spam_cps), b.spamCps, 1f..40f, 1f, { "${Math.round(it)} CPS" }, default = 12f) { v -> onChange { it.copy(spamCps = v) } }
     }
+    SettingSwitch(stringResource(R.string.editor_stun_slam), b.stunSlam, stringResource(R.string.editor_stun_slam_desc)) { v -> onChange { it.copy(stunSlam = v) } }
+    if (b.stunSlam) {
+        SettingSlider(stringResource(R.string.editor_slam_breaker), b.slamBreaker.toFloat(), 1f..9f, 1f, { "${Math.round(it)}" }, default = 1f) { v -> onChange { it.copy(slamBreaker = Math.round(v)) } }
+        SettingSlider(stringResource(R.string.editor_slam_mace), b.slamMace.toFloat(), 1f..9f, 1f, { "${Math.round(it)}" }, default = 2f) { v -> onChange { it.copy(slamMace = Math.round(v)) } }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onDuplicate) { Text(stringResource(R.string.editor_duplicate)) }
         OutlinedButton(onClick = onDelete) { Text(stringResource(R.string.editor_delete), color = MaterialTheme.colorScheme.error) }

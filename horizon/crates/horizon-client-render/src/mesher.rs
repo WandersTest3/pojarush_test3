@@ -349,6 +349,11 @@ pub struct MeshTables {
     ctm: std::sync::Arc<crate::ctm::Rules>,
     ctm_state: Vec<u16>,
     block_of: Vec<u32>,
+    /// For CTM overlays: each state's full-face sprite layer per face (`u32::MAX`: none), the
+    /// overlay rules matching each state by block, and each rule's `connectBlocks` by state.
+    face_layers: Vec<[u32; 6]>,
+    overlay_state: Vec<Vec<u16>>,
+    overlay_connect: Vec<Option<Vec<bool>>>,
     /// OptiFine natural textures: each sprite layer's turns and flip.
     natural: std::collections::HashMap<u32, (u8, bool)>,
     pub visibility: FaceVisibility,
@@ -519,6 +524,54 @@ impl MeshTables {
             });
             ctm_state.push(rule.map_or(u16::MAX, |r| r as u16));
         }
+        let mut face_layers = Vec::new();
+        let mut overlay_state = Vec::new();
+        let mut overlay_connect = Vec::new();
+        if !ctm.overlays.is_empty() {
+            let mut models = Vec::new();
+            for (id, s) in facts.states.iter().enumerate() {
+                let mut layers = [u32::MAX; 6];
+                if render
+                    .model_catalog
+                    .models_at(BlockStateId(id as u32), BlockPos::new(0, 0, 0), &mut models)
+                    .is_ok()
+                {
+                    for face in models.iter().flat_map(|m| &m.faces) {
+                        if let Some(d) = face.quad.cull {
+                            let slot = &mut layers[face_index(d)];
+                            if *slot == u32::MAX {
+                                *slot = face.layer;
+                            }
+                        }
+                    }
+                }
+                face_layers.push(layers);
+                let props = assets.registry.state(BlockStateId(id as u32)).map(|st| &st.properties);
+                let prop = |k: &str| props.and_then(|p| p.get(k)).map(String::as_str);
+                overlay_state.push(
+                    ctm.overlays
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, r)| r.blocks.iter().any(|b| b.matches(&s.name, prop)))
+                        .map(|(i, _)| i as u16)
+                        .collect(),
+                );
+            }
+            for r in &ctm.overlays {
+                overlay_connect.push((!r.connect_blocks.is_empty()).then(|| {
+                    facts
+                        .states
+                        .iter()
+                        .enumerate()
+                        .map(|(id, s)| {
+                            let props = assets.registry.state(BlockStateId(id as u32)).map(|st| &st.properties);
+                            let prop = |k: &str| props.and_then(|p| p.get(k)).map(String::as_str);
+                            r.connect_blocks.iter().any(|b| b.matches(&s.name, prop))
+                        })
+                        .collect()
+                }));
+            }
+        }
         let mut emissive = vec![u16::MAX; layers as usize];
         for (&base, &e) in &render.emissive_layers {
             if let Some(slot) = emissive.get_mut(base as usize) {
@@ -531,6 +584,9 @@ impl MeshTables {
             ctm,
             ctm_state,
             block_of,
+            face_layers,
+            overlay_state,
+            overlay_connect,
             natural: render.natural.clone(),
             visibility,
             water_still: layer("minecraft:block/water_still")?,
@@ -731,6 +787,39 @@ pub const OPAQUE_LAYER: u16 = 1 << 15;
 /// in HDR output (`gfx/hdr.rs`): 15 minus the tier, so the usual 0xFF means none. The
 /// byte's other four bits stay set.
 pub const EMISSION_BITS: u32 = 0x0F00_0000;
+/// The bits of `TerrainVertex::color`'s alpha byte above `EMISSION_BITS` that hold the side the
+/// vertex's quad faces (down, up, north, south, west, east; 7 when it has none): shader packs'
+/// `gl_Normal` where terrain is drawn per section (`gfx/pack_atlas.rs`).
+pub const FACE_BITS: u32 = 0x7000_0000;
+
+/// Marks each quad of `vertices` with the side it faces (`FACE_BITS`), from its corners.
+fn mark_faces(vertices: &mut [TerrainVertex]) {
+    for quad in vertices.chunks_exact_mut(4) {
+        let p = [quad[0].pos, quad[1].pos, quad[2].pos];
+        let e1 = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]];
+        let e2 = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
+        let n = [
+            e1[1] * e2[2] - e1[2] * e2[1],
+            e1[2] * e2[0] - e1[0] * e2[2],
+            e1[0] * e2[1] - e1[1] * e2[0],
+        ];
+        let a = n.map(f32::abs);
+        let face: u32 = if a[0] + a[1] + a[2] < 1e-9 {
+            7
+        } else if a[1] >= a[0] && a[1] >= a[2] {
+            if n[1] < 0.0 { 0 } else { 1 }
+        } else if a[2] >= a[0] {
+            if n[2] < 0.0 { 2 } else { 3 }
+        } else if n[0] < 0.0 {
+            4
+        } else {
+            5
+        };
+        for v in quad {
+            v.color = v.color & !FACE_BITS | face << 28;
+        }
+    }
+}
 /// HDR tiers, by the kind of light rather than its level: a candle's flame is as bright as
 /// a torch's, it only lights less around it. 0 stays as in SDR.
 pub const LOW: u8 = 1;
@@ -1004,6 +1093,8 @@ impl Mesher<'_> {
                 }
             }
         }
+        mark_faces(&mut out.solid);
+        mark_faces(&mut out.translucent);
         out
     }
     /// `BlockColors` tint source `index`, or `None` for an untinted (-1) layer.
@@ -1143,6 +1234,10 @@ impl Mesher<'_> {
                 layers
             }
         };
+        if q.cull.is_some() && !self.tables.ctm.overlays.is_empty() {
+            self.overlays(pad, tints, out, pos, &positions, &gray, &lights, f, face.layer, id, tier);
+        }
+        let target = if face.translucent { &mut out.translucent } else { &mut out.solid };
         // OptiFine emissive textures: the `_e` sprite again over the face, at full brightness.
         let n = NORMAL_NUDGE[f];
         let rgb = match tint {
@@ -1167,6 +1262,181 @@ impl Mesher<'_> {
         }
     }
 }
+/// A model face direction's index (down, up, north, south, west, east).
+fn face_index(d: horizon_assets::model::Direction) -> usize {
+    use horizon_assets::model::Direction as D;
+    match d {
+        D::Down => 0,
+        D::Up => 1,
+        D::North => 2,
+        D::South => 3,
+        D::West => 4,
+        D::East => 5,
+    }
+}
+
+struct OverlayView<'a> {
+    at: &'a dyn Fn([i32; 3]) -> u32,
+    applies: &'a dyn Fn(u32) -> bool,
+    same: &'a dyn Fn(u32) -> bool,
+    opaque: &'a dyn Fn(u32) -> bool,
+    dirs: [[i32; 3]; 4],
+    normal: [i32; 3],
+}
+
+impl OverlayView<'_> {
+    fn open(&self, o: [i32; 3]) -> bool {
+        let n = self.normal;
+        !(self.opaque)((self.at)([o[0] + n[0], o[1] + n[1], o[2] + n[2]]))
+    }
+}
+
+impl crate::ctm::OverlaySides for OverlayView<'_> {
+    fn applies(&self, i: usize) -> bool {
+        self.open(self.dirs[i]) && (self.applies)((self.at)(self.dirs[i]))
+    }
+    fn same(&self, i: usize) -> bool {
+        self.open(self.dirs[i]) && (self.same)((self.at)(self.dirs[i]))
+    }
+    fn corner(&self, i: usize, j: usize) -> bool {
+        let (a, b) = (self.dirs[i], self.dirs[j]);
+        let o = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+        (self.applies)((self.at)(o)) && self.open(o)
+    }
+}
+
+impl Mesher<'_> {
+    /// OptiFine `overlay` rules: the tiles over face `f` of the block at `pos`, from the full
+    /// blocks beside it that the rules connect to, nudged off the face like emissive layers.
+    #[allow(clippy::too_many_arguments)]
+    fn overlays(
+        &self,
+        pad: &Padded,
+        tints: &mut Tints,
+        out: &mut SectionMesh,
+        pos: [i32; 3],
+        positions: &[[f32; 3]; 4],
+        gray: &[i32; 4],
+        lights: &[u16; 4],
+        f: usize,
+        layer: u32,
+        id: u32,
+        tier: u8,
+    ) {
+        let t = self.tables;
+        let rules = &t.ctm.overlays;
+        let by_state = t.overlay_state.get(id as usize).map_or(&[][..], Vec::as_slice);
+        let by_tile = t.ctm.overlays_by_tile.get(&layer).map_or(&[][..], Vec::as_slice);
+        if by_state.is_empty() && by_tile.is_empty() {
+            return;
+        }
+        let (right, down) = crate::ctm::AXES[f];
+        let neg = |v: [i32; 3]| v.map(|c| -c);
+        let at = |o: [i32; 3]| pad.blocks[pi(pos[0] + o[0], pos[1] + o[1], pos[2] + o[2])];
+        let info = &t.info;
+        let face_layer = |n: u32| t.face_layers.get(n as usize).map_or(u32::MAX, |l| l[f]);
+        let mut done = Vec::new();
+        for ri in by_tile.iter().copied().chain(by_state.iter().map(|&i| usize::from(i))) {
+            if done.contains(&ri) {
+                continue;
+            }
+            done.push(ri);
+            let rule = &rules[ri];
+            if rule.faces & (1 << f) == 0 {
+                continue;
+            }
+            let applies = |n: u32| {
+                if n == 0 || !info[n as usize].full {
+                    return false;
+                }
+                if let Some(Some(set)) = t.overlay_connect.get(ri)
+                    && !set.get(n as usize).copied().unwrap_or(false)
+                {
+                    return false;
+                }
+                if !rule.connect_tiles.is_empty() && !rule.connect_tiles.contains(&face_layer(n)) {
+                    return false;
+                }
+                !match rule.connect {
+                    crate::ctm::Connect::State => n == id,
+                    crate::ctm::Connect::Tile => face_layer(n) == layer,
+                    crate::ctm::Connect::Block => t.block_of.get(n as usize) == t.block_of.get(id as usize),
+                }
+            };
+            let same = |n: u32| {
+                n != 0
+                    && (rule.tile_layers.contains(&face_layer(n))
+                        || t.overlay_state.get(n as usize).is_some_and(|v| v.contains(&(ri as u16))))
+            };
+            let opaque = |n: u32| n != 0 && info[n as usize].solid;
+            let view = OverlayView {
+                at: &at,
+                applies: &applies,
+                same: &same,
+                opaque: &opaque,
+                dirs: [neg(right), down, right, neg(down)],
+                normal: crate::ctm::NORMALS[f],
+            };
+            let picked = crate::ctm::overlay_tiles(&view);
+            if picked.is_empty() {
+                continue;
+            }
+            let tint = if rule.tint_index >= 0 {
+                match rule.tint_block.as_deref().map(|b| b.strip_prefix("minecraft:").unwrap_or(b)) {
+                    Some(
+                        "grass_block" | "short_grass" | "tall_grass" | "fern" | "large_fern" | "sugar_cane",
+                    ) => Some(tints.get(Resolver::Grass, pos[0], pos[1], pos[2])),
+                    Some(b) if b.ends_with("leaves") || b == "vine" => {
+                        Some(tints.get(Resolver::Foliage, pos[0], pos[1], pos[2]))
+                    }
+                    Some("water") => Some(tints.get(Resolver::Water, pos[0], pos[1], pos[2])),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let colors: [u32; 4] = std::array::from_fn(|i| {
+                let g = gray[i] as u32;
+                let rgb = match tint {
+                    Some(c) => [16, 8, 0].map(|shift| g * (c >> shift & 255) / 255),
+                    None => [g; 3],
+                };
+                emitting(pack_rgb(rgb), tier)
+            });
+            let n = NORMAL_NUDGE[f].map(|c| c * 0.5);
+            let uvs = face_uvs(positions, f);
+            let target = if rule.translucent { &mut out.translucent } else { &mut out.solid };
+            for tile in picked {
+                let Some(&sprite) = rule.tiles.get(tile) else { continue };
+                if sprite == crate::ctm::SKIP {
+                    continue;
+                }
+                for i in 0..4 {
+                    let p = positions[i];
+                    target.push(TerrainVertex::new(
+                        [p[0] + n[0], p[1] + n[1], p[2] + n[2]],
+                        uvs[i],
+                        sprite as u16,
+                        colors[i],
+                        lights[i],
+                    ));
+                }
+            }
+        }
+    }
+}
+
+/// UVs for a full face's corners from where they sit on the face, so that a tile laid over it
+/// keeps the face's texture axes (`AXES`) whatever the model's own UVs are.
+fn face_uvs(positions: &[[f32; 3]; 4], f: usize) -> [[f32; 2]; 4] {
+    let (right, down) = crate::ctm::AXES[f];
+    let dot = |p: [f32; 3], a: [i32; 3]| p[0] * a[0] as f32 + p[1] * a[1] as f32 + p[2] * a[2] as f32;
+    let us = positions.map(|p| dot(p, right));
+    let vs = positions.map(|p| dot(p, down));
+    let (u0, v0) = (us.iter().copied().fold(f32::MAX, f32::min), vs.iter().copied().fold(f32::MAX, f32::min));
+    std::array::from_fn(|i| [(us[i] - u0).clamp(0.0, 1.0), (vs[i] - v0).clamp(0.0, 1.0)])
+}
+
 /// OptiFine natural textures: a full face's UVs turned by a quarter (or half) turn and flipped,
 /// chosen by the block's position and the face.
 fn natural_uvs(uvs: &mut [[f32; 2]; 4], turns: u8, flip: bool, world: [i32; 3], f: usize) {

@@ -259,15 +259,49 @@ fun SettingSlider(
                 }
             }
         }
-        Slider(
-            value = current,
-            onValueChange = { v ->
-                val snapped = range.start + Math.round((v - range.start) / step) * step
-                current = Math.round(snapped * 10000f) / 10000f
-            },
-            onValueChangeFinished = { onDone(current) },
-            valueRange = range,
-            steps = stepsFor(range, step)
+        val nudge = { sign: Int ->
+            val next = (current + sign * step).coerceIn(range.start, range.endInclusive)
+            val snapped = Math.round((range.start + Math.round((next - range.start) / step) * step) * 10000f) / 10000f
+            if (snapped != current) {
+                current = snapped
+                onDone(snapped)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SliderStepButton("-", enabled = current > range.start + step / 2f) { nudge(-1) }
+            Slider(
+                value = current,
+                onValueChange = { v ->
+                    val snapped = range.start + Math.round((v - range.start) / step) * step
+                    current = Math.round(snapped * 10000f) / 10000f
+                },
+                onValueChangeFinished = { onDone(current) },
+                valueRange = range,
+                steps = stepsFor(range, step),
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+            )
+            SliderStepButton("+", enabled = current < range.endInclusive - step / 2f) { nudge(1) }
+        }
+    }
+}
+
+@Composable
+private fun SliderStepButton(symbol: String, enabled: Boolean, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (enabled) primary.copy(alpha = 0.18f) else primary.copy(alpha = 0.06f))
+            .border(1.dp, if (enabled) primary.copy(alpha = 0.6f) else primary.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            symbol,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) primary else primary.copy(alpha = 0.35f),
         )
     }
 }
@@ -320,16 +354,29 @@ fun SettingNumber(
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
             )
         }
-        Slider(
-            value = current.coerceIn(range),
-            onValueChange = {
-                current = it
-                text = it.toInt().toString()
-            },
-            onValueChangeFinished = { onDone(current) },
-            valueRange = range,
-            steps = stepsFor(range, step)
-        )
+        val nudge = { sign: Int ->
+            val next = (current + sign * step).coerceIn(range.start, range.endInclusive)
+            if (next != current) {
+                current = next
+                text = next.toInt().toString()
+                onDone(next)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SliderStepButton("-", enabled = current > range.start) { nudge(-1) }
+            Slider(
+                value = current.coerceIn(range),
+                onValueChange = {
+                    current = it
+                    text = it.toInt().toString()
+                },
+                onValueChangeFinished = { onDone(current) },
+                valueRange = range,
+                steps = stepsFor(range, step),
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+            )
+            SliderStepButton("+", enabled = current < range.endInclusive) { nudge(1) }
+        }
     }
 }
 

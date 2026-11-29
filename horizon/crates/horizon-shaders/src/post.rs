@@ -387,6 +387,10 @@ pub struct Post {
     pub particles: Option<PostProgram>,
     /// What draws the game's clouds.
     pub clouds: Option<PostProgram>,
+    /// `clouds=off` (or `false`): the game's clouds are not drawn.
+    pub clouds_off: bool,
+    /// `sun`, `moon`, `stars` (default `true`): `false` leaves that part of the sky out.
+    pub sky_parts: SkyParts,
     /// What draws rain and snow, after deferred.
     pub weather: Option<PostProgram>,
     /// What draws the first-person hand and held items.
@@ -428,6 +432,24 @@ pub struct Post {
     pub config: Config,
     /// Programs skipped and why, as `program: message` or `file:line: message`.
     pub notes: Vec<String>,
+}
+
+/// The vanilla sky's parts a pack keeps (`sun`, `moon`, `stars` in `shaders.properties`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SkyParts {
+    pub sun: bool,
+    pub moon: bool,
+    pub stars: bool,
+}
+
+impl Default for SkyParts {
+    fn default() -> Self {
+        Self {
+            sun: true,
+            moon: true,
+            stars: true,
+        }
+    }
 }
 
 /// The folder a dimension reads its programs from: `world<id>` when the pack has it, else the
@@ -483,6 +505,8 @@ pub fn load_post(
         entities_translucent: None,
         particles: None,
         clouds: None,
+        clouds_off: false,
+        sky_parts: SkyParts::default(),
         weather: None,
         hand: None,
         shadow_pass: false,
@@ -696,6 +720,16 @@ pub fn load_post(
     loader.post.hand = hand;
     let flag = |key: &str| properties.get(key).map(|v| v.trim() == "true");
     loader.post.translucent_late = flag("separateEntityDraws").unwrap_or(false);
+    loader.post.clouds_off = matches!(
+        properties.get("clouds").map(str::trim),
+        Some("off" | "false")
+    );
+    let keep = |key: &str| properties.get(key).map(str::trim) != Some("false");
+    loader.post.sky_parts = SkyParts {
+        sun: keep("sun"),
+        moon: keep("moon"),
+        stars: keep("stars"),
+    };
     // `after` when the pack has a deferred program, else `mixed`; ours are all translucent, so
     // `mixed` draws them after deferred too.
     loader.post.particles_late = match properties.get("particles.ordering").map(str::trim) {
@@ -1602,5 +1636,40 @@ mod tests {
             post.config.buffers[2].format,
             crate::Format::parse("RGBA16F").unwrap()
         );
+    }
+}
+
+#[cfg(test)]
+mod sky_directive_tests {
+    use super::*;
+    use crate::{Macros, Pack};
+
+    #[test]
+    fn sky_directives_are_read() {
+        let pack = Pack::from_zip_bytes("t", crate::pack::tests::zip(&[("shaders/composite.fsh", "void main() {}")]))
+            .unwrap();
+        let properties = Properties::parse(
+            "clouds=off\nsun=false\nmoon=false\nstars=false\n",
+            &Macros::standard(),
+        );
+        let post = load_post(&pack, "", &properties, &Macros::standard(), &GameInputs::default());
+        assert!(post.clouds_off);
+        assert_eq!(
+            post.sky_parts,
+            SkyParts {
+                sun: false,
+                moon: false,
+                stars: false
+            }
+        );
+        let post = load_post(
+            &pack,
+            "",
+            &Properties::default(),
+            &Macros::standard(),
+            &GameInputs::default(),
+        );
+        assert!(!post.clouds_off);
+        assert_eq!(post.sky_parts, SkyParts::default());
     }
 }

@@ -5073,10 +5073,27 @@ impl Game<'_> {
     }
     /// Mob models and projectiles for the entity pass.
     pub(super) fn mob_geometry(&self, camera: glam::DVec3, alpha: f64, out: &mut Vec<Vertex>) {
+        // The clock and the player the custom entity models' animations read (`frame_time`,
+        // `frame_counter`, `day_time`, `dimension`, `player_pos_x`...).
+        horizon_client::mobs::cem::begin_frame(horizon_client::mobs::cem::Frame {
+            frame_time: 0.0,
+            frame_counter: 0.0,
+            time: (self.world.game_time % 27720) as f32,
+            day_time: self.world.day_time.rem_euclid(24000) as f32,
+            day_count: (self.world.day_time.div_euclid(24000)) as f32,
+            dimension: match self.dim {
+                super::Dim::Overworld => 0.0,
+                super::Dim::Nether => -1.0,
+                super::Dim::End => 1.0,
+            },
+            player_pos: [camera.x as f32, camera.y as f32, camera.z as f32],
+            player_rot: [self.pitch, self.yaw],
+        });
         let atlas = &self.gui.atlas;
         let lookup = |name: &str| atlas.sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]);
         let scale = self.view_scale();
         for mob in &self.mobs {
+            horizon_client::mobs::cem::set_ground(mob.id, mob.supporting.map(|p| self.block_name(p)));
             let entity_start = out.len();
             let outline = self.mob_outline(mob);
             // Entity.DATA_SHARED_FLAGS_ID invisible: only the name tag draws (and

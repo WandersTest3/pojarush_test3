@@ -64,6 +64,9 @@ data class ControlButton(
     val style: Style? = null,
     val spam: Boolean = false,
     val spamCps: Float = 12f,
+    val stunSlam: Boolean = false,
+    val slamBreaker: Int = 1,
+    val slamMace: Int = 2,
 )
 
 data class ControlStick(
@@ -860,6 +863,7 @@ private object PojarushFormat {
         .put("press", actions(b.press)).put("tap", actions(b.tap)).put("toggle", actions(b.toggle))
         .put("swipe", b.swipe).put("penetrable", b.penetrable).put("interactive", b.interactive)
         .put("spam", b.spam).put("spamCps", b.spamCps.toDouble())
+        .put("stunSlam", b.stunSlam).put("slamBreaker", b.slamBreaker).put("slamMace", b.slamMace)
         .apply { style(b.style)?.let { put("style", it) } }
 
     private fun stick(s: ControlStick): JSONObject = JSONObject()
@@ -886,6 +890,8 @@ private object PojarushFormat {
                 swipe = b.optBoolean("swipe"), penetrable = b.optBoolean("penetrable"), interactive = b.optBoolean("interactive", true),
                 style = style(b.optJSONObject("style")),
                 spam = b.optBoolean("spam", false), spamCps = b.optDouble("spamCps", 12.0).toFloat(),
+                stunSlam = b.optBoolean("stunSlam", false),
+                slamBreaker = b.optInt("slamBreaker", 1).coerceIn(1, 9), slamMace = b.optInt("slamMace", 2).coerceIn(1, 9),
             )
         },
         sticks = json.list("sticks").map { s ->

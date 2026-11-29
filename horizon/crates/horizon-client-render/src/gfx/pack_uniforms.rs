@@ -303,6 +303,11 @@ pub fn shadow_culling(frame: &Frame, shadow: &Shadow) -> Mat4 {
 /// not of `shadowModelView` (Iris's matrices, measured).
 pub const SHADOW_EYE: f32 = 100.0;
 
+/// The orthographic shadow projection's planes when the pack sets none, as JOML's `zNear` and
+/// `zFar` (Iris's defaults); a plane the pack sets is used as it is, with no offset.
+const SHADOW_NEAR: f32 = -100.05;
+const SHADOW_FAR: f32 = 156.0;
+
 /// The shadow camera as Iris places it (7.1; measured from the outside): its view (player
 /// space to shadow view space) and GL projection. The view undoes `sunPathRotation`, turns the
 /// light's path about Z by the light's angle from the zenith, then X by 90 degrees, so the
@@ -330,13 +335,17 @@ pub fn shadow_camera(light: Vec3, camera: DVec3, shadow: &Shadow) -> (Mat4, Mat4
         DVec3::ZERO
     };
     let view = (rotation * DMat4::from_translation(-origin)).as_mat4();
-    let (near, far) = (shadow.near, shadow.far);
     let eye = Mat4::from_translation(Vec3::new(0.0, 0.0, -SHADOW_EYE));
     let projection = match shadow.fov {
-        Some(fov) => Mat4::perspective_rh_gl(fov.to_radians(), 1.0, near, far) * eye,
+        Some(fov) => {
+            let (near, far) = (shadow.near.unwrap_or(0.05), shadow.far.unwrap_or(256.0));
+            Mat4::perspective_rh_gl(fov.to_radians(), 1.0, near, far) * eye
+        }
         None => {
             let d = shadow.distance;
-            Mat4::orthographic_rh_gl(-d, d, -d, d, -near, far) * eye
+            let near = shadow.near.unwrap_or(SHADOW_NEAR);
+            let far = shadow.far.unwrap_or(SHADOW_FAR);
+            Mat4::orthographic_rh_gl(-d, d, -d, d, near, far)
         }
     };
     (view, projection)

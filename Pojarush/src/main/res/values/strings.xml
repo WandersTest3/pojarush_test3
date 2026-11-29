@@ -111,6 +111,10 @@
     <string name="editor_swipe">Slide between buttons</string>
     <string name="editor_spam">Keep clicking (spam while held)</string>
     <string name="editor_spam_cps">Clicks per second</string>
+    <string name="editor_stun_slam">Stun Slam</string>
+    <string name="editor_stun_slam_desc">Each press: hotbar slot of the axe or spear and an attack (breaks the shield), then, one game tick later, the mace\'s slot and another attack. Fall onto the target before pressing. Servers may forbid macros like this.</string>
+    <string name="editor_slam_breaker">Axe/spear slot</string>
+    <string name="editor_slam_mace">Mace slot</string>
     <string name="editor_penetrable">Also turns the camera</string>
     <string name="editor_sprint_lock">Sprint when pushed past the edge</string>
     <string name="editor_duplicate">Duplicate</string>
@@ -169,6 +173,12 @@
     <string name="skin_none">No skin to show.</string>
     <string name="skin_choose">Choose skin (PNG)</string>
     <string name="skin_remove">Remove skin</string>
+    <string name="skin_action_idle">Idle</string>
+    <string name="skin_action_walk">Walk</string>
+    <string name="skin_action_run">Run</string>
+    <string name="skin_action_crouch">Sneak</string>
+    <string name="skin_action_jump">Jump</string>
+    <string name="skin_action_wave">Wave</string>
     <string name="skin_offline_note">The skin is saved as the pack "Pojarush Skin" in resourcepacks/. Turn it on in the game under Options → Resource Packs. Not tested in game.</string>
     <string name="skin_microsoft_note">The skin and cape come from your Microsoft account. Change them at minecraft.net.</string>
     <string name="mods_tab_mods">Mods</string>

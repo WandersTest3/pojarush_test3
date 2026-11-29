@@ -95,6 +95,9 @@ pub struct UiState {
     pub chat_draft_shown: bool,
     /// When the chat screen opened (its input took the focus: the cursor blink).
     pub chat_opened: Option<std::time::Instant>,
+    /// The key that just opened the chat: its own character, arriving again right after (a
+    /// touch button's key while the soft keyboard opens), is not typed into the box.
+    pub chat_opener: Option<(KeyCode, std::time::Instant)>,
     /// The chat screen is `InBedChatScreen`: the sleeper's, with a Leave Bed button.
     pub in_bed_chat: bool,
     pub registries: Registries,
@@ -526,6 +529,10 @@ impl Game<'_> {
             .map(|d| d.text.clone());
         self.open_chat(draft.as_deref().unwrap_or(prefix));
         self.ui.chat_draft_shown = draft.is_some() && self.ui.chat_screen.is_some();
+        self.ui.chat_opener = Some((
+            if command { KeyCode::Slash } else { KeyCode::KeyT },
+            std::time::Instant::now(),
+        ));
     }
     pub(super) fn open_chat(&mut self, initial: &str) {
         if self.player.is_none() {
@@ -755,8 +762,12 @@ impl Game<'_> {
             }
             ChatAction::None => {
                 // charTyped: the text the key typed.
+                let echo = self.ui.chat_opener.take().is_some_and(|(opener, at)| {
+                    opener == key && at.elapsed() < std::time::Duration::from_millis(400)
+                });
                 if let Some(text) = typed_text
                     && self.types_text()
+                    && !echo
                 {
                     screen.type_text(&m, &c, text);
                 }

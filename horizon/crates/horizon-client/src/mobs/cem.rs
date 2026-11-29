@@ -10,7 +10,8 @@ use serde_json::Value;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, Mutex, PoisonError, RwLock},
+    time::Instant,
 };
 
 /// A mob type's custom model: its texture and its animations, the parts being in the model.
@@ -18,23 +19,231 @@ pub struct Cem {
     /// The atlas sprite of the jem's texture (`entity/...`), when it names one there.
     pub texture: Option<String>,
     pub animations: Vec<(Target, Expr)>,
-    /// The `var.*` names the animations use, by index.
-    vars: Vec<String>,
+    /// The `var.*`, `varb.*`, `global_var.*` and `global_varb.*` names the animations use, by
+    /// index: each one's slot in the process-wide table (`intern`), where the mob's models share
+    /// it, as OptiFine's entity variables are.
+    vars: Vec<usize>,
 }
 
 /// Each mob type's custom model and animations, with the address of the vanilla model they
 /// replace: the server thread loads the mob types again without the resource packs, and a pack
 /// reload swaps them without reloading the mob types.
 type Entry = (usize, Arc<Part>, Arc<Cem>);
-static TYPES: RwLock<Option<HashMap<String, Entry>>> = RwLock::new(None);
-static VARS: Mutex<Option<HashMap<(u32, usize), Vec<f32>>>> = Mutex::new(None);
+/// Several models can share a jem name (the salmon's three sizes): each has its entry.
+static TYPES: RwLock<Option<HashMap<String, Vec<Entry>>>> = RwLock::new(None);
+
+/// The entity variables of the mobs being drawn. A variable is named (`var.pre_frame_counter`),
+/// and every model of one mob (its body, its wool layer, its saddle) reads and writes the same
+/// slot, so a pack that animates the layer with the body's expressions (Fresh Animations' `root`
+/// part, which every layer repeats) sees the values the body just left, and its guard against a
+/// second evaluation within a frame (`frame_counter == var.pre_frame_counter`) works.
+struct Store {
+    names: HashMap<String, usize>,
+    global: Vec<bool>,
+    mobs: HashMap<u32, Mob>,
+    shared: Vec<f32>,
+}
+
+struct Mob {
+    vars: Vec<f32>,
+    seen: u64,
+}
+
+static VARS: Mutex<Option<Store>> = Mutex::new(None);
+
+fn store(vars: &mut Option<Store>) -> &mut Store {
+    vars.get_or_insert_with(|| Store {
+        names: HashMap::new(),
+        global: Vec::new(),
+        mobs: HashMap::new(),
+        shared: Vec::new(),
+    })
+}
+
+/// The slot of a variable named `key` (`var.x`, `varb.x`: they are different variables).
+fn intern(key: &str) -> usize {
+    let mut v = VARS.lock().unwrap_or_else(PoisonError::into_inner);
+    let s = store(&mut v);
+    if let Some(i) = s.names.get(key) {
+        return *i;
+    }
+    let i = s.global.len();
+    s.global.push(key.starts_with("global_"));
+    s.names.insert(key.to_owned(), i);
+    i
+}
+
+fn forget_variables() {
+    if let Ok(mut v) = VARS.lock()
+        && let Some(s) = v.as_mut()
+    {
+        s.mobs.clear();
+        s.shared.clear();
+    }
+}
+
+/// What every mob of a frame shares: set once a frame by the game (`begin_frame`).
+#[derive(Clone, Copy, Debug)]
+pub struct Frame {
+    /// Seconds since the previous frame.
+    pub frame_time: f32,
+    /// The frame's index, 0 to 27719 and then 0 again.
+    pub frame_counter: f32,
+    /// The game time in ticks (0 to 27719, then 0 again), the time of day in ticks (0 to 23999)
+    /// and the day.
+    pub time: f32,
+    pub day_time: f32,
+    pub day_count: f32,
+    /// Overworld 0, the Nether -1, the End 1.
+    pub dimension: f32,
+    pub player_pos: [f32; 3],
+    /// The player's pitch and yaw in degrees.
+    pub player_rot: [f32; 2],
+}
+
+impl Frame {
+    const START: Self = Self {
+        frame_time: 1.0 / 60.0,
+        frame_counter: 0.0,
+        time: 0.0,
+        day_time: 0.0,
+        day_count: 0.0,
+        dimension: 0.0,
+        player_pos: [0.0; 3],
+        player_rot: [0.0; 2],
+    };
+}
+
+struct Clock {
+    frame: Frame,
+    last: Option<Instant>,
+    frames: u64,
+}
+
+static CLOCK: Mutex<Clock> = Mutex::new(Clock { frame: Frame::START, last: None, frames: 0 });
+
+/// A new frame is about to draw mobs: advances `frame_counter`, measures `frame_time`, and sets
+/// the game's clock and the player's place. `frame` carries what the game knows (its
+/// `frame_time` and `frame_counter` are replaced here); the variables of mobs not drawn for
+/// some seconds are dropped.
+pub fn begin_frame(mut frame: Frame) {
+    let now = Instant::now();
+    let frames = {
+        let mut c = CLOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        let dt = c.last.map_or(1.0 / 60.0, |t| now.duration_since(t).as_secs_f32());
+        c.last = Some(now);
+        c.frames += 1;
+        frame.frame_time = dt.clamp(0.0, 1.0);
+        frame.frame_counter = (c.frames % 27720) as f32;
+        frame.time = frame.time.rem_euclid(27720.0);
+        c.frame = frame;
+        c.frames
+    };
+    if frames % 256 == 0
+        && let Ok(mut v) = VARS.lock()
+        && let Some(s) = v.as_mut()
+    {
+        s.mobs.retain(|_, m| m.seen + 600 >= frames);
+    }
+}
+
+fn frame() -> (Frame, u64) {
+    let c = CLOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    (c.frame, c.frames)
+}
 
 /// The custom model of mob type `id` (`minecraft:creeper`) whose vanilla model is `model`, if a
 /// pack has one: the model to draw and its animations.
 pub fn get(id: &str, model: &Arc<Part>) -> Option<(Arc<Part>, Arc<Cem>)> {
     let t = TYPES.read().ok()?;
-    let (at, custom, cem) = t.as_ref()?.get(id)?;
-    (*at == Arc::as_ptr(model) as usize).then(|| (custom.clone(), cem.clone()))
+    let at = Arc::as_ptr(model) as usize;
+    let (_, custom, cem) = t.as_ref()?.get(id)?.iter().find(|(p, ..)| *p == at)?;
+    Some((custom.clone(), cem.clone()))
+}
+
+/// A rule of a custom model's `<name>.properties` (random models): its number, which
+/// animations read as `rule_index`, and the tests Horizon makes (a rule with another test never
+/// matches).
+struct ModelRule {
+    index: usize,
+    blocks: Vec<horizon_optifine::BlockMatch>,
+    name: Option<horizon_optifine::Name>,
+    heights: Option<horizon_optifine::RangeList>,
+    baby: Option<bool>,
+}
+
+static MODEL_RULES: RwLock<Option<HashMap<String, Vec<ModelRule>>>> = RwLock::new(None);
+/// The block each mob stands on this frame (`blocks.N`), by mob id.
+static GROUND: Mutex<Option<HashMap<u32, Arc<str>>>> = Mutex::new(None);
+
+fn model_rules(text: &str) -> Vec<ModelRule> {
+    let props = horizon_optifine::Properties::parse(text);
+    let mut numbers: Vec<usize> = props
+        .entries
+        .iter()
+        .filter_map(|(k, _)| k.strip_prefix("models.")?.parse().ok())
+        .collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    let known = ["models", "blocks", "name", "heights", "minHeight", "maxHeight", "baby", "weights"];
+    numbers
+        .into_iter()
+        .filter(|n| {
+            !props.entries.iter().any(|(k, _)| {
+                let mut parts = k.split('.');
+                let (key, i) = (parts.next(), parts.next());
+                i == Some(n.to_string().as_str()) && !key.is_some_and(|k| known.contains(&k))
+            })
+        })
+        .map(|n| {
+            let get = |k: &str| props.get(&format!("{k}.{n}"));
+            let heights = get("heights").and_then(horizon_optifine::RangeList::parse).or_else(|| {
+                let min = get("minHeight").and_then(|v| v.trim().parse::<i32>().ok());
+                let max = get("maxHeight").and_then(|v| v.trim().parse::<i32>().ok());
+                (min.is_some() || max.is_some())
+                    .then(|| horizon_optifine::RangeList(vec![(min.unwrap_or(i32::MIN), max.unwrap_or(i32::MAX))]))
+            });
+            ModelRule {
+                index: n,
+                blocks: get("blocks").map(horizon_optifine::BlockMatch::parse_list).unwrap_or_default(),
+                name: get("name").and_then(horizon_optifine::Name::parse),
+                heights,
+                baby: get("baby").map(|b| b.trim() == "true"),
+            }
+        })
+        .collect()
+}
+
+/// Records the block mob `mob` stands on this frame, for `blocks.N` of random models.
+pub fn set_ground(mob: u32, block: Option<Arc<str>>) {
+    if let Ok(mut g) = GROUND.lock() {
+        let map = g.get_or_insert_with(HashMap::new);
+        match block {
+            Some(b) => {
+                map.insert(mob, b);
+            }
+            None => {
+                map.remove(&mob);
+            }
+        }
+    }
+}
+
+/// `rule_index`: the number of the first rule of `id`'s `<name>.properties` the mob matches, 0
+/// for none.
+pub fn rule_index(id: &str, mob: u32, y: i32, baby: bool, name: Option<&str>) -> usize {
+    let Ok(rules) = MODEL_RULES.read() else { return 0 };
+    let Some(list) = rules.as_ref().and_then(|r| r.get(id)) else { return 0 };
+    let ground = GROUND.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&mob).cloned()));
+    list.iter()
+        .find(|r| {
+            (r.blocks.is_empty()
+                || ground.as_deref().is_some_and(|g| r.blocks.iter().any(|b| b.matches(g, |_| None))))
+                && r.name.as_ref().is_none_or(|n| name.is_some_and(|x| n.matches(x)))
+                && r.heights.as_ref().is_none_or(|h| h.contains(y))
+                && r.baby.is_none_or(|b| b == baby)
+        })
+        .map_or(0, |r| r.index)
 }
 
 /// Applies `<root>/assets/minecraft/optifine/cem/<name>.jem` to `model`, registering the new
@@ -42,22 +251,32 @@ pub fn get(id: &str, model: &Arc<Part>) -> Option<(Arc<Part>, Arc<Cem>)> {
 pub fn apply(root: &Path, id: &str, model: &Arc<Part>) -> bool {
     let name = id.rsplit(':').next().unwrap_or(id);
     let dir = root.join("assets/minecraft/optifine/cem");
-    let path = dir.join(format!("{name}.jem"));
-    let Some(jem) = std::fs::read(&path).ok().and_then(|t| serde_json::from_slice::<Value>(&t).ok()) else {
+    let Some((found, jem)) = jem_names(name).into_iter().find_map(|n| {
+        let jem = std::fs::read(dir.join(format!("{n}.jem"))).ok().and_then(|t| serde_json::from_slice::<Value>(&t).ok())?;
+        Some((n, jem))
+    }) else {
         return false;
     };
+    if let Ok(text) = std::fs::read_to_string(dir.join(format!("{found}.properties")))
+        && let Ok(mut r) = MODEL_RULES.write()
+    {
+        let rules = model_rules(&text);
+        if !rules.is_empty() {
+            r.get_or_insert_with(HashMap::new).insert(id.to_owned(), rules);
+        }
+    }
     let mut custom = Part::clone(model);
-    let (cem, ok) = build(root, &dir, &jem, &mut custom);
+    let (cem, ok) = build(root, &dir, &jem, &mut custom, name);
     if !ok {
         return false;
     }
     if let Ok(mut t) = TYPES.write() {
-        t.get_or_insert_with(HashMap::new)
-            .insert(id.to_owned(), (Arc::as_ptr(model) as usize, Arc::new(custom), Arc::new(cem)));
+        let at = Arc::as_ptr(model) as usize;
+        let entries = t.get_or_insert_with(HashMap::new).entry(id.to_owned()).or_default();
+        entries.retain(|(p, ..)| *p != at);
+        entries.push((at, Arc::new(custom), Arc::new(cem)));
     }
-    if let Ok(mut v) = VARS.lock() {
-        *v = None;
-    }
+    forget_variables();
     true
 }
 
@@ -67,9 +286,10 @@ pub fn reload<'a>(root: &Path, types: impl IntoIterator<Item = (&'a String, &'a 
     if let Ok(mut t) = TYPES.write() {
         *t = None;
     }
-    if let Ok(mut v) = VARS.lock() {
-        *v = None;
+    if let Ok(mut r) = MODEL_RULES.write() {
+        *r = None;
     }
+    forget_variables();
     types.into_iter().map(|(id, t)| apply_type(root, id, t)).sum()
 }
 
@@ -78,26 +298,53 @@ pub fn reload<'a>(root: &Path, types: impl IntoIterator<Item = (&'a String, &'a 
 pub fn apply_type(root: &Path, id: &str, t: &super::MobType) -> usize {
     let mut n = usize::from(apply(root, id, &t.model));
     for (key, model) in &t.layers {
-        if let Some(layer) = layer_id(key) {
+        if let Some(layer) = layer_id(id, key) {
             n += usize::from(apply(root, &layer, model));
         }
     }
     n
 }
 
-/// The jem name of a model layer: `cow_baby#main` is `minecraft:cow_baby`, and another layer
-/// is its model and layer joined, as OptiFine names them (`sheep#wool` is `sheep_wool`,
-/// `sheep_baby#wool` is `sheep_baby_wool`).
-pub fn layer_id(key: &str) -> Option<String> {
+/// The jem names that can hold the model `name` (`minecraft:`-less), the first found being used:
+/// a layer model whose pack has no jem of its own follows the one it is cut from (the sheep's
+/// undercoat is the wool's shape).
+fn jem_names(name: &str) -> Vec<String> {
+    let mut v = vec![name.to_owned()];
+    match name {
+        "sheep_wool_undercoat" => v.push("sheep_wool".into()),
+        "sheep_baby_wool_undercoat" => v.push("sheep_baby_wool".into()),
+        "pufferfish" => v.push("puffer_fish_medium".into()),
+        _ => {}
+    }
+    v
+}
+
+/// The jem name of a model layer of mob type `mob` (`minecraft:cow`): `cow_baby#main` is
+/// `minecraft:cow_baby`, and another layer is its model and layer joined, as OptiFine names them
+/// (`sheep#wool` is `sheep_wool`, `sheep_baby#wool` is `sheep_baby_wool`). Where Mojang's model
+/// names differ from OptiFine's, OptiFine's are used (`creeper#armor` is `creeper_charge`, the
+/// tropical fish's two bodies are `a` and `b`).
+pub fn layer_id(mob: &str, key: &str) -> Option<String> {
     let (name, layer) = key.split_once('#')?;
     if name.is_empty() || layer.is_empty() || layer.contains('#') {
         return None;
     }
-    Some(if layer == "main" {
-        format!("minecraft:{name}")
-    } else {
-        format!("minecraft:{name}_{layer}")
-    })
+    let joined = if layer == "main" { name.to_owned() } else { format!("{name}_{layer}") };
+    let mob = mob.rsplit(':').next().unwrap_or(mob);
+    let named = match joined.as_str() {
+        "creeper_armor" => "creeper_charge".to_owned(),
+        "pufferfish_small" => "puffer_fish_small".to_owned(),
+        "pufferfish_medium" => "puffer_fish_medium".to_owned(),
+        "pufferfish_big" => "puffer_fish_big".to_owned(),
+        "tropical_fish_small" => "tropical_fish_a".to_owned(),
+        "tropical_fish_large" => "tropical_fish_b".to_owned(),
+        "tropical_fish_small_pattern" => "tropical_fish_pattern_a".to_owned(),
+        "tropical_fish_large_pattern" => "tropical_fish_pattern_b".to_owned(),
+        "salmon_small" | "salmon_medium" | "salmon_large" => "salmon".to_owned(),
+        "undead_horse_armor" => format!("{mob}_armor"),
+        _ => joined,
+    };
+    Some(format!("minecraft:{named}"))
 }
 
 fn floats<const N: usize>(v: &Value, default: [f32; N]) -> [f32; N] {
@@ -152,6 +399,97 @@ fn bag(name: &str) -> String {
 /// same words in another order or case. Resource packs name parts after OptiFine's table for
 /// each mob, which Mojang's names rarely match exactly.
 fn resolve(model: &Part, part: &str) -> Option<String> {
+    resolve_for("", model, part)
+}
+
+/// OptiFine's part names for `entity` (`cem_model.txt`) that differ from Mojang's in a way the
+/// generic table cannot tell: numbering from 1 against Mojang's 0, and parts renamed for one mob.
+fn entity_part(entity: &str, part: &str) -> Option<String> {
+    let e = entity.trim_end_matches("_baby");
+    let num = |prefix: &str| part.strip_prefix(prefix).and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0);
+    let shifted = |from: &str, to: &str| num(from).map(|n| format!("{to}{}", n - 1));
+    let fixed = |pairs: &[(&str, &str)]| pairs.iter().find(|(a, _)| *a == part).map(|(_, b)| (*b).to_owned());
+    let family = |names: &[&str]| names.iter().any(|n| e.contains(n));
+    if family(&["horse", "donkey", "mule"]) {
+        if let Some(v) = fixed(&[("neck", "head_parts"), ("mouth", "upper_mouth")]) {
+            return Some(v);
+        }
+    }
+    let specific = match e {
+        "snow_golem" => fixed(&[
+            ("body", "upper_body"),
+            ("body_bottom", "lower_body"),
+            ("left_hand", "left_arm"),
+            ("right_hand", "right_arm"),
+        ]),
+        "spider" | "cave_spider" => fixed(&[
+            ("neck", "body0"),
+            ("body", "body1"),
+            ("leg1", "right_hind_leg"),
+            ("leg2", "left_hind_leg"),
+            ("leg3", "right_middle_hind_leg"),
+            ("leg4", "left_middle_hind_leg"),
+            ("leg5", "right_middle_front_leg"),
+            ("leg6", "left_middle_front_leg"),
+            ("leg7", "right_front_leg"),
+            ("leg8", "left_front_leg"),
+        ]),
+        "bat" => fixed(&[("outer_left_wing", "left_wing_tip"), ("outer_right_wing", "right_wing_tip")]),
+        "bee" => fixed(&[("body", "bone"), ("torso", "body")]),
+        "blaze" => shifted("stick", "part"),
+        "cat" | "ocelot" => fixed(&[("tail", "tail1")]),
+        "cod" => fixed(&[("fin_back", "top_fin"), ("tail", "tail_fin"), ("fin_right", "right_fin"), ("fin_left", "left_fin")]),
+        "guardian" | "elder_guardian" => fixed(&[("body", "head")]).or_else(|| shifted("tail", "tail")).or_else(|| shifted("spine", "spike")),
+        "endermite" => shifted("body", "segment"),
+        "ghast" | "happy_ghast" | "happy_ghast_ropes" | "happy_ghast_baby_ropes" | "squid" | "glow_squid" => {
+            shifted("tentacle", "tentacle")
+        }
+        "happy_ghast_harness" | "happy_ghast_baby_harness" => fixed(&[("body", "harness")]),
+        "magma_cube" => fixed(&[("core", "inside_cube")]).or_else(|| shifted("segment", "cube")),
+        "phantom" => fixed(&[
+            ("right_wing", "right_wing_base"),
+            ("left_wing", "left_wing_base"),
+            ("tail", "tail_base"),
+            ("tail2", "tail_tip"),
+        ]),
+        "ravager" => fixed(&[("jaw", "mouth")]),
+        "salmon" | "salmon_large" | "salmon_small" => fixed(&[
+            ("fin_back_1", "top_front_fin"),
+            ("fin_back_2", "top_back_fin"),
+            ("tail", "back_fin"),
+            ("fin_right", "right_fin"),
+            ("fin_left", "left_fin"),
+        ]),
+        "silverfish" => shifted("body", "segment").or_else(|| shifted("wing", "layer")),
+        "slime" => fixed(&[("body", "cube")]),
+        "turtle" => fixed(&[("body2", "egg_belly")]),
+        "wolf" | "wolf_armor" => fixed(&[("mane", "upper_body")]),
+        _ => None,
+    };
+    if specific.is_some() {
+        return specific;
+    }
+    if let Some(rest) = part.strip_prefix("hair_") {
+        let mut w = rest.split('_');
+        if let (Some(side), Some(level)) = (w.next(), w.next()) {
+            return Some(format!("{side}_{level}_bristle"));
+        }
+    }
+    for (from, to) in [("back_", "_hind_leg"), ("front_", "_front_leg"), ("middle_", "_mid_leg")] {
+        if let Some(side) = part.strip_prefix(from).and_then(|r| r.strip_suffix("_leg")) {
+            return Some(format!("{side}{to}"));
+        }
+    }
+    None
+}
+
+/// `resolve` for a model of `entity` (OptiFine's name without `minecraft:`).
+fn resolve_for(entity: &str, model: &Part, part: &str) -> Option<String> {
+    if let Some(name) = entity_part(entity, part)
+        && find(model, &name)
+    {
+        return Some(name);
+    }
     let vanilla = vanilla_name(part);
     if find(model, vanilla) {
         return Some(vanilla.to_owned());
@@ -370,14 +708,30 @@ pub fn cube_polygons(
 }
 
 /// Builds the model and animations of a jem; false when nothing in it applies to `model`.
-fn build(root: &Path, dir: &Path, jem: &Value, model: &mut Part) -> (Cem, bool) {
+/// Vanilla children a replaced part keeps when the jem does not name them: parts OptiFine lists
+/// on their own (a witch's nose), which a pack may leave as they are.
+const KEPT_CHILDREN: [&str; 17] = [
+    "nose", "mole", "hat", "hat_rim", "jacket", "right_ear", "left_ear", "real_head", "real_tail", "mouth",
+    "upper_mouth", "jaw", "eye", "eyes", "tongue", "left_horn", "right_horn",
+];
+
+fn build(root: &Path, dir: &Path, jem: &Value, model: &mut Part, entity: &str) -> (Cem, bool) {
     let tex = floats(&jem["textureSize"], [64.0, 32.0]);
     let mut b = Builder { root, dir, count: 0, ids: Vec::new(), tex };
     let mut applied = false;
     let mut blocks: Vec<(String, String, Value)> = Vec::new();
+    let named: Vec<String> = jem["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e["part"].as_str())
+        .filter_map(|p| resolve_for(entity, model, p))
+        .collect();
+    let jem_parts: Vec<String> =
+        jem["models"].as_array().into_iter().flatten().filter_map(|e| e["part"].as_str().map(str::to_owned)).collect();
     for entry in jem["models"].as_array().into_iter().flatten() {
         let Some(part) = entry["part"].as_str() else { continue };
-        let Some(target) = resolve(model, part) else {
+        let Some(target) = resolve_for(entity, model, part) else {
             log::debug!("Horizon: CEM part `{part}` matches no part of the model");
             continue;
         };
@@ -388,6 +742,11 @@ fn build(root: &Path, dir: &Path, jem: &Value, model: &mut Part) -> (Cem, bool) 
         if let Some(p) = find_mut(model, target) {
             if !attach {
                 p.polygons.clear();
+                p.children.retain(|c| {
+                    c.name.starts_with("cem#")
+                        || named.contains(&c.name)
+                        || KEPT_CHILDREN.contains(&c.name.as_str())
+                });
             }
             p.children.push(custom);
             applied = true;
@@ -403,7 +762,8 @@ fn build(root: &Path, dir: &Path, jem: &Value, model: &mut Part) -> (Cem, bool) 
     let mut vars = Vec::new();
     for (this, part, block) in blocks {
         let Value::Object(map) = block else { continue };
-        let mut scope = Scope { this: &this, part: &part, model, ids: &b.ids, vars: &mut vars };
+        let mut scope =
+            Scope { this: &this, part: &part, model, ids: &b.ids, vars: &mut vars, entity, jem_parts: &jem_parts };
         for (k, e) in map {
             let Some(text) = e.as_str().map(str::to_owned).or_else(|| e.as_f64().map(|f| f.to_string())) else {
                 continue;
@@ -412,7 +772,13 @@ fn build(root: &Path, dir: &Path, jem: &Value, model: &mut Part) -> (Cem, bool) 
             animations.push((target, expr));
         }
     }
+    let vars = vars.iter().map(|v| intern(v)).collect();
     (Cem { texture, animations, vars }, applied)
+}
+
+/// `var.x`, `varb.x` (a mob's own), `global_var.x` and `global_varb.x` (every mob's).
+fn is_variable(name: &str) -> bool {
+    ["var.", "varb.", "global_var.", "global_varb."].iter().any(|p| name.starts_with(p))
 }
 
 struct Scope<'a> {
@@ -421,6 +787,11 @@ struct Scope<'a> {
     model: &'a Part,
     ids: &'a [(String, String)],
     vars: &'a mut Vec<String>,
+    entity: &'a str,
+    /// The part names this jem replaces: a name in an expression is a part only when it is one
+    /// of them or no custom model has it as its id (OptiFine looks names up among its own parts
+    /// for the mob, then among ids).
+    jem_parts: &'a [String],
 }
 
 impl Scope<'_> {
@@ -430,10 +801,17 @@ impl Scope<'_> {
         let mut name = match first {
             "this" => self.this.to_owned(),
             "part" => self.part.to_owned(),
-            other => match resolve(self.model, other) {
-                Some(v) => v,
-                None => self.ids.iter().find(|(id, _)| id == other)?.1.clone(),
-            },
+            other => {
+                let id = self.ids.iter().find(|(id, _)| id == other).map(|(_, n)| n.clone());
+                let part_name = self.jem_parts.iter().any(|p| p == other);
+                match (part_name, id) {
+                    (false, Some(n)) => n,
+                    _ => match resolve_for(self.entity, self.model, other) {
+                        Some(v) => v,
+                        None => self.ids.iter().find(|(id, _)| id == other)?.1.clone(),
+                    },
+                }
+            }
         };
         for seg in segs {
             let base = sub(self.model, &name)?;
@@ -451,8 +829,8 @@ impl Scope<'_> {
     }
 
     fn target(&mut self, key: &str) -> Option<Target> {
-        if let Some(v) = key.strip_prefix("var.").or_else(|| key.strip_prefix("varb.")) {
-            return Some(Target::Var(self.var(v)));
+        if is_variable(key) {
+            return Some(Target::Var(self.var(key)));
         }
         let (model, field) = key.rsplit_once('.')?;
         let field = Field::parse(field)?;
@@ -510,43 +888,83 @@ pub enum Target {
     Var(usize),
 }
 
-/// What the expressions read about the mob being drawn.
-#[derive(Clone, Copy, Debug, Default)]
-pub enum Param {
-    #[default]
-    Zero,
-    LimbSwing,
-    LimbSpeed,
-    Age,
-    HeadPitch,
-    HeadYaw,
-    Health,
-    MaxHealth,
-    HurtTime,
-    DeathTime,
-    SwingProgress,
-    PosX,
-    PosY,
-    PosZ,
-    RotX,
-    RotY,
-    Id,
-    FrameTime,
-    Time,
-    IsChild,
-    IsOnGround,
-    IsAlive,
-    IsHurt,
-    IsInWater,
-    IsInvisible,
-    IsBurning,
-    IsRiding,
-    IsRidden,
-    IsSitting,
-    IsTamed,
-    IsAggressive,
-    IsInLava,
-    IsOnShoulder,
+macro_rules! params {
+    ($($name:literal $(| $alias:literal)* => $p:ident),* $(,)?) => {
+        /// What the expressions read about the mob being drawn and the frame.
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        #[repr(u8)]
+        pub enum Param {
+            #[default]
+            Zero,
+            $($p),*
+        }
+        /// Every parameter's slot in `Inputs::values`.
+        pub const PARAM_COUNT: usize = [$(Param::$p),*].len() + 1;
+        fn param(name: &str) -> Option<Param> {
+            Some(match name {
+                $($name $(| $alias)* => Param::$p,)*
+                _ => return None,
+            })
+        }
+    };
+}
+params! {
+    "limb_swing" => LimbSwing, "limb_speed" => LimbSpeed, "age" => Age,
+    "head_pitch" => HeadPitch, "head_yaw" => HeadYaw, "health" => Health,
+    "max_health" => MaxHealth, "hurt_time" => HurtTime, "death_time" => DeathTime,
+    "anger_time" => AngerTime, "anger_time_start" => AngerTimeStart,
+    "swing_progress" => SwingProgress, "pos_x" => PosX, "pos_y" => PosY, "pos_z" => PosZ,
+    "rot_x" => RotX, "rot_y" => RotY, "id" => Id,
+    "player_pos_x" => PlayerPosX, "player_pos_y" => PlayerPosY, "player_pos_z" => PlayerPosZ,
+    "player_rot_x" => PlayerRotX, "player_rot_y" => PlayerRotY,
+    "frame_time" => FrameTime, "frame_counter" => FrameCounter, "time" => Time,
+    "day_time" => DayTime, "day_count" => DayCount, "dimension" => Dimension,
+    "rule_index" => RuleIndex, "move_forward" => MoveForward, "move_strafing" => MoveStrafing,
+    "is_child" => IsChild, "is_on_ground" => IsOnGround, "is_alive" => IsAlive,
+    "is_hurt" => IsHurt, "is_in_water" => IsInWater, "is_wet" => IsWet,
+    "is_invisible" => IsInvisible, "is_burning" => IsBurning, "is_riding" => IsRiding,
+    "is_ridden" => IsRidden, "is_sitting" => IsSitting, "is_tamed" => IsTamed,
+    "is_aggressive" => IsAggressive, "is_in_lava" => IsInLava, "is_on_shoulder" => IsOnShoulder,
+    "is_glowing" => IsGlowing, "is_sneaking" => IsSneaking, "is_sprinting" => IsSprinting,
+    "is_in_gui" => IsInGui, "is_in_hand" => IsInHand, "is_in_item_frame" => IsInItemFrame,
+    "is_in_ground" => IsInGround, "is_on_head" => IsOnHead,
+}
+
+fn func(name: &str) -> Option<Func> {
+    use Func::*;
+    Some(match name {
+        "sin" => Sin,
+        "cos" => Cos,
+        "tan" => Tan,
+        "asin" => Asin,
+        "acos" => Acos,
+        "atan" => Atan,
+        "atan2" => Atan2,
+        "torad" => Torad,
+        "todeg" => Todeg,
+        "min" => Min,
+        "max" => Max,
+        "clamp" => Clamp,
+        "abs" => Abs,
+        "floor" => Floor,
+        "ceil" => Ceil,
+        "exp" => Exp,
+        "frac" | "fract" => Frac,
+        "log" => Log,
+        "pow" => Pow,
+        "random" => Random,
+        "round" => Round,
+        "signum" => Signum,
+        "sqrt" => Sqrt,
+        "fmod" => Fmod,
+        "lerp" => Lerp,
+        "if" | "ifb" => If,
+        "between" => Between,
+        "equals" => Equals,
+        "in" => In,
+        "print" | "printb" => Print,
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -610,82 +1028,6 @@ pub enum Func {
     Equals,
     In,
     Print,
-}
-
-fn func(name: &str) -> Option<Func> {
-    use Func::*;
-    Some(match name {
-        "sin" => Sin,
-        "cos" => Cos,
-        "tan" => Tan,
-        "asin" => Asin,
-        "acos" => Acos,
-        "atan" => Atan,
-        "atan2" => Atan2,
-        "torad" => Torad,
-        "todeg" => Todeg,
-        "min" => Min,
-        "max" => Max,
-        "clamp" => Clamp,
-        "abs" => Abs,
-        "floor" => Floor,
-        "ceil" => Ceil,
-        "exp" => Exp,
-        "frac" => Frac,
-        "log" => Log,
-        "pow" => Pow,
-        "random" => Random,
-        "round" => Round,
-        "signum" => Signum,
-        "sqrt" => Sqrt,
-        "fmod" => Fmod,
-        "lerp" => Lerp,
-        "if" | "ifb" => If,
-        "between" => Between,
-        "equals" => Equals,
-        "in" => In,
-        "print" | "printb" => Print,
-        _ => return None,
-    })
-}
-
-fn param(name: &str) -> Option<Param> {
-    use Param::*;
-    Some(match name {
-        "limb_swing" => LimbSwing,
-        "limb_speed" => LimbSpeed,
-        "age" => Age,
-        "head_pitch" => HeadPitch,
-        "head_yaw" => HeadYaw,
-        "health" => Health,
-        "max_health" => MaxHealth,
-        "hurt_time" => HurtTime,
-        "death_time" => DeathTime,
-        "swing_progress" => SwingProgress,
-        "pos_x" | "player_pos_x" => PosX,
-        "pos_y" | "player_pos_y" => PosY,
-        "pos_z" | "player_pos_z" => PosZ,
-        "rot_x" | "player_rot_x" => RotX,
-        "rot_y" | "player_rot_y" => RotY,
-        "id" => Id,
-        "frame_time" => FrameTime,
-        "time" | "frame_counter" => Time,
-        "is_child" => IsChild,
-        "is_on_ground" => IsOnGround,
-        "is_alive" => IsAlive,
-        "is_hurt" => IsHurt,
-        "is_in_water" | "is_wet" => IsInWater,
-        "is_invisible" => IsInvisible,
-        "is_burning" => IsBurning,
-        "is_riding" => IsRiding,
-        "is_ridden" => IsRidden,
-        "is_sitting" => IsSitting,
-        "is_tamed" => IsTamed,
-        "is_aggressive" => IsAggressive,
-        "is_in_lava" => IsInLava,
-        "is_on_shoulder" => IsOnShoulder,
-        _ => Zero,
-    })
 }
 
 struct Parser<'a, 'b> {
@@ -812,8 +1154,8 @@ impl Parser<'_, '_> {
             "true" => Expr::Num(1.0),
             "false" => Expr::Num(0.0),
             _ => {
-                if let Some(v) = name.strip_prefix("var.").or_else(|| name.strip_prefix("varb.")) {
-                    Expr::Var(self.scope.var(v))
+                if is_variable(&name) {
+                    Expr::Var(self.scope.var(&name))
                 } else if let Some((model, field)) = name.rsplit_once('.')
                     && let Some(field) = Field::parse(field)
                 {
@@ -829,10 +1171,26 @@ impl Parser<'_, '_> {
     }
 }
 
-/// The values of the parameters for one mob in one frame.
+/// The values of the parameters for one mob in one frame (the frame's own, from
+/// `begin_frame`, are filled in by `Cem::animate`).
+#[derive(Clone, Copy)]
 pub struct Inputs {
-    pub values: [f32; 40],
+    pub values: [f32; PARAM_COUNT],
     pub id: u32,
+}
+
+impl Inputs {
+    pub fn new(id: u32) -> Self {
+        Self { values: [0.0; PARAM_COUNT], id }
+    }
+
+    pub fn set(&mut self, p: Param, v: f32) {
+        self.values[p as usize] = v;
+    }
+
+    pub fn flag(&mut self, p: Param, v: bool) {
+        self.set(p, if v { 1.0 } else { 0.0 });
+    }
 }
 
 fn truth(x: f32) -> bool {
@@ -845,17 +1203,34 @@ impl Cem {
         if self.animations.is_empty() {
             return;
         }
-        let mut vars = if self.vars.is_empty() {
-            Vec::new()
-        } else {
-            VARS.lock()
-                .ok()
-                .and_then(|mut v| v.get_or_insert_with(HashMap::new).get(&(inputs.id, self as *const Cem as usize)).cloned())
-                .unwrap_or_default()
-        };
-        vars.resize(self.vars.len(), 0.0);
+        let (frame, frames) = frame();
+        let mut inputs = *inputs;
+        inputs.set(Param::FrameTime, frame.frame_time);
+        inputs.set(Param::FrameCounter, frame.frame_counter);
+        inputs.set(Param::Time, frame.time);
+        inputs.set(Param::DayTime, frame.day_time);
+        inputs.set(Param::DayCount, frame.day_count);
+        inputs.set(Param::Dimension, frame.dimension);
+        inputs.set(Param::PlayerPosX, frame.player_pos[0]);
+        inputs.set(Param::PlayerPosY, frame.player_pos[1]);
+        inputs.set(Param::PlayerPosZ, frame.player_pos[2]);
+        inputs.set(Param::PlayerRotX, frame.player_rot[0]);
+        inputs.set(Param::PlayerRotY, frame.player_rot[1]);
+        let mut vars = vec![0.0; self.vars.len()];
+        if !self.vars.is_empty()
+            && let Ok(mut v) = VARS.lock()
+        {
+            let s = store(&mut v);
+            let mob = s.mobs.get(&inputs.id);
+            for (local, slot) in self.vars.iter().enumerate() {
+                let own = mob.and_then(|m| m.vars.get(*slot));
+                let shared = s.shared.get(*slot);
+                let global = s.global.get(*slot).copied().unwrap_or(false);
+                vars[local] = *if global { shared } else { own }.unwrap_or(&0.0);
+            }
+        }
         for (target, expr) in &self.animations {
-            let x = eval(expr, inputs, poses, &vars);
+            let x = eval(expr, &inputs, poses, &vars);
             if !x.is_finite() {
                 continue;
             }
@@ -873,11 +1248,21 @@ impl Cem {
         if !self.vars.is_empty()
             && let Ok(mut v) = VARS.lock()
         {
-            let map = v.get_or_insert_with(HashMap::new);
-            if map.len() > 4096 {
-                map.clear();
+            let s = store(&mut v);
+            let Store { global, mobs, shared, .. } = s;
+            let mob = mobs.entry(inputs.id).or_insert_with(|| Mob { vars: Vec::new(), seen: frames });
+            mob.seen = frames;
+            for (local, slot) in self.vars.iter().enumerate() {
+                let to = if global.get(*slot).copied().unwrap_or(false) {
+                    &mut *shared
+                } else {
+                    &mut mob.vars
+                };
+                if to.len() <= *slot {
+                    to.resize(*slot + 1, 0.0);
+                }
+                to[*slot] = vars[local];
             }
-            map.insert((inputs.id, self as *const Cem as usize), vars);
         }
     }
 }
@@ -1019,7 +1404,7 @@ mod tests {
                     for (k, e) in block.as_object().into_iter().flatten() {
                         total += 1;
                         let text = e.as_str().map(str::to_owned).unwrap_or_else(|| e.to_string());
-                        let mut scope = Scope { this: &names[0], part: &names[0], model: &model, ids: &b.ids, vars: &mut vars };
+                        let mut scope = Scope { this: &names[0], part: &names[0], model: &model, ids: &b.ids, vars: &mut vars, entity: "", jem_parts: &[] };
                         if let Err(err) = parse(&text, &mut scope) {
                             failed += 1;
                             if failed < 40 {
@@ -1034,6 +1419,88 @@ mod tests {
             }
         }
         println!("{failed} of {total} expressions failed");
+    }
+
+    fn sheep_model() -> Part {
+        let leg = |n: &str, x: f32, z: f32| Part {
+            name: n.into(),
+            pose: [x, 12.0, z, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            polygons: Vec::new(),
+            children: Vec::new(),
+        };
+        Part {
+            name: "root".into(),
+            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            polygons: Vec::new(),
+            children: vec![
+                leg("head", 0.0, -8.0),
+                leg("body", 0.0, 5.0),
+                leg("right_hind_leg", -3.0, 7.0),
+                leg("left_hind_leg", 3.0, 7.0),
+                leg("right_front_leg", -3.0, -5.0),
+                leg("left_front_leg", 3.0, -5.0),
+            ],
+        }
+    }
+
+    fn load_cem(root: &Path, name: &str) -> (Part, Cem) {
+        let dir = root.join("assets/minecraft/optifine/cem");
+        let jem: Value = serde_json::from_slice(&std::fs::read(dir.join(format!("{name}.jem"))).unwrap()).unwrap();
+        let mut model = sheep_model();
+        let (cem, ok) = build(root, &dir, &jem, &mut model, name);
+        assert!(ok, "{name} applies");
+        (model, cem)
+    }
+
+    fn by_id(model: &Part, poses: &mut Poses, id: &str) -> Option<[f32; 9]> {
+        fn find(p: &Part, id: &str) -> Option<String> {
+            if p.name.rsplit('#').next() == Some(id) && p.name.starts_with("cem#") {
+                return Some(p.name.clone());
+            }
+            p.children.iter().find_map(|c| find(c, id))
+        }
+        find(model, id).map(|n| *poses.get(&n))
+    }
+
+    /// Fresh Animations' sheep and its wool layer, animated in the same frame of the same mob,
+    /// must pose the same parts the same way (`HORIZON_CEM_PACK=<pack root>`).
+    #[test]
+    #[ignore]
+    fn sheep_wool_follows_the_body() {
+        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
+        let root = PathBuf::from(root);
+        let (body_model, body) = load_cem(&root, "sheep");
+        let (wool_model, wool) = load_cem(&root, "sheep_wool");
+        for frame in 0..30u32 {
+            begin_frame(Frame::START);
+            let mut inputs = Inputs::new(42);
+            inputs.set(Param::LimbSwing, frame as f32 * 0.6);
+            inputs.set(Param::LimbSpeed, 0.8);
+            inputs.set(Param::Age, frame as f32 * 1.3);
+            inputs.flag(Param::IsOnGround, true);
+            let mut a = Poses::new(&body_model);
+            let mut b = Poses::new(&wool_model);
+            body.animate(&inputs, &mut a);
+            wool.animate(&inputs, &mut b);
+            // Expressions read variables a later expression sets, so the second model of a
+            // frame sees this frame's values where the first saw the last frame's: after the
+            // first frames, the two agree to a fraction of a degree.
+            if frame >= 10 {
+                for part in ["right_hind_leg", "body", "head"] {
+                    let (x, y) = (*a.get(part), *b.get(part));
+                    for k in 0..9 {
+                        assert!((x[k] - y[k]).abs() < 0.2, "frame {frame} {part}[{k}]: {x:?} vs {y:?}");
+                    }
+                }
+                for part in ["leg1", "leg2", "leg3", "leg4", "body", "head2"] {
+                    let x = by_id(&body_model, &mut a, part).expect(part);
+                    let y = by_id(&wool_model, &mut b, part).expect(part);
+                    for k in 0..9 {
+                        assert!((x[k] - y[k]).abs() < 0.2, "frame {frame} {part}[{k}]: {x:?} vs {y:?}");
+                    }
+                }
+            }
+        }
     }
 
     fn head() -> Part {
@@ -1079,15 +1546,15 @@ mod tests {
         .unwrap();
         let mut model = head();
         let vanilla = extent(&model, [0.0; 3]);
-        let (cem, ok) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model);
+        let (cem, ok) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
         assert!(ok);
         assert_eq!(extent(&model, [0.0; 3]), vanilla);
         assert_eq!(cem.animations.len(), 3);
         let mut poses = Poses::new(&model);
-        let mut values = [0.0; 40];
-        values[Param::HeadPitch as usize] = 45.0;
-        values[Param::IsOnGround as usize] = 1.0;
-        cem.animate(&Inputs { values, id: 7 }, &mut poses);
+        let mut inputs = Inputs::new(7);
+        inputs.set(Param::HeadPitch, 45.0);
+        inputs.flag(Param::IsOnGround, true);
+        cem.animate(&inputs, &mut poses);
         let this = &model.children[0].children[0].name;
         assert!((poses.get(this)[3] - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
         assert_eq!(poses.get("head")[4], 1.0);
@@ -1097,12 +1564,88 @@ mod tests {
     fn expressions_follow_optifine_precedence() {
         let model = head();
         let mut vars = Vec::new();
-        let mut scope = Scope { this: "head", part: "head", model: &model, ids: &[], vars: &mut vars };
+        let mut scope = Scope { this: "head", part: "head", model: &model, ids: &[], vars: &mut vars, entity: "", jem_parts: &[] };
         let e = parse("1 + 2 * 3 - -1 > 7 && !false || clamp(5, 0, 2) == 9", &mut scope).unwrap();
         let mut poses = Poses::new(&model);
-        let inp = Inputs { values: [0.0; 40], id: 0 };
+        let inp = Inputs::new(0);
         assert_eq!(eval(&e, &inp, &mut poses, &[]), 1.0);
         let e = parse("if(0, 1, 0, 2, 3) + min(4, 2, 8) + fmod(-1, 3)", &mut scope).unwrap();
         assert_eq!(eval(&e, &inp, &mut poses, &[]), 3.0 + 2.0 + 2.0);
+    }
+
+    #[test]
+    fn variables_survive_another_model_loading() {
+        let jem: Value = serde_json::from_str(
+            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
+               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
+               "animations":[{"var.reload_probe":"var.reload_probe + 1","global_var.reload_probe":"1","head.ry":"var.reload_probe"}]}]}"#,
+        )
+        .unwrap();
+        let mut model = head();
+        let (cem, ok) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
+        assert!(ok);
+        forget_variables();
+        *VARS.lock().unwrap() = None;
+        let mut poses = Poses::new(&model);
+        let inputs = Inputs::new(91);
+        cem.animate(&inputs, &mut poses);
+        forget_variables();
+        cem.animate(&inputs, &mut poses);
+    }
+
+    #[test]
+    fn random_model_rules_number_rule_index() {
+        let rules = model_rules("models.2=1\nblocks.2=grass_block wheat\nmodels.1=1\nnbt.1.Pumpkin=raw:1b\n");
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].index, 2);
+        if let Ok(mut r) = MODEL_RULES.write() {
+            r.get_or_insert_with(HashMap::new).insert("test:cow".into(), rules);
+        }
+        set_ground(7, Some("minecraft:grass_block".into()));
+        assert_eq!(rule_index("test:cow", 7, 64, false, None), 2);
+        set_ground(7, Some("minecraft:stone".into()));
+        assert_eq!(rule_index("test:cow", 7, 64, false, None), 0);
+    }
+
+    #[test]
+    fn optifine_names_per_mob() {
+        assert_eq!(entity_part("snow_golem", "body").as_deref(), Some("upper_body"));
+        assert_eq!(entity_part("snow_golem", "left_hand").as_deref(), Some("left_arm"));
+        assert_eq!(entity_part("ghast", "tentacle1").as_deref(), Some("tentacle0"));
+        assert_eq!(entity_part("spider", "leg3").as_deref(), Some("right_middle_hind_leg"));
+        assert_eq!(entity_part("horse", "back_left_leg").as_deref(), Some("left_hind_leg"));
+        assert_eq!(entity_part("horse", "neck").as_deref(), Some("head_parts"));
+        assert_eq!(entity_part("sniffer", "middle_left_leg").as_deref(), Some("left_mid_leg"));
+        assert_eq!(entity_part("strider", "hair_left_top").as_deref(), Some("left_top_bristle"));
+        assert_eq!(entity_part("cat_baby", "tail").as_deref(), Some("tail1"));
+        assert_eq!(entity_part("sheep", "head"), None);
+    }
+
+    #[test]
+    fn ids_win_over_vanilla_names_the_jem_does_not_replace() {
+        let jem: Value = serde_json::from_str(
+            r#"{"textureSize":[64,32],"models":[
+               {"part":"body","id":"body","submodels":[{"id":"left_arm","boxes":[{"coordinates":[0,0,0,1,1,1],"textureOffset":[0,0]}]}],
+                "boxes":[{"coordinates":[-4,0,-4,8,8,8],"textureOffset":[0,0]}],
+                "animations":[{"left_arm.rx":"1"}]},
+               {"part":"left_hand","id":"left_hand"}]}"#,
+        )
+        .unwrap();
+        let leaf = |n: &str| Part {
+            name: n.into(),
+            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            polygons: Vec::new(),
+            children: Vec::new(),
+        };
+        let mut model = Part {
+            name: "root".into(),
+            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            polygons: Vec::new(),
+            children: vec![leaf("upper_body"), leaf("left_arm"), leaf("head")],
+        };
+        let (cem, ok) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "snow_golem");
+        assert!(ok);
+        let Target::Part(name, _) = &cem.animations[0].0 else { panic!("a part target") };
+        assert!(name.starts_with("cem#"), "{name}");
     }
 }

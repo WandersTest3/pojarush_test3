@@ -1409,6 +1409,13 @@ fn render_visible(
     let overlay = u32::from(red_overlay(m));
     let s = anim::state(m, alpha);
     let (model_key, mut texture) = body(m);
+    let rule_index = super::cem::rule_index(
+        &m.kind.id,
+        m.id,
+        m.position.y.floor() as i32,
+        m.is_baby(),
+        m.custom_name.as_deref(),
+    );
     if !avatar(m) {
         let subject = crate::random_entities::Subject {
             seed: u64::from(m.id),
@@ -1424,7 +1431,7 @@ fn render_visible(
     let layered = m.kind.layer(&model_key).cloned();
     let custom = match &layered {
         None => super::cem::get(&m.kind.id, &m.kind.model),
-        Some(l) => super::cem::layer_id(&model_key).and_then(|id| super::cem::get(&id, l)),
+        Some(l) => super::cem::layer_id(&m.kind.id, &model_key).and_then(|id| super::cem::get(&id, l)),
     };
     let model = match (&custom, &layered) {
         (Some((c, _)), _) => c.clone(),
@@ -1434,11 +1441,20 @@ fn render_visible(
     let custom = custom.map(|(_, cem)| cem);
     let mut poses = Poses::new(&model);
     anim::setup(m, &s, &mut poses, &data.animations);
+    let cem_inputs = cem_inputs(m, &s, rule_index);
     if let Some(cem) = &custom {
         if let Some(t) = &cem.texture {
             texture.clone_from(t);
         }
-        cem.animate(&cem_inputs(m, &s), &mut poses);
+        cem.animate(&cem_inputs, &mut poses);
+        let at = std::sync::Arc::as_ptr(&model) as usize;
+        CEM_POSES.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.len() > 4096 {
+                c.clear();
+            }
+            c.insert(m.id, (at, poses.clone()));
+        });
     }
     // Entity Texture Features: `<texture>_blink` (and `_blink2`, half shut) for a few
     // ticks every few seconds, `<texture>_e` drawn again at full brightness.
@@ -1509,7 +1525,7 @@ fn render_visible(
         // A layer with a jem of its own (Fresh Animations' `sheep_wool`): its model and
         // animations, so it moves with the body's custom model.
         let layer_cem = vanilla_part.as_ref().and_then(|p| {
-            super::cem::layer_id(&layer.model).and_then(|id| super::cem::get(&id, p))
+            super::cem::layer_id(&m.kind.id, &layer.model).and_then(|id| super::cem::get(&id, p))
         });
         let Some(part) = (if same_model {
             Some(model.clone())
@@ -1527,7 +1543,7 @@ fn render_visible(
             layer_poses.reset(&part);
             anim::setup(m, &s, &mut layer_poses, &data.animations);
             if let Some((_, cem)) = &layer_cem {
-                cem.animate(&cem_inputs(m, &s), &mut layer_poses);
+                cem.animate(&cem_inputs, &mut layer_poses);
             }
         }
         if !same_model
@@ -1578,8 +1594,14 @@ fn render_visible(
         && let Some(part) = m.kind.layer(model)
         && let Some([u0, v0, u1, v1]) = atlas(texture)
     {
+        // The charge's own jem (Fresh Animations' `creeper_charge`) moves with the body's.
+        let swirl_cem = super::cem::layer_id(&m.kind.id, model).and_then(|id| super::cem::get(&id, part));
+        let part = swirl_cem.as_ref().map_or(part, |(custom, _)| custom);
         layer_poses.reset(part);
         anim::setup(m, &s, &mut layer_poses, &data.animations);
+        if let Some((_, cem)) = &swirl_cem {
+            cem.animate(&cem_inputs, &mut layer_poses);
+        }
         // `RenderTypes.energySwirl`'s texture offset, as the sprite-local UV.
         let (du, dv) = (x_offset % 1.0, s.age * 0.01 % 1.0);
         let start = out.len();
@@ -1647,42 +1669,44 @@ fn etf_blink(m: &Mob, age: f32, texture: &str, atlas: &impl Fn(&str) -> Option<[
 }
 
 /// The parameters CEM animations read for `m` this frame.
-fn cem_inputs(m: &Mob, s: &anim::State) -> super::cem::Inputs {
+fn cem_inputs(m: &Mob, s: &anim::State, rule_index: usize) -> super::cem::Inputs {
     use super::cem::Param as P;
-    let mut v = [0.0f32; 40];
-    let b = |x: bool| if x { 1.0 } else { 0.0 };
-    v[P::LimbSwing as usize] = s.pos;
-    v[P::LimbSpeed as usize] = s.speed;
-    v[P::Age as usize] = s.age;
-    v[P::HeadPitch as usize] = s.x_rot;
-    v[P::HeadYaw as usize] = s.y_rot;
-    v[P::Health as usize] = m.health;
-    v[P::MaxHealth as usize] = m.kind.max_health;
-    v[P::HurtTime as usize] = m.hurt_time as f32;
-    v[P::DeathTime as usize] = m.death_time as f32;
-    v[P::SwingProgress as usize] = s.swing;
-    v[P::PosX as usize] = m.position.x as f32;
-    v[P::PosY as usize] = m.position.y as f32;
-    v[P::PosZ as usize] = m.position.z as f32;
-    v[P::RotX as usize] = m.head_pitch;
-    v[P::RotY as usize] = m.body_yaw;
-    v[P::Id as usize] = m.id as f32;
-    v[P::FrameTime as usize] = 1.0 / 60.0;
-    v[P::Time as usize] = s.age;
-    v[P::IsChild as usize] = b(s.baby);
-    v[P::IsOnGround as usize] = b(m.on_ground);
-    v[P::IsAlive as usize] = b(m.alive());
-    v[P::IsHurt as usize] = b(m.hurt_time > 0);
-    v[P::IsInWater as usize] = b(m.fluids.in_water);
-    v[P::IsInvisible as usize] = b(m.invisible);
-    v[P::IsBurning as usize] = b(m.is_on_fire());
-    v[P::IsRiding as usize] = b(m.extra.mount.is_some());
-    v[P::IsRidden as usize] = b(m.extra.rider.is_some());
-    v[P::IsSitting as usize] = b(m.extra.sitting);
-    v[P::IsTamed as usize] = b(m.extra.tame);
-    v[P::IsAggressive as usize] = b(m.ai.aggressive);
-    v[P::IsInLava as usize] = b(m.fluids.in_lava);
-    super::cem::Inputs { values: v, id: m.id }
+    let mut i = super::cem::Inputs::new(m.id);
+    i.set(P::LimbSwing, s.pos);
+    i.set(P::LimbSpeed, s.speed);
+    i.set(P::Age, s.age);
+    i.set(P::HeadPitch, s.x_rot);
+    i.set(P::HeadYaw, s.y_rot);
+    i.set(P::Health, m.health);
+    i.set(P::MaxHealth, m.kind.max_health);
+    i.set(P::HurtTime, m.hurt_time as f32);
+    i.set(P::DeathTime, m.death_time as f32);
+    i.set(P::SwingProgress, s.swing);
+    i.set(P::PosX, m.position.x as f32);
+    i.set(P::PosY, m.position.y as f32);
+    i.set(P::PosZ, m.position.z as f32);
+    i.set(P::RotX, m.head_pitch);
+    i.set(P::RotY, m.body_yaw);
+    i.set(P::Id, m.id as f32);
+    i.set(P::RuleIndex, rule_index as f32);
+    i.flag(P::IsChild, s.baby);
+    i.flag(P::IsOnGround, m.on_ground);
+    i.flag(P::IsAlive, m.alive());
+    i.flag(P::IsHurt, m.hurt_time > 0);
+    i.flag(P::IsInWater, m.fluids.in_water);
+    i.flag(P::IsWet, m.fluids.in_water);
+    i.flag(P::IsInvisible, m.invisible);
+    i.flag(P::IsBurning, m.is_on_fire());
+    i.flag(P::IsRiding, m.extra.mount.is_some());
+    i.flag(P::IsRidden, m.extra.rider.is_some());
+    i.flag(P::IsSitting, m.extra.sitting);
+    i.flag(P::IsTamed, m.extra.tame);
+    i.flag(P::IsAggressive, m.ai.aggressive);
+    i.flag(P::IsInLava, m.fluids.in_lava);
+    i.flag(P::IsGlowing, m.glowing);
+    i.flag(P::IsSneaking, m.extra.crouching);
+    i.flag(P::IsSprinting, m.extra.sprinting);
+    i
 }
 
 pub fn render_single(
@@ -1814,14 +1838,35 @@ pub fn part_transform(
     let base = base_transform(m, alpha, camera);
     let s = anim::state(m, alpha);
     let (model_key, _) = body(m);
-    let model = m
-        .kind
-        .layer(&model_key)
-        .cloned()
-        .unwrap_or_else(|| m.kind.model.clone());
+    let layered = m.kind.layer(&model_key).cloned();
+    let custom = match &layered {
+        None => super::cem::get(&m.kind.id, &m.kind.model),
+        Some(l) => super::cem::layer_id(&m.kind.id, &model_key).and_then(|id| super::cem::get(&id, l)),
+    };
+    let model = match (&custom, &layered) {
+        (Some((c, _)), _) => c.clone(),
+        (None, Some(l)) => l.clone(),
+        (None, None) => m.kind.model.clone(),
+    };
     let mut poses = Poses::new(&model);
     anim::setup(m, &s, &mut poses, &data.animations);
+    if custom.is_some()
+        && let Some(drawn) = CEM_POSES.with(|c| {
+            c.borrow()
+                .get(&m.id)
+                .filter(|(at, _)| *at == std::sync::Arc::as_ptr(&model) as usize)
+                .map(|(_, p)| p.clone())
+        })
+    {
+        poses = drawn;
+    }
     part_matrix(&model, base, &poses, part, 0.0)
+}
+thread_local! {
+    /// Each mob's last custom-model poses, after its animations ran for the body: layers
+    /// worn on a part (the snow golem's pumpkin) follow the animated part.
+    static CEM_POSES: std::cell::RefCell<std::collections::HashMap<u32, (usize, Poses)>> =
+        std::cell::RefCell::default();
 }
 /// `PlayerItemInHandLayer.renderItemHeldToEye` up to the item: the root and
 /// the head with its pitch clamped to -30 to 90 degrees, `translateToHead`

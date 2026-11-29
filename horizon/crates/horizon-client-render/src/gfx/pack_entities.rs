@@ -320,6 +320,7 @@ impl PackEntities {
         spans: &[EntitySpan],
         drawn: [bool; PROGRAMS],
         shadow: Casters,
+        portal_rect: [f32; 4],
         rest: &mut Vec<Vertex>,
     ) {
         self.draws.clear();
@@ -328,42 +329,73 @@ impl PackEntities {
         rest.clear();
         let first = spans.first().map_or(entities.len(), |s| s.start as usize);
         rest.extend_from_slice(&entities[..first.min(entities.len())]);
+        let (mut other, mut portal) = (Vec::new(), Vec::new());
         for (span, range) in runs(entities.len(), spans) {
-            let run = &entities[range];
-            let program = program_of(&span).filter(|_| plain(run));
-            let pack = program.is_some_and(|p| drawn[p]) && !span.hidden;
-            let casts = program.is_some_and(|p| shadow.cast(&span, p));
-            if !pack && !span.hidden {
-                rest.extend_from_slice(run);
-            }
-            let Some(program) = program.filter(|_| (pack || casts) && !run.is_empty()) else {
-                continue;
+            let whole = &entities[range];
+            let split = program_of(&span) == Some(BLOCK) && whole.chunks(4).any(is_portal);
+            let parts: [(&[Vertex], bool); 2] = if split {
+                other.clear();
+                portal.clear();
+                for quad in whole.chunks(4) {
+                    if is_portal(quad) {
+                        portal.extend_from_slice(quad);
+                    } else {
+                        other.extend_from_slice(quad);
+                    }
+                }
+                [(&other, false), (&portal, true)]
+            } else {
+                [(whole, false), (&[], false)]
             };
-            let start = self.scratch.len() as u32;
-            self.scratch.extend_from_slice(run);
-            let (entity_id, block_id) = match program {
-                BLOCK => (0, span.id),
-                _ => (span.id, 0),
-            };
-            let mut bytes = [0u8; SLOT as usize];
-            bytes[0..4].copy_from_slice(&(span.stage as i32).to_le_bytes());
-            bytes[4..8].copy_from_slice(&entity_id.to_le_bytes());
-            bytes[8..12].copy_from_slice(&block_id.to_le_bytes());
-            // The overlay: the layer's low 16 bits (HDR output's tier rides in the high ones).
-            for (i, c) in entity_color(run[0].layer & 0xffff).iter().enumerate() {
-                bytes[16 + 4 * i..20 + 4 * i].copy_from_slice(&c.to_le_bytes());
+            for (run, on_portal) in parts {
+                if run.is_empty() {
+                    continue;
+                }
+                let program = if on_portal {
+                    Some(BLOCK)
+                } else {
+                    program_of(&span).filter(|_| plain(run))
+                };
+                let pack = program.is_some_and(|p| drawn[p]) && !span.hidden;
+                let casts = program.is_some_and(|p| shadow.cast(&span, p));
+                if !pack && !span.hidden {
+                    rest.extend_from_slice(run);
+                }
+                let Some(program) = program.filter(|_| (pack || casts) && !run.is_empty()) else {
+                    continue;
+                };
+                let start = self.scratch.len() as u32;
+                self.scratch.extend_from_slice(run);
+                if on_portal {
+                    as_portal_texture(&mut self.scratch[start as usize..], portal_rect);
+                }
+                let (entity_id, block_id) = match program {
+                    BLOCK => (0, span.id),
+                    _ => (span.id, 0),
+                };
+                let mut bytes = [0u8; SLOT as usize];
+                bytes[0..4].copy_from_slice(&(span.stage as i32).to_le_bytes());
+                bytes[4..8].copy_from_slice(&entity_id.to_le_bytes());
+                bytes[8..12].copy_from_slice(&block_id.to_le_bytes());
+                // The overlay: the layer's low 16 bits (HDR output's tier rides in the high ones).
+                for (i, c) in entity_color(self.scratch[start as usize].layer & 0xffff)
+                    .iter()
+                    .enumerate()
+                {
+                    bytes[16 + 4 * i..20 + 4 * i].copy_from_slice(&c.to_le_bytes());
+                }
+                self.uniforms.extend_from_slice(&bytes);
+                self.uniforms
+                    .resize(self.uniforms.len() + (self.stride - SLOT) as usize, 0);
+                self.draws.push(Draw {
+                    base: start,
+                    quads: run.len() as u32 / 4,
+                    program,
+                    pack,
+                    shadow: casts,
+                    slot: self.draws.len() as u32,
+                });
             }
-            self.uniforms.extend_from_slice(&bytes);
-            self.uniforms
-                .resize(self.uniforms.len() + (self.stride - SLOT) as usize, 0);
-            self.draws.push(Draw {
-                base: start,
-                quads: run.len() as u32 / 4,
-                program,
-                pack,
-                shadow: casts,
-                slot: self.draws.len() as u32,
-            });
         }
         if self.draws.is_empty() {
             return;
@@ -412,6 +444,25 @@ fn plain(run: &[Vertex]) -> bool {
     run.iter()
         .step_by(4)
         .all(|v| !matches!(v.layer & 0xffff, 2 | 4 | 6 | 9 | 10 | 11 | 12 | 34))
+}
+
+/// Whether a quad is an End portal or gateway face (entity.wgsl's layers 9 and 10).
+fn is_portal(quad: &[Vertex]) -> bool {
+    matches!(quad[0].layer & 0xffff, 9 | 10)
+}
+
+/// End portal faces for a pack's `gbuffers_block`: each face textured with the whole of
+/// `end_portal.png` (`rect`, its place in the shared atlas), white, at full light; the pack tells
+/// the portal by its `blockEntityId`.
+fn as_portal_texture(run: &mut [Vertex], rect: [f32; 4]) {
+    const CORNERS: [[f32; 2]; 4] = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
+    for (i, v) in run.iter_mut().enumerate() {
+        let [u, w] = CORNERS[i % 4];
+        v.uv = [rect[0] + u * rect[2], rect[1] + w * rect[3]];
+        v.layer = 0;
+        v.color = 0xFFFF_FFFF;
+        v.light = 0x0000_F0F0;
+    }
 }
 
 /// The programs of entity runs, in the order they draw.
@@ -521,5 +572,19 @@ mod tests {
         };
         assert!(!some.cast(&spans[0], ENTITY) && some.cast(&player, ENTITY));
         assert!(!some.cast(&spans[2], BLOCK) && some.cast(&lit, BLOCK));
+    }
+
+    #[test]
+    fn end_portal_faces_take_the_portal_texture() {
+        let mut run = [Vertex {
+            layer: 9,
+            light: 0,
+            ..bytemuck::Zeroable::zeroed()
+        }; 4];
+        assert!(is_portal(&run));
+        as_portal_texture(&mut run, [0.5, 0.25, 0.125, 0.0625]);
+        assert_eq!(run.map(|v| v.uv), [[0.5, 0.25], [0.5, 0.3125], [0.625, 0.3125], [0.625, 0.25]]);
+        assert!(run.iter().all(|v| v.layer == 0 && v.light == 0xF0F0 && v.color == u32::MAX));
+        assert!(!is_portal(&run));
     }
 }

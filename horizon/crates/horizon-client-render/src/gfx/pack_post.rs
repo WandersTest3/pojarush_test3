@@ -259,6 +259,8 @@ struct Sky {
     geometry: PackSky,
     basic: Option<Pass>,
     textured: Option<Pass>,
+    /// The pack's `sun`, `moon` and `stars`.
+    parts: horizon_shaders::SkyParts,
 }
 
 /// Entities, block entities, translucent entity parts and particles a pack draws
@@ -336,6 +338,17 @@ struct Gpu {
     /// `clear_texture`; without it images are cleared by copying zeros.
     clear: bool,
     adapter_formats: bool,
+}
+
+/// Android's buffer formats (32-bit float buffers as halves), or `HORIZON_MOBILE_FORMATS=1` to
+/// try them elsewhere (dev only), which also leaves 32-bit floats unfiltered.
+pub(crate) fn mobile_formats() -> bool {
+    cfg!(target_os = "android") || std::env::var("HORIZON_MOBILE_FORMATS").as_deref() == Ok("1")
+}
+
+/// Whether terrain programs read `mc_Entity`'s table from a storage buffer on this device.
+pub(super) fn reads_block_ids(adapter: &wgpu::Adapter, features: wgpu::Features) -> bool {
+    Gpu::of(adapter, features).vertex_storage
 }
 
 impl Gpu {
@@ -1683,6 +1696,10 @@ fn build_pass(
                 cull_mode: geometry
                     .filter(|g| g.cull && !is_shadow && p.geometry_triangles == 0)
                     .map(|_| wgpu::Face::Back),
+                unclipped_depth: is_shadow
+                    && device
+                        .features()
+                        .contains(wgpu::Features::DEPTH_CLIP_CONTROL),
                 ..Default::default()
             },
             depth_stencil: geometry.map(|g| wgpu::DepthStencilState {
@@ -1925,7 +1942,7 @@ impl PackPost {
         let features = device.features();
         let mut formats: [wgpu::TextureFormat; BUFFERS] =
             std::array::from_fn(|i| texture_format(post.config.buffers[i].format, features));
-        if cfg!(target_os = "android") {
+        if mobile_formats() {
             for f in &mut formats {
                 if *f == wgpu::TextureFormat::Rgba32Float {
                     *f = wgpu::TextureFormat::Rgba16Float;
@@ -2151,6 +2168,7 @@ impl PackPost {
             .shadow_water
             .zip(terrain_geometry.as_ref())
             .and_then(|(p, g)| build(p, Some(g)));
+        let sky_parts = post.sky_parts;
         let (mut hides_sky, mut hides_celestial) =
             (post.sky.is_some(), post.sky_textured.is_some());
         // A sky program that writes no buffer (`void main() { discard; }`) means the pack draws
@@ -2181,6 +2199,7 @@ impl PackPost {
                 geometry,
                 basic,
                 textured,
+                parts: sky_parts,
             }
         });
         let sky = sky.filter(|s| s.basic.is_some() || s.textured.is_some());
@@ -2189,6 +2208,9 @@ impl PackPost {
         }
         if sky.as_ref().and_then(|s| s.textured.as_ref()).is_none() && !silent_celestial {
             hides_celestial = false;
+        }
+        if !sky_parts.sun && !sky_parts.moon {
+            hides_celestial = true;
         }
         let programs = [
             post.entities,
@@ -2236,7 +2258,7 @@ impl PackPost {
             ids: None,
             cull: false,
         });
-        let hides_clouds = post.clouds.is_some() && cloud_geometry.is_some();
+        let hides_clouds = (post.clouds.is_some() && cloud_geometry.is_some()) || post.clouds_off;
         let weather_geometry = world.weather.then(|| Geometry {
             buffers: &entity_buffers,
             table: None,
@@ -2268,6 +2290,7 @@ impl PackPost {
             });
         let clouds = post
             .clouds
+            .filter(|_| !post.clouds_off)
             .zip(cloud_geometry.as_ref())
             .and_then(|(p, g)| build(p, Some(g)));
         // Developers' aid: `HORIZON_SHADER_PACK_SKIP=composite,final` leaves programs out.
@@ -3054,7 +3077,13 @@ impl PackPost {
         }
         let passes = [&sky.basic, &sky.textured];
         let mut open: Option<(wgpu::RenderPass<'_>, usize)> = None;
-        for part in parts {
+        let kept = sky.parts;
+        for part in parts.into_iter().filter(|p| match p.stage {
+            "SUN" => kept.sun,
+            "MOON" => kept.moon,
+            "STARS" => kept.stars,
+            _ => true,
+        }) {
             let i = usize::from(part.textured);
             let (Some(pass), Some(group)) = (passes[i], &groups[i]) else {
                 continue;
@@ -3190,6 +3219,7 @@ impl PackPost {
         queue: &wgpu::Queue,
         entities: &[super::Vertex],
         spans: &[super::pack_draw::EntitySpan],
+        portal_rect: [f32; 4],
         rest: &mut Vec<super::Vertex>,
     ) {
         let shadow = self.shadow_casters();
@@ -3207,6 +3237,7 @@ impl PackPost {
             spans,
             drawn,
             shadow,
+            portal_rect,
             rest,
         );
     }
@@ -3842,8 +3873,8 @@ impl PackPost {
         shadow.interval.to_bits().hash(&mut hasher);
         shadow.sun_path_rotation.to_bits().hash(&mut hasher);
         shadow.fov.map(|f| f.to_bits()).hash(&mut hasher);
-        shadow.near.to_bits().hash(&mut hasher);
-        shadow.far.to_bits().hash(&mut hasher);
+        shadow.near.map(f32::to_bits).hash(&mut hasher);
+        shadow.far.map(f32::to_bits).hash(&mut hasher);
         for hf in &shadow.hardware_filtering {
             hf.hash(&mut hasher);
         }

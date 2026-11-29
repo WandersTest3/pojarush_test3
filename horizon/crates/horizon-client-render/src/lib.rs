@@ -19,6 +19,7 @@ pub mod chunk;
 pub mod chunk_map;
 pub mod clouds;
 pub mod ctm;
+pub mod fusion;
 pub mod custom_sky;
 pub mod random_entities;
 pub mod collisions;

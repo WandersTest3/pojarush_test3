@@ -154,11 +154,12 @@ impl Pack {
         let text = String::from_utf8_lossy(&bytes);
         let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
         let source = !path.ends_with(".properties") && !path.ends_with(".lang");
-        Some(if source && !self.chosen.is_empty() {
+        let text = if source && !self.chosen.is_empty() {
             crate::options::apply(text, &self.chosen)
         } else {
             text.to_owned()
-        })
+        };
+        Some(crate::compat::patch(path, text))
     }
 
     pub fn exists(&self, path: &str) -> bool {
