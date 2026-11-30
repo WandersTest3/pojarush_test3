@@ -1,0 +1,225 @@
+package com.wanderstest3.pojarush.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wanderstest3.pojarush.R
+import com.wanderstest3.pojarush.horizon.HorizonManager
+import kotlinx.coroutines.delay
+
+object Donation {
+    const val PIX_URL = "https://pixgg.com/Wanders_Test3"
+    const val PAYPAL_EMAIL = "leozingameplay2139@gmail.com"
+
+    private const val PREFS = "pojarush_donation"
+    private const val ELAPSED = "elapsed_ms"
+    private const val STAGE = "stage"
+    private const val BUTTON = "button_visible"
+
+    const val STAGE_FIRST = 0
+    const val STAGE_SECOND = 1
+    const val STAGE_DONE = 2
+
+    private const val FIRST_MS = 3 * 60 * 1000L
+    private const val SECOND_MS = 5 * 60 * 1000L
+
+    fun targetMs(stage: Int): Long = if (stage == STAGE_FIRST) FIRST_MS else SECOND_MS
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun elapsed(context: Context): Long = prefs(context).getLong(ELAPSED, 0L)
+    fun setElapsed(context: Context, value: Long) = prefs(context).edit().putLong(ELAPSED, value).apply()
+    fun stage(context: Context): Int = prefs(context).getInt(STAGE, STAGE_FIRST)
+    fun setStage(context: Context, value: Int) = prefs(context).edit().putInt(STAGE, value).apply()
+    fun buttonVisible(context: Context): Boolean = prefs(context).getBoolean(BUTTON, false)
+    fun showButton(context: Context) = prefs(context).edit().putBoolean(BUTTON, true).apply()
+
+    fun openPix(context: Context) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PIX_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    fun copyEmail(context: Context) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("PayPal", PAYPAL_EMAIL))
+        Toast.makeText(context, R.string.donation_copied, Toast.LENGTH_SHORT).show()
+    }
+}
+
+private enum class DonationStep { Prompt, Methods, PayPal }
+
+@Composable
+fun DonationHost(buttonModifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var resumed by remember { mutableStateOf(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { resumed = false }
+    val state by HorizonManager.state.collectAsStateWithLifecycle()
+    val busy = state is HorizonManager.State.Running
+
+    var stage by remember { mutableStateOf(Donation.stage(context)) }
+    var buttonVisible by remember { mutableStateOf(Donation.buttonVisible(context)) }
+    var step by remember { mutableStateOf<DonationStep?>(null) }
+    var automatic by remember { mutableStateOf(false) }
+
+    LaunchedEffect(resumed, busy, step, stage) {
+        if (!resumed || busy || step != null || stage >= Donation.STAGE_DONE) return@LaunchedEffect
+        var elapsed = Donation.elapsed(context)
+        val target = Donation.targetMs(stage)
+        while (elapsed < target) {
+            delay(1000)
+            elapsed += 1000
+            Donation.setElapsed(context, elapsed)
+        }
+        Donation.showButton(context)
+        buttonVisible = true
+        automatic = true
+        step = DonationStep.Prompt
+    }
+
+    fun finishAutomatic() {
+        if (stage < Donation.STAGE_DONE) {
+            Donation.setStage(context, Donation.STAGE_DONE)
+            stage = Donation.STAGE_DONE
+        }
+    }
+
+    if (buttonVisible && step == null) {
+        Box(
+            modifier = buttonModifier.padding(top = 4.dp)
+                .size(36.dp)
+                .liquidGlass(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(12.dp))
+                .clickable {
+                    automatic = false
+                    step = DonationStep.Prompt
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text("$", color = Color(0xFF58D68D), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        }
+    }
+
+    val current = step ?: return
+    val askLater = automatic && stage == Donation.STAGE_FIRST
+
+    fun decline() {
+        if (automatic) finishAutomatic()
+        step = null
+    }
+
+    when (current) {
+        DonationStep.Prompt -> AlertDialog(
+            onDismissRequest = { decline() },
+            properties = DialogProperties(dismissOnClickOutside = false),
+            title = { Text(stringResource(R.string.donation_title)) },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.donation_message))
+                    Text(stringResource(R.string.donation_question), fontWeight = FontWeight.Bold)
+                    Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                        if (automatic) finishAutomatic()
+                        step = DonationStep.Methods
+                    }) { Text(stringResource(R.string.donation_yes)) }
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { decline() }) { Text(stringResource(R.string.donation_no)) }
+                    if (askLater) {
+                        TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                            Donation.setElapsed(context, 0L)
+                            Donation.setStage(context, Donation.STAGE_SECOND)
+                            stage = Donation.STAGE_SECOND
+                            step = null
+                        }) { Text(stringResource(R.string.donation_later)) }
+                    }
+                }
+            },
+            confirmButton = {},
+        )
+        DonationStep.Methods -> AlertDialog(
+            onDismissRequest = { step = null },
+            title = { Text(stringResource(R.string.donation_methods_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                        Donation.openPix(context)
+                        step = null
+                    }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.donation_pix), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.donation_pix_desc), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Button(modifier = Modifier.fillMaxWidth(), onClick = { step = DonationStep.PayPal }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.donation_paypal), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.donation_paypal_desc), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { step = null }) { Text(stringResource(R.string.donation_close)) } },
+        )
+        DonationStep.PayPal -> AlertDialog(
+            onDismissRequest = { step = null },
+            title = { Text(stringResource(R.string.donation_paypal)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.donation_paypal_hint))
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .clickable { Donation.copyEmail(context) }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(Donation.PAYPAL_EMAIL, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    }
+                    Button(modifier = Modifier.fillMaxWidth(), onClick = { Donation.copyEmail(context) }) { Text(stringResource(R.string.donation_copy)) }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { step = DonationStep.Methods }) { Text(stringResource(R.string.donation_back)) } },
+        )
+    }
+}

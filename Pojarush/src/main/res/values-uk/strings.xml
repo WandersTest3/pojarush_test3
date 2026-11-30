@@ -175,4 +175,20 @@
     <string name="menu_music_choose">Вибрати музику (MP3)</string>
     <string name="menu_music_volume">Гучність музики</string>
     <string name="overlay_close_game_confirm">Закрити гру? Незбережений прогрес цієї сесії може бути втрачено.</string>
+    <string name="donation_title">Підтримайте проєкт</string>
+    <string name="donation_message">Pojarush робить одна людина: я, Wanders_Test3. Якщо вам подобається лаунчер, будь ласка, допоможіть проєкту продовжувати розвиватися.</string>
+    <string name="donation_question">Хочете зробити пожертву?</string>
+    <string name="donation_yes">Так</string>
+    <string name="donation_no">Ні</string>
+    <string name="donation_later">Дайте мені спочатку ще трохи потестувати лаунчер</string>
+    <string name="donation_methods_title">Виберіть спосіб пожертви</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">Бразильська система (найкраща)</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">Універсальна система</string>
+    <string name="donation_paypal_hint">Скопіюйте адресу пошти цього облікового запису PayPal і надішліть пожертву на неї:</string>
+    <string name="donation_copy">Копіювати адресу</string>
+    <string name="donation_copied">Адресу скопійовано</string>
+    <string name="donation_close">Закрити</string>
+    <string name="donation_back">Назад</string>
 </resources>

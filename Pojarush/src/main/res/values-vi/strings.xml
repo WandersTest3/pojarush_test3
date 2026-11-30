@@ -175,4 +175,20 @@
     <string name="menu_music_choose">Chọn nhạc (MP3)</string>
     <string name="menu_music_volume">Âm lượng nhạc</string>
     <string name="overlay_close_game_confirm">Đóng trò chơi? Tiến trình chưa lưu của phiên này có thể bị mất.</string>
+    <string name="donation_title">Ủng hộ dự án</string>
+    <string name="donation_message">Pojarush chỉ do một người làm: tôi, Wanders_Test3. Nếu bạn thích launcher, hãy cân nhắc đóng góp để dự án tiếp tục phát triển.</string>
+    <string name="donation_question">Bạn có muốn quyên góp không?</string>
+    <string name="donation_yes">Có</string>
+    <string name="donation_no">Không</string>
+    <string name="donation_later">Cho tôi thử launcher thêm một chút trước</string>
+    <string name="donation_methods_title">Chọn phương thức quyên góp</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">Hệ thống của Brazil (tốt nhất)</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">Hệ thống toàn cầu</string>
+    <string name="donation_paypal_hint">Hãy sao chép e-mail của tài khoản PayPal này và gửi khoản quyên góp đến đó:</string>
+    <string name="donation_copy">Sao chép e-mail</string>
+    <string name="donation_copied">Đã sao chép e-mail</string>
+    <string name="donation_close">Đóng</string>
+    <string name="donation_back">Quay lại</string>
 </resources>

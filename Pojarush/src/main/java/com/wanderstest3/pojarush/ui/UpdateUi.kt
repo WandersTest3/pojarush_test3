@@ -45,6 +45,23 @@ object Updates {
 
     val CHANGELOG = listOf(
         Entry(
+            "1.11.43",
+            listOf(
+                "Shader packs: terrain beyond the shadow projection's depth range casts shadows again (mountains no longer leave lit patches in their own shadow, as with Chocapic13).",
+                "Connected textures: with a shader pack, translucent overlays (snow over the dirt under snowy grass) draw as cutout and no longer tint the whole block.",
+                "Stun Slam: the breaker's hit and the mace's hit now land on consecutive game ticks at any frame rate.",
+                "Controls: a held key button (such as an imported E) no longer presses its key again when a screen opens, so the inventory stays open.",
+                "Donation window after 3 minutes in the launcher menu, with Pix and PayPal.",
+            ),
+            listOf(
+                "Shader packs: o terreno além da profundidade da projeção de sombras volta a projetar sombra (montanhas não deixam mais partes iluminadas dentro da própria sombra, como na Chocapic13).",
+                "Blocos conectados: com shader pack, os overlays translúcidos (a neve sobre a terra debaixo da grama com neve) são desenhados como recorte e não tingem mais o bloco inteiro.",
+                "Stun Slam: o golpe do machado e o da maça agora caem em ticks seguidos em qualquer taxa de quadros.",
+                "Controles: um botão de tecla segurado (como um E importado) não aperta a tecla de novo quando uma tela abre, então o inventário continua aberto.",
+                "Janela de doação após 3 minutos no menu do launcher, com Pix e PayPal.",
+            ),
+        ),
+        Entry(
             "1.11.36",
             listOf(
                 "Fixed the game not starting with content mods installed (\"table state identities differ\"): blocks whose template has no state properties now get their own properties in the block registry.",

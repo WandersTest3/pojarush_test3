@@ -4323,12 +4323,7 @@ impl Renderer {
             let radius = v
                 .distance
                 .map_or(radius, |d| radius.min((d / 16.0).ceil() as i32));
-            let light = light_frustum(
-                v.cull,
-                self.device
-                    .features()
-                    .contains(wgpu::Features::DEPTH_CLIP_CONTROL),
-            );
+            let light = light_frustum(v.cull);
             crate::spans::time("shadow visibility", || {
                 // Within the unculled distance every section, then those in the light's box.
                 if let Some(d) = v.unculled {
@@ -6198,15 +6193,24 @@ fn facing_runs(sides: &Sides, eye: Option<Vec3>, origin: [f32; 3], mut draw: imp
         None => {}
     }
 }
-/// What a shader pack's shadow camera draws (`cull`: its view-projection, wgpu depth). With depth
-/// clamping, also everything between the light and the camera's near plane, drawn at that plane:
-/// with the sun low, terrain farther along its rays than the near plane still casts its shadow.
-fn light_frustum(cull: Mat4, clamped: bool) -> Frustum {
-    let mut planes = frustum(cull);
-    if clamped {
-        planes[4] = Vec4::W;
+/// How far past the sides of the shadow projection a section is still drawn, in its clip space.
+/// A pack's shadow vertex program bends the map after the projection: Chocapic13's distortion
+/// pulls terrain up to 1.13 of the projection's half-width back inside the map.
+const SHADOW_CULL_MARGIN: f32 = 1.25;
+
+/// What a shader pack's shadow camera may draw (`cull`: its view-projection, wgpu depth): within
+/// its sides (widened by `SHADOW_CULL_MARGIN`) at any depth. The pack's shadow vertex program
+/// can rescale depth after the projection (Chocapic13's divides it by 2.5), so terrain past the
+/// projection's near and far planes still lands in the map, as OptiFine and Iris draw it, and
+/// still casts its shadow; the GPU clips what really falls outside. With depth clamping, what
+/// lies between the light and the near plane is drawn at that plane.
+fn light_frustum(cull: Mat4) -> Frustum {
+    let r = |i| cull.row(i);
+    let edge = r(3) * SHADOW_CULL_MARGIN;
+    let sides = [edge + r(0), edge - r(0), edge + r(1), edge - r(1)].map(|p| p / p.truncate().length());
+    Frustum {
+        planes: [sides[0], sides[1], sides[2], sides[3], Vec4::W, Vec4::W],
     }
-    Frustum { planes }
 }
 
 fn frustum(m: Mat4) -> [Vec4; 6] {
@@ -6224,6 +6228,27 @@ fn frustum(m: Mat4) -> [Vec4; 6] {
 
 #[cfg(test)]
 mod tests {
+    /// Chocapic13's shadow pass divides depth by 2.5 and pulls the edges of the map inward:
+    /// terrain past the projection's depth planes, or a little past its sides, still casts.
+    #[test]
+    fn shadow_culling_keeps_what_a_pack_can_still_draw() {
+        use glam::{Mat4, Vec3, Vec4};
+        let gl = Mat4::orthographic_rh_gl(-10.0, 10.0, -10.0, 10.0, -5.0, 5.0);
+        let depth = Mat4::from_cols(
+            Vec4::X,
+            Vec4::Y,
+            Vec4::new(0.0, 0.0, 0.5, 0.0),
+            Vec4::new(0.0, 0.0, 0.5, 1.0),
+        );
+        let light = super::light_frustum(depth * gl);
+        let unit = |x: f32, z: f32| light.intersects(Vec3::new(x, 0.0, z), Vec3::new(x + 1.0, 1.0, z + 1.0));
+        assert!(unit(0.0, 0.0));
+        assert!(unit(0.0, -40.0), "beyond the far plane");
+        assert!(unit(0.0, 40.0), "beyond the near plane");
+        assert!(unit(11.0, 0.0), "within the margin past a side");
+        assert!(!unit(14.0, 0.0));
+        assert!(!unit(-15.0, 0.0));
+    }
     #[test]
     fn drawable_size_skips_minimized_and_oversized_windows() {
         use super::drawable_size;

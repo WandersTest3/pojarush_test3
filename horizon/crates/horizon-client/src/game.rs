@@ -1980,6 +1980,9 @@ struct Game<'a> {
     /// the attack strength tickers the hand reads.
     clicks: horizon_client::first_person::Clicks,
     attack_clicks: u32,
+    /// A Stun Slam's second hit (`slam` control command): the slot that attacks on the tick
+    /// after the first slot's attack.
+    slam_next: Option<usize>,
     hand_strength: horizon_client::attack_strength::AttackStrength,
     settings: Settings,
     tutorial: tutorial::Tutorial,
@@ -6310,6 +6313,7 @@ impl Game<'_> {
         // ticks before any entity, so what they drop or spawn (dispensed
         // items, popped crops) moves on the tick it appears, as in vanilla.
         horizon_client::spans::time("tick_local_hand", || self.tick_local_hand())?;
+        self.slam_second_hit()?;
         horizon_client::spans::time("postprocess_chunks", || self.postprocess_chunks())?;
         if running {
             horizon_client::spans::time("tick_blocks", || self.tick_blocks())?;
@@ -15364,6 +15368,7 @@ impl<'a> Game<'a> {
             hands_replaced: [false; 2],
             clicks: Default::default(),
             attack_clicks: 0,
+            slam_next: None,
             hand_strength: Default::default(),
             settings,
             tutorial,

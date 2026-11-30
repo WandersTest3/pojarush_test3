@@ -175,4 +175,20 @@
     <string name="menu_music_choose">Elegir música (MP3)</string>
     <string name="menu_music_volume">Volumen de la música</string>
     <string name="overlay_close_game_confirm">¿Cerrar el juego? Puede perderse el progreso no guardado de esta sesión.</string>
+    <string name="donation_title">Apoya el proyecto</string>
+    <string name="donation_message">Pojarush lo hace una sola persona: yo, Wanders_Test3. Si te gusta el launcher, considera colaborar para que el proyecto continúe.</string>
+    <string name="donation_question">¿Quieres donar?</string>
+    <string name="donation_yes">Sí</string>
+    <string name="donation_no">No</string>
+    <string name="donation_later">Déjame probar el launcher un poco más antes</string>
+    <string name="donation_methods_title">Elige tu método de donación</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">Sistema brasileño (el mejor)</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">Sistema universal</string>
+    <string name="donation_paypal_hint">Copia el correo de esta cuenta de PayPal y envía tu donación a él:</string>
+    <string name="donation_copy">Copiar correo</string>
+    <string name="donation_copied">Correo copiado</string>
+    <string name="donation_close">Cerrar</string>
+    <string name="donation_back">Volver</string>
 </resources>

@@ -458,7 +458,15 @@ class ControlsView(
             role is Role.Btn && role.index < layout.buttons.size && !layout.buttons[role.index].spam &&
                 layout.buttons[role.index].press.any { it is Action.Key && it.code != KeyEvent.KEYCODE_ESCAPE }
         }.mapValues { it.value as Role.Btn }
-        releaseAll()
+        val holdingKeys = HashMap<Int, Int>()
+        holding.values.forEach { role ->
+            layout.buttons[role.index].press.forEach { a ->
+                if (a is Action.Key && a.code != KeyEvent.KEYCODE_ESCAPE && heldKeys.containsKey(a.code)) {
+                    holdingKeys[a.code] = (holdingKeys[a.code] ?: 0) + 1
+                }
+            }
+        }
+        releaseAll(holdingKeys.keys)
         keep.forEach { i ->
             toggled[i] = true
             layout.buttons[i].toggle.filter(::isShift).forEach(::down)
@@ -466,8 +474,8 @@ class ControlsView(
         holding.forEach { (id, role) ->
             roles[id] = role
             pressed[role.index]++
-            layout.buttons[role.index].press.filter { it is Action.Key && it.code != KeyEvent.KEYCODE_ESCAPE }.forEach(::down)
         }
+        holdingKeys.forEach { (code, count) -> heldKeys[code] = count }
         if (keep.isNotEmpty() || holding.isNotEmpty()) invalidate()
     }
 
@@ -516,7 +524,7 @@ class ControlsView(
         }
     }
 
-    fun releaseAll() {
+    fun releaseAll(kept: Set<Int> = emptySet()) {
         spamRunners.keys.toList().forEach { i -> layout.buttons.getOrNull(i)?.let { stopSpam(i, it) } ?: stopSpam(i) }
         spamHeld.clear()
         roles.values.forEach { role ->
@@ -540,13 +548,13 @@ class ControlsView(
         toggled.fill(false)
         stickSneak.fill(false)
         val hadInput = heldKeys.isNotEmpty() || heldMouse.any { it > 0 }
-        heldKeys.keys.toList().forEach { host.sendKey(it, false) }
+        heldKeys.keys.filter { it !in kept }.forEach { host.sendKey(it, false) }
         heldKeys.clear()
         for (b in 0..2) { if (heldMouse[b] > 0) mouse(b, false) }
         heldMouse.fill(0)
         scrollRepeats.values.forEach(uiHandler::removeCallbacks)
         scrollRepeats.clear()
-        if (hadInput || captured) HorizonBridge.command("release")
+        if ((hadInput || captured) && kept.isEmpty()) HorizonBridge.command("release")
         for (b in 0..2) mouse(b, false)
         invalidate()
     }
@@ -831,14 +839,7 @@ class ControlsView(
         if (!captured || editMode) return
         val breaker = b.slamBreaker.coerceIn(1, 9)
         val mace = b.slamMace.coerceIn(1, 9)
-        HorizonBridge.command("hotbar $breaker")
-        holdMouse(0, true)
-        uiHandler.postDelayed({ holdMouse(0, false) }, 15)
-        uiHandler.postDelayed({
-            HorizonBridge.command("hotbar $mace")
-            holdMouse(0, true)
-            uiHandler.postDelayed({ holdMouse(0, false) }, 15)
-        }, SLAM_GAP_MS)
+        HorizonBridge.command("slam $breaker $mace")
     }
 
     private fun pressButton(i: Int) {
@@ -972,7 +973,6 @@ class ControlsView(
     }
 
     private companion object {
-        const val SLAM_GAP_MS = 60L
         const val GYRO_PIXELS_PER_RADIAN = 380f
         const val GYRO_DEAD_ZONE = 0.02f
         const val PHYSICAL_LOOK = 1.3f

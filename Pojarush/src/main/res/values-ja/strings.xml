@@ -175,4 +175,20 @@
     <string name="menu_music_choose">音楽を選ぶ (MP3)</string>
     <string name="menu_music_volume">音楽の音量</string>
     <string name="overlay_close_game_confirm">ゲームを閉じますか？このセッションの未保存の進行状況は失われる可能性があります。</string>
+    <string name="donation_title">プロジェクトを支援する</string>
+    <string name="donation_message">Pojarush は私、Wanders_Test3 ひとりで作っています。ランチャーを気に入っていただけたら、プロジェクトを続けられるようご支援をご検討ください。</string>
+    <string name="donation_question">寄付しますか？</string>
+    <string name="donation_yes">はい</string>
+    <string name="donation_no">いいえ</string>
+    <string name="donation_later">先にもう少しランチャーを試させてください</string>
+    <string name="donation_methods_title">寄付の方法を選んでください</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">ブラジルのシステム（おすすめ）</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">世界共通のシステム</string>
+    <string name="donation_paypal_hint">この PayPal アカウントのメールアドレスをコピーして、そこへ寄付を送ってください:</string>
+    <string name="donation_copy">メールをコピー</string>
+    <string name="donation_copied">メールをコピーしました</string>
+    <string name="donation_close">閉じる</string>
+    <string name="donation_back">戻る</string>
 </resources>

@@ -175,4 +175,20 @@
     <string name="menu_music_choose">Müzik seç (MP3)</string>
     <string name="menu_music_volume">Müzik sesi</string>
     <string name="overlay_close_game_confirm">Oyun kapatılsın mı? Bu oturumdaki kaydedilmemiş ilerleme kaybolabilir.</string>
+    <string name="donation_title">Projeyi destekleyin</string>
+    <string name="donation_message">Pojarush tek bir kişi tarafından yapılıyor: ben, Wanders_Test3. Launcher\'ı beğendiyseniz, projenin devam etmesi için katkıda bulunmayı düşünün.</string>
+    <string name="donation_question">Bağış yapmak ister misiniz?</string>
+    <string name="donation_yes">Evet</string>
+    <string name="donation_no">Hayır</string>
+    <string name="donation_later">Önce launcher\'ı biraz daha test etmeme izin ver</string>
+    <string name="donation_methods_title">Bağış yönteminizi seçin</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">Brezilya sistemi (en iyisi)</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">Evrensel sistem</string>
+    <string name="donation_paypal_hint">Bu PayPal hesabının e-postasını kopyalayın ve bağışınızı ona gönderin:</string>
+    <string name="donation_copy">E-postayı kopyala</string>
+    <string name="donation_copied">E-posta kopyalandı</string>
+    <string name="donation_close">Kapat</string>
+    <string name="donation_back">Geri</string>
 </resources>

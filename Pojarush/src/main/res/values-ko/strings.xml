@@ -175,4 +175,20 @@
     <string name="menu_music_choose">음악 선택 (MP3)</string>
     <string name="menu_music_volume">음악 볼륨</string>
     <string name="overlay_close_game_confirm">게임을 닫을까요? 이번 세션의 저장되지 않은 진행 상황이 사라질 수 있습니다.</string>
+    <string name="donation_title">프로젝트 후원하기</string>
+    <string name="donation_message">Pojarush는 저 혼자, Wanders_Test3가 만들고 있습니다. 런처가 마음에 드신다면 프로젝트가 계속될 수 있도록 도와주세요.</string>
+    <string name="donation_question">후원하시겠습니까?</string>
+    <string name="donation_yes">예</string>
+    <string name="donation_no">아니요</string>
+    <string name="donation_later">먼저 런처를 조금 더 테스트해 볼게요</string>
+    <string name="donation_methods_title">후원 방법을 선택하세요</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">브라질 시스템 (가장 좋음)</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">범용 시스템</string>
+    <string name="donation_paypal_hint">이 PayPal 계정의 이메일을 복사해 그 주소로 후원금을 보내 주세요:</string>
+    <string name="donation_copy">이메일 복사</string>
+    <string name="donation_copied">이메일을 복사했습니다</string>
+    <string name="donation_close">닫기</string>
+    <string name="donation_back">뒤로</string>
 </resources>

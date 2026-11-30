@@ -175,4 +175,20 @@
     <string name="menu_music_choose">選擇音樂 (MP3)</string>
     <string name="menu_music_volume">音樂音量</string>
     <string name="overlay_close_game_confirm">關閉遊戲？本次未儲存的進度可能會遺失。</string>
+    <string name="donation_title">支持這個專案</string>
+    <string name="donation_message">Pojarush 只由一個人製作：我，Wanders_Test3。如果你喜歡這個啟動器，請考慮支持，讓專案能夠繼續下去。</string>
+    <string name="donation_question">你想捐款嗎？</string>
+    <string name="donation_yes">是</string>
+    <string name="donation_no">否</string>
+    <string name="donation_later">讓我先多測試一下啟動器</string>
+    <string name="donation_methods_title">選擇你的捐款方式</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">巴西系統（最佳）</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">通用系統</string>
+    <string name="donation_paypal_hint">請複製此 PayPal 帳號的電子郵件，並將捐款寄到該信箱：</string>
+    <string name="donation_copy">複製電子郵件</string>
+    <string name="donation_copied">電子郵件已複製</string>
+    <string name="donation_close">關閉</string>
+    <string name="donation_back">返回</string>
 </resources>

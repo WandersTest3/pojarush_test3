@@ -178,6 +178,27 @@ impl Game<'_> {
         self.request_remote_mining_stop();
         self.mining = None;
     }
+    /// One attack click, as `mouse left click` makes it.
+    pub(super) fn slam_click(&mut self) -> Result<()> {
+        let button = winit::event::MouseButton::Left;
+        self.extras_mouse(button, true);
+        self.mod_mouse_key(button, true);
+        self.extras_mouse(button, false);
+        self.mod_mouse_key(button, false);
+        self.play_mouse(button, true)?;
+        self.play_mouse(button, false)
+    }
+    /// After a tick's attacks: a Stun Slam's second slot and its attack, for the next tick.
+    pub(super) fn slam_second_hit(&mut self) -> Result<()> {
+        if let Some(slot) = self.slam_next.take() {
+            if self.screen != Screen::Playing {
+                return Ok(());
+            }
+            self.selected = slot;
+            self.slam_click()?;
+        }
+        Ok(())
+    }
     /// `LivingEntity.swing` with `getModifiedSwingDuration`.
     pub(super) fn swing_hand(&mut self, hand: Hand, animation: SwingAnimation) {
         let effects = &self.potions.effects;

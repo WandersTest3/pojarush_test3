@@ -469,6 +469,27 @@ impl Game<'_> {
                 self.previous_position = to;
                 ok()
             }
+            // Stun Slam: the first slot's attack on the next tick, the second slot's on the
+            // tick after, whatever the frame rate (two timed commands can land in one tick).
+            "slam" => {
+                let first: usize = arg(1)?.parse()?;
+                let second: usize = arg(2)?.parse()?;
+                if !(1..=9).contains(&first) || !(1..=9).contains(&second) {
+                    return Err("slam slots must be 1..9".into());
+                }
+                self.require_world()?;
+                if self.screen != Screen::Playing {
+                    return Err(format!(
+                        "slam needs the playing screen, not {}",
+                        self.screen_name()
+                    )
+                    .into());
+                }
+                self.selected = first - 1;
+                self.slam_click()?;
+                self.slam_next = Some(second - 1);
+                ok()
+            }
             "hotbar" => {
                 let slot: usize = arg(1)?.parse()?;
                 if !(1..=9).contains(&slot) {

@@ -302,6 +302,7 @@ private fun PojarushScreen() {
         }
         }
         PlayButton(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp))
+        com.wanderstest3.pojarush.ui.DonationHost(Modifier.align(Alignment.TopCenter))
     }
 }
 

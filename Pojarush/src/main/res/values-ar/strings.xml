@@ -175,4 +175,20 @@
     <string name="menu_music_choose">اختيار موسيقى (MP3)</string>
     <string name="menu_music_volume">مستوى صوت الموسيقى</string>
     <string name="overlay_close_game_confirm">إغلاق اللعبة؟ قد يضيع التقدم غير المحفوظ في هذه الجلسة.</string>
+    <string name="donation_title">ادعم المشروع</string>
+    <string name="donation_message">يقوم بصنع Pojarush شخص واحد فقط: أنا، Wanders_Test3. إذا أعجبك المشغّل، فكّر في المساهمة حتى يستمر المشروع.</string>
+    <string name="donation_question">هل تريد التبرع؟</string>
+    <string name="donation_yes">نعم</string>
+    <string name="donation_no">لا</string>
+    <string name="donation_later">دعني أجرّب المشغّل أكثر قليلاً أولاً</string>
+    <string name="donation_methods_title">اختر طريقة التبرع</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">نظام برازيلي (الأفضل)</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">نظام عالمي</string>
+    <string name="donation_paypal_hint">انسخ البريد الإلكتروني لحساب PayPal هذا وأرسل تبرعك إليه:</string>
+    <string name="donation_copy">نسخ البريد</string>
+    <string name="donation_copied">تم نسخ البريد</string>
+    <string name="donation_close">إغلاق</string>
+    <string name="donation_back">رجوع</string>
 </resources>

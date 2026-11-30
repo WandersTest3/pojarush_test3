@@ -349,8 +349,10 @@ impl Game<'_> {
         // A `shaders/` pack lights the faces itself unless `oldLighting=true`: sections mesh
         // without the game's face shading (the pack loaded or dropped below shows next frame).
         let pack_lighting = self.pack_ids.as_ref().is_some_and(|ids| !ids.old_lighting);
-        if self.streaming.shader_pack_lighting != pack_lighting {
+        let pack = self.pack_ids.is_some();
+        if self.streaming.shader_pack_lighting != pack_lighting || self.streaming.shader_pack != pack {
             self.streaming.shader_pack_lighting = pack_lighting;
+            self.streaming.shader_pack = pack;
             self.all_sections_changed();
         }
         static DEV_PACK: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();

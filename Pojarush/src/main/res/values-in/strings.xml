@@ -175,4 +175,20 @@
     <string name="menu_music_choose">Pilih musik (MP3)</string>
     <string name="menu_music_volume">Volume musik</string>
     <string name="overlay_close_game_confirm">Tutup game? Progres yang belum disimpan di sesi ini bisa hilang.</string>
+    <string name="donation_title">Dukung proyek ini</string>
+    <string name="donation_message">Pojarush dibuat oleh satu orang saja: saya, Wanders_Test3. Jika Anda suka launcher ini, pertimbangkan untuk berkontribusi agar proyek terus berjalan.</string>
+    <string name="donation_question">Apakah Anda ingin berdonasi?</string>
+    <string name="donation_yes">Ya</string>
+    <string name="donation_no">Tidak</string>
+    <string name="donation_later">Biarkan saya mencoba launcher ini sedikit lebih lama dulu</string>
+    <string name="donation_methods_title">Pilih metode donasi Anda</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">Sistem Brasil (terbaik)</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">Sistem universal</string>
+    <string name="donation_paypal_hint">Salin e-mail akun PayPal ini dan kirim donasi Anda ke alamat tersebut:</string>
+    <string name="donation_copy">Salin e-mail</string>
+    <string name="donation_copied">E-mail disalin</string>
+    <string name="donation_close">Tutup</string>
+    <string name="donation_back">Kembali</string>
 </resources>

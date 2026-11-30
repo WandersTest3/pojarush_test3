@@ -968,6 +968,9 @@ pub struct Mesher<'a> {
     pub nether_shading: bool,
     /// A shader pack lights the faces (its `oldLighting` off): no face shading in the colours.
     pub shader_pack_lighting: bool,
+    /// A `shaders/` pack draws the terrain: translucent CTM overlays mesh with the cutout
+    /// geometry, so their clear texels leave the face's normals and material alone.
+    pub shader_pack: bool,
     pub assets: &'a Assets,
     pub render: &'a RenderAssets,
     pub tables: &'a MeshTables,
@@ -1405,7 +1408,9 @@ impl Mesher<'_> {
             });
             let n = NORMAL_NUDGE[f].map(|c| c * 0.5);
             let uvs = face_uvs(positions, f);
-            let target = if rule.translucent { &mut out.translucent } else { &mut out.solid };
+            // A pack's gbuffers_water writes every buffer for every texel of the quad, the clear
+            // ones too: an overlay there would repaint the whole face below it as translucent.
+            let target = if rule.translucent && !self.shader_pack { &mut out.translucent } else { &mut out.solid };
             for tile in picked {
                 let Some(&sprite) = rule.tiles.get(tile) else { continue };
                 if sprite == crate::ctm::SKIP {

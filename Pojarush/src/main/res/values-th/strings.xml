@@ -175,4 +175,20 @@
     <string name="menu_music_choose">เลือกเพลง (MP3)</string>
     <string name="menu_music_volume">ระดับเสียงเพลง</string>
     <string name="overlay_close_game_confirm">ปิดเกมหรือไม่ ความคืบหน้าที่ยังไม่บันทึกในเซสชันนี้อาจหายไป</string>
+    <string name="donation_title">สนับสนุนโปรเจกต์</string>
+    <string name="donation_message">Pojarush ทำโดยคนเพียงคนเดียว คือผม Wanders_Test3 หากคุณชอบแลนเชอร์นี้ โปรดพิจารณาช่วยสนับสนุนเพื่อให้โปรเจกต์ดำเนินต่อไปได้</string>
+    <string name="donation_question">คุณต้องการบริจาคหรือไม่?</string>
+    <string name="donation_yes">ใช่</string>
+    <string name="donation_no">ไม่</string>
+    <string name="donation_later">ขอทดลองใช้แลนเชอร์อีกสักพักก่อน</string>
+    <string name="donation_methods_title">เลือกวิธีบริจาคของคุณ</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">ระบบของบราซิล (ดีที่สุด)</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">ระบบสากล</string>
+    <string name="donation_paypal_hint">คัดลอกอีเมลของบัญชี PayPal นี้แล้วส่งเงินบริจาคไปยังอีเมลนั้น:</string>
+    <string name="donation_copy">คัดลอกอีเมล</string>
+    <string name="donation_copied">คัดลอกอีเมลแล้ว</string>
+    <string name="donation_close">ปิด</string>
+    <string name="donation_back">ย้อนกลับ</string>
 </resources>

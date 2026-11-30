@@ -405,4 +405,20 @@
     <string name="music_next">Next track</string>
     <string name="music_now_playing">Now playing: %1$s</string>
     <string name="menu_music_failed">Could not add the music: %s</string>
+    <string name="donation_title">Support the project</string>
+    <string name="donation_message">Pojarush is made by a single person: me, Wanders_Test3. If you enjoy the launcher, please consider helping the project keep going.</string>
+    <string name="donation_question">Do you want to donate?</string>
+    <string name="donation_yes">Yes</string>
+    <string name="donation_no">No</string>
+    <string name="donation_later">Let me test the launcher a bit more first</string>
+    <string name="donation_methods_title">Choose your donation method</string>
+    <string name="donation_pix">Pix</string>
+    <string name="donation_pix_desc">Brazilian system (best)</string>
+    <string name="donation_paypal">PayPal</string>
+    <string name="donation_paypal_desc">Universal system</string>
+    <string name="donation_paypal_hint">Copy this PayPal account e-mail and send your donation to it:</string>
+    <string name="donation_copy">Copy e-mail</string>
+    <string name="donation_copied">E-mail copied</string>
+    <string name="donation_close">Close</string>
+    <string name="donation_back">Back</string>
 </resources>
