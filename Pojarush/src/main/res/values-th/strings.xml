@@ -8,15 +8,9 @@
     <string name="nav_logs">บันทึก</string>
     <string name="nav_mods">แพ็ก</string>
     <string name="nav_others">อื่น ๆ</string>
-    <string name="account_title">ผู้เล่น</string>
     <string name="account_name_hint">ชื่อผู้เล่น (ออฟไลน์)</string>
-    <string name="account_save">บันทึกชื่อ</string>
     <string name="account_name_invalid">ตัวอักษร ตัวเลข หรือ _ ความยาว 3 ถึง 16 ตัว</string>
-    <string name="account_microsoft">ลงชื่อเข้าใช้ด้วย Microsoft</string>
     <string name="account_signing_in">กำลังลงชื่อเข้าใช้…</string>
-    <string name="account_sign_out">ออกจากระบบ</string>
-    <string name="account_signed_in">Microsoft: %1$s</string>
-    <string name="account_offline">ออฟไลน์: %1$s</string>
     <string name="account_none">เลือกชื่อผู้เล่นหรือลงชื่อเข้าใช้เพื่อเล่น</string>
     <string name="ready_to_play">พร้อมเล่นแล้ว</string>
     <string name="status_device">ไลบรารี Horizon สำหรับอุปกรณ์นี้</string>
@@ -33,8 +27,6 @@
     <string name="onboarding_download_title">ดาวน์โหลด Minecraft</string>
     <string name="onboarding_download_start">เริ่มดาวน์โหลด</string>
     <string name="onboarding_continue">ต่อไป</string>
-    <string name="tab_prepare">การเตรียมการ</string>
-    <string name="tab_game">เกม</string>
     <string name="log_empty">ยังไม่มีอะไร</string>
     <string name="refresh">รีเฟรช</string>
     <string name="share_logs">แชร์บันทึก</string>
@@ -52,19 +44,14 @@
     <string name="mouse_virtual">เมาส์เสมือนในเมนู</string>
     <string name="mouse_speed">ความเร็วเคอร์เซอร์</string>
     <string name="mouse_size">ขนาดเคอร์เซอร์</string>
-    <string name="mouse_tap_click">แตะเพื่อคลิก</string>
     <string name="graphics_resolution">ความละเอียด</string>
     <string name="graphics_api_title">API กราฟิก</string>
     <string name="graphics_api_auto">อัตโนมัติ</string>
     <string name="graphics_api_vulkan">Vulkan</string>
     <string name="graphics_api_opengl">OpenGL</string>
     <string name="overlay_keyboard">คีย์บอร์ด</string>
-    <string name="overlay_pause">หยุดชั่วคราว / ย้อนกลับ (Esc)</string>
     <string name="overlay_close">ปิด</string>
     <string name="on">เปิด</string>
-    <string name="off">ปิด</string>
-    <string name="menu_settings">การตั้งค่า</string>
-    <string name="menu_edit">แก้ไขการควบคุม</string>
     <string name="editor_save">บันทึก</string>
     <string name="editor_exit">ออก</string>
     <string name="editor_delete">ลบ</string>
@@ -83,13 +70,9 @@
     <string name="keep_alive">ทำงานต่อในพื้นหลัง</string>
     <string name="interface_title">อินเทอร์เฟซ</string>
     <string name="menu_background">ความโปร่งใสของพื้นหลังเมนู</string>
-    <string name="menu_blur">เบลอพื้นหลังเมนู</string>
     <string name="minecraft_font">ฟอนต์ Minecraft</string>
     <string name="system_font">ฟอนต์ระบบ</string>
     <string name="font_size">ขนาดฟอนต์</string>
-    <string name="lod_title">ภูมิประเทศระยะไกล (LOD)</string>
-    <string name="lod_distance">ระยะ LOD (ชังก์)</string>
-    <string name="lod_off">ปิด</string>
     <string name="mods_tab_mods">ม็อด</string>
     <string name="mods_tab_resource">รีซอร์สแพ็ก</string>
     <string name="mods_tab_shaders">เชเดอร์</string>
@@ -102,7 +85,7 @@
     <string name="loading_game">กำลังโหลดเกม…</string>
     <string name="overlay_close_game">ปิดเกม</string>
     <string name="ok">ตกลง</string>
-    <string name="skin_choose">เลือกสกิน (PNG)</string>
+    <string name="skin_choose">เปลี่ยนสกิน</string>
     <string name="skin_remove">นำสกินออก</string>
     <string name="skin_loading">กำลังโหลดสกิน…</string>
     <string name="clean_logs">ล้างบันทึกและรายงานการแครชเป็นประจำ</string>
@@ -110,7 +93,6 @@
     <string name="clean_junk_none">ไม่มีอะไรให้ล้าง</string>
     <string name="clean_junk_done">เพิ่มพื้นที่ %1$s</string>
     <string name="clean_junk_button">ล้าง %1$s</string>
-    <string name="keyboard_push">ยกเกมขึ้นเหนือคีย์บอร์ด</string>
     <string name="language">ภาษา</string>
     <string name="language_system">ค่าเริ่มต้นของระบบ</string>
     <string name="vulkan_warn_title">Vulkan อาจใช้งานไม่ได้ที่นี่</string>
@@ -133,8 +115,6 @@
     <string name="modcreator_invalid">ID ไม่ถูกต้อง</string>
     <string name="modcreator_empty">ยังไม่มีโปรเจกต์</string>
     <string name="modcreator_folder">โปรเจกต์: %1$s</string>
-    <string name="starling_import_started">กำลังส่งไฟล์ไปยังเกม…</string>
-    <string name="starling_import_done">ได้รับไฟล์แล้ว จะติดตั้งเมื่อเปิดเกม</string>
     <string name="mods_inbox">%1$s จะถูกติดตั้งเมื่อเปิดเกม</string>
 
     <string name="third_party_licenses">สัญญาอนุญาตของบุคคลที่สาม</string>
@@ -144,7 +124,7 @@
     <string name="accent_desc">เลือกสี RGB ใดก็ได้สำหรับชุดสีของลันเชอร์</string>
     <string name="accent_reset">คืนค่าเริ่มต้น</string>
     <string name="controls_text_actions">ปุ่มทำงานในช่องข้อความ</string>
-    <string name="controls_text_actions_desc">ปุ่มเสมือนยังคงส่งปุ่มกดขณะเลือกช่องข้อความ</string>
+    <string name="controls_text_actions_desc">การกระทำของปุ่มเสมือนใช้แทนการกดแป้นพิมพ์ได้</string>
     <string name="game_date_title">วันที่ในเกม</string>
     <string name="game_date_desc">ทำให้ Minecraft คิดว่าเป็นคริสต์มาสหรือฮาโลวีน (หีบคริสต์มาส ฟักทองบนหัวม็อบ ข้อความหน้าแรก) โดยไม่เปลี่ยนวันที่ของโทรศัพท์ มีผลเมื่อเปิดเกมครั้งถัดไป</string>
     <string name="game_date_real">วันที่จริง</string>
@@ -170,9 +150,6 @@
     <string name="color_slots_hint">แตะวงกลมว่างเพื่อบันทึกสีปัจจุบัน แตะสีที่บันทึกไว้เพื่อใช้ และกดค้างเพื่อลบ</string>
     <string name="registry_open_modrinth">เปิด Modrinth</string>
     <string name="registry_load_more">โหลดเพิ่ม</string>
-    <string name="menu_music_title">เพลงเมนู</string>
-    <string name="menu_music_none">ไม่มีเพลง เมื่อใส่เพลง เสียงวิดีโอพื้นหลังจะถูกปิด</string>
-    <string name="menu_music_choose">เลือกเพลง (MP3)</string>
     <string name="menu_music_volume">ระดับเสียงเพลง</string>
     <string name="overlay_close_game_confirm">ปิดเกมหรือไม่ ความคืบหน้าที่ยังไม่บันทึกในเซสชันนี้อาจหายไป</string>
     <string name="donation_title">สนับสนุนโปรเจกต์</string>
@@ -191,4 +168,13 @@
     <string name="donation_copied">คัดลอกอีเมลแล้ว</string>
     <string name="donation_close">ปิด</string>
     <string name="donation_back">ย้อนกลับ</string>
+    <string name="account_add_microsoft">บัญชี Microsoft</string>
+    <string name="account_add_ely">บัญชี Ely.by</string>
+    <string name="skin_offline_note">สกินออฟไลน์จะถูกบันทึกเป็นรีซอร์สแพ็ก เปิดใช้งานใน Minecraft เพื่อใช้</string>
+    <string name="controls_folder">อ่านไฟล์เลย์เอาต์จาก %1$s</string>
+    <string name="hud_desc">นำเข้าไฟล์ .zip หรือรูปจากแกลเลอรีเพื่อปรับแต่ง HUD ของคุณ\nรูป HUD หายไป? ไม่ต้องกังวล ตราบใดที่รูปยังใช้ชื่อเดิม ระบบจะกู้คืนให้อัตโนมัติเมื่อคุณนำเข้ารูปกลับมา</string>
+    <string name="controls_hidden_desc">การซ่อนปุ่มควบคุมทำให้ HUD มองไม่เห็นแต่ยังใช้งานได้</string>
+    <string name="mouse_virtual_desc">เพิ่มเคอร์เซอร์เสมือน: แตะเพื่อคลิก แตะหน้าจอด้วยสองนิ้วแล้วลากขึ้นหรือลงเพื่อเลื่อนได้ง่าย</string>
+    <string name="controls_export">ส่งออก</string>
+    <string name="controls_exported">ส่งออกเลย์เอาต์แล้ว: %1$s</string>
 </resources>

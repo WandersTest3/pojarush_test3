@@ -8,15 +8,9 @@
     <string name="nav_logs">日志</string>
     <string name="nav_mods">资源包</string>
     <string name="nav_others">其他</string>
-    <string name="account_title">玩家</string>
     <string name="account_name_hint">玩家名称（离线）</string>
-    <string name="account_save">保存名称</string>
     <string name="account_name_invalid">3 到 16 个字母、数字或 _</string>
-    <string name="account_microsoft">使用 Microsoft 登录</string>
     <string name="account_signing_in">正在登录…</string>
-    <string name="account_sign_out">退出登录</string>
-    <string name="account_signed_in">Microsoft：%1$s</string>
-    <string name="account_offline">离线：%1$s</string>
     <string name="account_none">选择一个玩家名称或登录后开始游戏。</string>
     <string name="ready_to_play">已准备好开始游戏</string>
     <string name="status_device">适用于此设备的 Horizon 库</string>
@@ -33,8 +27,6 @@
     <string name="onboarding_download_title">下载 Minecraft</string>
     <string name="onboarding_download_start">开始下载</string>
     <string name="onboarding_continue">继续</string>
-    <string name="tab_prepare">准备</string>
-    <string name="tab_game">游戏</string>
     <string name="log_empty">暂无内容。</string>
     <string name="refresh">刷新</string>
     <string name="share_logs">分享日志</string>
@@ -52,19 +44,14 @@
     <string name="mouse_virtual">菜单中的虚拟鼠标</string>
     <string name="mouse_speed">光标速度</string>
     <string name="mouse_size">光标大小</string>
-    <string name="mouse_tap_click">点击以单击</string>
     <string name="graphics_resolution">分辨率</string>
     <string name="graphics_api_title">图形 API</string>
     <string name="graphics_api_auto">自动</string>
     <string name="graphics_api_vulkan">Vulkan</string>
     <string name="graphics_api_opengl">OpenGL</string>
     <string name="overlay_keyboard">键盘</string>
-    <string name="overlay_pause">暂停 / 返回（Esc）</string>
     <string name="overlay_close">关闭</string>
     <string name="on">开</string>
-    <string name="off">关</string>
-    <string name="menu_settings">设置</string>
-    <string name="menu_edit">编辑控制</string>
     <string name="editor_save">保存</string>
     <string name="editor_exit">退出</string>
     <string name="editor_delete">删除</string>
@@ -83,13 +70,9 @@
     <string name="keep_alive">在后台保持运行</string>
     <string name="interface_title">界面</string>
     <string name="menu_background">菜单背景不透明度</string>
-    <string name="menu_blur">菜单背景模糊</string>
     <string name="minecraft_font">Minecraft 字体</string>
     <string name="system_font">系统字体</string>
     <string name="font_size">字体大小</string>
-    <string name="lod_title">远景地形（LOD）</string>
-    <string name="lod_distance">LOD 距离（区块）</string>
-    <string name="lod_off">关闭</string>
     <string name="mods_tab_mods">模组</string>
     <string name="mods_tab_resource">资源包</string>
     <string name="mods_tab_shaders">光影</string>
@@ -102,7 +85,7 @@
     <string name="loading_game">正在加载游戏…</string>
     <string name="overlay_close_game">关闭游戏</string>
     <string name="ok">确定</string>
-    <string name="skin_choose">选择皮肤（PNG）</string>
+    <string name="skin_choose">更换皮肤</string>
     <string name="skin_remove">移除皮肤</string>
     <string name="skin_loading">正在加载皮肤…</string>
     <string name="clean_logs">定期清理日志和崩溃报告</string>
@@ -110,7 +93,6 @@
     <string name="clean_junk_none">没有可清理的内容</string>
     <string name="clean_junk_done">已释放 %1$s</string>
     <string name="clean_junk_button">清理 %1$s</string>
-    <string name="keyboard_push">键盘弹出时将游戏上移</string>
     <string name="language">语言</string>
     <string name="language_system">跟随系统</string>
     <string name="vulkan_warn_title">Vulkan 在此设备上可能无法使用</string>
@@ -133,8 +115,6 @@
     <string name="modcreator_invalid">无效的 ID</string>
     <string name="modcreator_empty">还没有项目。</string>
     <string name="modcreator_folder">项目：%1$s</string>
-    <string name="starling_import_started">正在将文件发送到游戏…</string>
-    <string name="starling_import_done">已收到文件。打开游戏时将会安装。</string>
     <string name="mods_inbox">%1$s 将在打开游戏时安装。</string>
 
     <string name="third_party_licenses">第三方许可</string>
@@ -144,7 +124,7 @@
     <string name="accent_desc">为启动器调色板选择任意 RGB 颜色。</string>
     <string name="accent_reset">恢复默认</string>
     <string name="controls_text_actions">按钮在文本框中可用</string>
-    <string name="controls_text_actions_desc">选中文本框时，虚拟按钮仍会继续发送按键。</string>
+    <string name="controls_text_actions_desc">虚拟按钮的操作可以当作键盘按键使用</string>
     <string name="game_date_title">游戏日期</string>
     <string name="game_date_desc">在不更改手机日期的情况下，让 Minecraft 以为是圣诞节或万圣节（圣诞箱子、生物头戴南瓜、标题闪烁语）。下次打开游戏时生效。</string>
     <string name="game_date_real">真实日期</string>
@@ -170,9 +150,6 @@
     <string name="color_slots_hint">点按空圆圈保存当前颜色；点按已保存的颜色使用它，长按可清除。</string>
     <string name="registry_open_modrinth">打开 Modrinth</string>
     <string name="registry_load_more">加载更多</string>
-    <string name="menu_music_title">菜单音乐</string>
-    <string name="menu_music_none">没有音乐。设置音乐后，壁纸视频的声音会静音。</string>
-    <string name="menu_music_choose">选择音乐 (MP3)</string>
     <string name="menu_music_volume">音乐音量</string>
     <string name="overlay_close_game_confirm">关闭游戏？本次未保存的进度可能会丢失。</string>
     <string name="donation_title">支持这个项目</string>
@@ -191,4 +168,13 @@
     <string name="donation_copied">邮箱已复制</string>
     <string name="donation_close">关闭</string>
     <string name="donation_back">返回</string>
+    <string name="account_add_microsoft">Microsoft 账户</string>
+    <string name="account_add_ely">Ely.by 账户</string>
+    <string name="skin_offline_note">离线皮肤会保存为资源包，在 Minecraft 中启用即可使用</string>
+    <string name="controls_folder">布局文件从 %1$s 读取</string>
+    <string name="hud_desc">导入 .zip 文件或相册图片来自定义你的 HUD。\n丢了 HUD 图片？别担心：只要图片名称相同，重新导入时会自动恢复。</string>
+    <string name="controls_hidden_desc">隐藏控件会让 HUD 不可见，但仍然可以使用</string>
+    <string name="mouse_virtual_desc">添加虚拟光标：点按即可点击，用两根手指触摸屏幕并上下拖动即可轻松滚动</string>
+    <string name="controls_export">导出</string>
+    <string name="controls_exported">已导出布局：%1$s</string>
 </resources>

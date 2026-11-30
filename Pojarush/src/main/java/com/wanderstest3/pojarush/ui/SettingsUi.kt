@@ -73,6 +73,13 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
             Toast.makeText(context, imported.replace("%s", it.name), Toast.LENGTH_SHORT).show()
         }
     }
+    val exported = stringResource(R.string.controls_exported, "%s")
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching { ControlLayouts.export(context, selected, defaultName, uri) }
+            .onSuccess { Toast.makeText(context, exported.replace("%s", ControlLayouts.fileName(context, selected, defaultName)), Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+    }
     var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
     renaming?.let { (id, name) ->
         NameDialog(stringResource(R.string.controls_rename), name, stringResource(R.string.controls_rename), { renaming = null }) { newName ->
@@ -105,6 +112,9 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
             onEdit?.let { Button(onClick = it) { Text(stringResource(R.string.controls_edit)) } }
             OutlinedButton(onClick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }) {
                 Text(stringResource(R.string.controls_import))
+            }
+            OutlinedButton(onClick = { exporter.launch(ControlLayouts.fileName(context, selected, defaultName)) }) {
+                Text(stringResource(R.string.controls_export))
             }
         }
         Hint(stringResource(R.string.controls_folder, ControlLayouts.dir.absolutePath))
@@ -155,7 +165,6 @@ fun ControlsSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
                 onChange(Change.CONTROLS)
             }
         }
-        Hint(stringResource(R.string.controls_help))
     }
 }
 
@@ -243,7 +252,7 @@ fun MouseSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
         CardTitle(stringResource(R.string.nav_mouse))
         SettingSwitch(stringResource(R.string.mouse_virtual), settings.virtualMouse, stringResource(R.string.mouse_virtual_desc)) { settings.virtualMouse = it; onChange(Change.MOUSE) }
         SettingSlider(stringResource(R.string.mouse_speed), settings.mouseSpeed, 0.25f..3.00f, 0.05f, { "${fmt(it)}x" }, default = 1.75f) { settings.mouseSpeed = it; onChange(Change.MOUSE) }
-        SettingSlider(stringResource(R.string.mouse_size), settings.cursorSize, 0.25f..2.00f, 0.05f, { "${fmt(it)}x" }, default = 0.75f) { settings.cursorSize = it; onChange(Change.MOUSE) }
+        SettingSlider(stringResource(R.string.mouse_size), settings.cursorSize, 0.25f..2.00f, 0.05f, { "${fmt(it)}x" }, default = 0.80f) { settings.cursorSize = it; onChange(Change.MOUSE) }
         SettingSwitch(stringResource(R.string.mouse_screen_touch), settings.screenTouch, stringResource(R.string.mouse_screen_touch_desc)) { settings.screenTouch = it; onChange(Change.MOUSE) }
     }
     PojarushCard {
@@ -456,7 +465,6 @@ fun ResolutionSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
         }
         val (rw, rh) = remember(version) { settings.renderSize(screenW, screenH) }
         Text(stringResource(R.string.graphics_render, rw, rh), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-        Hint(stringResource(R.string.graphics_more))
     }
 }
 

@@ -1092,6 +1092,8 @@ pub struct Swapchain {
     format_desc: super::TextureFormatDesc,
     #[allow(unused)]
     sample_type: wgt::TextureSampleType,
+    /// Horizon: the swap interval the next present sets (0 for Immediate), once.
+    swap_interval: core::sync::atomic::AtomicI32,
 }
 
 #[derive(Debug)]
@@ -1132,6 +1134,13 @@ impl Surface {
                 log::error!("make_current(surface) failed: {e}");
                 crate::SurfaceError::Lost
             })?;
+
+        let interval = sc.swap_interval.swap(-1, core::sync::atomic::Ordering::Relaxed);
+        if interval >= 0 {
+            if let Err(e) = self.egl.instance.swap_interval(self.egl.display, interval) {
+                log::warn!("swap_interval({interval}) failed: {e}");
+            }
+        }
 
         unsafe { gl.disable(glow::SCISSOR_TEST) };
         unsafe { gl.color_mask(true, true, true, true) };
@@ -1416,6 +1425,9 @@ impl crate::Surface for Surface {
             format: config.format,
             format_desc,
             sample_type: wgt::TextureSampleType::Float { filterable: false },
+            swap_interval: core::sync::atomic::AtomicI32::new(
+                if config.present_mode == wgt::PresentMode::Immediate { 0 } else { 1 },
+            ),
         });
 
         Ok(())

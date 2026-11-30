@@ -8,15 +8,9 @@
     <string name="nav_logs">Günlükler</string>
     <string name="nav_mods">Paketler</string>
     <string name="nav_others">Diğer</string>
-    <string name="account_title">Oyuncu</string>
     <string name="account_name_hint">Oyuncu adı (çevrimdışı)</string>
-    <string name="account_save">Adı kaydet</string>
     <string name="account_name_invalid">3 ile 16 arası harf, rakam veya _</string>
-    <string name="account_microsoft">Microsoft ile giriş yap</string>
     <string name="account_signing_in">Giriş yapılıyor…</string>
-    <string name="account_sign_out">Çıkış yap</string>
-    <string name="account_signed_in">Microsoft: %1$s</string>
-    <string name="account_offline">Çevrimdışı: %1$s</string>
     <string name="account_none">Oynamak için bir oyuncu adı seç veya giriş yap.</string>
     <string name="ready_to_play">Oynamaya hazır</string>
     <string name="status_device">Bu cihaz için Horizon kütüphaneleri</string>
@@ -33,8 +27,6 @@
     <string name="onboarding_download_title">Minecraft\'ı indir</string>
     <string name="onboarding_download_start">İndirmeyi başlat</string>
     <string name="onboarding_continue">Devam</string>
-    <string name="tab_prepare">Hazırlık</string>
-    <string name="tab_game">Oyun</string>
     <string name="log_empty">Henüz bir şey yok.</string>
     <string name="refresh">Yenile</string>
     <string name="share_logs">Günlükleri paylaş</string>
@@ -52,19 +44,14 @@
     <string name="mouse_virtual">Menülerde sanal fare</string>
     <string name="mouse_speed">İmleç hızı</string>
     <string name="mouse_size">İmleç boyutu</string>
-    <string name="mouse_tap_click">Tıklamak için dokun</string>
     <string name="graphics_resolution">Çözünürlük</string>
     <string name="graphics_api_title">Grafik API\'si</string>
     <string name="graphics_api_auto">Otomatik</string>
     <string name="graphics_api_vulkan">Vulkan</string>
     <string name="graphics_api_opengl">OpenGL</string>
     <string name="overlay_keyboard">Klavye</string>
-    <string name="overlay_pause">Duraklat / geri (Esc)</string>
     <string name="overlay_close">Kapat</string>
     <string name="on">Açık</string>
-    <string name="off">Kapalı</string>
-    <string name="menu_settings">Ayarlar</string>
-    <string name="menu_edit">Kontrolleri düzenle</string>
     <string name="editor_save">Kaydet</string>
     <string name="editor_exit">Çık</string>
     <string name="editor_delete">Sil</string>
@@ -83,13 +70,9 @@
     <string name="keep_alive">Arka planda çalışmaya devam et</string>
     <string name="interface_title">Arayüz</string>
     <string name="menu_background">Menü arka planı şeffaflığı</string>
-    <string name="menu_blur">Menü arka plan bulanıklığı</string>
     <string name="minecraft_font">Minecraft yazı tipi</string>
     <string name="system_font">Sistem yazı tipi</string>
     <string name="font_size">Yazı tipi boyutu</string>
-    <string name="lod_title">Uzak arazi (LOD)</string>
-    <string name="lod_distance">LOD mesafesi (chunk)</string>
-    <string name="lod_off">Kapalı</string>
     <string name="mods_tab_mods">Modlar</string>
     <string name="mods_tab_resource">Kaynak paketleri</string>
     <string name="mods_tab_shaders">Gölgelendiriciler</string>
@@ -102,7 +85,7 @@
     <string name="loading_game">Oyun yükleniyor…</string>
     <string name="overlay_close_game">Oyunu kapat</string>
     <string name="ok">Tamam</string>
-    <string name="skin_choose">Skin seç (PNG)</string>
+    <string name="skin_choose">Skini değiştir</string>
     <string name="skin_remove">Skini kaldır</string>
     <string name="skin_loading">Skin yükleniyor…</string>
     <string name="clean_logs">Günlükleri ve çökme raporlarını düzenli olarak temizle</string>
@@ -110,7 +93,6 @@
     <string name="clean_junk_none">Temizlenecek bir şey yok</string>
     <string name="clean_junk_done">%1$s boşaltıldı</string>
     <string name="clean_junk_button">%1$s temizle</string>
-    <string name="keyboard_push">Oyunu klavyenin üstüne taşı</string>
     <string name="language">Dil</string>
     <string name="language_system">Sistem varsayılanı</string>
     <string name="vulkan_warn_title">Vulkan burada çalışmayabilir</string>
@@ -133,8 +115,6 @@
     <string name="modcreator_invalid">Geçersiz kimlik</string>
     <string name="modcreator_empty">Henüz proje yok.</string>
     <string name="modcreator_folder">Projeler: %1$s</string>
-    <string name="starling_import_started">Dosya oyuna gönderiliyor…</string>
-    <string name="starling_import_done">Dosya alındı. Oyun açıldığında kurulur.</string>
     <string name="mods_inbox">%1$s oyun açıldığında kurulacak.</string>
 
     <string name="third_party_licenses">Üçüncü taraf lisansları</string>
@@ -144,7 +124,7 @@
     <string name="accent_desc">Başlatıcı paleti için herhangi bir RGB rengi seç.</string>
     <string name="accent_reset">Varsayılana dön</string>
     <string name="controls_text_actions">Metin alanlarında butonlar</string>
-    <string name="controls_text_actions_desc">Bir metin alanı seçiliyken sanal butonlar tuş göndermeye devam eder.</string>
+    <string name="controls_text_actions_desc">Sanal düğmelerin eylemleri klavye tuşu olarak kullanılabilir</string>
     <string name="game_date_title">Oyun tarihi</string>
     <string name="game_date_desc">Telefonunun tarihini değiştirmeden Minecraft\'ın Noel ya da Cadılar Bayramı olduğunu sanmasını sağlar (Noel sandıkları, moblarda balkabakları, açılış yazıları). Oyun bir sonraki açılışta uygulanır.</string>
     <string name="game_date_real">Gerçek tarih</string>
@@ -170,9 +150,6 @@
     <string name="color_slots_hint">Geçerli rengi kaydetmek için boş bir daireye dokunun; kayıtlı bir rengi kullanmak için dokunun, silmek için basılı tutun.</string>
     <string name="registry_open_modrinth">Modrinth\'i aç</string>
     <string name="registry_load_more">Daha fazla yükle</string>
-    <string name="menu_music_title">Menü müziği</string>
-    <string name="menu_music_none">Müzik yok. Müzik eklenince duvar kâğıdı videosunun sesi kapanır.</string>
-    <string name="menu_music_choose">Müzik seç (MP3)</string>
     <string name="menu_music_volume">Müzik sesi</string>
     <string name="overlay_close_game_confirm">Oyun kapatılsın mı? Bu oturumdaki kaydedilmemiş ilerleme kaybolabilir.</string>
     <string name="donation_title">Projeyi destekleyin</string>
@@ -191,4 +168,13 @@
     <string name="donation_copied">E-posta kopyalandı</string>
     <string name="donation_close">Kapat</string>
     <string name="donation_back">Geri</string>
+    <string name="account_add_microsoft">Microsoft hesabı</string>
+    <string name="account_add_ely">Ely.by hesabı</string>
+    <string name="skin_offline_note">Çevrimdışı skinler kaynak paketi olarak kaydedilir; kullanmak için Minecraft\'ta etkinleştirin</string>
+    <string name="controls_folder">Düzen dosyaları %1$s konumundan okunur</string>
+    <string name="hud_desc">HUD\'larınızı özelleştirmek için .zip dosyaları veya galeriden görseller içe aktarın.\nHUD görsellerinizi mi kaybettiniz? Endişelenmeyin: görseller aynı ada sahip olduğu sürece yeniden içe aktarıldığında otomatik olarak geri yüklenir.</string>
+    <string name="controls_hidden_desc">Kontrolleri gizlemek HUD\'u görünmez yapar ama çalışmaya devam eder</string>
+    <string name="mouse_virtual_desc">Sanal bir imleç ekleyin: tıklamak için dokunun, ekrana iki parmakla dokunup kolayca kaydırmak için yukarı veya aşağı sürükleyin</string>
+    <string name="controls_export">Dışa aktar</string>
+    <string name="controls_exported">Düzen dışa aktarıldı: %1$s</string>
 </resources>

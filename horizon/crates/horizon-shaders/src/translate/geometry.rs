@@ -41,6 +41,7 @@ pub fn translate_geometry(
     geometry: &Preprocessed,
     fragment: &Preprocessed,
     inputs: &GeometryInputs,
+    shadow: bool,
 ) -> Result<(Program, u32), Vec<Error>> {
     let (combined, triangles) = combine(vertex, geometry, inputs)?;
     let mut gbuffers = inputs.inputs.clone();
@@ -57,7 +58,8 @@ pub fn translate_geometry(
     // The pack's vertex stage reads its inputs in our loop, not in `main`.
     gbuffers.body = String::new();
     gbuffers.attributes = Vec::new();
-    let program = super::translate(&combined, fragment, Target::Buffers, Some(&gbuffers), true)?;
+    // From the light (a shadow program) or the eye (gbuffers): their matrices.
+    let program = super::translate(&combined, fragment, Target::Buffers, Some(&gbuffers), shadow)?;
     Ok((program, triangles))
 }
 
@@ -639,6 +641,7 @@ mod tests {
             &pp("shadow.gsh"),
             &pp("shadow.fsh"),
             &inputs,
+            true,
         )
         .unwrap_or_else(|e| panic!("{e:?}"));
         // A strip of four corners is two triangles.
@@ -656,7 +659,7 @@ mod tests {
             single: true,
         };
         let (program, triangles) =
-            translate_geometry(&pp("shadow.vsh"), &pp("shadow.gsh"), &pp("shadow.fsh"), &single)
+            translate_geometry(&pp("shadow.vsh"), &pp("shadow.gsh"), &pp("shadow.fsh"), &single, true)
                 .unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(triangles, 0);
         assert_eq!(program.vertex.entry_points.len(), 1);

@@ -45,7 +45,7 @@ private val Dark = Color(0xFF3C3C3C)
 private val FaceUsed = Color(0xFF2B2B2B)
 private val FacePressed = Color(0xFF5A5A5A)
 private val Panel = Color(0xFF1E1E1E)
-private val FaceSelected = Color(0xFF57197F)
+private val FaceSelected = Color(0xFF8F09E6)
 
 private val short = mapOf(
     "Caps Lock" to "CapsLk", "Left Shift" to "Shift", "Right Shift" to "Shift", "Left Ctrl" to "Ctrl", "Right Ctrl" to "Ctrl",

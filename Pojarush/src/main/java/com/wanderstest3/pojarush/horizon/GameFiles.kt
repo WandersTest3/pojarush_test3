@@ -208,6 +208,16 @@ object GameFiles {
                 ?: throw IOException("Empty file")
         }
 
+    /** The file name a download keeps: its own, decoded, with only what Android cannot store replaced. */
+    fun safeName(raw: String): String {
+        val decoded = if (Regex("%[0-9A-Fa-f]{2}").containsMatchIn(raw)) {
+            runCatching { java.net.URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8") }.getOrDefault(raw)
+        } else {
+            raw
+        }
+        return decoded.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(96)
+    }
+
     fun install(kind: PackKind, raw: String, write: (java.io.OutputStream) -> Unit): PackEntry {
         val ext = raw.substringAfterLast('.', "").lowercase()
         if (kind == PackKind.MOD && ext == "jar") {
@@ -217,7 +227,7 @@ object GameFiles {
             throw IOException("Native mods (.hnmod) must be built into the game; this launcher cannot load them")
         }
         if (ext !in extensions(kind)) throw IOException("Expected: " + extensions(kind).joinToString(", ") { ".$it" })
-        val safe = raw.replace(Regex("[^A-Za-z0-9._ ()+-]"), "_").take(96)
+        val safe = safeName(raw)
         val target = dir(kind).apply { mkdirs() }.let { d ->
             var f = File(d, safe)
             var n = 2
@@ -236,6 +246,11 @@ object GameFiles {
         } catch (e: Exception) {
             temp.delete()
             throw e
+        }
+        val same = File(target.parentFile, safe).takeIf { it != target && it.isFile && sameBytes(it, temp) }
+        if (same != null) {
+            temp.delete()
+            return list(kind).firstOrNull { it.file == same } ?: PackEntry(same, same.nameWithoutExtension, null, null)
         }
         if (nested != null) {
             val folder = File(target.parentFile, target.name.substringBeforeLast('.'))
@@ -259,6 +274,33 @@ object GameFiles {
         val manifest = if (kind == PackKind.MOD) readManifest(target) else null
         if (manifest != null) setModEnabled(manifest.first, true)
         return PackEntry(target, manifest?.second ?: target.nameWithoutExtension, manifest?.first, manifest?.let { true })
+    }
+
+    private fun sameBytes(a: File, b: File): Boolean {
+        if (a.length() != b.length()) return false
+        a.inputStream().buffered().use { x ->
+            b.inputStream().buffered().use { y ->
+                val bx = ByteArray(64 * 1024)
+                val by = ByteArray(64 * 1024)
+                while (true) {
+                    val n = x.readNBytesCompat(bx)
+                    val m = y.readNBytesCompat(by)
+                    if (n != m) return false
+                    if (n <= 0) return true
+                    for (i in 0 until n) if (bx[i] != by[i]) return false
+                }
+            }
+        }
+    }
+
+    private fun java.io.InputStream.readNBytesCompat(buf: ByteArray): Int {
+        var total = 0
+        while (total < buf.size) {
+            val n = read(buf, total, buf.size - total)
+            if (n < 0) break
+            total += n
+        }
+        return total
     }
 
     private fun validate(kind: PackKind, file: File): String? {

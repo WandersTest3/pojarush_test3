@@ -343,8 +343,6 @@ object HorizonManager {
         lines.drop(start + 1).firstOrNull { it.isNotBlank() }?.trim()
     }.getOrNull()
 
-    val LOD_STEPS = listOf(0, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 512000)
-
     private fun graphicsLines(): MutableList<String> {
         val file = File(gameDir, "horizon-graphics.txt")
         return if (file.isFile) file.readLines().toMutableList() else mutableListOf()
@@ -359,12 +357,6 @@ object HorizonManager {
             File(gameDir, "horizon-graphics.txt").writeText(lines.joinToString("\n", postfix = "\n"))
         }
     }
-
-    fun lodDistance(): Int = runCatching {
-        graphicsLines().firstOrNull { it.startsWith("lodDistance:") }?.substringAfter(':')?.trim()?.toIntOrNull() ?: 0
-    }.getOrDefault(0)
-
-    fun setLodDistance(chunks: Int) = setGraphics("lodDistance", chunks.toString())
 
     fun disableBuiltInCounter() {
         runCatching {

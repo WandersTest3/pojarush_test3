@@ -36,7 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
-val DefaultAccent = Color(0xFF57197F)
+val DefaultAccent = Color(0xFF8F09E6)
 
 val Purple: Color get() = UiPrefs.accent
 

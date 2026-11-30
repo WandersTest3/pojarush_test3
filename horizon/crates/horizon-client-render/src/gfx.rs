@@ -4323,7 +4323,10 @@ impl Renderer {
         let mut shadow_visible = std::mem::take(&mut self.shadow_visible);
         shadow_visible.clear();
         if let Some(v) = &shadow_view {
-            let radius = (frame.detail_distance / 16.0) as i32;
+            // Two chunks past the render distance, where the game keeps them: the terrain
+            // between the sun and the last rendered chunks shades them too, so the edge of a
+            // short render distance has no lit seam.
+            let radius = (frame.detail_distance / 16.0) as i32 + SHADOW_EDGE_CHUNKS;
             let radius = v
                 .distance
                 .map_or(radius, |d| radius.min((d / 16.0).ceil() as i32));
@@ -6208,6 +6211,9 @@ fn facing_runs(sides: &Sides, eye: Option<Vec3>, origin: [f32; 3], mut draw: imp
         None => {}
     }
 }
+/// Chunks past the render distance the shadow pass still draws, where the game has them.
+const SHADOW_EDGE_CHUNKS: i32 = 2;
+
 /// How far past the sides of the shadow projection a section is still drawn, in its clip space.
 /// A pack's shadow vertex program bends the map after the projection: Chocapic13's distortion
 /// pulls terrain up to 1.13 of the projection's half-width back inside the map.

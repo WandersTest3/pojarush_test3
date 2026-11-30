@@ -27,7 +27,7 @@ class EditorBackgroundView(context: Context, private val interactive: Boolean = 
 
     private val rng = Random(SystemClock.uptimeMillis())
     private val palette = intArrayOf(
-        0xFF57197F.toInt(), 0xFF8E3CC8.toInt(), 0xFFB56BFF.toInt(), 0xFF2A0B40.toInt(),
+        0xFF8F09E6.toInt(), 0xFF8E3CC8.toInt(), 0xFFB56BFF.toInt(), 0xFF2A0B40.toInt(),
         0xFFFFFFFF.toInt(), 0xFF8E8E8E.toInt(), 0xFF3A3A3A.toInt(), 0xFF6FE3FF.toInt(), 0xFFFFB86B.toInt(),
     )
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)

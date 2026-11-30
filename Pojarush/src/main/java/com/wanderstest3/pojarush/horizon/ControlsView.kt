@@ -947,6 +947,12 @@ class ControlsView(
         if (!fromMouse(e)) return super.onGenericMotionEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_HOVER_MOVE -> {
+                if (captured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !hasPointerCapture()) {
+                    // A mouse is moving the arrow in game: capture it (hidden arrow, relative
+                    // motion), even when its device did not look like a mouse.
+                    physicalMouse = true
+                    syncPointerCapture()
+                }
                 if (captured) {
                     val dx = if (lastHoverX.isNaN()) 0f else e.x - lastHoverX
                     val dy = if (lastHoverY.isNaN()) 0f else e.y - lastHoverY

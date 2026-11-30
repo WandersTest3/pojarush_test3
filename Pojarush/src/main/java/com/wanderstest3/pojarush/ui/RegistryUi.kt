@@ -177,7 +177,7 @@ private fun RegistryRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x3357197F)),
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x338F09E6)),
                 contentAlignment = Alignment.Center,
             ) {
                 icon?.let {

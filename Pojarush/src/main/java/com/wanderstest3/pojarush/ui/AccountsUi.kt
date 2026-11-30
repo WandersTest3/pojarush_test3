@@ -7,11 +7,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -171,7 +172,6 @@ fun AccountsCard() {
             }) { Text(stringResource(R.string.account_ely_login)) }
         }
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        Hint(stringResource(R.string.account_ely_note))
     }
     active?.let { SkinCard(it) }
 }
@@ -210,17 +210,18 @@ fun SkinCard(profile: Profile) {
         }
         val current = data
         if (current?.skin != null) {
-            SkinViewer(
-                current,
-                Modifier.size(230.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2B1A3A)),
-                action = action,
-            )
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SkinAction.entries.forEach { a ->
-                    FilterChip(selected = action == a, onClick = { action = a }, label = { Text(stringResource(a.label)) })
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SkinViewer(
+                    current,
+                    Modifier.size(230.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2B1A3A)),
+                    action = action,
+                )
+                Column(Modifier.height(230.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SkinAction.entries.forEach { a ->
+                        FilterChip(selected = action == a, onClick = { action = a }, label = { Text(stringResource(a.label)) })
+                    }
                 }
             }
-            Hint(stringResource(if (current.cape != null) R.string.skin_hint_cape else R.string.skin_hint))
         } else {
             Hint(stringResource(if (loading) R.string.skin_loading else R.string.skin_none))
         }

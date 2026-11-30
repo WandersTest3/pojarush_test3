@@ -133,7 +133,7 @@ object ModRegistry {
     fun installedFile(entry: RegistryEntry): File? {
         val kind = entry.packKind ?: return null
         val dir = GameFiles.dir(kind)
-        val name = if (entry.source == RegistryEntry.MODRINTH) InstalledModrinth.file(entry.id) ?: return null else entry.fileName
+        val name = if (entry.source == RegistryEntry.MODRINTH) InstalledModrinth.file(entry.id) ?: return null else GameFiles.safeName(entry.fileName)
         val file = File(dir, name)
         if (file.exists()) return file
         val folder = File(dir, name.substringBeforeLast('.'))
@@ -144,13 +144,14 @@ object ModRegistry {
         if (entry.source == RegistryEntry.MODRINTH || entry.packKind != PackKind.MOD) return emptyList()
         val files = GameFiles.dir(PackKind.MOD).listFiles() ?: return emptyList()
         return files.filter { f ->
-            f.isFile && f.name != entry.fileName && f.name.endsWith(".hmod") &&
+            f.isFile && f.name != GameFiles.safeName(entry.fileName) && f.name.endsWith(".hmod") &&
                 (f.name == "${entry.id}.hmod" || f.name.startsWith("${entry.id}-"))
         }
     }
 
     fun install(entry: RegistryEntry, progress: (Float) -> Unit): PackEntry {
         val kind = entry.packKind ?: throw IOException("Not supported on Android")
+        installedFile(entry)?.let { existing -> return GameFiles.list(kind).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null) }
         if (!entry.url.startsWith("https://")) throw IOException("Invalid download URL")
         HorizonManager.ensureFolders()
         val older = olderVersions(entry)

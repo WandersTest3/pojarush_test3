@@ -1368,7 +1368,8 @@ impl crate::Adapter for super::Adapter {
 
             Some(crate::SurfaceCapabilities {
                 formats,
-                present_modes: if cfg!(windows) {
+                // Horizon: EGL honours `eglSwapInterval(0)` for Immediate (Android, Linux).
+                present_modes: if cfg!(not(any(target_arch = "wasm32", target_vendor = "apple"))) {
                     vec![wgt::PresentMode::Fifo, wgt::PresentMode::Immediate]
                 } else {
                     vec![wgt::PresentMode::Fifo] //TODO

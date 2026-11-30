@@ -443,6 +443,8 @@ struct Pass {
     writes: Vec<(u32, usize)>,
     /// Buffers flipped after the pass.
     flip: u16,
+    /// Draws over all of its targets; a pass drawing part of them keeps the rest.
+    covers: bool,
     /// Buffers sampled, for the bind group cache key.
     reads: u16,
     /// shadowcolor buffers sampled by a program of the other buffers.
@@ -1771,6 +1773,7 @@ fn build_pass(
         samplers,
         writes,
         flip,
+        covers: p.covers,
         shadow_reads,
         written,
         mipmaps: p.mipmaps,
@@ -1912,6 +1915,7 @@ fn build_compute(
         samplers,
         writes: Vec::new(),
         flip: 0,
+        covers: false,
         copies: written & reads | before_colors,
         reads: reads | written,
         shadow_reads,
@@ -3831,9 +3835,12 @@ impl PackPost {
                 if attachments.len() <= l {
                     attachments.resize(l + 1, None);
                 }
-                // Overwritten whole.
                 let ops = wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    load: if pass.covers {
+                        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                    } else {
+                        wgpu::LoadOp::Load
+                    },
                     store: wgpu::StoreOp::Store,
                 };
                 attachments[l] = t.color(buffer, true).and_then(|v| attach(v, ops));
@@ -4075,6 +4082,17 @@ impl PackPost {
             load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
             store: wgpu::StoreOp::Store,
         };
+        // A pass drawing part of its targets keeps the rest of the side it writes, as in GL.
+        let keep = |covers: bool| {
+            if covers {
+                overwrite
+            } else {
+                wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }
+            }
+        };
         // Attachments of a pass share a size.
         let mut by_size: Vec<([u32; 2], Vec<usize>)> = Vec::new();
         let max_clear_attachments = device.limits().max_color_attachments.clamp(1, 8) as usize;
@@ -4225,7 +4243,7 @@ impl PackPost {
                     if attachments.len() <= l {
                         attachments.resize(l + 1, None);
                     }
-                    attachments[l] = view(buffer).and_then(|v| attach(v, overwrite));
+                    attachments[l] = view(buffer).and_then(|v| attach(v, keep(pass.covers)));
                 }
             }
             {

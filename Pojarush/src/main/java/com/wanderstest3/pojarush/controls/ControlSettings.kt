@@ -40,7 +40,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("mouse_speed", 1.75f)
         set(v) = prefs.edit().putFloat("mouse_speed", v).apply()
     var cursorSize: Float
-        get() = prefs.getFloat("cursor_size", 0.75f)
+        get() = prefs.getFloat("cursor_size", 0.80f)
         set(v) = prefs.edit().putFloat("cursor_size", v).apply()
     var tapToClick: Boolean
         get() = prefs.getBoolean("tap_to_click", true)
@@ -109,7 +109,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("menu_radius", 0.25f).coerceIn(0f, 0.50f)
         set(v) = prefs.edit().putFloat("menu_radius", v.coerceIn(0f, 0.50f)).apply()
     var menuColor: Int
-        get() = prefs.getInt("menu_color", 0xFF57197F.toInt())
+        get() = prefs.getInt("menu_color", 0xFF8F09E6.toInt())
         set(v) = prefs.edit().putInt("menu_color", v).apply()
     var menuIcon: String
         get() = prefs.getString("menu_icon", "").orEmpty()
@@ -118,7 +118,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("menu_blur", 8f).coerceIn(0f, 10f)
         set(v) = prefs.edit().putFloat("menu_blur", v.coerceIn(0f, 10f)).apply()
     var accentColor: Int
-        get() = prefs.getInt("accent_color", 0xFF57197F.toInt())
+        get() = prefs.getInt("accent_color", 0xFF8F09E6.toInt())
         set(v) = prefs.edit().putInt("accent_color", v or 0xFF000000.toInt()).apply()
     var savedColors: List<Int?>
         get() = (prefs.getString("saved_colors", "") ?: "").split(',').let { parts ->
@@ -142,11 +142,8 @@ class ControlSettings(context: Context) {
         get() = prefs.getString("custom_font", "").orEmpty()
         set(v) = prefs.edit().putString("custom_font", v).apply()
     var fontScale: Float
-        get() = prefs.getFloat("font_scale", 1.00f).coerceIn(0.70f, 1.60f)
-        set(v) = prefs.edit().putFloat("font_scale", v.coerceIn(0.70f, 1.60f)).apply()
-    var keyboardPush: Boolean
-        get() = prefs.getBoolean("keyboard_push", true)
-        set(v) = prefs.edit().putBoolean("keyboard_push", v).apply()
+        get() = prefs.getFloat("font_scale", 1.00f).coerceIn(0.70f, 1.50f)
+        set(v) = prefs.edit().putFloat("font_scale", v.coerceIn(0.70f, 1.50f)).apply()
     var language: String
         get() = prefs.getString("language", "").orEmpty()
         set(v) = prefs.edit().putString("language", v).apply()
@@ -264,6 +261,18 @@ object ControlLayouts {
         file.writeText(text)
         return Entry("file:${file.name}", layout.name, true)
     }
+
+    fun export(context: Context, id: String, defaultName: String, uri: Uri) {
+        val text = when {
+            id.startsWith("file:") -> File(dir, id.removePrefix("file:")).readText()
+            else -> ControlLayout.write(load(context, id, defaultName))
+        }
+        context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(text) }
+            ?: throw IllegalArgumentException("Cannot write")
+    }
+
+    fun fileName(context: Context, id: String, defaultName: String): String =
+        load(context, id, defaultName).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "layout" } + ".json"
 
     fun save(layout: ControlLayout, currentId: String, suffix: String): String {
         dir.mkdirs()

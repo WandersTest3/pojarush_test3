@@ -1,6 +1,7 @@
 package com.wanderstest3.pojarush.horizon
 
 import com.wanderstest3.pojarush.BuildConfig
+import com.wanderstest3.pojarush.Paths
 import java.io.IOException
 import java.net.URLEncoder
 import java.security.MessageDigest
@@ -94,6 +95,13 @@ object Modrinth {
     fun install(entry: RegistryEntry, progress: (Float) -> Unit): PackEntry {
         val kind = entry.packKind ?: throw IOException("Not supported")
         val file = latestFile(entry)
+        val dir = GameFiles.dir(kind)
+        val existing = java.io.File(dir, GameFiles.safeName(file.name)).takeIf { it.exists() }
+            ?: java.io.File(dir, GameFiles.safeName(file.name).substringBeforeLast('.')).takeIf { it.isDirectory }
+        if (existing != null) {
+            InstalledModrinth.remember(entry.id, existing.name)
+            return GameFiles.list(kind).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null)
+        }
         if (!file.url.startsWith("https://")) throw IOException("Invalid download URL")
         HorizonManager.ensureFolders()
         return GameFiles.install(kind, file.name) { out ->
@@ -117,12 +125,33 @@ object Modrinth {
             }
             val hex = digest.digest().joinToString("") { "%02x".format(it) }
             if (file.sha512.isNotEmpty() && !hex.equals(file.sha512, ignoreCase = true)) throw IOException("SHA-512 mismatch")
-        }.also { InstalledModrinth.remember(entry.id, file.name) }
+        }.also { InstalledModrinth.remember(entry.id, it.file.name) }
     }
 }
 
+/** Which file each Modrinth project installed, kept across launches. */
 object InstalledModrinth {
     private val names = HashMap<String, String>()
-    fun remember(id: String, file: String) = synchronized(names) { names[id] = file }
-    fun file(id: String): String? = synchronized(names) { names[id] }
+    private var loaded = false
+    private val store: java.io.File get() = java.io.File(Paths.privateRoot, "modrinth-installed.json")
+
+    private fun load() {
+        if (loaded) return
+        loaded = true
+        runCatching {
+            val json = JSONObject(store.readText())
+            json.keys().forEach { names[it] = json.optString(it) }
+        }
+    }
+
+    fun remember(id: String, file: String) = synchronized(names) {
+        load()
+        names[id] = file
+        runCatching { store.writeText(JSONObject(names as Map<*, *>).toString()) }
+    }
+
+    fun file(id: String): String? = synchronized(names) {
+        load()
+        names[id]
+    }
 }

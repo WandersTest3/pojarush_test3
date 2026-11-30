@@ -8,15 +8,9 @@
     <string name="nav_logs">Nhật ký</string>
     <string name="nav_mods">Gói</string>
     <string name="nav_others">Khác</string>
-    <string name="account_title">Người chơi</string>
     <string name="account_name_hint">Tên người chơi (ngoại tuyến)</string>
-    <string name="account_save">Lưu tên</string>
     <string name="account_name_invalid">3 đến 16 chữ cái, chữ số hoặc _</string>
-    <string name="account_microsoft">Đăng nhập bằng Microsoft</string>
     <string name="account_signing_in">Đang đăng nhập…</string>
-    <string name="account_sign_out">Đăng xuất</string>
-    <string name="account_signed_in">Microsoft: %1$s</string>
-    <string name="account_offline">Ngoại tuyến: %1$s</string>
     <string name="account_none">Chọn tên người chơi hoặc đăng nhập để chơi.</string>
     <string name="ready_to_play">Sẵn sàng chơi</string>
     <string name="status_device">Thư viện Horizon cho thiết bị này</string>
@@ -33,8 +27,6 @@
     <string name="onboarding_download_title">Tải Minecraft</string>
     <string name="onboarding_download_start">Bắt đầu tải xuống</string>
     <string name="onboarding_continue">Tiếp tục</string>
-    <string name="tab_prepare">Chuẩn bị</string>
-    <string name="tab_game">Trò chơi</string>
     <string name="log_empty">Chưa có gì.</string>
     <string name="refresh">Làm mới</string>
     <string name="share_logs">Chia sẻ nhật ký</string>
@@ -52,19 +44,14 @@
     <string name="mouse_virtual">Chuột ảo trong menu</string>
     <string name="mouse_speed">Tốc độ con trỏ</string>
     <string name="mouse_size">Kích thước con trỏ</string>
-    <string name="mouse_tap_click">Chạm để nhấp</string>
     <string name="graphics_resolution">Độ phân giải</string>
     <string name="graphics_api_title">API đồ họa</string>
     <string name="graphics_api_auto">Tự động</string>
     <string name="graphics_api_vulkan">Vulkan</string>
     <string name="graphics_api_opengl">OpenGL</string>
     <string name="overlay_keyboard">Bàn phím</string>
-    <string name="overlay_pause">Tạm dừng / quay lại (Esc)</string>
     <string name="overlay_close">Đóng</string>
     <string name="on">Bật</string>
-    <string name="off">Tắt</string>
-    <string name="menu_settings">Cài đặt</string>
-    <string name="menu_edit">Chỉnh sửa điều khiển</string>
     <string name="editor_save">Lưu</string>
     <string name="editor_exit">Thoát</string>
     <string name="editor_delete">Xóa</string>
@@ -83,13 +70,9 @@
     <string name="keep_alive">Tiếp tục chạy nền</string>
     <string name="interface_title">Giao diện</string>
     <string name="menu_background">Độ mờ nền menu</string>
-    <string name="menu_blur">Làm mờ nền menu</string>
     <string name="minecraft_font">Phông chữ Minecraft</string>
     <string name="system_font">Phông chữ hệ thống</string>
     <string name="font_size">Cỡ chữ</string>
-    <string name="lod_title">Địa hình xa (LOD)</string>
-    <string name="lod_distance">Khoảng cách LOD (chunk)</string>
-    <string name="lod_off">Tắt</string>
     <string name="mods_tab_mods">Mod</string>
     <string name="mods_tab_resource">Gói tài nguyên</string>
     <string name="mods_tab_shaders">Shader</string>
@@ -102,7 +85,7 @@
     <string name="loading_game">Đang tải trò chơi…</string>
     <string name="overlay_close_game">Đóng trò chơi</string>
     <string name="ok">OK</string>
-    <string name="skin_choose">Chọn skin (PNG)</string>
+    <string name="skin_choose">Đổi skin</string>
     <string name="skin_remove">Gỡ skin</string>
     <string name="skin_loading">Đang tải skin…</string>
     <string name="clean_logs">Thường xuyên xóa nhật ký và báo cáo sự cố</string>
@@ -110,7 +93,6 @@
     <string name="clean_junk_none">Không có gì để xóa</string>
     <string name="clean_junk_done">Đã giải phóng %1$s</string>
     <string name="clean_junk_button">Xóa %1$s</string>
-    <string name="keyboard_push">Đẩy trò chơi lên trên bàn phím</string>
     <string name="language">Ngôn ngữ</string>
     <string name="language_system">Mặc định của hệ thống</string>
     <string name="vulkan_warn_title">Vulkan có thể không hoạt động ở đây</string>
@@ -133,8 +115,6 @@
     <string name="modcreator_invalid">ID không hợp lệ</string>
     <string name="modcreator_empty">Chưa có dự án nào.</string>
     <string name="modcreator_folder">Dự án: %1$s</string>
-    <string name="starling_import_started">Đang gửi tệp tới trò chơi…</string>
-    <string name="starling_import_done">Đã nhận tệp. Tệp sẽ được cài khi mở trò chơi.</string>
     <string name="mods_inbox">%1$s sẽ được cài khi mở trò chơi.</string>
 
     <string name="third_party_licenses">Giấy phép bên thứ ba</string>
@@ -144,7 +124,7 @@
     <string name="accent_desc">Chọn bất kỳ màu RGB nào cho bảng màu của launcher.</string>
     <string name="accent_reset">Khôi phục mặc định</string>
     <string name="controls_text_actions">Nút hoạt động trong ô văn bản</string>
-    <string name="controls_text_actions_desc">Nút ảo vẫn gửi phím khi đang chọn ô văn bản.</string>
+    <string name="controls_text_actions_desc">Hành động của nút ảo có thể dùng như phím bàn phím</string>
     <string name="game_date_title">Ngày trong game</string>
     <string name="game_date_desc">Khiến Minecraft nghĩ là Giáng sinh hoặc Halloween (rương Giáng sinh, bí ngô trên đầu mob, câu chữ màn hình chính) mà không đổi ngày điện thoại. Áp dụng ở lần mở game tiếp theo.</string>
     <string name="game_date_real">Ngày thật</string>
@@ -170,9 +150,6 @@
     <string name="color_slots_hint">Chạm vào vòng tròn trống để lưu màu hiện tại; chạm vào màu đã lưu để dùng, giữ để xóa.</string>
     <string name="registry_open_modrinth">Mở Modrinth</string>
     <string name="registry_load_more">Tải thêm</string>
-    <string name="menu_music_title">Nhạc menu</string>
-    <string name="menu_music_none">Không có nhạc. Khi có nhạc, âm thanh video hình nền bị tắt.</string>
-    <string name="menu_music_choose">Chọn nhạc (MP3)</string>
     <string name="menu_music_volume">Âm lượng nhạc</string>
     <string name="overlay_close_game_confirm">Đóng trò chơi? Tiến trình chưa lưu của phiên này có thể bị mất.</string>
     <string name="donation_title">Ủng hộ dự án</string>
@@ -191,4 +168,13 @@
     <string name="donation_copied">Đã sao chép e-mail</string>
     <string name="donation_close">Đóng</string>
     <string name="donation_back">Quay lại</string>
+    <string name="account_add_microsoft">Tài khoản Microsoft</string>
+    <string name="account_add_ely">Tài khoản Ely.by</string>
+    <string name="skin_offline_note">Skin ngoại tuyến được lưu thành gói tài nguyên; hãy bật nó trong Minecraft để dùng</string>
+    <string name="controls_folder">Tệp bố cục được đọc từ %1$s</string>
+    <string name="hud_desc">Nhập tệp .zip hoặc ảnh từ thư viện để tùy chỉnh HUD của bạn.\nMất ảnh HUD? Đừng lo: miễn là ảnh giữ cùng tên, chúng sẽ tự động được khôi phục khi nhập lại.</string>
+    <string name="controls_hidden_desc">Ẩn điều khiển khiến HUD vô hình nhưng vẫn hoạt động</string>
+    <string name="mouse_virtual_desc">Thêm con trỏ ảo: chạm để nhấp, chạm màn hình bằng hai ngón và kéo lên hoặc xuống để cuộn dễ dàng</string>
+    <string name="controls_export">Xuất</string>
+    <string name="controls_exported">Đã xuất bố cục: %1$s</string>
 </resources>

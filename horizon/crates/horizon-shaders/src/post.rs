@@ -218,6 +218,48 @@ pub struct PostProgram {
     /// A geometry stage folded into the vertex stage (`translate_geometry`): drawn non-indexed,
     /// six vertices per quad, with this many instances. 0 without one.
     pub geometry_triangles: u32,
+    /// Its vertex stage draws the usual quad over the whole target, so the pixels it leaves
+    /// need not be kept. A pass drawing part of it keeps the rest as GL does (IterationT's
+    /// cloud shadow blur draws a corner and keeps its other data).
+    pub covers: bool,
+}
+
+/// Whether composite vertex code sets `gl_Position` once, to one of the usual full-target quads.
+fn covers_target(code: &str) -> bool {
+    const FULL: [&str; 7] = [
+        "ftransform()",
+        "gl_ModelViewProjectionMatrix*gl_Vertex",
+        "gl_ProjectionMatrix*gl_ModelViewMatrix*gl_Vertex",
+        "gl_ProjectionMatrix*(gl_ModelViewMatrix*gl_Vertex)",
+        "vec4(gl_Vertex.xy*2.0-1.0,0.0,1.0)",
+        "projectionMatrix*modelViewMatrix*vec4(vaPosition,1.0)",
+        "projectionMatrix*(modelViewMatrix*vec4(vaPosition,1.0))",
+    ];
+    let mut text = String::with_capacity(code.len());
+    let mut rest = code;
+    while !rest.is_empty() {
+        if let Some(r) = rest.strip_prefix("//") {
+            rest = r.find('\n').map_or("", |n| &r[n..]);
+        } else if let Some(r) = rest.strip_prefix("/*") {
+            rest = r.find("*/").map_or("", |n| &r[n + 2..]);
+        } else {
+            let c = rest.chars().next().unwrap_or(' ');
+            if !c.is_whitespace() {
+                text.push(c);
+            }
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    let mut uses = text.match_indices("gl_Position");
+    let (Some((at, _)), None) = (uses.next(), uses.next()) else {
+        return false;
+    };
+    let after = &text[at + "gl_Position".len()..];
+    let Some(value) = after.strip_prefix('=').filter(|v| !v.starts_with('=')) else {
+        return false;
+    };
+    let value = value.split(';').next().unwrap_or_default();
+    FULL.contains(&value)
 }
 
 /// `size.buffer.<buffer>`: a size of its own, relative to the render size (floats) or in
@@ -920,6 +962,7 @@ impl Loader<'_> {
                 mipmaps: 0,
                 compute,
                 geometry_triangles: 0,
+                covers: false,
             });
         }
         if !enabled(
@@ -1009,6 +1052,7 @@ impl Loader<'_> {
             | Group::ShadowComp => self.compute(&name),
             _ => Vec::new(),
         };
+        let covers = covers_target(&vertex.code);
         Some(PostProgram {
             flips: flips(self.properties, &name),
             name,
@@ -1019,6 +1063,7 @@ impl Loader<'_> {
             mipmaps,
             compute,
             geometry_triangles: 0,
+            covers,
         })
     }
 
@@ -1087,7 +1132,7 @@ impl Loader<'_> {
         }
         let [vertex, geometry, fragment] = &stages;
         let (program, triangles) =
-            match crate::translate_geometry(vertex, geometry, fragment, inputs) {
+            match crate::translate_geometry(vertex, geometry, fragment, inputs, group == Group::Shadow) {
                 Ok(p) => p,
                 Err(errors) => {
                     notes.extend(
@@ -1119,6 +1164,7 @@ impl Loader<'_> {
             mipmaps: 0,
             compute: Vec::new(),
             geometry_triangles: triangles,
+            covers: false,
         })
     }
 
@@ -1254,6 +1300,20 @@ fn flips(properties: &Properties, program: &str) -> Vec<(u32, bool)> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn partial_quads_keep_the_target() {
+        assert!(super::covers_target("void main() {\n  gl_Position = ftransform(); // quad\n}"));
+        assert!(super::covers_target(
+            "void main(){ gl_Position = vec4(gl_Vertex.xy * 2.0 - 1.0, 0.0, 1.0); }"
+        ));
+        assert!(!super::covers_target(
+            "void main(){ vec2 t = gl_Vertex.xy * s + (1.0 - s);\n gl_Position = vec4(t * 2.0 - 1.0, 0.0, 1.0); }"
+        ));
+        assert!(!super::covers_target(
+            "void main(){ gl_Position = ftransform(); gl_Position.xy *= 0.5; }"
+        ));
+    }
     use super::*;
     use crate::pack::tests::zip;
 

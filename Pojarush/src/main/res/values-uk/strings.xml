@@ -8,15 +8,9 @@
     <string name="nav_logs">Журнали</string>
     <string name="nav_mods">Паки</string>
     <string name="nav_others">Інше</string>
-    <string name="account_title">Гравець</string>
     <string name="account_name_hint">Ім\'я гравця (офлайн)</string>
-    <string name="account_save">Зберегти ім\'я</string>
     <string name="account_name_invalid">Від 3 до 16 літер, цифр або _</string>
-    <string name="account_microsoft">Увійти через Microsoft</string>
     <string name="account_signing_in">Вхід…</string>
-    <string name="account_sign_out">Вийти</string>
-    <string name="account_signed_in">Microsoft: %1$s</string>
-    <string name="account_offline">Офлайн: %1$s</string>
     <string name="account_none">Оберіть ім\'я гравця або увійдіть, щоб грати.</string>
     <string name="ready_to_play">Готово до гри</string>
     <string name="status_device">Бібліотеки Horizon для цього пристрою</string>
@@ -33,8 +27,6 @@
     <string name="onboarding_download_title">Завантажити Minecraft</string>
     <string name="onboarding_download_start">Почати завантаження</string>
     <string name="onboarding_continue">Продовжити</string>
-    <string name="tab_prepare">Підготовка</string>
-    <string name="tab_game">Гра</string>
     <string name="log_empty">Поки нічого немає.</string>
     <string name="refresh">Оновити</string>
     <string name="share_logs">Поділитися журналами</string>
@@ -52,19 +44,14 @@
     <string name="mouse_virtual">Віртуальна миша в меню</string>
     <string name="mouse_speed">Швидкість курсора</string>
     <string name="mouse_size">Розмір курсора</string>
-    <string name="mouse_tap_click">Торкнутися для кліку</string>
     <string name="graphics_resolution">Роздільна здатність</string>
     <string name="graphics_api_title">Графічний API</string>
     <string name="graphics_api_auto">Авто</string>
     <string name="graphics_api_vulkan">Vulkan</string>
     <string name="graphics_api_opengl">OpenGL</string>
     <string name="overlay_keyboard">Клавіатура</string>
-    <string name="overlay_pause">Пауза / назад (Esc)</string>
     <string name="overlay_close">Закрити</string>
     <string name="on">Увімк.</string>
-    <string name="off">Вимк.</string>
-    <string name="menu_settings">Налаштування</string>
-    <string name="menu_edit">Редагувати керування</string>
     <string name="editor_save">Зберегти</string>
     <string name="editor_exit">Вийти</string>
     <string name="editor_delete">Видалити</string>
@@ -83,13 +70,9 @@
     <string name="keep_alive">Працювати у фоновому режимі</string>
     <string name="interface_title">Інтерфейс</string>
     <string name="menu_background">Прозорість фону меню</string>
-    <string name="menu_blur">Розмиття тла меню</string>
     <string name="minecraft_font">Шрифт Minecraft</string>
     <string name="system_font">Системний шрифт</string>
     <string name="font_size">Розмір шрифту</string>
-    <string name="lod_title">Далекий ландшафт (LOD)</string>
-    <string name="lod_distance">Дистанція LOD (чанки)</string>
-    <string name="lod_off">Вимк.</string>
     <string name="mods_tab_mods">Моди</string>
     <string name="mods_tab_resource">Ресурспаки</string>
     <string name="mods_tab_shaders">Шейдери</string>
@@ -102,7 +85,7 @@
     <string name="loading_game">Завантаження гри…</string>
     <string name="overlay_close_game">Закрити гру</string>
     <string name="ok">OK</string>
-    <string name="skin_choose">Обрати скін (PNG)</string>
+    <string name="skin_choose">Змінити скін</string>
     <string name="skin_remove">Прибрати скін</string>
     <string name="skin_loading">Завантаження скіна…</string>
     <string name="clean_logs">Регулярно очищати журнали та звіти про збої</string>
@@ -110,7 +93,6 @@
     <string name="clean_junk_none">Нічого очищати</string>
     <string name="clean_junk_done">Звільнено: %1$s</string>
     <string name="clean_junk_button">Очистити %1$s</string>
-    <string name="keyboard_push">Піднімати гру над клавіатурою</string>
     <string name="language">Мова</string>
     <string name="language_system">Як у системі</string>
     <string name="vulkan_warn_title">Vulkan тут може не працювати</string>
@@ -133,8 +115,6 @@
     <string name="modcreator_invalid">Неправильний ID</string>
     <string name="modcreator_empty">Проєктів ще немає.</string>
     <string name="modcreator_folder">Проєкти: %1$s</string>
-    <string name="starling_import_started">Надсилання файлу в гру…</string>
-    <string name="starling_import_done">Файл отримано. Його буде встановлено під час запуску гри.</string>
     <string name="mods_inbox">%1$s буде встановлено під час запуску гри.</string>
 
     <string name="third_party_licenses">Ліцензії сторонніх компонентів</string>
@@ -144,7 +124,7 @@
     <string name="accent_desc">Виберіть будь-який колір RGB для палітри лаунчера.</string>
     <string name="accent_reset">Скинути</string>
     <string name="controls_text_actions">Кнопки в текстових полях</string>
-    <string name="controls_text_actions_desc">Віртуальні кнопки продовжують надсилати клавіші, поки вибрано текстове поле.</string>
+    <string name="controls_text_actions_desc">Дії віртуальних кнопок можна використовувати як натискання клавіатури</string>
     <string name="game_date_title">Дата в грі</string>
     <string name="game_date_desc">Minecraft вважатиме, що зараз Різдво чи Гелловін (різдвяні скрині, гарбузи на мобах, фрази заставки), без зміни дати телефона. Застосується під час наступного запуску гри.</string>
     <string name="game_date_real">Справжня дата</string>
@@ -170,9 +150,6 @@
     <string name="color_slots_hint">Торкніться порожнього кола, щоб зберегти поточний колір; торкніться збереженого кольору, щоб вибрати його, утримуйте, щоб видалити.</string>
     <string name="registry_open_modrinth">Відкрити Modrinth</string>
     <string name="registry_load_more">Завантажити ще</string>
-    <string name="menu_music_title">Музика меню</string>
-    <string name="menu_music_none">Музики немає. З музикою звук відеошпалер вимикається.</string>
-    <string name="menu_music_choose">Вибрати музику (MP3)</string>
     <string name="menu_music_volume">Гучність музики</string>
     <string name="overlay_close_game_confirm">Закрити гру? Незбережений прогрес цієї сесії може бути втрачено.</string>
     <string name="donation_title">Підтримайте проєкт</string>
@@ -191,4 +168,13 @@
     <string name="donation_copied">Адресу скопійовано</string>
     <string name="donation_close">Закрити</string>
     <string name="donation_back">Назад</string>
+    <string name="account_add_microsoft">Обліковий запис Microsoft</string>
+    <string name="account_add_ely">Обліковий запис Ely.by</string>
+    <string name="skin_offline_note">Офлайн-скіни зберігаються як пакет ресурсів; увімкніть його в Minecraft, щоб використовувати</string>
+    <string name="controls_folder">Файли розкладок завантажуються з %1$s</string>
+    <string name="hud_desc">Імпортуйте файли .zip або зображення з галереї, щоб налаштувати свій HUD.\nВтратили зображення HUD? Не хвилюйтеся: якщо зображення мають ті самі назви, вони відновляться автоматично під час повторного імпорту.</string>
+    <string name="controls_hidden_desc">Приховане керування робить HUD невидимим, але він продовжує працювати</string>
+    <string name="mouse_virtual_desc">Додайте віртуальний курсор: торкніться, щоб клацнути, торкніться екрана двома пальцями й проведіть вгору чи вниз для зручного прокручування</string>
+    <string name="controls_export">Експорт</string>
+    <string name="controls_exported">Розкладку експортовано: %1$s</string>
 </resources>

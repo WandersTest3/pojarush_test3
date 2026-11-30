@@ -8,15 +8,9 @@
     <string name="nav_logs">Registros</string>
     <string name="nav_mods">Paquetes</string>
     <string name="nav_others">Otros</string>
-    <string name="account_title">Jugador</string>
     <string name="account_name_hint">Nombre del jugador (sin conexión)</string>
-    <string name="account_save">Guardar nombre</string>
     <string name="account_name_invalid">De 3 a 16 letras, dígitos o _</string>
-    <string name="account_microsoft">Iniciar sesión con Microsoft</string>
     <string name="account_signing_in">Iniciando sesión…</string>
-    <string name="account_sign_out">Cerrar sesión</string>
-    <string name="account_signed_in">Microsoft: %1$s</string>
-    <string name="account_offline">Sin conexión: %1$s</string>
     <string name="account_none">Elige un nombre de jugador o inicia sesión para jugar.</string>
     <string name="ready_to_play">Listo para jugar</string>
     <string name="status_device">Bibliotecas de Horizon para este dispositivo</string>
@@ -33,8 +27,6 @@
     <string name="onboarding_download_title">Descargar Minecraft</string>
     <string name="onboarding_download_start">Iniciar descarga</string>
     <string name="onboarding_continue">Continuar</string>
-    <string name="tab_prepare">Preparación</string>
-    <string name="tab_game">Juego</string>
     <string name="log_empty">Aún no hay nada.</string>
     <string name="refresh">Actualizar</string>
     <string name="share_logs">Compartir registros</string>
@@ -52,19 +44,14 @@
     <string name="mouse_virtual">Ratón virtual en los menús</string>
     <string name="mouse_speed">Velocidad del cursor</string>
     <string name="mouse_size">Tamaño del cursor</string>
-    <string name="mouse_tap_click">Tocar para hacer clic</string>
     <string name="graphics_resolution">Resolución</string>
     <string name="graphics_api_title">API gráfica</string>
     <string name="graphics_api_auto">Auto</string>
     <string name="graphics_api_vulkan">Vulkan</string>
     <string name="graphics_api_opengl">OpenGL</string>
     <string name="overlay_keyboard">Teclado</string>
-    <string name="overlay_pause">Pausa / atrás (Esc)</string>
     <string name="overlay_close">Cerrar</string>
     <string name="on">Sí</string>
-    <string name="off">No</string>
-    <string name="menu_settings">Ajustes</string>
-    <string name="menu_edit">Editar controles</string>
     <string name="editor_save">Guardar</string>
     <string name="editor_exit">Salir</string>
     <string name="editor_delete">Eliminar</string>
@@ -83,13 +70,9 @@
     <string name="keep_alive">Mantener en segundo plano</string>
     <string name="interface_title">Interfaz</string>
     <string name="menu_background">Opacidad del fondo del menú</string>
-    <string name="menu_blur">Desenfoque del fondo de los menús</string>
     <string name="minecraft_font">Fuente de Minecraft</string>
     <string name="system_font">Fuente del sistema</string>
     <string name="font_size">Tamaño de fuente</string>
-    <string name="lod_title">Terreno lejano (LOD)</string>
-    <string name="lod_distance">Distancia LOD (chunks)</string>
-    <string name="lod_off">Desactivado</string>
     <string name="mods_tab_mods">Mods</string>
     <string name="mods_tab_resource">Paquetes de recursos</string>
     <string name="mods_tab_shaders">Shaders</string>
@@ -102,7 +85,7 @@
     <string name="loading_game">Cargando el juego…</string>
     <string name="overlay_close_game">Cerrar el juego</string>
     <string name="ok">Aceptar</string>
-    <string name="skin_choose">Elegir skin (PNG)</string>
+    <string name="skin_choose">Cambiar skin</string>
     <string name="skin_remove">Quitar skin</string>
     <string name="skin_loading">Cargando skin…</string>
     <string name="clean_logs">Borrar registros e informes de fallos periódicamente</string>
@@ -110,7 +93,6 @@
     <string name="clean_junk_none">Nada que borrar</string>
     <string name="clean_junk_done">%1$s liberados</string>
     <string name="clean_junk_button">Borrar %1$s</string>
-    <string name="keyboard_push">Subir el juego sobre el teclado</string>
     <string name="language">Idioma</string>
     <string name="language_system">Predeterminado del sistema</string>
     <string name="vulkan_warn_title">Vulkan puede no funcionar aquí</string>
@@ -133,8 +115,6 @@
     <string name="modcreator_invalid">ID no válido</string>
     <string name="modcreator_empty">Aún no hay proyectos.</string>
     <string name="modcreator_folder">Proyectos: %1$s</string>
-    <string name="starling_import_started">Enviando el archivo al juego…</string>
-    <string name="starling_import_done">Archivo recibido. Se instala al abrir el juego.</string>
     <string name="mods_inbox">%1$s se instalará al abrir el juego.</string>
 
     <string name="third_party_licenses">Licencias de terceros</string>
@@ -144,7 +124,7 @@
     <string name="accent_desc">Elige cualquier color RGB para la paleta del launcher.</string>
     <string name="accent_reset">Restaurar predeterminado</string>
     <string name="controls_text_actions">Botones en campos de texto</string>
-    <string name="controls_text_actions_desc">Los botones virtuales siguen enviando sus teclas mientras un campo de texto está seleccionado.</string>
+    <string name="controls_text_actions_desc">Las acciones de los botones virtuales se pueden usar como pulsaciones del teclado</string>
     <string name="game_date_title">Fecha del juego</string>
     <string name="game_date_desc">Hace que Minecraft crea que es Navidad o Halloween (cofres navideños, calabazas en los mobs, frases de inicio) sin cambiar la fecha del teléfono. Se aplica la próxima vez que se abra el juego.</string>
     <string name="game_date_real">Fecha real</string>
@@ -170,9 +150,6 @@
     <string name="color_slots_hint">Toca un círculo vacío para guardar el color actual; toca un color guardado para usarlo y mantenlo pulsado para borrarlo.</string>
     <string name="registry_open_modrinth">Abrir Modrinth</string>
     <string name="registry_load_more">Cargar más</string>
-    <string name="menu_music_title">Música del menú</string>
-    <string name="menu_music_none">Sin música. Con una, el sonido del vídeo del fondo se silencia.</string>
-    <string name="menu_music_choose">Elegir música (MP3)</string>
     <string name="menu_music_volume">Volumen de la música</string>
     <string name="overlay_close_game_confirm">¿Cerrar el juego? Puede perderse el progreso no guardado de esta sesión.</string>
     <string name="donation_title">Apoya el proyecto</string>
@@ -191,4 +168,13 @@
     <string name="donation_copied">Correo copiado</string>
     <string name="donation_close">Cerrar</string>
     <string name="donation_back">Volver</string>
+    <string name="account_add_microsoft">Cuenta Microsoft</string>
+    <string name="account_add_ely">Cuenta Ely.by</string>
+    <string name="skin_offline_note">Las skins offline se guardan como paquete de recursos; actívalo en Minecraft para usarlas</string>
+    <string name="controls_folder">Los archivos de diseño se leen de %1$s</string>
+    <string name="hud_desc">Importa archivos .zip o imágenes de la galería para personalizar tus HUD.\n¿Perdiste las imágenes de tus HUD? No te preocupes: mientras las imágenes tengan el mismo nombre, se restaurarán automáticamente al importarlas de nuevo.</string>
+    <string name="controls_hidden_desc">Ocultar los controles hace el HUD invisible pero todavía funcional</string>
+    <string name="mouse_virtual_desc">Añade un cursor virtual: toca para hacer clic, toca la pantalla con dos dedos y arrastra hacia arriba o hacia abajo para desplazarte fácilmente</string>
+    <string name="controls_export">Exportar</string>
+    <string name="controls_exported">Diseño exportado: %1$s</string>
 </resources>

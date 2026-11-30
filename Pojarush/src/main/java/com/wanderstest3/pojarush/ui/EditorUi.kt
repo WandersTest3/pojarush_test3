@@ -582,7 +582,7 @@ private fun ActionPickerDialog(context: android.content.Context, existing: List<
 }
 
 private val BACKGROUND_SWATCHES = listOf(
-    0xFF57197F.toInt(), 0xFF000000.toInt(), 0xFF404040.toInt(), 0xFFFFFFFF.toInt(), 0xFFE53935.toInt(), 0xFFFB8C00.toInt(),
+    0xFF8F09E6.toInt(), 0xFF000000.toInt(), 0xFF404040.toInt(), 0xFFFFFFFF.toInt(), 0xFFE53935.toInt(), 0xFFFB8C00.toInt(),
     0xFFFDD835.toInt(), 0xFF43A047.toInt(), 0xFF00ACC1.toInt(), 0xFF1E88E5.toInt(), 0xFF8E24AA.toInt(), 0xFFEC407A.toInt(),
 )
 

@@ -8,15 +8,9 @@
     <string name="nav_logs">السجلات</string>
     <string name="nav_mods">الحزم</string>
     <string name="nav_others">أخرى</string>
-    <string name="account_title">اللاعب</string>
     <string name="account_name_hint">اسم اللاعب (دون اتصال)</string>
-    <string name="account_save">حفظ الاسم</string>
     <string name="account_name_invalid">من 3 إلى 16 حرفًا أو رقمًا أو _</string>
-    <string name="account_microsoft">تسجيل الدخول عبر Microsoft</string>
     <string name="account_signing_in">جارٍ تسجيل الدخول…</string>
-    <string name="account_sign_out">تسجيل الخروج</string>
-    <string name="account_signed_in">Microsoft: %1$s</string>
-    <string name="account_offline">دون اتصال: %1$s</string>
     <string name="account_none">اختر اسم لاعب أو سجّل الدخول للعب.</string>
     <string name="ready_to_play">جاهز للعب</string>
     <string name="status_device">مكتبات Horizon لهذا الجهاز</string>
@@ -33,8 +27,6 @@
     <string name="onboarding_download_title">تنزيل Minecraft</string>
     <string name="onboarding_download_start">بدء التنزيل</string>
     <string name="onboarding_continue">متابعة</string>
-    <string name="tab_prepare">التجهيز</string>
-    <string name="tab_game">اللعبة</string>
     <string name="log_empty">لا شيء بعد.</string>
     <string name="refresh">تحديث</string>
     <string name="share_logs">مشاركة السجلات</string>
@@ -52,19 +44,14 @@
     <string name="mouse_virtual">ماوس افتراضي في القوائم</string>
     <string name="mouse_speed">سرعة المؤشر</string>
     <string name="mouse_size">حجم المؤشر</string>
-    <string name="mouse_tap_click">المس للنقر</string>
     <string name="graphics_resolution">الدقة</string>
     <string name="graphics_api_title">واجهة الرسوميات</string>
     <string name="graphics_api_auto">تلقائي</string>
     <string name="graphics_api_vulkan">Vulkan</string>
     <string name="graphics_api_opengl">OpenGL</string>
     <string name="overlay_keyboard">لوحة المفاتيح</string>
-    <string name="overlay_pause">إيقاف مؤقت / رجوع (Esc)</string>
     <string name="overlay_close">إغلاق</string>
     <string name="on">تشغيل</string>
-    <string name="off">إيقاف</string>
-    <string name="menu_settings">الإعدادات</string>
-    <string name="menu_edit">تعديل عناصر التحكم</string>
     <string name="editor_save">حفظ</string>
     <string name="editor_exit">خروج</string>
     <string name="editor_delete">حذف</string>
@@ -83,13 +70,9 @@
     <string name="keep_alive">الاستمرار في الخلفية</string>
     <string name="interface_title">الواجهة</string>
     <string name="menu_background">شفافية خلفية القائمة</string>
-    <string name="menu_blur">تمويه خلفية القوائم</string>
     <string name="minecraft_font">خط Minecraft</string>
     <string name="system_font">خط النظام</string>
     <string name="font_size">حجم الخط</string>
-    <string name="lod_title">التضاريس البعيدة (LOD)</string>
-    <string name="lod_distance">مسافة LOD (قطع)</string>
-    <string name="lod_off">إيقاف</string>
     <string name="mods_tab_mods">المودات</string>
     <string name="mods_tab_resource">حزم الموارد</string>
     <string name="mods_tab_shaders">الشيدرات</string>
@@ -102,7 +85,7 @@
     <string name="loading_game">جارٍ تحميل اللعبة…</string>
     <string name="overlay_close_game">إغلاق اللعبة</string>
     <string name="ok">حسنًا</string>
-    <string name="skin_choose">اختر سكن (PNG)</string>
+    <string name="skin_choose">تغيير السكن</string>
     <string name="skin_remove">إزالة السكن</string>
     <string name="skin_loading">جارٍ تحميل السكن…</string>
     <string name="clean_logs">مسح السجلات وتقارير الأعطال بانتظام</string>
@@ -110,7 +93,6 @@
     <string name="clean_junk_none">لا شيء لمسحه</string>
     <string name="clean_junk_done">تم تحرير %1$s</string>
     <string name="clean_junk_button">مسح %1$s</string>
-    <string name="keyboard_push">رفع اللعبة فوق لوحة المفاتيح</string>
     <string name="language">اللغة</string>
     <string name="language_system">افتراضي النظام</string>
     <string name="vulkan_warn_title">قد لا يعمل Vulkan هنا</string>
@@ -133,8 +115,6 @@
     <string name="modcreator_invalid">معرّف غير صالح</string>
     <string name="modcreator_empty">لا توجد مشاريع بعد.</string>
     <string name="modcreator_folder">المشاريع: %1$s</string>
-    <string name="starling_import_started">جارٍ إرسال الملف إلى اللعبة…</string>
-    <string name="starling_import_done">تم استلام الملف. سيتم تثبيته عند فتح اللعبة.</string>
     <string name="mods_inbox">سيتم تثبيت %1$s عند فتح اللعبة.</string>
 
     <string name="third_party_licenses">تراخيص الجهات الخارجية</string>
@@ -144,7 +124,7 @@
     <string name="accent_desc">اختر أي لون RGB للوحة ألوان المشغّل.</string>
     <string name="accent_reset">استعادة الافتراضي</string>
     <string name="controls_text_actions">الأزرار في حقول النص</string>
-    <string name="controls_text_actions_desc">تستمر الأزرار الافتراضية في إرسال مفاتيحها أثناء تحديد حقل نص.</string>
+    <string name="controls_text_actions_desc">يمكن استخدام إجراءات الأزرار الافتراضية كضغطات لوحة المفاتيح</string>
     <string name="game_date_title">تاريخ اللعبة</string>
     <string name="game_date_desc">يجعل Minecraft يظن أنه عيد الميلاد أو الهالوين (صناديق عيد الميلاد، قرع على رؤوس الوحوش، عبارات البداية) دون تغيير تاريخ هاتفك. يُطبَّق عند فتح اللعبة في المرة القادمة.</string>
     <string name="game_date_real">التاريخ الحقيقي</string>
@@ -170,9 +150,6 @@
     <string name="color_slots_hint">المس دائرة فارغة لحفظ اللون الحالي؛ المس لونًا محفوظًا لاستخدامه، واضغط مطولًا لمسحه.</string>
     <string name="registry_open_modrinth">فتح Modrinth</string>
     <string name="registry_load_more">تحميل المزيد</string>
-    <string name="menu_music_title">موسيقى القائمة</string>
-    <string name="menu_music_none">لا توجد موسيقى. مع الموسيقى يُكتم صوت فيديو الخلفية.</string>
-    <string name="menu_music_choose">اختيار موسيقى (MP3)</string>
     <string name="menu_music_volume">مستوى صوت الموسيقى</string>
     <string name="overlay_close_game_confirm">إغلاق اللعبة؟ قد يضيع التقدم غير المحفوظ في هذه الجلسة.</string>
     <string name="donation_title">ادعم المشروع</string>
@@ -191,4 +168,13 @@
     <string name="donation_copied">تم نسخ البريد</string>
     <string name="donation_close">إغلاق</string>
     <string name="donation_back">رجوع</string>
+    <string name="account_add_microsoft">حساب Microsoft</string>
+    <string name="account_add_ely">حساب Ely.by</string>
+    <string name="skin_offline_note">تُحفظ السكنات غير المتصلة كحزمة موارد؛ فعّلها في Minecraft لاستخدامها</string>
+    <string name="controls_folder">تُقرأ ملفات التخطيط من %1$s</string>
+    <string name="hud_desc">استورد ملفات .zip أو صورًا من المعرض لتخصيص واجهاتك.\nفقدت صور الواجهة؟ لا تقلق: ما دامت الصور بالاسم نفسه فستُستعاد تلقائيًا عند استيرادها مجددًا.</string>
+    <string name="controls_hidden_desc">إخفاء عناصر التحكم يجعل الواجهة غير مرئية لكنها تبقى تعمل</string>
+    <string name="mouse_virtual_desc">أضف مؤشرًا افتراضيًا: المس للنقر، والمس الشاشة بإصبعين واسحب للأعلى أو للأسفل للتمرير بسهولة</string>
+    <string name="controls_export">تصدير</string>
+    <string name="controls_exported">تم تصدير التخطيط: %1$s</string>
 </resources>

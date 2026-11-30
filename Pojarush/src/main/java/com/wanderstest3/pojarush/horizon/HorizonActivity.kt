@@ -44,7 +44,6 @@ class HorizonActivity : GameActivity() {
     }
 
     private var imeHeight = 0
-    private var keyboardPush = true
 
     var fieldBottom = 1f
         set(v) {
@@ -57,7 +56,7 @@ class HorizonActivity : GameActivity() {
     private fun updateShift() {
         val content = findViewById<View>(android.R.id.content) ?: return
         val h = content.height
-        val shift = if (!keyboardPush || imeHeight <= 0 || h <= 0) {
+        val shift = if (imeHeight <= 0 || h <= 0) {
             0f
         } else {
             val margin = 12f * resources.displayMetrics.density
@@ -106,7 +105,6 @@ class HorizonActivity : GameActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         super.onCreate(savedInstanceState)
-        keyboardPush = ControlSettings(this).keyboardPush
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById<View>(android.R.id.content)) { _, insets ->
             imeHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             updateShift()

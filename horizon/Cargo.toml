@@ -55,6 +55,8 @@ large_enum_variant = "allow"
 # UHD 620/630) crashes on it with an access violation (#746). It also fixes the
 # Metal backend's lookup of the CoreGraphics HDR colour space names, which handed
 # CoreGraphics a symbol's address as the string and crashed HDR output on macOS.
+# Its GL backend also offers Immediate on EGL (Android, Linux) and sets the swap
+# interval to 0 for it, so OpenGL is no longer held to the display's refresh rate.
 # Drop this and the folder once a wgpu release has both fixes.
 [patch.crates-io]
 wgpu-hal = { path = "third_party/wgpu-hal" }

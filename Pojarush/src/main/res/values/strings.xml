@@ -1,22 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Pojarush_Test3</string>
-    <string name="subtitle">Minecraft: Java Edition 26.3 in Rust (Horizon), native on Android</string>
     <string name="nav_home">Play</string>
     <string name="nav_accounts">Accounts</string>
     <string name="nav_controls">Controls</string>
     <string name="nav_mouse">Mouse</string>
     <string name="nav_graphics">Graphics</string>
     <string name="nav_logs">Logs</string>
-    <string name="account_title">Player</string>
     <string name="account_name_hint">Player name (offline)</string>
-    <string name="account_save">Save name</string>
     <string name="account_name_invalid">3 to 16 letters, digits or _</string>
-    <string name="account_microsoft">Sign in with Microsoft</string>
     <string name="account_signing_in">Signing in…</string>
-    <string name="account_sign_out">Sign out</string>
-    <string name="account_signed_in">Microsoft: %1$s</string>
-    <string name="account_offline">Offline: %1$s</string>
     <string name="account_none">Choose a player name or sign in to play.</string>
     <string name="game_title">Horizon 26.3</string>
     <string name="ready_to_play">Ready to play</string>
@@ -41,9 +34,6 @@
     <string name="onboarding_download_start">Start download</string>
     <string name="onboarding_download_background">You can keep setting things up while it downloads.</string>
     <string name="onboarding_continue">Continue</string>
-    <string name="tab_prepare">Preparation</string>
-    <string name="tab_game">Game</string>
-    <string name="tab_stdio">Native</string>
     <string name="log_empty">Nothing yet.</string>
     <string name="refresh">Refresh</string>
     <string name="last_exit">The last game ended with code %1$s</string>
@@ -54,7 +44,7 @@
     <string name="controls_imported">Layout imported: %1$s</string>
     <string name="controls_import_failed">Could not import: %1$s</string>
     <string name="controls_delete">Delete</string>
-    <string name="controls_folder">Layout files also load from %1$s</string>
+    <string name="controls_folder">Layout files load from %1$s</string>
     <string name="controls_opacity">Button opacity</string>
     <string name="controls_size">Button size</string>
     <string name="controls_sensitivity">Camera sensitivity</string>
@@ -62,26 +52,17 @@
     <string name="controls_tap_use">Quick tap uses / places</string>
     <string name="controls_vibrate">Vibrate on button press</string>
     <string name="controls_hotbar">Tap the hotbar to select a slot</string>
-    <string name="controls_help">In game: drag on the screen to look, hold to break, tap to use. The joystick sprints when pushed past its top edge and released. The ☰ handle at the top opens the quick menu.</string>
     <string name="mouse_virtual">Virtual mouse in menus</string>
-    <string name="mouse_virtual_desc">On: a cursor you move by dragging, tap to click, hold to drag, two fingers to scroll or right click. Off: touch the menu directly.</string>
+    <string name="mouse_virtual_desc">Add a virtual cursor: tap to click, touch the screen with two fingers and drag up or down to scroll easily.</string>
     <string name="mouse_speed">Cursor speed</string>
     <string name="mouse_size">Cursor size</string>
-    <string name="mouse_tap_click">Tap to click</string>
     <string name="graphics_resolution">Resolution</string>
-    <string name="graphics_resolution_desc">The game renders at this share of the screen and Android scales it up. Lower is faster.</string>
-    <string name="graphics_resolution_value" formatted="true">%1$d%% (%2$d × %3$d)</string>
-    <string name="graphics_more">The other graphics options are in the game: Options → Video Settings and Horizon Settings.</string>
     <string name="overlay_mouse_on">Virtual mouse: on</string>
     <string name="overlay_mouse_off">Virtual mouse: off</string>
     <string name="overlay_keyboard">Keyboard</string>
-    <string name="overlay_pause">Pause / back (Esc)</string>
     <string name="overlay_close">Close</string>
     <string name="on">On</string>
-    <string name="off">Off</string>
     <string name="controls_edit">Edit layout</string>
-    <string name="menu_settings">Settings</string>
-    <string name="menu_edit">Edit controls</string>
     <string name="editor_add_button">+ Button</string>
     <string name="editor_add_stick">+ Joystick</string>
     <string name="editor_save">Save</string>
@@ -89,18 +70,15 @@
     <string name="editor_discard">Exit without saving</string>
     <string name="editor_saved">Layout saved: %1$s</string>
     <string name="editor_suffix">(edited)</string>
-    <string name="editor_hint">Tap a control to edit it, drag it to move. Built-in and imported layouts are saved as a new copy.</string>
     <string name="editor_text">Text</string>
     <string name="editor_width">Width</string>
     <string name="editor_height">Height</string>
     <string name="editor_distortion_height">Set height to %d dp to avoid distortion</string>
     <string name="editor_distortion_width">Set width to %d dp to avoid distortion</string>
     <string name="editor_actions_special">Special actions</string>
-    <string name="editor_actions_keys">Keyboard</string>
     <string name="editor_size">Size</string>
     <string name="editor_mode">Mode</string>
     <string name="editor_mode_hold">Hold</string>
-    <string name="editor_mode_tap">Tap</string>
     <string name="editor_mode_toggle">Toggle</string>
     <string name="editor_actions">Actions (tap to remove)</string>
     <string name="editor_add_action">+ Action</string>
@@ -139,7 +117,6 @@
     <string name="graphics_mode_fixed">Fixed resolution</string>
     <string name="graphics_width">Width</string>
     <string name="graphics_height">Height</string>
-    <string name="graphics_apply">Apply</string>
     <string name="graphics_screen">Screen: %1$d × %2$d</string>
     <string name="graphics_stretch">If the proportion differs from the screen\'s, the picture is stretched sideways or vertically to fill the screen.</string>
     <string name="graphics_render">The game renders at %1$d × %2$d</string>
@@ -159,19 +136,16 @@
     <string name="account_type_offline">Offline</string>
     <string name="account_remove">Remove</string>
     <string name="account_add_offline">Add offline</string>
-    <string name="account_add_microsoft">Add Microsoft</string>
-    <string name="account_add_ely">Add Ely.by</string>
+    <string name="account_add_microsoft">Microsoft account</string>
+    <string name="account_add_ely">Ely.by account</string>
     <string name="account_ely_user">Ely.by username or e-mail</string>
     <string name="account_ely_password">Password</string>
     <string name="account_ely_hint">With two-factor authentication, type the password, a colon and the code: password:123456</string>
     <string name="account_ely_login">Sign in to Ely.by</string>
-    <string name="account_ely_note">Tap an account to play with it. Ely.by accounts are used by name: Horizon has no Ely.by session support yet, so Ely.by-only servers are not guaranteed to accept them.</string>
     <string name="skin_title">Skin: %1$s</string>
-    <string name="skin_hint">Drag to rotate.</string>
-    <string name="skin_hint_cape">Drag to rotate; the cape shows from behind.</string>
     <string name="skin_loading">Loading skin…</string>
     <string name="skin_none">No skin to show.</string>
-    <string name="skin_choose">Choose skin (PNG)</string>
+    <string name="skin_choose">Change skin</string>
     <string name="skin_remove">Remove skin</string>
     <string name="skin_action_idle">Idle</string>
     <string name="skin_action_walk">Walk</string>
@@ -179,7 +153,7 @@
     <string name="skin_action_crouch">Sneak</string>
     <string name="skin_action_jump">Jump</string>
     <string name="skin_action_wave">Wave</string>
-    <string name="skin_offline_note">The skin is saved as the pack "Pojarush Skin" in resourcepacks/. Turn it on in the game under Options → Resource Packs. Not tested in game.</string>
+    <string name="skin_offline_note">Offline skins are saved as a resource pack; enable it in Minecraft to use them.</string>
     <string name="skin_microsoft_note">The skin and cape come from your Microsoft account. Change them at minecraft.net.</string>
     <string name="mods_tab_mods">Mods</string>
     <string name="mods_tab_resource">Resource packs</string>
@@ -193,8 +167,6 @@
     <string name="mods_pick_in_game">Pick it in the game: Options → Resource Packs / Shader Packs.</string>
     <string name="mods_resource_switch">Turn a pack on here (the last one on wins) or in the game: Options → Resource Packs. It applies the next time the game starts.</string>
     <string name="mods_restart">Mods load when the game starts: restart the game after changing a switch.</string>
-    <string name="graphics_recommended">Recommended: best FPS at 67% or 45%; to stretch the screen, 1100 × 720 or 1600 × 1080.</string>
-    <string name="graphics_rec_fps">%1$d%% (FPS)</string>
     <string name="graphics_rec_stretch">%1$d × %2$d (stretch)</string>
     <string name="graphics_api_title">Graphics API</string>
     <string name="graphics_api_auto">Auto</string>
@@ -207,7 +179,7 @@
     <string name="editor_save_exit">Save and exit</string>
     <string name="overlay_hide_controls">Hide controls</string>
     <string name="controls_hidden">Hide controls</string>
-    <string name="controls_hidden_desc">Buttons and joystick become invisible but keep working where they are.</string>
+    <string name="controls_hidden_desc">Hiding the controls makes the HUD invisible but still functional.</string>
     <string name="controls_hotbar_swap">Double-tap a hotbar slot to swap hands</string>
     <string name="controls_hotbar_swap_desc">Presses F (swap item to the offhand).</string>
     <string name="controls_bedrock_drop">Bedrock drop</string>
@@ -247,15 +219,9 @@
     <string name="nav_others">Others</string>
     <string name="interface_title">Interface</string>
     <string name="menu_background">Menu background opacity</string>
-    <string name="menu_blur">Menu background blur</string>
     <string name="minecraft_font">Minecraft font</string>
-    <string name="minecraft_font_desc">Uses the Minecraft-style pixel font in the launcher.</string>
-    <string name="lod_title">Far terrain (LOD)</string>
-    <string name="lod_distance">LOD distance (chunks)</string>
-    <string name="lod_desc">How far simplified terrain is drawn past the normal render distance. The game builds up to 4,096 chunks: past that the far-terrain plan grows until a frame takes seconds and nothing loads, so the longer steps all build the same. Long distances use more memory and battery; it is applied the next time the game starts.</string>
-    <string name="lod_off">Off</string>
     <string name="hud_title">HUD images</string>
-    <string name="hud_desc">Images for control buttons and joysticks. Import a .zip (for example the Bedrock UI images) or single images; an image stretches to the button\'s size. The Bedrock Controls layout uses names such as attack, interact, jump, sneak, sprint, perspective, joystick_frame and joystick_knob (with _pressed variants).</string>
+    <string name="hud_desc">Import .zip files or images from the gallery to customize your HUDs.\nLost your HUD images? Don\'t worry: as long as the images keep the same names, they are restored automatically when you import them again.</string>
     <string name="hud_count">%1$d images</string>
     <string name="hud_import">Import images or .zip</string>
     <string name="hud_imported">%1$s images imported</string>
@@ -296,8 +262,6 @@
     <string name="editor_exported">Button exported</string>
     <string name="editor_import_confirm">Are you sure this is the button?</string>
     <string name="ok">OK</string>
-    <string name="mods_enabled">Load mods on launch</string>
-    <string name="shaders_enabled">Load shaders on launch</string>
     <string name="onboarding_wallpaper_title">Black Hole Wallpaper</string>
     <string name="onboarding_wallpaper_body">Download the official Black Hole wallpaper — a 28-second 4K 60 FPS video loop — or choose later in Settings.</string>
     <string name="onboarding_wallpaper_4k">4K · 107 MB · 60 FPS</string>
@@ -309,11 +273,9 @@
     <string name="overlay_send_keys_clear">Clear</string>
     <string name="custom_font">Your own font</string>
     <string name="custom_font_choose">Choose font (.ttf, .otf)</string>
-    <string name="custom_font_default">Use default font</string>
     <string name="custom_font_desc">Fonts are saved in the Pojarush \"font\" folder and replace the launcher font.</string>
     <string name="wallpaper_official">Official Black Hole wallpaper</string>
     <string name="system_font">System font</string>
-    <string name="custom_font_option">Custom font</string>
     <string name="prepare_failed">The preparation failed:</string>
     <string name="font_size">Font size</string>
     <string name="clean_logs">Clear logs and crash reports regularly</string>
@@ -328,8 +290,6 @@
     <string name="vulkan_warn_title">Vulkan may not work here</string>
     <string name="vulkan_warn_body">This device does not report Vulkan support. With Vulkan the game may show a black screen, flicker or not open at all. OpenGL is the safe choice here.</string>
     <string name="vulkan_warn_continue">Use it anyway</string>
-    <string name="keyboard_push">Move the game above the keyboard</string>
-    <string name="keyboard_push_desc">When the keyboard opens, the game slides up above it without changing its resolution: the top is cut off and the chat stays visible.</string>
     <string name="language">Language</string>
     <string name="language_system">System default</string>
 
@@ -345,8 +305,6 @@
     <string name="modcreator_invalid">Invalid ID</string>
     <string name="modcreator_empty">No projects yet.</string>
     <string name="modcreator_folder">Projects: %1$s</string>
-    <string name="starling_import_started">Sending the file to the game…</string>
-    <string name="starling_import_done">File received. It is installed when the game opens.</string>
     <string name="mods_inbox">%1$s will be installed when the game opens.</string>
 
     <string name="third_party_licenses">Third-party licenses</string>
@@ -356,7 +314,7 @@
     <string name="accent_desc">Pick any RGB color for the launcher\'s palette.</string>
     <string name="accent_reset">Restore default</string>
     <string name="controls_text_actions">Buttons work in text fields</string>
-    <string name="controls_text_actions_desc">Virtual buttons keep sending their keys while a text field is focused.</string>
+    <string name="controls_text_actions_desc">Virtual button actions can be used as keyboard clicks.</string>
     <string name="game_date_title">Game date</string>
     <string name="game_date_desc">Makes Minecraft think it is Christmas or Halloween (Christmas chests, pumpkin heads on mobs, splash texts) without changing your phone\'s date. Applied the next time the game opens.</string>
     <string name="game_date_real">Real date</string>
@@ -379,9 +337,6 @@
     <string name="registry_open_modrinth">Open Modrinth</string>
     <string name="registry_update">Update</string>
     <string name="registry_load_more">Load more</string>
-    <string name="menu_music_title">Menu music</string>
-    <string name="menu_music_none">No music. With one, the wallpaper video\'s sound is muted.</string>
-    <string name="menu_music_choose">Choose music (MP3)</string>
     <string name="menu_music_volume">Music volume</string>
     <string name="overlay_close_game_confirm">Close the game? Unsaved progress in this session may be lost.</string>
     <string name="changelog_title">What\'s new in %1$s</string>
@@ -421,4 +376,6 @@
     <string name="donation_copied">E-mail copied</string>
     <string name="donation_close">Close</string>
     <string name="donation_back">Back</string>
+    <string name="controls_export">Export</string>
+    <string name="controls_exported">Layout exported: %1$s</string>
 </resources>

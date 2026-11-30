@@ -157,7 +157,7 @@ private fun ModMenuCard(entry: com.wanderstest3.pojarush.horizon.PackEntry, onDe
         info?.icon?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
     }
     var open by rememberSaveable(entry.file.path) { mutableStateOf(false) }
-    val purple = androidx.compose.ui.graphics.Color(0xFF57197F)
+    val purple = androidx.compose.ui.graphics.Color(0xFF8F09E6)
     androidx.compose.material3.Surface(
         modifier = Modifier.fillMaxWidth().clickable { open = !open },
         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),

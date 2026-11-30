@@ -280,7 +280,6 @@ private fun PojarushScreen() {
                                 val settings = remember { ControlSettings(context) }
                                 ResolutionSettings(settings) {}
                                 GraphicsApiSettings(settings)
-                                com.wanderstest3.pojarush.ui.LodSettings()
                                 MemorySettings(settings)
                             }
                             Section.Interface -> {

@@ -294,7 +294,7 @@ fun InterfaceSettings(settings: ControlSettings) {
             settings.menuBackground = it
             UiPrefs.menuBackground = it
         }
-        SettingSlider(stringResource(R.string.font_size), settings.fontScale, 0.70f..1.60f, 0.05f, { "${Math.round(it * 100)}%" }, default = 1.00f) {
+        SettingSlider(stringResource(R.string.font_size), settings.fontScale, 0.70f..1.50f, 0.05f, { "${Math.round(it * 100)}%" }, default = 1.00f) {
             settings.fontScale = it
             UiPrefs.fontScale = it
         }
@@ -327,30 +327,10 @@ private fun FontChoice(label: String, selected: Boolean, onDelete: (() -> Unit)?
 }
 
 @Composable
-fun LodSettings() {
-    val steps = com.wanderstest3.pojarush.horizon.HorizonManager.LOD_STEPS
-    var lod by remember { mutableStateOf(com.wanderstest3.pojarush.horizon.HorizonManager.lodDistance()) }
-    val index = steps.indexOfFirst { it >= lod }.let { if (it < 0) steps.lastIndex else it }
-    val off = stringResource(R.string.lod_off)
-    PojarushCard {
-        CardTitle(stringResource(R.string.lod_title))
-        SettingSlider(stringResource(R.string.lod_distance), index.toFloat(), 0f..steps.lastIndex.toFloat(), 1f, { v ->
-            val chunks = steps[v.toInt().coerceIn(0, steps.lastIndex)]
-            if (chunks == 0) off else "$chunks"
-        }, default = 0f) { v ->
-            lod = steps[Math.round(v).coerceIn(0, steps.lastIndex)]
-            com.wanderstest3.pojarush.horizon.HorizonManager.setLodDistance(lod)
-        }
-        Hint(stringResource(R.string.lod_desc))
-    }
-}
-
-@Composable
 fun ExtrasSettings(settings: ControlSettings) {
     var keep by remember { mutableStateOf(settings.keepAlive) }
     val context = LocalContext.current
     var clean by remember { mutableStateOf(settings.cleanLogs) }
-    var push by remember { mutableStateOf(settings.keyboardPush) }
     var junk by remember { mutableStateOf(-1L) }
     var working by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -365,10 +345,6 @@ fun ExtrasSettings(settings: ControlSettings) {
         SettingSwitch(stringResource(R.string.keep_alive), keep, stringResource(R.string.keep_alive_desc)) {
             settings.keepAlive = it
             keep = it
-        }
-        SettingSwitch(stringResource(R.string.keyboard_push), push, stringResource(R.string.keyboard_push_desc)) {
-            settings.keyboardPush = it
-            push = it
         }
         SettingSwitch(stringResource(R.string.clean_logs), clean, stringResource(R.string.clean_logs_desc)) {
             settings.cleanLogs = it
@@ -517,13 +493,17 @@ fun WallpaperSettings(settings: ControlSettings) {
             }
         }
         Hint(stringResource(R.string.wallpaper_hint))
-        Text(stringResource(R.string.wallpaper_official), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
-        OfficialWallpaperDownload(settings) {
-            path = settings.wallpaper
-            galleryVersion++
+        if (OFFICIAL_WALLPAPERS.any { !File(ControlLayouts.wallpaperDir(), it).isFile }) {
+            Text(stringResource(R.string.wallpaper_official), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+            OfficialWallpaperDownload(settings) {
+                path = settings.wallpaper
+                galleryVersion++
+            }
         }
     }
 }
+
+private val OFFICIAL_WALLPAPERS = listOf("BlackHole-Pojarush-Wallpaper-4K.mp4", "BlackHole-Pojarush-Wallpaper-FullHD.mp4")
 
 @Composable
 fun OfficialWallpaperDownload(settings: ControlSettings, onDownloaded: () -> Unit) {
@@ -594,13 +574,18 @@ fun OfficialWallpaperDownload(settings: ControlSettings, onDownloaded: () -> Uni
         else androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     } else {
         error?.let { Hint(it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                download("https://github.com/WandersTest3/Pojarush_Test3/releases/download/Pojarush-Wallpaper/BlackHole-Pojarush-Wallpaper-4K.mp4", "Black Hole 4K (107 MB)...")
-            }) { Text(stringResource(R.string.onboarding_wallpaper_4k)) }
-            Button(onClick = {
-                download("https://github.com/WandersTest3/Pojarush_Test3/releases/download/Pojarush-Wallpaper/BlackHole-Pojarush-Wallpaper-FullHD.mp4", "Black Hole Full HD (33 MB)...")
-            }) { Text(stringResource(R.string.onboarding_wallpaper_fhd)) }
+        val base = "https://github.com/WandersTest3/Pojarush_Test3/releases/download/Pojarush-Wallpaper/"
+        val dir = ControlLayouts.wallpaperDir()
+        val options = listOf(
+            Triple(OFFICIAL_WALLPAPERS[0], "Black Hole 4K (107 MB)...", R.string.onboarding_wallpaper_4k),
+            Triple(OFFICIAL_WALLPAPERS[1], "Black Hole Full HD (33 MB)...", R.string.onboarding_wallpaper_fhd),
+        ).filter { !File(dir, it.first).isFile }
+        if (options.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { (file, label, text) ->
+                    Button(onClick = { download(base + file, label) }) { Text(stringResource(text)) }
+                }
+            }
         }
     }
 }
