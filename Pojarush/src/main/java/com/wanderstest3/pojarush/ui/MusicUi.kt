@@ -46,7 +46,7 @@ fun MusicPage() {
         tracks = MusicLibrary.tracks(context)
         WallpaperState.version++
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    PojarushCard {
         Text(stringResource(R.string.music_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.music_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = { picker.launch(arrayOf("audio/*")) }) { Text(stringResource(R.string.music_add)) }

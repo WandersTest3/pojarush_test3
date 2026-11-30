@@ -274,6 +274,15 @@ fn translate(
             samplers.insert(name.clone(), ty.clone());
         }
     }
+    // A buffer's sampler the pack reads without declaring it, in a function it never calls
+    // (Solas' `getAmbientOcclusion` reads `colortex5` with SSAO off): it gets a declaration.
+    for stage in [&v, &f] {
+        for &t in &stage.tokens {
+            if undeclared_sampler(t) && !samplers.contains_key(t) && !uniforms.contains_key(t) {
+                samplers.insert(t.to_owned(), "sampler2D".to_owned());
+            }
+        }
+    }
     // `alphaTestRef` is the program's alpha test reference: a constant of the program.
     let alpha_test_ref = gbuffers
         .filter(|_| uniforms.get("alphaTestRef").is_some_and(|t| t == "float"))
@@ -1072,6 +1081,21 @@ fn leaves_of(
 }
 
 /// `sampler2DShadow` → (`texture2D`, `samplerShadow`); `isampler3D` → (`itexture3D`, `sampler`).
+/// A name the pack's GL environment always has as a 2D sampler: a buffer, its old name, a depth
+/// or shadow texture, or the noise texture.
+fn undeclared_sampler(name: &str) -> bool {
+    let numbered = |prefix: &str, max: u32| {
+        name.strip_prefix(prefix)
+            .and_then(|n| n.parse::<u32>().ok())
+            .is_some_and(|n| n <= max && !name[prefix.len()..].starts_with('+'))
+    };
+    numbered("colortex", 15)
+        || matches!(name, "gaux1" | "gaux2" | "gaux3" | "gaux4" | "noisetex")
+        || numbered("depthtex", 2)
+        || numbered("shadowtex", 1)
+        || numbered("shadowcolor", 1)
+}
+
 pub(super) fn split_sampler(ty: &str) -> (String, &'static str) {
     let shadow = ty.ends_with("Shadow");
     let base = ty
@@ -1991,6 +2015,18 @@ mod tests {
     }
 
     #[test]
+    fn an_undeclared_buffer_in_an_unused_function_compiles() {
+        let fsh = "#version 130\nuniform sampler2D colortex0;\nin vec2 texCoord;\n\
+                   float ao() { return texture2D(colortex5, texCoord).g; }\n\
+                   void main() { gl_FragData[0] = texture2D(colortex0, texCoord); }\n";
+        program(
+            &[("composite.vsh", VSH_120), ("composite.fsh", fsh)],
+            Target::Buffers,
+        )
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    }
+
+    #[test]
     fn errors_point_at_the_pack_file_and_line() {
         let fsh =
             "#version 120\n#include \"/lib/bad.glsl\"\nvoid main() { gl_FragColor = vec4(f()); }\n";
@@ -2030,9 +2066,9 @@ mod tests {
     /// (Bliss).
     #[test]
     fn infinities_nans_and_old_fetches_translate() {
-        let fsh = "#version 330\nuniform sampler2D noisetex;\nout vec4 color;\nvoid main() {\n    \
-                   ivec2 t = ivec2(gl_FragCoord.xy);\n    \
-                   color = texelFetch2D(noisetex, t, 0) + vec4(-1.0 / 0.0) + vec4(sqrt(-1.0));\n}\n";
+        let fsh = "#version 330\n#define QUALITY 0\nuniform sampler2D noisetex;\nout vec4 color;\nvoid main() {\n    \
+                   const float r = 1.0 / QUALITY;\n    ivec2 t = ivec2(gl_FragCoord.xy);\n    \
+                   color = texelFetch2D(noisetex, t, 0) + vec4(-1.0 / 0.0) + vec4(sqrt(-1.0)) + vec4(r);\n}\n";
         let p = program(
             &[("composite.vsh", VSH_120), ("composite.fsh", fsh)],
             Target::Buffers,

@@ -654,6 +654,8 @@ pub struct Renderer {
     pass_timing: bool,
     /// The entity vertices Horizon draws itself while a shader pack draws the others.
     pack_entity_rest: Vec<Vertex>,
+    /// `end_portal.png` copied out of the shared atlas for a pack's End portal faces, by its rect.
+    pack_portal: Option<([u32; 4], wgpu::TextureView)>,
     /// Set 1 of the cloud pipeline, for a shader pack's `gbuffers_clouds`.
     cloud_bindings: wgpu::BindGroupLayout,
     /// Rain and snow handed to a shader pack's `gbuffers_weather`, once a pack draws them.
@@ -2953,6 +2955,7 @@ impl Renderer {
             native: None,
             pass_timing: pack_timing::PassTiming::logging(),
             pack_entity_rest: Vec::new(),
+            pack_portal: None,
             cloud_bindings,
             pack_weather: None,
             pack_atlas: None,
@@ -3796,6 +3799,7 @@ impl Renderer {
                     inputs,
                     pull: pack_atlas::PULL.to_owned(),
                     index: "hz_indices[@]".to_owned(),
+                    single: false,
                 }
             });
         horizon_shaders::GameInputs {
@@ -4741,12 +4745,23 @@ impl Renderer {
             && let Some((_, Some(post))) = &mut self.pack_post
             && post.has_entities()
         {
+            let rect = frame.end_portal_sprites[1];
+            let key = rect.map(f32::to_bits);
+            if let Some(atlas) = &self.hud.atlas_texture
+                && rect[2] > 0.0
+                && self.pack_portal.as_ref().is_none_or(|p| p.0 != key)
+            {
+                let view = pack_weather::copy_sprite(&self.device, &mut encoder, atlas, rect);
+                self.pack_portal = Some((key, view));
+            }
+            let portal = self.pack_portal.as_ref().filter(|p| p.0 == key).map(|p| p.1.clone());
             post.prepare_entities(
                 &self.device,
                 &self.queue,
                 frame.entities,
                 frame.entity_spans,
-                frame.end_portal_sprites[1],
+                portal,
+                rect,
                 &mut self.pack_entity_rest,
             );
             entities = &self.pack_entity_rest;

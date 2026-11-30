@@ -139,9 +139,14 @@ impl Stage<'_> {
                 skip_until = close + 1;
                 continue;
             }
-            // `x / 0.0`: GL's infinity at run time, which naga would fold and refuse.
+            // `x / 0.0`: GL's infinity at run time, which naga would fold and refuse. So is
+            // `1.0 / 0`, the integer made a float (an option of 0 under `1.0 / OPTION`).
             if t == "/"
-                && let Some(j) = next(i).filter(|&j| is_zero_literal(self.tokens[j]))
+                && let Some(j) = next(i).filter(|&j| {
+                    is_zero_literal(self.tokens[j])
+                        || (self.tokens[j] == "0"
+                            && prev(i).is_some_and(|k| is_float_literal(self.tokens[k])))
+                })
             {
                 out.push_str("/ hz_zero");
                 skip_until = j + 1;
@@ -432,6 +437,12 @@ impl Stage<'_> {
 
 /// What our vertex `main` gives a vertex input of a composite-style program.
 /// `0.0`, `0.`, `.0`, `0.0f`: a floating-point literal zero.
+fn is_float_literal(t: &str) -> bool {
+    t.starts_with(|c: char| c.is_ascii_digit() || c == '.')
+        && t.contains(['.', 'e', 'E'])
+        && !t.starts_with("0x")
+}
+
 fn is_zero_literal(t: &str) -> bool {
     let t = t.trim_end_matches(['f', 'F']);
     t.contains('.') && !t.contains(['e', 'E']) && t.chars().all(|c| c == '0' || c == '.')

@@ -167,6 +167,8 @@ pub(super) struct Draw {
     pub pack: bool,
     /// The pack's shadow program draws it into the shadow map too.
     pub shadow: bool,
+    /// End portal or gateway faces: `texture` reads `end_portal.png` alone for them.
+    pub portal: bool,
     pub slot: u32,
 }
 
@@ -392,7 +394,8 @@ impl PackEntities {
                     quads: run.len() as u32 / 4,
                     program,
                     pack,
-                    shadow: casts,
+                    shadow: casts && !on_portal,
+                    portal: on_portal,
                     slot: self.draws.len() as u32,
                 });
             }
@@ -452,8 +455,9 @@ fn is_portal(quad: &[Vertex]) -> bool {
 }
 
 /// End portal faces for a pack's `gbuffers_block`: each face textured with the whole of
-/// `end_portal.png` (`rect`, its place in the shared atlas), white, at full light; the pack tells
-/// the portal by its `blockEntityId`.
+/// `end_portal.png` (`rect`: the whole texture when it is bound alone, as with Iris, else its
+/// place in the shared atlas), white, at full light; the pack tells the portal by its
+/// `blockEntityId`, and its own portal effect samples `texture` anywhere, wrapping.
 fn as_portal_texture(run: &mut [Vertex], rect: [f32; 4]) {
     const CORNERS: [[f32; 2]; 4] = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
     for (i, v) in run.iter_mut().enumerate() {

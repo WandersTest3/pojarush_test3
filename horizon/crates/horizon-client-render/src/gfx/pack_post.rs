@@ -455,6 +455,8 @@ struct Pass {
     draw: bool,
     /// What `texture` reads instead of the block atlas.
     atlas: Option<wgpu::TextureView>,
+    /// While set, `texture` reads `PackPost::portal_atlas` (End portal faces).
+    portal: bool,
     /// Reads `mc_Entity`'s table (`PackPost::block_ids`).
     ids: bool,
     /// Bind groups by the sides read (bits 0–15), the buffers whose mip chain is current (bits
@@ -637,6 +639,8 @@ pub struct PackPost {
     /// `shaders.properties`' custom uniforms, after the frame's in `uniforms.values`.
     custom: horizon_shaders::Custom,
     atlas: Option<wgpu::TextureView>,
+    /// `end_portal.png` alone, for End portal faces (`prepare_entities`).
+    portal_atlas: Option<wgpu::TextureView>,
     lightmap: wgpu::TextureView,
     deferred_pre: u16,
     composite_pre: u16,
@@ -1772,6 +1776,7 @@ fn build_pass(
         mipmaps: p.mipmaps,
         draw,
         atlas: geometry.and_then(|g| g.atlas.clone()),
+        portal: false,
         ids: geometry.is_some_and(|g| g.ids.is_some()),
         groups: HashMap::new(),
         copies: image_buffers(&images) & reads,
@@ -1914,6 +1919,7 @@ fn build_compute(
         mipmaps: 0,
         draw: false,
         atlas: None,
+        portal: false,
         ids: false,
         groups: HashMap::new(),
         buffers: !interface.buffers.is_empty(),
@@ -2574,6 +2580,7 @@ impl PackPost {
             timing: None,
             custom,
             atlas: world.atlas.as_ref().map(|a| a.0.clone()),
+            portal_atlas: None,
             lightmap: world.lightmap,
             deferred_pre: mask(&post.deferred_pre),
             composite_pre: mask(&post.composite_pre),
@@ -2751,7 +2758,8 @@ impl PackPost {
         };
         let key = u64::from(main & pass.reads)
             | u64::from(current) << 16
-            | u64::from(shadow_main & pass.shadow_reads) << 32;
+            | u64::from(shadow_main & pass.shadow_reads) << 32
+            | u64::from(pass.portal) << 48;
         let group = pass.groups.entry(key).or_insert_with(|| {
             let mut entries = vec![wgpu::BindGroupEntry {
                 binding: 0,
@@ -2817,6 +2825,9 @@ impl PackPost {
                         _ => &self.dummy,
                     },
                     Source::Shadow => &self.shadow.0,
+                    Source::Atlas if pass.portal && self.portal_atlas.is_some() => {
+                        self.portal_atlas.as_ref().unwrap_or(&self.dummy)
+                    }
                     Source::Atlas => pass
                         .atlas
                         .as_ref()
@@ -3132,36 +3143,41 @@ impl PackPost {
             let Some(pass) = pass.as_mut().filter(|_| entities.late[program] == late) else {
                 continue;
             };
-            let mut draws = geometry
-                .draws
-                .iter()
-                .filter(|d| d.pack && d.program == program)
-                .peekable();
-            if draws.peek().is_none() {
-                continue;
-            }
-            let group = self.bind(device, queue, encoder, pass, size);
-            {
-                let mut rp = self.begin(encoder, pass);
-                rp.set_pipeline(pass.render());
-                rp.set_bind_group(0, &group, &[]);
-                if pass.buffers
-                    && let (Some(slot), Some(g)) =
-                        (pass.buffers_group.filter(|&s| s > 0), &self.buffers.group)
+            // End portal faces last, with `end_portal.png` alone as `texture`.
+            for portal in [false, true] {
+                let mut draws = geometry
+                    .draws
+                    .iter()
+                    .filter(|d| d.pack && d.program == program && d.portal == portal)
+                    .peekable();
+                if draws.peek().is_none() {
+                    continue;
+                }
+                pass.portal = portal;
+                let group = self.bind(device, queue, encoder, pass, size);
+                pass.portal = false;
                 {
-                    rp.set_bind_group(slot, g, &[]);
-                }
-                rp.set_bind_group(1, &geometry.table_group, &[]);
-                rp.set_vertex_buffer(0, geometry.vertices());
-                rp.set_index_buffer(geometry.indices.slice(..), wgpu::IndexFormat::Uint32);
-                for d in draws {
-                    if pass.draw {
-                        rp.set_bind_group(2, &geometry.group, &[geometry.offset(d.slot)]);
+                    let mut rp = self.begin(encoder, pass);
+                    rp.set_pipeline(pass.render());
+                    rp.set_bind_group(0, &group, &[]);
+                    if pass.buffers
+                        && let (Some(slot), Some(g)) =
+                            (pass.buffers_group.filter(|&s| s > 0), &self.buffers.group)
+                    {
+                        rp.set_bind_group(slot, g, &[]);
                     }
-                    rp.draw_indexed(0..d.quads * 6, d.base as i32, 0..1);
+                    rp.set_bind_group(1, &geometry.table_group, &[]);
+                    rp.set_vertex_buffer(0, geometry.vertices());
+                    rp.set_index_buffer(geometry.indices.slice(..), wgpu::IndexFormat::Uint32);
+                    for d in draws {
+                        if pass.draw {
+                            rp.set_bind_group(2, &geometry.group, &[geometry.offset(d.slot)]);
+                        }
+                        rp.draw_indexed(0..d.quads * 6, d.base as i32, 0..1);
+                    }
                 }
+                self.mips_valid &= !pass.written;
             }
-            self.mips_valid &= !pass.written;
         }
         self.entities = Some(entities);
     }
@@ -3219,9 +3235,12 @@ impl PackPost {
         queue: &wgpu::Queue,
         entities: &[super::Vertex],
         spans: &[super::pack_draw::EntitySpan],
+        portal: Option<wgpu::TextureView>,
         portal_rect: [f32; 4],
         rest: &mut Vec<super::Vertex>,
     ) {
+        let portal_rect = if portal.is_some() { [0.0, 0.0, 1.0, 1.0] } else { portal_rect };
+        self.portal_atlas = portal;
         let shadow = self.shadow_casters();
         let Some(e) = &mut self.entities else {
             rest.clear();

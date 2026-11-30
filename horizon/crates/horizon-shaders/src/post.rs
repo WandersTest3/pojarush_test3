@@ -568,6 +568,7 @@ pub fn load_post(
         switches: crate::switches_on(pack),
         options: crate::with_options(pack, macros),
         geometry: None,
+        single: None,
         post: &mut post,
     };
     for (group, base) in GROUPS {
@@ -605,10 +606,12 @@ pub fn load_post(
                 g.inputs.alpha_test = inputs.alpha_test;
                 g
             });
+            loader.single = Some(inputs.clone());
             let p = loader.load(name.to_string(), group, |v, f| {
                 translate_gbuffers(v, f, Target::Buffers, &inputs)
             });
             loader.geometry = None;
+            loader.single = None;
             p
         })
     };
@@ -814,9 +817,11 @@ fn load_shadow(
                     g.inputs.alpha_test = test;
                     g
                 });
+                loader.single = Some(inputs.clone());
                 let p = loader.load(name.to_string(), Group::Shadow, |v, f| {
                     translate_shadow(v, f, &inputs)
                 });
+                loader.single = None;
                 p.map(|mut p| {
                     p.blend = blend(properties, &p.name).flatten();
                     p
@@ -868,6 +873,9 @@ struct Loader<'a> {
     options: Macros,
     /// The game's terrain read vertex by vertex, while loading shadow programs of terrain.
     geometry: Option<crate::GeometryInputs>,
+    /// The program's own inputs, for a geometry stage `geometry` cannot serve: it runs per
+    /// vertex (`GeometryInputs::single`).
+    single: Option<GbuffersInputs>,
     post: &'a mut Post,
 }
 
@@ -924,11 +932,25 @@ impl Loader<'_> {
             return None;
         }
         if self.pack.exists(&path("gsh")) {
-            let Some(inputs) = self.geometry.clone() else {
-                self.post.notes.push(format!(
-                    "{name}: uses a geometry stage (supported for terrain, water and their shadow only); skipped"
-                ));
-                return None;
+            let inputs = match (self.geometry.clone(), self.single.clone()) {
+                (Some(g), _) => g,
+                (None, Some(inputs)) => {
+                    self.post.notes.push(format!(
+                        "{name}: its geometry stage runs per vertex (values across a triangle see one corner)"
+                    ));
+                    crate::GeometryInputs {
+                        inputs,
+                        pull: String::new(),
+                        index: String::new(),
+                        single: true,
+                    }
+                }
+                (None, None) => {
+                    self.post.notes.push(format!(
+                        "{name}: uses a geometry stage (supported for gbuffers and shadow programs only); skipped"
+                    ));
+                    return None;
+                }
             };
             let (vsh, gsh) = (path("vsh"), path("gsh"));
             return self.load_geometry(name, group, &vsh, &gsh, &fsh, &inputs);
@@ -1362,7 +1384,7 @@ mod tests {
         let notes = post.notes.join("\n");
         assert!(
             notes.contains(
-                "composite4: uses a geometry stage (supported for terrain, water and their shadow only)"
+                "composite4: uses a geometry stage (supported for gbuffers and shadow programs only)"
             ),
             "{notes}"
         );

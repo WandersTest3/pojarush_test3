@@ -189,6 +189,7 @@ fn real_packs_read() {
                            hz_vertices[hz_vertex_index * 6u + 1u], hz_vertices[hz_vertex_index * 6u + 2u]));\n"
                         .into(),
                     index: "uint(@)".into(),
+                    single: false,
                 }),
             };
             let mut macros = Macros::standard();

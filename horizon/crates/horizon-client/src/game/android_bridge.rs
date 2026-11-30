@@ -16,6 +16,10 @@ use winit::{
 struct TouchPointer {
     primary: Option<u64>,
     scroll: Option<(u64, f64)>,
+    /// The mouse finger's press, held back until it stays down `PRESS_DELAY_MS`, moves
+    /// `PRESS_SLOP` pixels or lifts: a second finger landing first makes it a scroll, and a
+    /// press that went out would already have clicked the button under it.
+    pending: Option<(Instant, f64, f64)>,
 }
 
 thread_local! {
@@ -24,6 +28,8 @@ thread_local! {
     static FIELD: Cell<Option<f32>> = const { Cell::new(None) };
 }
 
+const PRESS_DELAY_MS: u128 = 120;
+const PRESS_SLOP: f64 = 12.0;
 const READY_FRAMES: u32 = 12;
 const READY_GAP_MS: u128 = 90;
 
@@ -85,6 +91,14 @@ impl Game<'_> {
         }
         if let Some(size) = self.window.as_ref().map(|w| w.inner_size()) {
             android::set_surface(size.width, size.height);
+        }
+        let mut pointer = POINTER.get();
+        if let Some((at, _, _)) = pointer.pending
+            && at.elapsed().as_millis() >= PRESS_DELAY_MS
+        {
+            pointer.pending = None;
+            POINTER.set(pointer);
+            self.android_press(event_loop);
         }
         for input in android::take_input() {
             match input {
@@ -181,11 +195,13 @@ impl Game<'_> {
             TouchPhase::Started => {
                 if pointer.primary.is_none() {
                     pointer.primary = Some(touch.id);
+                    pointer.pending = Some((Instant::now(), position.x, position.y));
                     events.push(moved.clone());
-                    events.push(button(ElementState::Pressed));
                 } else if pointer.scroll.is_none() {
                     pointer.scroll = Some((touch.id, position.y));
-                    events.push(button(ElementState::Released));
+                    if pointer.pending.take().is_none() {
+                        events.push(button(ElementState::Released));
+                    }
                 }
             }
             TouchPhase::Moved => {
@@ -205,6 +221,12 @@ impl Game<'_> {
                 } else if pointer.primary == Some(touch.id)
                     && pointer.scroll.is_none()
                 {
+                    if let Some((_, x, y)) = pointer.pending
+                        && (position.x - x).hypot(position.y - y) >= PRESS_SLOP
+                    {
+                        pointer.pending = None;
+                        events.push(button(ElementState::Pressed));
+                    }
                     events.push(moved.clone());
                 }
             }
@@ -215,14 +237,33 @@ impl Game<'_> {
                     pointer.primary = None;
                     if pointer.scroll.take().is_none() {
                         events.push(moved.clone());
+                        if pointer.pending.take().is_some() {
+                            events.push(button(ElementState::Pressed));
+                        }
                         events.push(button(ElementState::Released));
                     }
+                    pointer.pending = None;
                 }
             }
         }
         POINTER.set(pointer);
         for event in events {
             self.window_event(event_loop, id, event);
+        }
+    }
+
+    /// The held-back press of the mouse finger, once it is a press and not a scroll.
+    fn android_press(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(id) = self.window.as_ref().map(|w| w.id()) {
+            self.window_event(
+                event_loop,
+                id,
+                WindowEvent::MouseInput {
+                    device_id: DeviceId::dummy(),
+                    state: ElementState::Pressed,
+                    button: MouseButton::Left,
+                },
+            );
         }
     }
 }

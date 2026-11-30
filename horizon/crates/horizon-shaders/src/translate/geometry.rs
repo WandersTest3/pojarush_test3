@@ -27,6 +27,11 @@ pub struct GeometryInputs {
     pub pull: String,
     /// The vertex of the `@`th corner of the draw (a `uint` expression, `hz_indices[@]`).
     pub index: String,
+    /// No way to reach the other corners (no flat draws): each vertex runs the geometry stage
+    /// on a triangle of three copies of itself and keeps its first corner, drawn as the game
+    /// draws it. A pass-through stage (most) works; values it takes across the triangle see
+    /// one corner.
+    pub single: bool,
 }
 
 /// Translates `vertex`, `geometry` and `fragment` (a shadow program): the program, and how many
@@ -39,14 +44,16 @@ pub fn translate_geometry(
 ) -> Result<(Program, u32), Vec<Error>> {
     let (combined, triangles) = combine(vertex, geometry, inputs)?;
     let mut gbuffers = inputs.inputs.clone();
-    gbuffers.declarations = gbuffers
-        .declarations
-        .lines()
-        .map(|l| match l.find(") in ") {
-            Some(at) if l.starts_with("layout(location") => &l[at + 5..],
-            _ => l,
-        })
-        .fold(String::new(), |s, l| s + l + "\n");
+    if !inputs.single {
+        gbuffers.declarations = gbuffers
+            .declarations
+            .lines()
+            .map(|l| match l.find(") in ") {
+                Some(at) if l.starts_with("layout(location") => &l[at + 5..],
+                _ => l,
+            })
+            .fold(String::new(), |s, l| s + l + "\n");
+    }
     // The pack's vertex stage reads its inputs in our loop, not in `main`.
     gbuffers.body = String::new();
     gbuffers.attributes = Vec::new();
@@ -403,18 +410,27 @@ fn combine(
         .inputs
         .body
         .replace("gl_VertexIndex", "hz_vertex_index");
-    let mut main = String::from(
-        "void main() {\n    uint hz_v = uint(gl_VertexIndex);\n    uint hz_first = hz_v / 3u * 3u;\n    \
-         hz_want_corner = int(hz_v % 3u);\n    hz_want_tri = int(gl_InstanceIndex);\n    \
-         hz_primary = hz_want_tri == 0 && hz_want_corner == 0;\n    \
-         for (int hz_i = 0; hz_i < 3; hz_i++) {\n",
-    );
-    writeln!(
-        main,
-        "        uint hz_vertex_index = {};",
-        inputs.index.replace('@', "hz_first + uint(hz_i)")
-    )
-    .unwrap();
+    let mut main = if inputs.single {
+        String::from(
+            "void main() {\n    hz_want_corner = 0;\n    hz_want_tri = 0;\n    hz_primary = true;\n    \
+             for (int hz_i = 0; hz_i < 3; hz_i++) {\n    if (hz_i == 0) {\n        \
+             uint hz_vertex_index = uint(gl_VertexIndex);\n",
+        )
+    } else {
+        let mut main = String::from(
+            "void main() {\n    uint hz_v = uint(gl_VertexIndex);\n    uint hz_first = hz_v / 3u * 3u;\n    \
+             hz_want_corner = int(hz_v % 3u);\n    hz_want_tri = int(gl_InstanceIndex);\n    \
+             hz_primary = hz_want_tri == 0 && hz_want_corner == 0;\n    \
+             for (int hz_i = 0; hz_i < 3; hz_i++) {\n    {\n",
+        );
+        writeln!(
+            main,
+            "        uint hz_vertex_index = {};",
+            inputs.index.replace('@', "hz_first + uint(hz_i)")
+        )
+        .unwrap();
+        main
+    };
     main.push_str("        hz_vs_vertex = int(hz_vertex_index);\n");
     main.push_str(&inputs.pull);
     main.push_str(&body);
@@ -427,7 +443,7 @@ fn combine(
             .map_or_else(|| format!("{ty}(0)"), |a| format!("{ty}({})", a.1));
         writeln!(main, "        {name} = {value};").unwrap();
     }
-    main.push_str("        hz_vs_main();\n");
+    main.push_str("        hz_vs_main();\n    }\n");
     for (name, _) in &vs_outs {
         if gs_ins.iter().any(|(n, _)| n == name) {
             writeln!(main, "        {name}[hz_i] = hz_vs_{name};").unwrap();
@@ -468,8 +484,8 @@ fn combine(
     out.code = code.trim_end_matches('\n').to_owned();
     out.lines.truncate(out.code.split('\n').count());
     // A strip of n vertices is n - 2 triangles: at most `max_vertices - 2`, whichever of the
-    // stage's paths runs.
-    let triangles = max_vertices.saturating_sub(2).max(1);
+    // stage's paths runs. Per vertex, the game's own draw: no instances.
+    let triangles = if inputs.single { 0 } else { max_vertices.saturating_sub(2).max(1) };
     Ok((out, triangles))
 }
 
@@ -616,6 +632,7 @@ mod tests {
                    hz_vertices[hz_vertex_index * 3u + 1u], hz_vertices[hz_vertex_index * 3u + 2u]));\n"
                 .into(),
             index: "uint(@)".into(),
+            single: false,
         };
         let (program, triangles) = translate_geometry(
             &pp("shadow.vsh"),
@@ -628,6 +645,21 @@ mod tests {
         assert_eq!(triangles, 2);
         assert_eq!(program.vertex.entry_points.len(), 1);
         assert_eq!(program.fragment.entry_points.len(), 1);
+        // Without the other corners: per vertex, in the game's own draw.
+        let single = GeometryInputs {
+            inputs: GbuffersInputs {
+                declarations: "layout(location = 0) in vec3 hz_v_pos;".into(),
+                ..inputs.inputs.clone()
+            },
+            pull: String::new(),
+            index: String::new(),
+            single: true,
+        };
+        let (program, triangles) =
+            translate_geometry(&pp("shadow.vsh"), &pp("shadow.gsh"), &pp("shadow.fsh"), &single)
+                .unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(triangles, 0);
+        assert_eq!(program.vertex.entry_points.len(), 1);
     }
 
     #[test]

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -61,7 +62,7 @@ object Donation {
     const val STAGE_SECOND = 1
     const val STAGE_DONE = 2
 
-    private const val FIRST_MS = 3 * 60 * 1000L
+    private const val FIRST_MS = 2 * 60 * 1000L
     private const val SECOND_MS = 5 * 60 * 1000L
 
     fun targetMs(stage: Int): Long = if (stage == STAGE_FIRST) FIRST_MS else SECOND_MS
@@ -87,6 +88,8 @@ object Donation {
 }
 
 private enum class DonationStep { Prompt, Methods, PayPal }
+
+val WideDialog = Modifier.fillMaxWidth(0.82f).widthIn(max = 760.dp)
 
 @Composable
 fun DonationHost(buttonModifier: Modifier = Modifier) {
@@ -151,17 +154,20 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
     when (current) {
         DonationStep.Prompt -> AlertDialog(
             onDismissRequest = { decline() },
-            properties = DialogProperties(dismissOnClickOutside = false),
+            modifier = WideDialog,
+            properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false),
             title = { Text(stringResource(R.string.donation_title)) },
             text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.donation_message))
                     Text(stringResource(R.string.donation_question), fontWeight = FontWeight.Bold)
-                    Button(modifier = Modifier.fillMaxWidth(), onClick = {
-                        if (automatic) finishAutomatic()
-                        step = DonationStep.Methods
-                    }) { Text(stringResource(R.string.donation_yes)) }
-                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { decline() }) { Text(stringResource(R.string.donation_no)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(modifier = Modifier.weight(1f), onClick = {
+                            if (automatic) finishAutomatic()
+                            step = DonationStep.Methods
+                        }) { Text(stringResource(R.string.donation_yes)) }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { decline() }) { Text(stringResource(R.string.donation_no)) }
+                    }
                     if (askLater) {
                         TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
                             Donation.setElapsed(context, 0L)
@@ -176,10 +182,12 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
         )
         DonationStep.Methods -> AlertDialog(
             onDismissRequest = { step = null },
+            modifier = WideDialog,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
             title = { Text(stringResource(R.string.donation_methods_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(modifier = Modifier.weight(1f), onClick = {
                         Donation.openPix(context)
                         step = null
                     }) {
@@ -188,7 +196,7 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
                             Text(stringResource(R.string.donation_pix_desc), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Button(modifier = Modifier.fillMaxWidth(), onClick = { step = DonationStep.PayPal }) {
+                    Button(modifier = Modifier.weight(1f), onClick = { step = DonationStep.PayPal }) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(stringResource(R.string.donation_paypal), fontWeight = FontWeight.Bold)
                             Text(stringResource(R.string.donation_paypal_desc), style = MaterialTheme.typography.bodySmall)
@@ -201,6 +209,8 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
         )
         DonationStep.PayPal -> AlertDialog(
             onDismissRequest = { step = null },
+            modifier = WideDialog,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
             title = { Text(stringResource(R.string.donation_paypal)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
