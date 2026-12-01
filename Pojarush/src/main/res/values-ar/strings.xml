@@ -149,7 +149,6 @@
     <string name="mod_menu_license">الترخيص</string>
     <string name="color_slots_hint">المس دائرة فارغة لحفظ اللون الحالي؛ المس لونًا محفوظًا لاستخدامه، واضغط مطولًا لمسحه.</string>
     <string name="registry_open_modrinth">فتح Modrinth</string>
-    <string name="registry_load_more">تحميل المزيد</string>
     <string name="menu_music_volume">مستوى صوت الموسيقى</string>
     <string name="overlay_close_game_confirm">إغلاق اللعبة؟ قد يضيع التقدم غير المحفوظ في هذه الجلسة.</string>
     <string name="donation_title">ادعم المشروع</string>
@@ -177,4 +176,14 @@
     <string name="mouse_virtual_desc">أضف مؤشرًا افتراضيًا: المس للنقر، والمس الشاشة بإصبعين واسحب للأعلى أو للأسفل للتمرير بسهولة</string>
     <string name="controls_export">تصدير</string>
     <string name="controls_exported">تم تصدير التخطيط: %1$s</string>
+    <string name="hud_image_search">البحث عن الأيقونات</string>
+    <string name="editor_button_color">لون الزر</string>
+    <string name="editor_button_color_intensity">شدة اللون</string>
+    <string name="account_add">إضافة</string>
+    <string name="account_add_offline">حساب دون اتصال</string>
+    <string name="delete_confirm_title">حذف؟</string>
+    <string name="delete_confirm_text">سيتم حذف %s.</string>
+    <string name="registry_prev">السابق</string>
+    <string name="registry_next">التالي</string>
+    <string name="registry_page">الصفحة %1$d من %2$d</string>
 </resources>

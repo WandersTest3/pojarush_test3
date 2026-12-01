@@ -12891,7 +12891,7 @@ impl Game<'_> {
             && let Some(renderer) = self.renderer.as_mut()
         {
             horizon_client::spans::time("occlusion", || {
-                renderer.start_occlusion(camera, (self.streaming.radius * 16) as f32)
+                renderer.start_occlusion(camera, (self.settings.render_distance * 16) as f32)
             });
         }
         let biome = self
@@ -13185,7 +13185,8 @@ impl Game<'_> {
             shadow_scene_revision: (self.world.revision, self.world.chunks.membership_revision()),
             shadow_cache: false,
             distance,
-            detail_distance: (self.streaming.radius * 16) as f32,
+            detail_distance: (self.settings.render_distance * 16) as f32,
+            loaded_distance: (self.streaming.radius * 16) as f32,
             depth_far,
             underwater,
             title,
@@ -13389,7 +13390,7 @@ impl Game<'_> {
         partial: f32,
     ) -> Option<horizon_client::gfx::BorderDraw> {
         use horizon_client::border_render::{self, BorderRenderer};
-        let distance = f64::from(self.streaming.radius * 16);
+        let distance = f64::from(self.settings.render_distance * 16);
         border_render::extract(
             &self.border,
             partial,
@@ -13686,12 +13687,23 @@ impl Game<'_> {
             None => distance.min(horizon_client::graphics::MAX_LOD_BUILD),
         }
     }
+    /// Chunks loaded past the render distance for a shader pack's shadows: the terrain that
+    /// shades the last drawn chunks under a low sun, up to the pack's shadow distance and at
+    /// most `SHADOW_RING` chunks.
+    fn shadow_ring(&self) -> i32 {
+        const SHADOW_RING: i32 = 4;
+        let Some(reach) = self.renderer.as_ref().and_then(|r| r.pack_shadow_reach()) else {
+            return 0;
+        };
+        let render = self.settings.render_distance;
+        ((reach / 16.0).ceil() as i32 - render).clamp(0, SHADOW_RING)
+    }
     /// Only enabled LOD worlds extend the renderer's range, never simulation.
     fn terrain_distance(&self) -> i32 {
         if self.lod.is_some() {
-            self.streaming.radius.max(self.lod_distance() as i32)
+            self.settings.render_distance.max(self.lod_distance() as i32)
         } else {
-            self.streaming.radius
+            self.settings.render_distance
         }
     }
     fn clear_lod(&mut self) {
@@ -13757,6 +13769,7 @@ impl Game<'_> {
         self.streaming
             .extra
             .extend(waiting.into_iter().map(|chunk| (chunk, 0)));
+        self.streaming.radius = self.settings.render_distance + self.shadow_ring();
         let (uploads, unloaded) =
             horizon_client::spans::time("streaming", || self.streaming.update(&mut self.world));
         self.streaming.extra.truncate(areas);
@@ -13881,7 +13894,7 @@ impl Game<'_> {
                 let at = (
                     renderer.lod_detail_revision(),
                     self.streaming.center,
-                    self.streaming.radius,
+                    self.settings.render_distance,
                 );
                 let covered = (self.lod_covered_at != Some(at)).then(|| {
                     self.lod_covered_at = Some(at);
@@ -13898,7 +13911,7 @@ impl Game<'_> {
                     lod.update(
                         [player.position.x, player.position.y, player.position.z],
                         self.yaw,
-                        self.streaming.radius,
+                        self.settings.render_distance,
                         lod_distance,
                         covered,
                     )
@@ -16434,6 +16447,7 @@ fn loading_frame(hud: &HudBatch) -> Frame<'_> {
         shadow_cache: false,
         distance: 12.0,
         detail_distance: 12.0,
+        loaded_distance: 12.0,
         depth_far: 1000.0,
         underwater: false,
         cave_culling: false,

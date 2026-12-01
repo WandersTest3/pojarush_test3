@@ -50,9 +50,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "attack",
-        "imagePressed": "attack_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/attack",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/attack_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -94,9 +94,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "long_jump",
-        "imagePressed": "long_jump_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/long/long_jump",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/long/long_jump_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -140,9 +140,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "interact",
-        "imagePressed": "interact_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/interact",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/interact_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -184,9 +184,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pause_button",
-        "imagePressed": "pause_button ",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/small/pause_button",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/small/pause_button_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -228,9 +228,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "F3",
-        "imagePressed": "F3_prassed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/small/f3",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/small/f3_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -275,9 +275,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Chat_button",
-        "imagePressed": "chat_button_prass",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/small/chat_button",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/small/chat_button_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -319,100 +319,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "perspective",
-        "imagePressed": "perspective_pressed",
-        "opacity": 0.5000000596046448
-      }
-    },
-    {
-      "id": "7dc49583-0506-4687-9d74-4b08a417bf60",
-      "text": "TAB",
-      "layer": "abe49027-5dac-4bb9-865a-dea564664654",
-      "x": 0.12414378672838211,
-      "y": 0,
-      "width": {
-        "dp": 40
-      },
-      "height": {
-        "dp": 40
-      },
-      "visibility": "ALWAYS",
-      "press": [
-        {
-          "t": "key",
-          "code": 61
-        }
-      ],
-      "tap": [],
-      "toggle": [],
-      "swipe": false,
-      "penetrable": false,
-      "interactive": true,
-      "spam": false,
-      "spamCps": 12,
-      "stunSlam": false,
-      "slamBreaker": 1,
-      "slamMace": 2,
-      "style": {
-        "fill": 0,
-        "fillPressed": -3355444,
-        "text": -1,
-        "textPressed": -1,
-        "stroke": -12303292,
-        "strokeDp": 1,
-        "radiusDp": 10,
-        "textSp": 12,
-        "radiusInPx": false,
-        "image": "tab",
-        "imagePressed": "tab_pressed",
-        "opacity": 0.5000000596046448
-      }
-    },
-    {
-      "id": "5b2ebde3-508e-4402-9269-dafb26c721cf",
-      "text": "F1",
-      "layer": "abe49027-5dac-4bb9-865a-dea564664654",
-      "x": 0.12414378672838211,
-      "y": 0.11340206116437912,
-      "width": {
-        "dp": 40
-      },
-      "height": {
-        "dp": 40
-      },
-      "visibility": "IN_GAME",
-      "press": [
-        {
-          "t": "key",
-          "code": 131
-        },
-        {
-          "t": "hide_controls"
-        }
-      ],
-      "tap": [],
-      "toggle": [],
-      "swipe": false,
-      "penetrable": false,
-      "interactive": true,
-      "spam": false,
-      "spamCps": 12,
-      "stunSlam": false,
-      "slamBreaker": 1,
-      "slamMace": 2,
-      "style": {
-        "fill": 0,
-        "fillPressed": -3355444,
-        "text": -1,
-        "textPressed": -1,
-        "stroke": -12303292,
-        "strokeDp": 1,
-        "radiusDp": 10,
-        "textSp": 12,
-        "radiusInPx": false,
-        "image": "f1",
-        "imagePressed": "f1_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/small/perspective",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/small/perspective_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -456,9 +365,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "down",
-        "imagePressed": "down_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/movement/down",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/movement/down_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -502,9 +411,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "left",
-        "imagePressed": "left_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/movement/left",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/movement/left_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -548,9 +457,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "right",
-        "imagePressed": "right_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/movement/right",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/movement/right_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -594,9 +503,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "sneak",
-        "imagePressed": "sneak_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/sneak",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/sneak_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -638,9 +547,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "attack",
-        "imagePressed": "attack_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/attack",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/attack_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -681,9 +590,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Menu_button",
-        "imagePressed": "Menu_button_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/small/menu_button",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/small/menu_button_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -726,9 +635,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Long_up",
-        "imagePressed": "Long_up_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/long/long_up",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/long/long_up_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -771,9 +680,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Long_down",
-        "imagePressed": "Long_down_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/long/long_down",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/long/long_down_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -815,9 +724,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "screenshot",
-        "imagePressed": "screenshot_prassed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/small/screenshot",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/small/screenshot_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -859,22 +768,22 @@
         "radiusDp": 2,
         "textSp": 15,
         "radiusInPx": false,
-        "image": "pick_block",
-        "imagePressed": "pick_block_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/pick_block",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/pick_block_pressed",
+        "opacity": 0.8
       }
     },
     {
       "id": "cb25412e-c5f1-4882-84f6-a7197313ea90",
       "text": "🔎",
       "layer": "abe49027-5dac-4bb9-865a-dea564664654",
-      "x": 0.13623325526714325,
-      "y": 0.9983071088790894,
+      "x": 0.1348152905702591,
+      "y": 1,
       "width": {
-        "dp": 57
+        "dp": 54
       },
       "height": {
-        "dp": 57
+        "dp": 54
       },
       "visibility": "IN_GAME",
       "press": [
@@ -903,9 +812,9 @@
         "radiusDp": 2,
         "textSp": 15,
         "radiusInPx": false,
-        "image": "zoom",
-        "imagePressed": "zoom_prassed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/zoom",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/zoom_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -953,9 +862,9 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "up",
-        "imagePressed": "up_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/movement/up",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/movement/up_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -997,9 +906,9 @@
         "radiusDp": 2,
         "textSp": 15,
         "radiusInPx": false,
-        "image": "inv",
-        "imagePressed": "inv_prassed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/inv",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/inv_pressed",
+        "opacity": 0.8
       }
     },
     {
@@ -1041,9 +950,100 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "interact",
-        "imagePressed": "interact_pressed",
-        "opacity": 0.5000000596046448
+        "image": "Pojarush_Test3_UI_V1.0/interact",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/interact_pressed",
+        "opacity": 0.8
+      }
+    },
+    {
+      "id": "de5c0eab-d1be-4239-91c6-5582712fd6f6",
+      "text": "F1",
+      "layer": "abe49027-5dac-4bb9-865a-dea564664654",
+      "x": 0.12414378672838211,
+      "y": 0,
+      "width": {
+        "dp": 40
+      },
+      "height": {
+        "dp": 40
+      },
+      "visibility": "IN_GAME",
+      "press": [
+        {
+          "t": "key",
+          "code": 131
+        },
+        {
+          "t": "hide_controls"
+        }
+      ],
+      "tap": [],
+      "toggle": [],
+      "swipe": false,
+      "penetrable": false,
+      "interactive": true,
+      "spam": false,
+      "spamCps": 12,
+      "stunSlam": false,
+      "slamBreaker": 1,
+      "slamMace": 2,
+      "style": {
+        "fill": 0,
+        "fillPressed": -3355444,
+        "text": -1,
+        "textPressed": -1,
+        "stroke": -12303292,
+        "strokeDp": 1,
+        "radiusDp": 10,
+        "textSp": 12,
+        "radiusInPx": false,
+        "image": "Pojarush_Test3_UI_V1.0/small/f1",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/small/f1_pressed",
+        "opacity": 0.8
+      }
+    },
+    {
+      "id": "2425bcd7-f07b-4a73-b08b-536b72c0c51c",
+      "text": "TAB",
+      "layer": "abe49027-5dac-4bb9-865a-dea564664654",
+      "x": 0.12414378672838211,
+      "y": 0.11340206116437912,
+      "width": {
+        "dp": 40
+      },
+      "height": {
+        "dp": 40
+      },
+      "visibility": "ALWAYS",
+      "press": [
+        {
+          "t": "key",
+          "code": 61
+        }
+      ],
+      "tap": [],
+      "toggle": [],
+      "swipe": false,
+      "penetrable": false,
+      "interactive": true,
+      "spam": false,
+      "spamCps": 12,
+      "stunSlam": false,
+      "slamBreaker": 1,
+      "slamMace": 2,
+      "style": {
+        "fill": 0,
+        "fillPressed": -3355444,
+        "text": -1,
+        "textPressed": -1,
+        "stroke": -12303292,
+        "strokeDp": 1,
+        "radiusDp": 10,
+        "textSp": 12,
+        "radiusInPx": false,
+        "image": "Pojarush_Test3_UI_V1.0/small/tab",
+        "imagePressed": "Pojarush_Test3_UI_V1.0/small/tab_pressed",
+        "opacity": 0.8
       }
     }
   ],

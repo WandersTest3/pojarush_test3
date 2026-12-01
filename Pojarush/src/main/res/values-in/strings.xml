@@ -149,7 +149,6 @@
     <string name="mod_menu_license">Lisensi</string>
     <string name="color_slots_hint">Ketuk lingkaran kosong untuk menyimpan warna saat ini; ketuk warna tersimpan untuk memakainya, tahan untuk menghapusnya.</string>
     <string name="registry_open_modrinth">Buka Modrinth</string>
-    <string name="registry_load_more">Muat lebih banyak</string>
     <string name="menu_music_volume">Volume musik</string>
     <string name="overlay_close_game_confirm">Tutup game? Progres yang belum disimpan di sesi ini bisa hilang.</string>
     <string name="donation_title">Dukung proyek ini</string>
@@ -177,4 +176,14 @@
     <string name="mouse_virtual_desc">Tambahkan kursor virtual: ketuk untuk mengeklik, sentuh layar dengan dua jari dan seret ke atas atau ke bawah untuk menggulir dengan mudah</string>
     <string name="controls_export">Ekspor</string>
     <string name="controls_exported">Tata letak diekspor: %1$s</string>
+    <string name="hud_image_search">Cari ikon</string>
+    <string name="editor_button_color">Warna tombol</string>
+    <string name="editor_button_color_intensity">Intensitas warna</string>
+    <string name="account_add">Tambah</string>
+    <string name="account_add_offline">Akun offline</string>
+    <string name="delete_confirm_title">Hapus?</string>
+    <string name="delete_confirm_text">%s akan dihapus.</string>
+    <string name="registry_prev">Sebelumnya</string>
+    <string name="registry_next">Berikutnya</string>
+    <string name="registry_page">Halaman %1$d dari %2$d</string>
 </resources>

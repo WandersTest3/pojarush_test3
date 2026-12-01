@@ -48,6 +48,9 @@ impl Stage<'_> {
         if self.inverse {
             p.push_str(INVERSE);
         }
+        if self.pp.code.contains("usampler") || self.pp.code.contains("isampler") {
+            p.push_str(&integer_sampling());
+        }
         if self.gbuffers {
             // Set by our `main` from the frame's matrices (gbuffers.rs).
             p.push_str(
@@ -247,6 +250,7 @@ impl Stage<'_> {
                     self.sampler_functions
                         .get(*callee)
                         .is_some_and(|p| p.get(*arg) == Some(&true))
+                        || (*arg == 0 && SAMPLING.contains(callee) && integer_sampler(ty))
                 }) && prev(i)
                     .is_some_and(|j| matches!(self.tokens[j], "(" | ","));
                 if as_argument {
@@ -258,6 +262,22 @@ impl Stage<'_> {
             }
             if uniforms.get(t).is_some_and(|ty| ty == "bool") {
                 write!(out, "(hz_bool_{t} != 0)").unwrap();
+                continue;
+            }
+            // `texture(usampler2D, uv)`: GL reads the nearest texel; WGSL and Metal sample
+            // only float textures, so it becomes a fetch of that texel (`hz_itexture`).
+            if called
+                && SAMPLING.contains(&t)
+                && let Some(first) = next(i).and_then(next)
+                && next(first).is_some_and(|j| self.tokens[j] == ",")
+                && !hidden.contains(&self.tokens[first])
+                && params
+                    .get(self.tokens[first])
+                    .map(String::as_str)
+                    .or_else(|| sampler_ty.get(self.tokens[first]).copied())
+                    .is_some_and(integer_sampler)
+            {
+                out.push_str(if t.contains("Lod") { "hz_itextureLod" } else { "hz_itexture" });
                 continue;
             }
             let replaced: Option<String> = match t {
@@ -437,6 +457,36 @@ impl Stage<'_> {
 
 /// What our vertex `main` gives a vertex input of a composite-style program.
 /// `0.0`, `0.`, `.0`, `0.0f`: a floating-point literal zero.
+/// The calls that sample a texture with filtering, which an integer texture cannot take.
+const SAMPLING: [&str; 6] = ["texture", "texture2D", "texture3D", "textureLod", "texture2DLod", "texture3DLod"];
+
+fn integer_sampler(ty: &str) -> bool {
+    (ty.starts_with("usampler") || ty.starts_with("isampler")) && !ty.ends_with("Shadow")
+}
+
+/// `hz_itexture` and `hz_itextureLod` for 2D and 3D integer textures: the texel GL's nearest
+/// filter reads, fetched.
+fn integer_sampling() -> String {
+    let mut out = String::new();
+    for (sign, vec) in [("u", "uvec4"), ("i", "ivec4")] {
+        for (dim, coord, int) in [("2D", "vec2", "ivec2"), ("3D", "vec3", "ivec3")] {
+            let sampler = format!("{sign}sampler{dim}(t, s)");
+            let texel = |lod: &str| {
+                format!(
+                    "texelFetch({sampler}, clamp({int}(uv * {coord}(textureSize({sampler}, {lod}))), {int}(0), textureSize({sampler}, {lod}) - 1), {lod})"
+                )
+            };
+            let head = format!("{vec} hz_itexture({sign}texture{dim} t, sampler s, {coord} uv");
+            let lod_head = format!("{vec} hz_itextureLod({sign}texture{dim} t, sampler s, {coord} uv");
+            write!(out, "{head}) {{ return {}; }}\n", texel("0")).unwrap();
+            write!(out, "{head}, float bias) {{ return {}; }}\n", texel("0")).unwrap();
+            write!(out, "{lod_head}, float lod) {{ int l = int(lod); return {}; }}\n", texel("l")).unwrap();
+            write!(out, "{lod_head}, int l) {{ return {}; }}\n", texel("l")).unwrap();
+        }
+    }
+    out
+}
+
 fn is_float_literal(t: &str) -> bool {
     t.starts_with(|c: char| c.is_ascii_digit() || c == '.')
         && t.contains(['.', 'e', 'E'])

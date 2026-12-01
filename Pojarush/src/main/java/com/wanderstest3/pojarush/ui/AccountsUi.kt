@@ -13,6 +13,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AccountsCard() {
     val context = LocalContext.current
@@ -71,6 +73,7 @@ fun AccountsCard() {
     var elyUser by rememberSaveable { mutableStateOf("") }
     var elyPass by remember { mutableStateOf("") }
     var elyOpen by remember { mutableStateOf(false) }
+    var offlineOpen by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -112,30 +115,34 @@ fun AccountsCard() {
                 TextButton(onClick = { Accounts.remove(p.key) }) { Text(stringResource(R.string.account_remove)) }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(16) },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                label = { Text(stringResource(R.string.account_name_hint)) },
-                isError = name.isNotEmpty() && !Accounts.isValidOfflineName(name),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
-            )
-            Button(enabled = Accounts.isValidOfflineName(name), onClick = {
-                Accounts.setOfflineName(name)
-                name = ""
-            }) { Text(stringResource(R.string.account_add_offline)) }
-        }
-        if (name.isNotEmpty() && !Accounts.isValidOfflineName(name)) {
-            Text(stringResource(R.string.account_name_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedButton(onClick = { offlineOpen = !offlineOpen; elyOpen = false }) { Text(stringResource(R.string.account_add_offline)) }
             OutlinedButton(enabled = !busy, onClick = {
                 error = null
                 login.launch(Intent(context, MicrosoftLoginActivity::class.java))
             }) { Text(stringResource(if (busy) R.string.account_signing_in else R.string.account_add_microsoft)) }
-            OutlinedButton(onClick = { elyOpen = !elyOpen }) { Text(stringResource(R.string.account_add_ely)) }
+            OutlinedButton(onClick = { elyOpen = !elyOpen; offlineOpen = false }) { Text(stringResource(R.string.account_add_ely)) }
+        }
+        if (offlineOpen) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(16) },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.account_name_hint)) },
+                    isError = name.isNotEmpty() && !Accounts.isValidOfflineName(name),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                )
+                Button(enabled = Accounts.isValidOfflineName(name), onClick = {
+                    Accounts.setOfflineName(name)
+                    name = ""
+                    offlineOpen = false
+                }) { Text(stringResource(R.string.account_add)) }
+            }
+            if (name.isNotEmpty() && !Accounts.isValidOfflineName(name)) {
+                Text(stringResource(R.string.account_name_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
         }
         if (elyOpen) {
             OutlinedTextField(

@@ -46,7 +46,8 @@ private fun fromHsv(h: Float, s: Float, v: Float) = Color(android.graphics.Color
 private fun hex(color: Color) = String.format("%06X", color.toArgb() and 0xFFFFFF)
 
 @Composable
-fun ColorPanel(initial: Color, onChange: (Color) -> Unit) {
+fun ColorPanel(initial: Color, widthFraction: Float = PANEL_WIDTH, onChange: (Color) -> Unit) {
+    val latest by androidx.compose.runtime.rememberUpdatedState(onChange)
     val start = remember { hsv(initial) }
     var hue by remember { mutableFloatStateOf(start[0]) }
     var sat by remember { mutableFloatStateOf(start[1]) }
@@ -55,14 +56,14 @@ fun ColorPanel(initial: Color, onChange: (Color) -> Unit) {
     fun emit(updateText: Boolean = true) {
         val c = fromHsv(hue, sat, value)
         if (updateText) text = hex(c)
-        onChange(c)
+        latest(c)
     }
     fun set(c: Color, updateText: Boolean = true) {
         val v = hsv(c)
         hue = v[0]; sat = v[1]; value = v[2]
         emit(updateText)
     }
-    val square = Modifier.fillMaxWidth(PANEL_WIDTH).height(170.dp).clip(RoundedCornerShape(12.dp))
+    val square = Modifier.fillMaxWidth(widthFraction).height(170.dp).clip(RoundedCornerShape(12.dp))
     Canvas(
         modifier = square
             .pointerInput(Unit) {
@@ -89,7 +90,7 @@ fun ColorPanel(initial: Color, onChange: (Color) -> Unit) {
     }
     val hues = remember { (0..6).map { fromHsv(it * 60f % 360f, 1f, 1f) }.let { it.dropLast(1) + Color.Red } }
     Canvas(
-        modifier = Modifier.fillMaxWidth(PANEL_WIDTH).height(28.dp).clip(RoundedCornerShape(14.dp))
+        modifier = Modifier.fillMaxWidth(widthFraction).height(28.dp).clip(RoundedCornerShape(14.dp))
             .pointerInput(Unit) {
                 detectTapGestures { hue = (it.x / size.width).coerceIn(0f, 1f) * 359.9f; emit() }
             }

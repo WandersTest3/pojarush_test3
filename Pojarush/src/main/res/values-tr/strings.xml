@@ -149,7 +149,6 @@
     <string name="mod_menu_license">Lisans</string>
     <string name="color_slots_hint">Geçerli rengi kaydetmek için boş bir daireye dokunun; kayıtlı bir rengi kullanmak için dokunun, silmek için basılı tutun.</string>
     <string name="registry_open_modrinth">Modrinth\'i aç</string>
-    <string name="registry_load_more">Daha fazla yükle</string>
     <string name="menu_music_volume">Müzik sesi</string>
     <string name="overlay_close_game_confirm">Oyun kapatılsın mı? Bu oturumdaki kaydedilmemiş ilerleme kaybolabilir.</string>
     <string name="donation_title">Projeyi destekleyin</string>
@@ -177,4 +176,14 @@
     <string name="mouse_virtual_desc">Sanal bir imleç ekleyin: tıklamak için dokunun, ekrana iki parmakla dokunup kolayca kaydırmak için yukarı veya aşağı sürükleyin</string>
     <string name="controls_export">Dışa aktar</string>
     <string name="controls_exported">Düzen dışa aktarıldı: %1$s</string>
+    <string name="hud_image_search">Simge ara</string>
+    <string name="editor_button_color">Düğme rengi</string>
+    <string name="editor_button_color_intensity">Renk yoğunluğu</string>
+    <string name="account_add">Ekle</string>
+    <string name="account_add_offline">Çevrimdışı hesap</string>
+    <string name="delete_confirm_title">Silinsin mi?</string>
+    <string name="delete_confirm_text">%s silinecek.</string>
+    <string name="registry_prev">Önceki</string>
+    <string name="registry_next">Sonraki</string>
+    <string name="registry_page">Sayfa %1$d / %2$d</string>
 </resources>

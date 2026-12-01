@@ -1,0 +1,35 @@
+# Building Pojarush
+
+```sh
+ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653 ./horizon/android/build-android.sh
+./gradlew :Pojarush:assembleRelease
+```
+
+Gradle makes `Pojarush-arm64-v8a-release.apk` and `Pojarush-armeabi-v7a-release.apk` in
+`Pojarush/build/outputs/apk/release/`. Each APK's `versionCode` is `pojarush_version_code` × 10, plus 2 for the 64-bit
+one and 1 for the 32-bit one; raise `pojarush_version_code` in `Pojarush/gradle.properties` for every version.
+
+Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and `.key_alias.txt` (or
+`STORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`); see `SIGNING.md`. Microsoft sign-in needs an Azure OAuth client ID in
+`.oauth_client_id.txt` or `OAUTH_CLIENT_ID`; without it the app plays offline.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `Pojarush/` | The Android app (Kotlin, Compose) |
+| `Pojarush/src/main/jniLibs/<abi>/` | `libhorizon_android.so` (the game), `libhorizon_prepare.so`, `libpojajava.so`, `libc++_shared.so` |
+| `Pojarush/src/main/assets/horizon/` | `research-lock.json` and the exporters used for preparation |
+| `Pojarush/src/main/assets/controls/` | Default controls |
+| `runtimes/jre-25/` | Java 25 for arm64 and 32-bit arm (from Zalith Launcher 2), downloaded by the app on the first preparation |
+| `horizon/` | Horizon's code with the Android port (`crates/horizon-android`, `horizon-client/src/android.rs`) |
+| `horizon/mods/pojarush-zoom/` | Pojarush's zoom mod |
+| `horizon/mods/pojarush-autototem/` | Pojarush's Auto Totem mod |
+| `horizon/mods/keystrokes-port/` | Keystrokes, ported from Horizon's official mod |
+| `horizon/mods/pojarush-fps/` | Pojarush's FPS mod |
+| `horizon/mods/pojarush-modmenu/` | Pojarush's Mod Menu |
+| `horizon/mods/pojarush-shaders/` | Pojarush's shaders mod (Iris shortcuts) |
+| `horizon/mods/pojarush-geckodemo/` | An example of the GeckoLib-style model API |
+| `horizon/mods/pojarush-3dskinlayers/` | A test port of 3D Skin Layers (tr7zw) |
+| `horizon/mods/combat-hitboxes/` | A port of Combat Hitboxes |
+| `horizon/mods/acvcape/` | A port of Acv Cape |

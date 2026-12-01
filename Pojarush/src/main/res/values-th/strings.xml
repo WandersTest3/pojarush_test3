@@ -149,7 +149,6 @@
     <string name="mod_menu_license">สัญญาอนุญาต</string>
     <string name="color_slots_hint">แตะวงกลมว่างเพื่อบันทึกสีปัจจุบัน แตะสีที่บันทึกไว้เพื่อใช้ และกดค้างเพื่อลบ</string>
     <string name="registry_open_modrinth">เปิด Modrinth</string>
-    <string name="registry_load_more">โหลดเพิ่ม</string>
     <string name="menu_music_volume">ระดับเสียงเพลง</string>
     <string name="overlay_close_game_confirm">ปิดเกมหรือไม่ ความคืบหน้าที่ยังไม่บันทึกในเซสชันนี้อาจหายไป</string>
     <string name="donation_title">สนับสนุนโปรเจกต์</string>
@@ -177,4 +176,14 @@
     <string name="mouse_virtual_desc">เพิ่มเคอร์เซอร์เสมือน: แตะเพื่อคลิก แตะหน้าจอด้วยสองนิ้วแล้วลากขึ้นหรือลงเพื่อเลื่อนได้ง่าย</string>
     <string name="controls_export">ส่งออก</string>
     <string name="controls_exported">ส่งออกเลย์เอาต์แล้ว: %1$s</string>
+    <string name="hud_image_search">ค้นหาไอคอน</string>
+    <string name="editor_button_color">สีปุ่ม</string>
+    <string name="editor_button_color_intensity">ความเข้มของสี</string>
+    <string name="account_add">เพิ่ม</string>
+    <string name="account_add_offline">บัญชีออฟไลน์</string>
+    <string name="delete_confirm_title">ลบหรือไม่?</string>
+    <string name="delete_confirm_text">%s จะถูกลบ</string>
+    <string name="registry_prev">ก่อนหน้า</string>
+    <string name="registry_next">ถัดไป</string>
+    <string name="registry_page">หน้า %1$d จาก %2$d</string>
 </resources>

@@ -149,7 +149,6 @@
     <string name="mod_menu_license">Licenza</string>
     <string name="color_slots_hint">Tocca un cerchio vuoto per salvare il colore attuale; tocca un colore salvato per usarlo, tienilo premuto per cancellarlo.</string>
     <string name="registry_open_modrinth">Apri Modrinth</string>
-    <string name="registry_load_more">Carica altri</string>
     <string name="menu_music_volume">Volume della musica</string>
     <string name="overlay_close_game_confirm">Chiudere il gioco? I progressi non salvati di questa sessione potrebbero andare persi.</string>
     <string name="donation_title">Sostieni il progetto</string>
@@ -177,4 +176,14 @@
     <string name="mouse_virtual_desc">Aggiungi un cursore virtuale: tocca per cliccare, tocca lo schermo con due dita e trascina in su o in giù per scorrere facilmente</string>
     <string name="controls_export">Esporta</string>
     <string name="controls_exported">Layout esportato: %1$s</string>
+    <string name="hud_image_search">Cerca icone</string>
+    <string name="editor_button_color">Colore del pulsante</string>
+    <string name="editor_button_color_intensity">Intensità del colore</string>
+    <string name="account_add">Aggiungi</string>
+    <string name="account_add_offline">Account offline</string>
+    <string name="delete_confirm_title">Eliminare?</string>
+    <string name="delete_confirm_text">%s verrà eliminato.</string>
+    <string name="registry_prev">Precedente</string>
+    <string name="registry_next">Successiva</string>
+    <string name="registry_page">Pagina %1$d di %2$d</string>
 </resources>

@@ -222,12 +222,14 @@ object ControlLayouts {
         val builtIn = listOf(
             Entry(DefaultLayout.ID, bundled(context, "Pojarush_Default_V1.0.json")?.name ?: defaultName, false),
             Entry(BedrockLayout.ID, bundled(context, "Bedrock_Default_V1.0.json")?.name ?: BedrockLayout.NAME, false),
-        )
+        ) + TABLETS.mapNotNull { file -> bundled(context, file)?.let { Entry("asset:$file", it.name, false) } }
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json", true) }.orEmpty()
             .sortedBy { it.name.lowercase() }
             .map { Entry("file:${it.name}", nameOf(it), true) }
         return builtIn + files
     }
+
+    private val TABLETS = listOf("Pojarush_Default_V1.0_Tablet.json", "Bedrock_Default_V1.0_Tablet.json")
 
     private fun nameOf(file: File): String =
         runCatching { ControlLayout.parse(file.readText(), file.nameWithoutExtension).name }.getOrDefault(file.nameWithoutExtension)

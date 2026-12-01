@@ -71,11 +71,21 @@ impl Properties {
                 continue;
             }
             match logical.split_once('=') {
-                Some((key, value)) if !key.trim().is_empty() => out.insert(Entry {
-                    key: key.trim().to_owned(),
-                    value: value.trim().to_owned(),
-                    line: number,
-                }),
+                Some((key, value)) if !key.trim().is_empty() => {
+                    let key = key.trim();
+                    // Custom uniform expressions name option values (`NOON_SKY_MULT_R`): the
+                    // preprocessor OptiFine and Iris run over the file puts the values there.
+                    let value = if key.starts_with("uniform.") || key.starts_with("variable.") {
+                        macros.expand(value)
+                    } else {
+                        value.to_owned()
+                    };
+                    out.insert(Entry {
+                        key: key.to_owned(),
+                        value: value.trim().to_owned(),
+                        line: number,
+                    })
+                }
                 _ => out.note(number, "not a key=value line"),
             }
         }
@@ -147,6 +157,18 @@ fn ends_with_continuation(line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn custom_uniforms_read_option_values() {
+        let mut m = Macros::default();
+        m.define("NOON_SKY_MULT_R", "1.25");
+        let p = Properties::parse(
+            "uniform.float.a = NOON_SKY_MULT_R * 2.0\nsliders = NOON_SKY_MULT_R\n",
+            &m,
+        );
+        assert_eq!(p.get("uniform.float.a"), Some("1.25 * 2.0"));
+        assert_eq!(p.get("sliders"), Some("NOON_SKY_MULT_R"));
+    }
+
     use super::*;
 
     fn read(text: &str) -> Properties {

@@ -149,7 +149,6 @@
     <string name="mod_menu_license">ライセンス</string>
     <string name="color_slots_hint">空の円をタップすると現在の色を保存します。保存した色はタップで使用、長押しで削除します。</string>
     <string name="registry_open_modrinth">Modrinth を開く</string>
-    <string name="registry_load_more">さらに読み込む</string>
     <string name="menu_music_volume">音楽の音量</string>
     <string name="overlay_close_game_confirm">ゲームを閉じますか？このセッションの未保存の進行状況は失われる可能性があります。</string>
     <string name="donation_title">プロジェクトを支援する</string>
@@ -177,4 +176,14 @@
     <string name="mouse_virtual_desc">仮想カーソルを追加します。タップでクリック、2 本指で画面に触れて上下にドラッグすると簡単にスクロールできます</string>
     <string name="controls_export">エクスポート</string>
     <string name="controls_exported">レイアウトをエクスポートしました: %1$s</string>
+    <string name="hud_image_search">アイコンを検索</string>
+    <string name="editor_button_color">ボタンの色</string>
+    <string name="editor_button_color_intensity">色の強さ</string>
+    <string name="account_add">追加</string>
+    <string name="account_add_offline">オフラインアカウント</string>
+    <string name="delete_confirm_title">削除しますか？</string>
+    <string name="delete_confirm_text">%s を削除します。</string>
+    <string name="registry_prev">前へ</string>
+    <string name="registry_next">次へ</string>
+    <string name="registry_page">%1$d / %2$d ページ</string>
 </resources>

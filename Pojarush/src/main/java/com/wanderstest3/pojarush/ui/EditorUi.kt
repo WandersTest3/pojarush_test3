@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -264,6 +265,7 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
                     id = UUID.randomUUID().toString(), text = "A", layer = layer, x = 0.5f, y = 0.5f,
                     width = Size(56f), height = Size(56f), visibility = Visibility.IN_GAME,
                     press = listOf(Action.Key(KeyEvent.KEYCODE_A)),
+                    style = com.wanderstest3.pojarush.controls.HudImages.NEW_STYLE,
                 )
                 controls.editLayout(l.copy(buttons = l.buttons + b), Selection.Button(l.buttons.size))
             }) { Text(stringResource(R.string.editor_add_button)) }
@@ -511,8 +513,8 @@ private fun ButtonEditor(
     HudImagePicker(stringResource(R.string.hud_image_pressed), b.style?.imagePressed.orEmpty()) { ref ->
         onChange { it.copy(style = (it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).copy(imagePressed = ref)) }
     }
-    BackgroundColorPicker(b.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE) { st ->
-        onChange { it.copy(style = st) }
+    ButtonColorPicker(b.id, b.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE) { f ->
+        onChange { it.copy(style = f(it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE)) }
     }
     SettingSlider(
         stringResource(R.string.editor_opacity),
@@ -581,48 +583,25 @@ private fun ActionPickerDialog(context: android.content.Context, existing: List<
     )
 }
 
-private val BACKGROUND_SWATCHES = listOf(
-    0xFF8F09E6.toInt(), 0xFF000000.toInt(), 0xFF404040.toInt(), 0xFFFFFFFF.toInt(), 0xFFE53935.toInt(), 0xFFFB8C00.toInt(),
-    0xFFFDD835.toInt(), 0xFF43A047.toInt(), 0xFF00ACC1.toInt(), 0xFF1E88E5.toInt(), 0xFF8E24AA.toInt(), 0xFFEC407A.toInt(),
-)
+private const val TINT_DEFAULT = 0x8F09E6
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BackgroundColorPicker(style: com.wanderstest3.pojarush.controls.Style, onChange: (com.wanderstest3.pojarush.controls.Style) -> Unit) {
-    val alpha = android.graphics.Color.alpha(style.fill)
-    val transparent = alpha == 0
-    fun apply(rgb: Int, a: Int): com.wanderstest3.pojarush.controls.Style {
-        val fill = android.graphics.Color.argb(a, android.graphics.Color.red(rgb), android.graphics.Color.green(rgb), android.graphics.Color.blue(rgb))
-        val pressed = if (a == 0) android.graphics.Color.argb(80, 255, 255, 255)
-        else android.graphics.Color.argb((a + 90).coerceAtMost(255), android.graphics.Color.red(rgb), android.graphics.Color.green(rgb), android.graphics.Color.blue(rgb))
-        return style.copy(fill = fill, fillPressed = pressed)
-    }
-    val rgb = if (transparent) BACKGROUND_SWATCHES[0] else style.fill
-    Text(stringResource(R.string.editor_background), style = MaterialTheme.typography.bodyMedium)
-    androidx.compose.foundation.layout.FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        androidx.compose.material3.FilterChip(
-            selected = transparent,
-            onClick = { onChange(apply(rgb, 0)) },
-            label = { Text(stringResource(R.string.editor_transparent), maxLines = 1) },
-        )
-        BACKGROUND_SWATCHES.forEach { c ->
-            val selected = !transparent && (style.fill and 0xFFFFFF) == (c and 0xFFFFFF)
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(androidx.compose.ui.graphics.Color(c))
-                    .border(if (selected) 3.dp else 1.dp, if (selected) androidx.compose.ui.graphics.Color.Yellow else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape)
-                    .clickable { onChange(apply(c, if (transparent) 150 else alpha)) },
-            )
+private fun ButtonColorPicker(id: String, style: com.wanderstest3.pojarush.controls.Style, update: ((com.wanderstest3.pojarush.controls.Style) -> com.wanderstest3.pojarush.controls.Style) -> Unit) {
+    val intensity = android.graphics.Color.alpha(style.tint) / 255f
+    val rgb = (style.tint and 0xFFFFFF).takeIf { it != 0 || intensity > 0f } ?: TINT_DEFAULT
+    Text(stringResource(R.string.editor_button_color), style = MaterialTheme.typography.bodyMedium)
+    androidx.compose.runtime.key(id) {
+        ColorPanel(Color(0xFF000000.toInt() or rgb), widthFraction = 1f) { c ->
+            update { st ->
+                val a = android.graphics.Color.alpha(st.tint).takeIf { it > 0 } ?: 128
+                st.copy(tint = (c.toArgb() and 0xFFFFFF) or (a shl 24))
+            }
         }
     }
-    if (!transparent) {
-        SettingSlider(stringResource(R.string.editor_background_alpha), alpha / 255f, 0.05f..1f, 0.05f, { "${(it * 100).toInt()}%" }, default = android.graphics.Color.alpha(com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE.fill) / 255f) { v ->
-            onChange(apply(style.fill, (v * 255).toInt().coerceIn(1, 255)))
+    SettingSlider(stringResource(R.string.editor_button_color_intensity), intensity, 0f..1f, 0.05f, { "${Math.round(it * 100)}%" }, default = 0f) { v ->
+        update { st ->
+            val color = (st.tint and 0xFFFFFF).takeIf { it != 0 || android.graphics.Color.alpha(st.tint) > 0 } ?: TINT_DEFAULT
+            st.copy(tint = color or (Math.round(v * 255).coerceIn(0, 255) shl 24))
         }
     }
 }

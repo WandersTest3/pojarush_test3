@@ -18,17 +18,68 @@ object HudImages {
         strokeDp = 1f,
         radiusDp = 10f,
         textSp = 15f,
+        opacity = 0.80f,
     )
 
+    /** A button added in the editor. */
+    val NEW_STYLE = DEFAULT_STYLE.copy(opacity = 0.75f)
+
     private val IMAGE = setOf("png", "jpg", "jpeg", "webp", "gif")
+    private const val BUNDLED = "Pojarush_Test3_UI_V1.0"
 
     fun dir(): File = File(Paths.publicRoot, "hud_image").apply { mkdirs() }
 
+    fun isImage(f: File): Boolean = f.isFile && f.extension.lowercase() in IMAGE && !f.name.startsWith(".")
+
     fun list(): List<File> {
         unpackDropped()
-        return dir().walkTopDown().maxDepth(4)
-            .filter { it.isFile && it.extension.lowercase() in IMAGE && !it.name.startsWith(".") }
-            .sortedBy { it.name.lowercase() }.toList()
+        val base = dir()
+        return base.walkTopDown().maxDepth(8).filter(::isImage)
+            .sortedWith(compareBy({ it.relativeTo(base).path.count { c -> c == '/' } }, { it.path.lowercase() })).toList()
+    }
+
+    /** The folders and then the images directly inside [folder], a path relative to [dir]. */
+    fun entries(folder: String): Pair<List<File>, List<File>> {
+        unpackDropped()
+        val children = File(dir(), folder).listFiles().orEmpty().filterNot { it.name.startsWith(".") }
+        val folders = children.filter { it.isDirectory && it.walkTopDown().any(::isImage) }.sortedBy { it.name.lowercase() }
+        return folders to children.filter(::isImage).sortedBy { it.name.lowercase() }
+    }
+
+    /** Folders and images whose name holds [query], anywhere under [dir]. */
+    fun search(query: String): Pair<List<File>, List<File>> {
+        val q = query.trim().lowercase()
+        val all = dir().walkTopDown().maxDepth(8).filterNot { it.name.startsWith(".") }.toList()
+        val folders = all.filter { it.isDirectory && it != dir() && q in it.name.lowercase() && it.walkTopDown().any(::isImage) }
+            .sortedBy { it.name.lowercase() }
+        return folders to all.filter { isImage(it) && q in it.nameWithoutExtension.lowercase() }.sortedBy { it.name.lowercase() }
+    }
+
+    /** How a layout names [file]: its path under [dir], without the extension. */
+    fun ref(file: File): String = file.relativeTo(dir()).path.substringBeforeLast('.')
+
+    fun folderOf(ref: String): String = file(ref)?.parentFile?.relativeTo(dir())?.path.orEmpty()
+
+    /** Copies the launcher's own icon pack once per version, keeping its folders. */
+    fun installBundled(context: Context) {
+        val prefs = context.getSharedPreferences("pojarush_hud", Context.MODE_PRIVATE)
+        if (prefs.getString("bundled", "") == BUNDLED) return
+        runCatching {
+            copyAsset(context, "hud_image/$BUNDLED", File(dir(), BUNDLED))
+            prefs.edit().putString("bundled", BUNDLED).apply()
+        }
+    }
+
+    private fun copyAsset(context: Context, path: String, target: File) {
+        val children = context.assets.list(path).orEmpty()
+        if (children.isEmpty()) {
+            if (!target.isFile) {
+                target.parentFile?.mkdirs()
+                context.assets.open(path).use { input -> target.outputStream().use { input.copyTo(it) } }
+            }
+            return
+        }
+        children.forEach { copyAsset(context, "$path/$it", File(target, it)) }
     }
 
     private fun key(name: String): String = name.lowercase().replace(Regex("[^a-z0-9]"), "")
@@ -50,17 +101,32 @@ object HudImages {
         val dir = dir()
         dir.listFiles { f -> f.isFile && f.extension.equals("zip", true) }?.forEach { zip ->
             runCatching {
-                ZipInputStream(zip.inputStream().buffered()).use { input ->
-                    while (true) {
-                        val entry = input.nextEntry ?: break
-                        val base = entry.name.substringAfterLast('/')
-                        if (entry.isDirectory || base.startsWith(".") || base.substringAfterLast('.', "").lowercase() !in IMAGE) continue
-                        File(dir, base).outputStream().use { input.copyTo(it) }
-                    }
-                }
+                extract(zip.inputStream(), File(dir, zip.nameWithoutExtension))
                 zip.renameTo(File(dir, "${zip.name}.imported"))
             }
         }
+    }
+
+    /** Unpacks the images of a zip into [target], keeping its folders. A zip holding one folder is unpacked from it. */
+    private fun extract(input: java.io.InputStream, target: File): Int {
+        val images = ArrayList<Pair<String, ByteArray>>()
+        ZipInputStream(input.buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val path = entry.name.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
+                val base = path.lastOrNull() ?: continue
+                if (entry.isDirectory || path.any { it.startsWith(".") || it == "__MACOSX" } || base.substringAfterLast('.', "").lowercase() !in IMAGE) continue
+                images += path.joinToString("/") to zip.readBytes()
+            }
+        }
+        val top = images.map { it.first.substringBefore('/', "") }.distinct()
+        val strip = top.size == 1 && top[0].isNotEmpty()
+        images.forEach { (path, bytes) ->
+            val out = File(target, if (strip) path.substringAfter('/') else path)
+            out.parentFile?.mkdirs()
+            out.writeBytes(bytes)
+        }
+        return images.size
     }
 
     fun file(ref: String): File? {
@@ -80,21 +146,16 @@ object HudImages {
     fun import(context: Context, uri: Uri): Int {
         val resolver = context.contentResolver
         val type = resolver.getType(uri).orEmpty()
-        val name = uri.lastPathSegment.orEmpty().substringAfterLast('/')
+        val name = runCatching {
+            resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment.orEmpty().substringAfterLast('/')
         val dir = dir()
         if (type.contains("zip") || name.endsWith(".zip", true)) {
-            var count = 0
-            resolver.openInputStream(uri)?.use { raw ->
-                ZipInputStream(raw.buffered()).use { zip ->
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        val base = entry.name.substringAfterLast('/')
-                        if (entry.isDirectory || base.startsWith(".") || base.substringAfterLast('.', "").lowercase() !in IMAGE) continue
-                        File(dir, base).outputStream().use { zip.copyTo(it) }
-                        count++
-                    }
-                }
-            } ?: throw IllegalArgumentException("Empty file")
+            val folder = name.substringBeforeLast('.').replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "icons" }
+            val count = resolver.openInputStream(uri)?.use { extract(it, File(dir, folder)) }
+                ?: throw IllegalArgumentException("Empty file")
             if (count == 0) throw IllegalArgumentException("No images in the zip")
             return count
         }

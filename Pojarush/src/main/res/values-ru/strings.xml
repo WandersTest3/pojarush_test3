@@ -149,7 +149,6 @@
     <string name="mod_menu_license">Лицензия</string>
     <string name="color_slots_hint">Нажмите на пустой круг, чтобы сохранить текущий цвет; нажмите на сохранённый цвет, чтобы выбрать его, удерживайте, чтобы удалить.</string>
     <string name="registry_open_modrinth">Открыть Modrinth</string>
-    <string name="registry_load_more">Загрузить ещё</string>
     <string name="menu_music_volume">Громкость музыки</string>
     <string name="overlay_close_game_confirm">Закрыть игру? Несохранённый прогресс этой сессии может быть потерян.</string>
     <string name="donation_title">Поддержите проект</string>
@@ -177,4 +176,14 @@
     <string name="mouse_virtual_desc">Добавьте виртуальный курсор: нажмите, чтобы кликнуть, коснитесь экрана двумя пальцами и проведите вверх или вниз для удобной прокрутки</string>
     <string name="controls_export">Экспорт</string>
     <string name="controls_exported">Раскладка экспортирована: %1$s</string>
+    <string name="hud_image_search">Поиск значков</string>
+    <string name="editor_button_color">Цвет кнопки</string>
+    <string name="editor_button_color_intensity">Интенсивность цвета</string>
+    <string name="account_add">Добавить</string>
+    <string name="account_add_offline">Офлайн-аккаунт</string>
+    <string name="delete_confirm_title">Удалить?</string>
+    <string name="delete_confirm_text">%s будет удалён.</string>
+    <string name="registry_prev">Назад</string>
+    <string name="registry_next">Далее</string>
+    <string name="registry_page">Страница %1$d из %2$d</string>
 </resources>

@@ -448,21 +448,6 @@ fun ResolutionSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
             }
             Hint(stringResource(R.string.graphics_stretch))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(1100 to 720, 1600 to 1080).forEach { (w, h) ->
-                FilterChip(
-                    selected = fixed && settings.fixedWidth == w && settings.fixedHeight == h,
-                    onClick = {
-                        fixed = true
-                        settings.fixedResolution = true
-                        widthText = w.toString()
-                        heightText = h.toString()
-                        applyFixed()
-                    },
-                    label = { Text(stringResource(R.string.graphics_rec_stretch, w, h)) }
-                )
-            }
-        }
         val (rw, rh) = remember(version) { settings.renderSize(screenW, screenH) }
         Text(stringResource(R.string.graphics_render, rw, rh), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
     }

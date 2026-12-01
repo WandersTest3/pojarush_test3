@@ -149,7 +149,6 @@
     <string name="mod_menu_license">Giấy phép</string>
     <string name="color_slots_hint">Chạm vào vòng tròn trống để lưu màu hiện tại; chạm vào màu đã lưu để dùng, giữ để xóa.</string>
     <string name="registry_open_modrinth">Mở Modrinth</string>
-    <string name="registry_load_more">Tải thêm</string>
     <string name="menu_music_volume">Âm lượng nhạc</string>
     <string name="overlay_close_game_confirm">Đóng trò chơi? Tiến trình chưa lưu của phiên này có thể bị mất.</string>
     <string name="donation_title">Ủng hộ dự án</string>
@@ -177,4 +176,14 @@
     <string name="mouse_virtual_desc">Thêm con trỏ ảo: chạm để nhấp, chạm màn hình bằng hai ngón và kéo lên hoặc xuống để cuộn dễ dàng</string>
     <string name="controls_export">Xuất</string>
     <string name="controls_exported">Đã xuất bố cục: %1$s</string>
+    <string name="hud_image_search">Tìm biểu tượng</string>
+    <string name="editor_button_color">Màu nút</string>
+    <string name="editor_button_color_intensity">Cường độ màu</string>
+    <string name="account_add">Thêm</string>
+    <string name="account_add_offline">Tài khoản ngoại tuyến</string>
+    <string name="delete_confirm_title">Xóa?</string>
+    <string name="delete_confirm_text">%s sẽ bị xóa.</string>
+    <string name="registry_prev">Trước</string>
+    <string name="registry_next">Tiếp</string>
+    <string name="registry_page">Trang %1$d / %2$d</string>
 </resources>

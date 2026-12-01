@@ -16,6 +16,7 @@ class PojarushApp : Application() {
         Paths.init(this)
         Accounts.init(this)
         com.wanderstest3.pojarush.ui.UiPrefs.load(this)
+        Thread { com.wanderstest3.pojarush.controls.HudImages.installBundled(this) }.start()
     }
 }
 

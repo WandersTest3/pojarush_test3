@@ -117,7 +117,7 @@
     <string name="graphics_width">Largura</string>
     <string name="graphics_height">Altura</string>
     <string name="graphics_screen">Tela: %1$d × %2$d</string>
-    <string name="graphics_stretch">Se a proporção não for igual à da tela, a imagem é esticada para os lados ou para cima para preencher a tela.</string>
+    <string name="graphics_stretch">Se a proporção não for de acordo com a proporção da tela o jogo irá esticar para encaixar. Use resoluções cada vez mais quadradas para esticar a tela para os lados, por exemplo 1920x1280 para esticar levemente mantendo a qualidade FullHD</string>
     <string name="graphics_render">O jogo renderiza em %1$d × %2$d</string>
     <string name="memory_title">Memória RAM (Java)</string>
     <string name="memory_desc">O Horizon em si é código nativo (Rust): não tem heap Java e usa a memória de que precisa. Este limite vale para o Java 25 que prepara os arquivos do jogo (Preparar / reparar).</string>
@@ -134,7 +134,7 @@
     <string name="account_type_ely">Ely.by</string>
     <string name="account_type_offline">Offline</string>
     <string name="account_remove">Remover</string>
-    <string name="account_add_offline">Adicionar offline</string>
+    <string name="account_add_offline">Conta Offline</string>
     <string name="account_add_microsoft">Conta Microsoft</string>
     <string name="account_add_ely">Conta Ely.by</string>
     <string name="account_ely_user">Usuário ou e-mail do Ely.by</string>
@@ -166,7 +166,6 @@
     <string name="mods_pick_in_game">Escolha no jogo: Opções → Resource Packs / Shader Packs.</string>
     <string name="mods_resource_switch">Ative um pacote aqui (o último ativado fica por cima) ou no jogo: Opções → Pacotes de Recursos. Vale na próxima vez que o jogo abrir.</string>
     <string name="mods_restart">Os mods carregam ao iniciar o jogo: reinicie o jogo depois de mudar uma chave.</string>
-    <string name="graphics_rec_stretch">%1$d × %2$d (esticar)</string>
     <string name="graphics_api_title">API gráfica</string>
     <string name="graphics_api_auto">Automática</string>
     <string name="graphics_api_vulkan">Vulkan</string>
@@ -253,9 +252,6 @@
     <string name="loading_game_slow">Ainda carregando os recursos, quase lá…</string>
     <string name="overlay_close_game">Fechar jogo</string>
     <string name="editor_opacity">Opacidade do botão</string>
-    <string name="editor_background">Cor do fundo</string>
-    <string name="editor_transparent">Transparente</string>
-    <string name="editor_background_alpha">Opacidade do fundo</string>
     <string name="editor_export">Exportar</string>
     <string name="editor_import">Importar</string>
     <string name="editor_exported">Botão exportado</string>
@@ -335,7 +331,6 @@
     <string name="color_slots_hint">Toque num círculo vazio para salvar a cor atual; toque numa cor salva para usá-la e segure para apagar.</string>
     <string name="registry_open_modrinth">Abrir o Modrinth</string>
     <string name="registry_update">Atualizar</string>
-    <string name="registry_load_more">Carregar mais</string>
     <string name="menu_music_volume">Volume da música</string>
     <string name="overlay_close_game_confirm">Fechar o jogo? O progresso não salvo desta sessão pode ser perdido.</string>
     <string name="changelog_title">Novidades da %1$s</string>
@@ -377,4 +372,13 @@
     <string name="donation_back">Voltar</string>
     <string name="controls_export">Exportar</string>
     <string name="controls_exported">Layout exportado: %1$s</string>
+    <string name="hud_image_search">Pesquisar ícones</string>
+    <string name="editor_button_color">Cor do botão</string>
+    <string name="editor_button_color_intensity">Intensidade da cor</string>
+    <string name="account_add">Adicionar</string>
+    <string name="delete_confirm_title">Apagar?</string>
+    <string name="delete_confirm_text">%s será apagado.</string>
+    <string name="registry_prev">Anterior</string>
+    <string name="registry_next">Próxima</string>
+    <string name="registry_page">Página %1$d de %2$d</string>
 </resources>

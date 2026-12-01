@@ -43,13 +43,16 @@ object Modrinth {
         else -> "https://modrinth.com/resourcepacks"
     }
 
-    fun search(kind: PackKind, query: String, offset: Int): List<RegistryEntry> {
+    class Page(val entries: List<RegistryEntry>, val total: Int)
+
+    fun search(kind: PackKind, query: String, offset: Int): Page {
         val facets = JSONArray().put(JSONArray().put("project_type:${type(kind)}")).toString()
         val url = "$API/search?limit=$PAGE&offset=$offset&index=" + (if (query.isBlank()) "downloads" else "relevance") +
             "&facets=" + URLEncoder.encode(facets, "UTF-8") +
             (if (query.isBlank()) "" else "&query=" + URLEncoder.encode(query.trim(), "UTF-8"))
-        val hits = JSONObject(get(url)).optJSONArray("hits") ?: return emptyList()
-        return (0 until hits.length()).mapNotNull { i ->
+        val body = JSONObject(get(url))
+        val hits = body.optJSONArray("hits") ?: return Page(emptyList(), 0)
+        return Page((0 until hits.length()).mapNotNull { i ->
             val h = hits.optJSONObject(i) ?: return@mapNotNull null
             val versions = h.optJSONArray("versions")
             val games = versions?.let { v -> (0 until v.length()).map { v.optString(it) } }.orEmpty()
@@ -70,7 +73,7 @@ object Modrinth {
                 source = RegistryEntry.MODRINTH,
                 slug = h.optString("slug"),
             )
-        }
+        }, body.optInt("total_hits", hits.length()))
     }
 
     private class File(val name: String, val url: String, val size: Long, val sha512: String)

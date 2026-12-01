@@ -10,6 +10,8 @@ import android.graphics.ImageDecoder
 import android.graphics.Movie
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -1477,8 +1479,11 @@ class ControlsView(
         val st = b.style ?: defaultStyle
         val opacity = baseOpacity * st.opacity
         val picture = (if (active) image(st.imagePressed) else null) ?: image(st.image)
+        val tinted = Color.alpha(st.tint) > 0
         if (picture != null) {
+            if (tinted) imagePaint.colorFilter = PorterDuffColorFilter(st.tint, PorterDuff.Mode.SRC_ATOP)
             drawImage(canvas, picture, r.left, r.top, r.right, r.bottom, opacity)
+            imagePaint.colorFilter = null
             if (active && st.imagePressed.isEmpty()) {
                 fill.color = Color.argb((70 * opacity).toInt(), 255, 255, 255)
                 canvas.drawRect(r, fill)
@@ -1493,6 +1498,10 @@ class ControlsView(
             stroke.color = alpha(st.stroke, opacity)
             stroke.strokeWidth = st.strokeDp * density
             canvas.drawRoundRect(r, rad, rad, stroke)
+        }
+        if (tinted) {
+            fill.color = alpha(st.tint, opacity)
+            canvas.drawRoundRect(r, rad, rad, fill)
         }
         if (b.text.isEmpty()) return
         text.color = alpha(if (active) st.textPressed else st.text, opacity)

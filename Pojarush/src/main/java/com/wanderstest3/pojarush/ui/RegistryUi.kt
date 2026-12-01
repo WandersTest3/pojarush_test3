@@ -231,23 +231,36 @@ private fun ModrinthBrowser(kind: PackKind, onInstalled: () -> Unit) {
     var entries by remember(kind) { mutableStateOf<List<RegistryEntry>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
-    var more by remember(kind) { mutableStateOf(true) }
+    var page by rememberSaveable(kind) { mutableIntStateOf(0) }
+    var pages by remember(kind) { mutableIntStateOf(1) }
     var reload by remember { mutableIntStateOf(0) }
     var installedVersion by remember { mutableIntStateOf(0) }
-    suspend fun load(offset: Int) {
+    val size = com.wanderstest3.pojarush.horizon.Modrinth.PAGE
+    LaunchedEffect(kind, query, reload, page) {
+        kotlinx.coroutines.delay(if (query.isBlank()) 0L else 400L)
         loading = true
         error = null
-        runCatching { withContext(Dispatchers.IO) { com.wanderstest3.pojarush.horizon.Modrinth.search(kind, query, offset) } }
-            .onSuccess { page ->
-                entries = if (offset == 0) page else (entries + page).distinctBy { it.id }
-                more = page.size >= com.wanderstest3.pojarush.horizon.Modrinth.PAGE
+        runCatching { withContext(Dispatchers.IO) { com.wanderstest3.pojarush.horizon.Modrinth.search(kind, query, page * size) } }
+            .onSuccess { result ->
+                entries = result.entries
+                pages = ((result.total + size - 1) / size).coerceAtLeast(1)
             }
             .onFailure { error = it.message ?: it.javaClass.simpleName }
         loading = false
     }
-    LaunchedEffect(kind, query, reload) {
-        kotlinx.coroutines.delay(if (query.isBlank()) 0L else 400L)
-        load(0)
+    @Composable
+    fun Pager() {
+        if (pages <= 1) return
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { page-- }, enabled = !loading && page > 0) { Text(stringResource(R.string.registry_prev)) }
+            Text(
+                stringResource(R.string.registry_page, page + 1, pages),
+                modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedButton(onClick = { page++ }, enabled = !loading && page + 1 < pages) { Text(stringResource(R.string.registry_next)) }
+        }
     }
     val failedText = stringResource(R.string.registry_failed, "%s")
     val doneText = stringResource(R.string.registry_installed_toast, "%s")
@@ -259,13 +272,14 @@ private fun ModrinthBrowser(kind: PackKind, onInstalled: () -> Unit) {
     }
     OutlinedTextField(
         value = query,
-        onValueChange = { query = it },
+        onValueChange = { query = it; page = 0 },
         singleLine = true,
         label = { Text(stringResource(R.string.registry_search)) },
         modifier = Modifier.fillMaxWidth(),
     )
     error?.let { Hint(stringResource(R.string.registry_failed, it)) }
     if (entries.isEmpty() && !loading && error == null) Hint(stringResource(R.string.registry_empty))
+    Pager()
     entries.forEach { entry ->
         val installed = remember(entry.id, installedVersion) { ModRegistry.installedFile(entry) != null }
         val progress = RegistryState.progress[entry.id]
@@ -293,11 +307,8 @@ private fun ModrinthBrowser(kind: PackKind, onInstalled: () -> Unit) {
             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
             Hint(stringResource(R.string.registry_loading))
         }
-    } else if (more && entries.isNotEmpty()) {
-        OutlinedButton(onClick = { scope.launch { load(entries.size) } }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.registry_load_more))
-        }
     }
+    if (entries.isNotEmpty()) Pager()
 }
 
 private fun formatSize(bytes: Long): String = when {

@@ -149,7 +149,6 @@
     <string name="mod_menu_license">许可证</string>
     <string name="color_slots_hint">点按空圆圈保存当前颜色；点按已保存的颜色使用它，长按可清除。</string>
     <string name="registry_open_modrinth">打开 Modrinth</string>
-    <string name="registry_load_more">加载更多</string>
     <string name="menu_music_volume">音乐音量</string>
     <string name="overlay_close_game_confirm">关闭游戏？本次未保存的进度可能会丢失。</string>
     <string name="donation_title">支持这个项目</string>
@@ -177,4 +176,14 @@
     <string name="mouse_virtual_desc">添加虚拟光标：点按即可点击，用两根手指触摸屏幕并上下拖动即可轻松滚动</string>
     <string name="controls_export">导出</string>
     <string name="controls_exported">已导出布局：%1$s</string>
+    <string name="hud_image_search">搜索图标</string>
+    <string name="editor_button_color">按钮颜色</string>
+    <string name="editor_button_color_intensity">颜色强度</string>
+    <string name="account_add">添加</string>
+    <string name="account_add_offline">离线账户</string>
+    <string name="delete_confirm_title">删除？</string>
+    <string name="delete_confirm_text">将删除 %s。</string>
+    <string name="registry_prev">上一页</string>
+    <string name="registry_next">下一页</string>
+    <string name="registry_page">第 %1$d / %2$d 页</string>
 </resources>

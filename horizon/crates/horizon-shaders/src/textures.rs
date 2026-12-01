@@ -109,8 +109,10 @@ fn source(pack: &Pack, value: &str) -> Result<TextureSource, String> {
     let bytes = pack
         .read(path)
         .ok_or_else(|| format!("can't find `{path}`"))?;
-    let (blur, clamp) = mcmeta(pack.read_text(&format!("{path}.mcmeta")).as_deref());
     let rest: Vec<&str> = words.collect();
+    // Raw textures (LUTs such as IterationT's atmosphere) filter and clamp unless their
+    // `.mcmeta` says otherwise, as in Iris; PNGs neither.
+    let (blur, clamp) = mcmeta(pack.read_text(&format!("{path}.mcmeta")).as_deref(), !rest.is_empty());
     let mut texture = if rest.is_empty() {
         decode_png(&bytes).ok_or_else(|| format!("`{path}` is not a PNG"))?
     } else {
@@ -121,12 +123,12 @@ fn source(pack: &Pack, value: &str) -> Result<TextureSource, String> {
     Ok(TextureSource::Image(texture))
 }
 
-/// `{"texture": {"blur": true, "clamp": false}}`: both off when missing.
-fn mcmeta(text: Option<&str>) -> (bool, bool) {
+/// `{"texture": {"blur": true, "clamp": false}}`: `default` for a flag it doesn't set.
+fn mcmeta(text: Option<&str>, default: bool) -> (bool, bool) {
     let flag = |key: &str| {
         text.and_then(|t| t.split_once(&format!("\"{key}\"")))
             .map(|(_, after)| after.trim_start().trim_start_matches(':').trim_start())
-            .is_some_and(|v| v.starts_with("true"))
+            .map_or(default, |v| v.starts_with("true"))
     };
     (flag("blur"), flag("clamp"))
 }

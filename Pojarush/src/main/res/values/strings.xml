@@ -118,7 +118,7 @@
     <string name="graphics_width">Width</string>
     <string name="graphics_height">Height</string>
     <string name="graphics_screen">Screen: %1$d × %2$d</string>
-    <string name="graphics_stretch">If the proportion differs from the screen\'s, the picture is stretched sideways or vertically to fill the screen.</string>
+    <string name="graphics_stretch">If the aspect ratio doesn\'t match the screen\'s, the game is stretched to fit. Use more and more square resolutions to stretch the picture sideways, for example 1920x1280 to stretch it slightly while keeping Full HD quality.</string>
     <string name="graphics_render">The game renders at %1$d × %2$d</string>
     <string name="memory_title">RAM (Java)</string>
     <string name="memory_desc">Horizon itself is native code (Rust): it has no Java heap and uses the memory it needs. This limit is for the Java 25 that prepares the game files (Prepare / repair).</string>
@@ -135,7 +135,7 @@
     <string name="account_type_ely">Ely.by</string>
     <string name="account_type_offline">Offline</string>
     <string name="account_remove">Remove</string>
-    <string name="account_add_offline">Add offline</string>
+    <string name="account_add_offline">Offline account</string>
     <string name="account_add_microsoft">Microsoft account</string>
     <string name="account_add_ely">Ely.by account</string>
     <string name="account_ely_user">Ely.by username or e-mail</string>
@@ -167,7 +167,6 @@
     <string name="mods_pick_in_game">Pick it in the game: Options → Resource Packs / Shader Packs.</string>
     <string name="mods_resource_switch">Turn a pack on here (the last one on wins) or in the game: Options → Resource Packs. It applies the next time the game starts.</string>
     <string name="mods_restart">Mods load when the game starts: restart the game after changing a switch.</string>
-    <string name="graphics_rec_stretch">%1$d × %2$d (stretch)</string>
     <string name="graphics_api_title">Graphics API</string>
     <string name="graphics_api_auto">Auto</string>
     <string name="graphics_api_vulkan">Vulkan</string>
@@ -254,9 +253,6 @@
     <string name="loading_game_slow">Still loading resources, almost there…</string>
     <string name="overlay_close_game">Close game</string>
     <string name="editor_opacity">Button opacity</string>
-    <string name="editor_background">Background color</string>
-    <string name="editor_transparent">Transparent</string>
-    <string name="editor_background_alpha">Background opacity</string>
     <string name="editor_export">Export</string>
     <string name="editor_import">Import</string>
     <string name="editor_exported">Button exported</string>
@@ -336,7 +332,6 @@
     <string name="color_slots_hint">Tap an empty circle to save the current color; tap a saved color to use it, hold it to clear.</string>
     <string name="registry_open_modrinth">Open Modrinth</string>
     <string name="registry_update">Update</string>
-    <string name="registry_load_more">Load more</string>
     <string name="menu_music_volume">Music volume</string>
     <string name="overlay_close_game_confirm">Close the game? Unsaved progress in this session may be lost.</string>
     <string name="changelog_title">What\'s new in %1$s</string>
@@ -378,4 +373,13 @@
     <string name="donation_back">Back</string>
     <string name="controls_export">Export</string>
     <string name="controls_exported">Layout exported: %1$s</string>
+    <string name="hud_image_search">Search icons</string>
+    <string name="editor_button_color">Button color</string>
+    <string name="editor_button_color_intensity">Color intensity</string>
+    <string name="account_add">Add</string>
+    <string name="delete_confirm_title">Delete?</string>
+    <string name="delete_confirm_text">%s will be deleted.</string>
+    <string name="registry_prev">Previous</string>
+    <string name="registry_next">Next</string>
+    <string name="registry_page">Page %1$d of %2$d</string>
 </resources>

@@ -1511,6 +1511,15 @@ mod tests {
     }
 
     #[test]
+    fn integer_textures_are_fetched() {
+        let fsh = "#version 330 core\nin vec2 uv;\nuniform usampler2D colortex3;\nuniform sampler2D colortex0;\n\
+                   layout(location = 0) out vec4 color;\nvoid main() {\n    \
+                   uint mask = texture(colortex3, uv).r;\n    uint m2 = textureLod(colortex3, uv, 0.0).r;\n    \
+                   color = texture(colortex0, uv) * float(mask + m2);\n}\n";
+        program(&[("composite.vsh", VSH_120), ("composite.fsh", fsh)], Target::Buffers).unwrap();
+    }
+
+    #[test]
     fn frag_coord_is_set_for_every_target() {
         let fsh = "#version 120\nvoid main() { gl_FragColor = vec4(gl_FragCoord.x); }\n";
         for target in [Target::Buffers, Target::Window] {

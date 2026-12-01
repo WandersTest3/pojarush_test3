@@ -210,6 +210,8 @@ pub struct PostProgram {
     pub flips: Vec<(u32, bool)>,
     /// How a gbuffers program's output blends into its buffers; `None` writes them.
     pub blend: Option<Blend>,
+    /// `blend.<program>.<buffer>`: a blend of its own for one buffer (Iris), before `blend`.
+    pub buffer_blends: Vec<(u32, Option<Blend>)>,
     /// Bit n: `colortex<n>MipmapEnabled` in its fragment stage, so buffer n's mip chain is
     /// regenerated right before it (6.1.7; not for gbuffers programs).
     pub mipmaps: u16,
@@ -494,9 +496,40 @@ impl Default for SkyParts {
     }
 }
 
-/// The folder a dimension reads its programs from: `world<id>` when the pack has it, else the
-/// base folder `""` (1.2). `id` is the legacy number: 0 the Overworld, -1 the Nether, 1 the End.
+/// The folder a dimension reads its programs from. `id` is the legacy number: 0 the Overworld,
+/// -1 the Nether, 1 the End. Iris's `dimension.properties` (`dimension.<folder> = <ids>`, `*` for
+/// any other dimension) comes first, then `world<id>` when the pack has it (OptiFine), else the
+/// base folder `""`.
 pub fn dimension_folder(pack: &Pack, id: i32) -> String {
+    let name = match id {
+        -1 => "minecraft:the_nether",
+        1 => "minecraft:the_end",
+        _ => "minecraft:overworld",
+    };
+    let has = |folder: &str| !folder.is_empty() && !pack.list(folder).is_empty();
+    if let Some(text) = pack.read_text("dimension.properties") {
+        let mut any = None;
+        for line in text.lines() {
+            let Some((key, ids)) = line.trim().split_once('=') else {
+                continue;
+            };
+            let Some(folder) = key.trim().strip_prefix("dimension.").map(str::trim) else {
+                continue;
+            };
+            for d in ids.split_whitespace() {
+                let full = if d.contains(':') { d.to_owned() } else { format!("minecraft:{d}") };
+                if full == name && has(folder) {
+                    return folder.to_owned();
+                }
+                if d == "*" && any.is_none() && has(folder) {
+                    any = Some(folder.to_owned());
+                }
+            }
+        }
+        if let Some(folder) = any {
+            return folder;
+        }
+    }
     let folder = format!("world{id}");
     if pack.list("").iter().any(|f| f == &folder) || !pack.list(&folder).is_empty() {
         folder
@@ -763,6 +796,25 @@ pub fn load_post(
     loader.post.clouds = clouds;
     loader.post.weather = weather;
     loader.post.hand = hand;
+    {
+        let post = &mut loader.post;
+        let gbuffers = [
+            &mut post.terrain,
+            &mut post.water,
+            &mut post.sky,
+            &mut post.sky_textured,
+            &mut post.entities,
+            &mut post.block,
+            &mut post.entities_translucent,
+            &mut post.particles,
+            &mut post.clouds,
+            &mut post.weather,
+            &mut post.hand,
+        ];
+        for p in gbuffers.into_iter().flatten().chain(post.programs.iter_mut()) {
+            p.buffer_blends = buffer_blends(properties, &p.name);
+        }
+    }
     let flag = |key: &str| properties.get(key).map(|v| v.trim() == "true");
     loader.post.translucent_late = flag("separateEntityDraws").unwrap_or(false);
     loader.post.clouds_off = matches!(
@@ -963,6 +1015,7 @@ impl Loader<'_> {
                 compute,
                 geometry_triangles: 0,
                 covers: false,
+                buffer_blends: Vec::new(),
             });
         }
         if !enabled(
@@ -1064,6 +1117,7 @@ impl Loader<'_> {
             compute,
             geometry_triangles: 0,
             covers,
+            buffer_blends: Vec::new(),
         })
     }
 
@@ -1165,6 +1219,7 @@ impl Loader<'_> {
             compute: Vec::new(),
             geometry_triangles: triangles,
             covers: false,
+            buffer_blends: Vec::new(),
         })
     }
 
@@ -1280,6 +1335,24 @@ fn blend(properties: &Properties, program: &str) -> Option<Option<Blend>> {
     Some(Some(factors.try_into().ok()?))
 }
 
+/// `blend.<program>.<buffer>` keys of one program.
+fn buffer_blends(properties: &Properties, program: &str) -> Vec<(u32, Option<Blend>)> {
+    let prefix = format!("blend.{program}.");
+    properties
+        .entries
+        .iter()
+        .filter_map(|e| {
+            let buffer = config::buffer_index(e.key.strip_prefix(&prefix)?)?;
+            let value = e.value.trim();
+            if value == "off" {
+                return Some((buffer as u32, None));
+            }
+            let factors: Vec<Factor> = value.split_whitespace().map(Factor::parse).collect::<Option<_>>()?;
+            Some((buffer as u32, Some(factors.try_into().ok()?)))
+        })
+        .collect()
+}
+
 /// `flip.<program>.<buffer>=<bool>` keys of one program.
 fn flips(properties: &Properties, program: &str) -> Vec<(u32, bool)> {
     let prefix = format!("flip.{program}.");
@@ -1300,6 +1373,21 @@ fn flips(properties: &Properties, program: &str) -> Vec<(u32, bool)> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn one_buffer_blends_on_its_own() {
+        let properties = crate::Properties::parse(
+            "blend.gbuffers_water = off\nblend.gbuffers_water.colortex0 = SRC_ALPHA ONE_MINUS_SRC_ALPHA ZERO ONE\n\
+             blend.gbuffers_water.gaux3 = off\n",
+            &crate::Macros::default(),
+        );
+        let b = super::buffer_blends(&properties, "gbuffers_water");
+        assert_eq!(b.len(), 2);
+        assert_eq!(b[0].0, 0);
+        assert!(b[0].1.is_some());
+        assert_eq!(b[1], (6, None));
+        assert_eq!(super::blend(&properties, "gbuffers_water"), Some(None));
+    }
 
     #[test]
     fn partial_quads_keep_the_target() {
@@ -1424,6 +1512,18 @@ mod tests {
         );
         assert_eq!(dimension_folder(&pack, 0), "");
         assert_eq!(dimension_folder(&pack, -1), "world-1");
+        let iris = Pack::from_zip_bytes(
+            "iris",
+            zip(&[
+                ("shaders/dimension.properties", "dimension.the-nether = minecraft:the_nether\ndimension.the-world = *"),
+                ("shaders/the-world/final.fsh", FSH),
+                ("shaders/the-nether/final.fsh", FSH),
+            ]),
+        )
+        .unwrap();
+        assert_eq!(dimension_folder(&iris, 0), "the-world");
+        assert_eq!(dimension_folder(&iris, 1), "the-world");
+        assert_eq!(dimension_folder(&iris, -1), "the-nether");
         let post = load_post(
             &pack,
             "",

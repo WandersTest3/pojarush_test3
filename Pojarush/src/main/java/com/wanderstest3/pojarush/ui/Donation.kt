@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -128,8 +129,17 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
     }
 
     if (buttonVisible && step == null) {
+        val hop = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(20_000)
+                hop.animateTo(-9f, androidx.compose.animation.core.tween(150))
+                hop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f))
+            }
+        }
         Box(
             modifier = buttonModifier.padding(top = 4.dp)
+                .graphicsLayer { translationY = hop.value * density }
                 .size(36.dp)
                 .liquidGlass(RoundedCornerShape(12.dp))
                 .clip(RoundedCornerShape(12.dp))

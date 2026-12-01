@@ -149,7 +149,6 @@
     <string name="mod_menu_license">授權</string>
     <string name="color_slots_hint">點按空圓圈儲存目前顏色；點按已儲存的顏色使用它，長按可清除。</string>
     <string name="registry_open_modrinth">開啟 Modrinth</string>
-    <string name="registry_load_more">載入更多</string>
     <string name="menu_music_volume">音樂音量</string>
     <string name="overlay_close_game_confirm">關閉遊戲？本次未儲存的進度可能會遺失。</string>
     <string name="donation_title">支持這個專案</string>
@@ -177,4 +176,14 @@
     <string name="mouse_virtual_desc">新增虛擬游標：輕觸即可點擊，用兩指觸碰螢幕並上下拖曳即可輕鬆捲動</string>
     <string name="controls_export">匯出</string>
     <string name="controls_exported">已匯出版面配置：%1$s</string>
+    <string name="hud_image_search">搜尋圖示</string>
+    <string name="editor_button_color">按鈕顏色</string>
+    <string name="editor_button_color_intensity">顏色強度</string>
+    <string name="account_add">新增</string>
+    <string name="account_add_offline">離線帳號</string>
+    <string name="delete_confirm_title">要刪除嗎？</string>
+    <string name="delete_confirm_text">將刪除 %s。</string>
+    <string name="registry_prev">上一頁</string>
+    <string name="registry_next">下一頁</string>
+    <string name="registry_page">第 %1$d / %2$d 頁</string>
 </resources>

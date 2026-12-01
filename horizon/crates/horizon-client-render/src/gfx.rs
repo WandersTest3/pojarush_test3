@@ -308,6 +308,9 @@ pub struct Frame<'a> {
     pub distance: f32,
     /// Full-detail terrain distance in blocks; distant LODs bypass the cave graph.
     pub detail_distance: f32,
+    /// How far terrain is loaded and meshed, in blocks: past `detail_distance` when a shader
+    /// pack's shadows need the terrain beyond what is drawn.
+    pub loaded_distance: f32,
     /// `Camera.depthFar`: the far plane (`crate::camera::depth_far`).
     pub depth_far: f32,
     pub underwater: bool,
@@ -3226,6 +3229,14 @@ impl Renderer {
         ((c.entities && !c.only_player) || c.blocks, c.entities)
     }
 
+    /// How far the active shader pack's shadow map reaches, in blocks; `None` without one.
+    pub fn pack_shadow_reach(&self) -> Option<f32> {
+        let Some((_, Some(post))) = &self.pack_post else {
+            return None;
+        };
+        post.shadow_reach()
+    }
+
     pub fn has_section(&self, key: SectionKey) -> bool {
         self.sections.contains(key)
     }
@@ -4323,10 +4334,10 @@ impl Renderer {
         let mut shadow_visible = std::mem::take(&mut self.shadow_visible);
         shadow_visible.clear();
         if let Some(v) = &shadow_view {
-            // Two chunks past the render distance, where the game keeps them: the terrain
-            // between the sun and the last rendered chunks shades them too, so the edge of a
-            // short render distance has no lit seam.
-            let radius = (frame.detail_distance / 16.0) as i32 + SHADOW_EDGE_CHUNKS;
+            // Every loaded section, past the render distance too: the terrain between the sun
+            // and the last rendered chunks shades them, so a short render distance or a low
+            // sun leaves no lit holes in long shadows.
+            let radius = (frame.loaded_distance.max(frame.detail_distance) / 16.0) as i32;
             let radius = v
                 .distance
                 .map_or(radius, |d| radius.min((d / 16.0).ceil() as i32));
@@ -6211,9 +6222,6 @@ fn facing_runs(sides: &Sides, eye: Option<Vec3>, origin: [f32; 3], mut draw: imp
         None => {}
     }
 }
-/// Chunks past the render distance the shadow pass still draws, where the game has them.
-const SHADOW_EDGE_CHUNKS: i32 = 2;
-
 /// How far past the sides of the shadow projection a section is still drawn, in its clip space.
 /// A pack's shadow vertex program bends the map after the projection: Chocapic13's distortion
 /// pulls terrain up to 1.13 of the projection's half-width back inside the map.

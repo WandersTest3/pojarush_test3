@@ -2,7 +2,17 @@ package com.wanderstest3.pojarush.ui
 
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.stringResource
+import com.wanderstest3.pojarush.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,10 +73,25 @@ fun HistoryGallery(
     onDelete: (File) -> Unit,
 ) {
     if (files.isEmpty()) return
+    var pending by remember { mutableStateOf<File?>(null) }
     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         files.forEach { f ->
-            HistoryThumb(f, current == f.absolutePath, onClick = { onSelect(f) }, onDelete = { onDelete(f) })
+            HistoryThumb(f, current == f.absolutePath, onClick = { onSelect(f) }, onDelete = { pending = f })
         }
+    }
+    pending?.let { f ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(stringResource(R.string.delete_confirm_title)) },
+            text = { Text(stringResource(R.string.delete_confirm_text, f.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    onDelete(f)
+                }) { Text(stringResource(R.string.controls_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
 
@@ -85,14 +110,17 @@ private fun HistoryThumb(file: File, selected: Boolean, onClick: () -> Unit, onD
                 Image(bitmap, contentDescription = file.name, modifier = Modifier.size(38.dp), contentScale = ContentScale.Crop, filterQuality = FilterQuality.None)
             }
         }
-        Box(
-            modifier = Modifier.size(16.dp).align(Alignment.TopEnd)
+        Canvas(
+            modifier = Modifier.size(18.dp).align(Alignment.TopEnd)
                 .clip(CircleShape)
                 .background(Color(0xCC000000))
                 .clickable(onClick = onDelete),
-            contentAlignment = Alignment.Center
         ) {
-            Text("\u00D7", color = Color.White, fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp))
+            val arm = size.minDimension * 0.22f
+            val c = center
+            val w = 1.6.dp.toPx()
+            drawLine(Color.White, Offset(c.x - arm, c.y - arm), Offset(c.x + arm, c.y + arm), w, StrokeCap.Round)
+            drawLine(Color.White, Offset(c.x - arm, c.y + arm), Offset(c.x + arm, c.y - arm), w, StrokeCap.Round)
         }
     }
 }
