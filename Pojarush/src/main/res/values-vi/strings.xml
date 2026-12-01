@@ -39,7 +39,6 @@
     <string name="controls_long_press">Thời gian giữ để phá khối</string>
     <string name="controls_tap_use">Chạm nhanh để dùng / đặt</string>
     <string name="controls_vibrate">Rung khi nhấn nút</string>
-    <string name="controls_hotbar">Chạm vào thanh nhanh để chọn ô</string>
     <string name="controls_edit">Chỉnh sửa bố cục</string>
     <string name="mouse_virtual">Chuột ảo trong menu</string>
     <string name="mouse_speed">Tốc độ con trỏ</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">Trước</string>
     <string name="registry_next">Tiếp</string>
     <string name="registry_page">Trang %1$d / %2$d</string>
+    <string name="editor_undo">Hoàn tác</string>
+    <string name="editor_section_actions">Hành động</string>
+    <string name="editor_section_icons">Biểu tượng</string>
 </resources>

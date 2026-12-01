@@ -50,8 +50,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/attack",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/attack_pressed",
+        "image": "attack",
+        "imagePressed": "attack_pressed",
         "opacity": 0.8
       }
     },
@@ -94,8 +94,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/long/long_jump",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/long/long_jump_pressed",
+        "image": "long_jump",
+        "imagePressed": "long_jump_pressed",
         "opacity": 0.8
       }
     },
@@ -140,8 +140,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/interact",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/interact_pressed",
+        "image": "interact",
+        "imagePressed": "interact_pressed",
         "opacity": 0.8
       }
     },
@@ -184,8 +184,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/small/pause_button",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/small/pause_button_pressed",
+        "image": "pause_button",
+        "imagePressed": "pause_button_pressed",
         "opacity": 0.8
       }
     },
@@ -228,8 +228,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/small/perspective",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/small/perspective_pressed",
+        "image": "perspective",
+        "imagePressed": "perspective_pressed",
         "opacity": 0.8
       }
     },
@@ -274,8 +274,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/movement/down",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/movement/down_pressed",
+        "image": "down",
+        "imagePressed": "down_pressed",
         "opacity": 0.8
       }
     },
@@ -320,8 +320,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/movement/left",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/movement/left_pressed",
+        "image": "left",
+        "imagePressed": "left_pressed",
         "opacity": 0.8
       }
     },
@@ -366,8 +366,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/movement/right",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/movement/right_pressed",
+        "image": "right",
+        "imagePressed": "right_pressed",
         "opacity": 0.8
       }
     },
@@ -412,8 +412,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/sneak",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/sneak_pressed",
+        "image": "sneak",
+        "imagePressed": "sneak_pressed",
         "opacity": 0.8
       }
     },
@@ -455,8 +455,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/small/menu_button",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/small/menu_button_pressed",
+        "image": "menu_button",
+        "imagePressed": "menu_button_pressed",
         "opacity": 0.8
       }
     },
@@ -500,8 +500,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/long/long_up",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/long/long_up_pressed",
+        "image": "long_up",
+        "imagePressed": "long_up_pressed",
         "opacity": 0.8
       }
     },
@@ -545,8 +545,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/long/long_down",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/long/long_down_pressed",
+        "image": "long_down",
+        "imagePressed": "long_down_pressed",
         "opacity": 0.8
       }
     },
@@ -589,8 +589,8 @@
         "radiusDp": 2,
         "textSp": 15,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/pick_block",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/pick_block_pressed",
+        "image": "pick_block",
+        "imagePressed": "pick_block_pressed",
         "opacity": 0.8
       }
     },
@@ -633,8 +633,8 @@
         "radiusDp": 2,
         "textSp": 15,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/zoom",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/zoom_pressed",
+        "image": "zoom",
+        "imagePressed": "zoom_pressed",
         "opacity": 0.8
       }
     },
@@ -683,8 +683,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/movement/up",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/movement/up_pressed",
+        "image": "up",
+        "imagePressed": "up_pressed",
         "opacity": 0.8
       }
     },
@@ -727,8 +727,8 @@
         "radiusDp": 2,
         "textSp": 15,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/inv",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/inv_pressed",
+        "image": "inv",
+        "imagePressed": "inv_pressed",
         "opacity": 0.8
       }
     },
@@ -771,8 +771,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/attack",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/attack_pressed",
+        "image": "attack",
+        "imagePressed": "attack_pressed",
         "opacity": 0.8
       }
     },
@@ -815,8 +815,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/interact",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/interact_pressed",
+        "image": "interact",
+        "imagePressed": "interact_pressed",
         "opacity": 0.8
       }
     },
@@ -859,8 +859,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/small/f3",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/small/f3_pressed",
+        "image": "f3",
+        "imagePressed": "f3_pressed",
         "opacity": 0.8
       }
     },
@@ -906,8 +906,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/small/chat_button",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/small/chat_button_pressed",
+        "image": "chat_button",
+        "imagePressed": "chat_button_pressed",
         "opacity": 0.8
       }
     },
@@ -953,8 +953,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/small/f1",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/small/f1_pressed",
+        "image": "f1",
+        "imagePressed": "f1_pressed",
         "opacity": 0.8
       }
     },
@@ -997,8 +997,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/small/screenshot",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/small/screenshot_pressed",
+        "image": "screenshot",
+        "imagePressed": "screenshot_pressed",
         "opacity": 0.8
       }
     },
@@ -1041,8 +1041,8 @@
         "radiusDp": 10,
         "textSp": 12,
         "radiusInPx": false,
-        "image": "Pojarush_Test3_UI_V1.0/small/tab",
-        "imagePressed": "Pojarush_Test3_UI_V1.0/small/tab_pressed",
+        "image": "tab",
+        "imagePressed": "tab_pressed",
         "opacity": 0.8
       }
     }

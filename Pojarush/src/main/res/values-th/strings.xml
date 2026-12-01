@@ -39,7 +39,6 @@
     <string name="controls_long_press">เวลากดค้างเพื่อทุบบล็อก</string>
     <string name="controls_tap_use">แตะเร็วเพื่อใช้ / วางบล็อก</string>
     <string name="controls_vibrate">สั่นเมื่อกดปุ่ม</string>
-    <string name="controls_hotbar">แตะแถบด่วนเพื่อเลือกช่อง</string>
     <string name="controls_edit">แก้ไขเลย์เอาต์</string>
     <string name="mouse_virtual">เมาส์เสมือนในเมนู</string>
     <string name="mouse_speed">ความเร็วเคอร์เซอร์</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">ก่อนหน้า</string>
     <string name="registry_next">ถัดไป</string>
     <string name="registry_page">หน้า %1$d จาก %2$d</string>
+    <string name="editor_undo">เลิกทำ</string>
+    <string name="editor_section_actions">การกระทำ</string>
+    <string name="editor_section_icons">ไอคอน</string>
 </resources>

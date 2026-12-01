@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +47,7 @@ private fun fromHsv(h: Float, s: Float, v: Float) = Color(android.graphics.Color
 private fun hex(color: Color) = String.format("%06X", color.toArgb() and 0xFFFFFF)
 
 @Composable
-fun ColorPanel(initial: Color, widthFraction: Float = PANEL_WIDTH, onChange: (Color) -> Unit) {
+fun ColorPanel(initial: Color, widthFraction: Float = PANEL_WIDTH, squareHeight: androidx.compose.ui.unit.Dp = 170.dp, onChange: (Color) -> Unit) {
     val latest by androidx.compose.runtime.rememberUpdatedState(onChange)
     val start = remember { hsv(initial) }
     var hue by remember { mutableFloatStateOf(start[0]) }
@@ -63,7 +64,7 @@ fun ColorPanel(initial: Color, widthFraction: Float = PANEL_WIDTH, onChange: (Co
         hue = v[0]; sat = v[1]; value = v[2]
         emit(updateText)
     }
-    val square = Modifier.fillMaxWidth(widthFraction).height(170.dp).clip(RoundedCornerShape(12.dp))
+    val square = Modifier.fillMaxWidth(widthFraction).height(squareHeight).clip(RoundedCornerShape(12.dp))
     Canvas(
         modifier = square
             .pointerInput(Unit) {
@@ -114,7 +115,8 @@ fun ColorPanel(initial: Color, widthFraction: Float = PANEL_WIDTH, onChange: (Co
             singleLine = true,
             label = { Text("HEX") },
             prefix = { Text("#") },
-            modifier = Modifier.width(150.dp),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+            modifier = Modifier.width(118.dp),
         )
         Text("R ${(current.red * 255).toInt()}  G ${(current.green * 255).toInt()}  B ${(current.blue * 255).toInt()}")
     }

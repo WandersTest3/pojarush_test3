@@ -755,6 +755,15 @@ class ControlsView(
         }
     }
 
+    /** Runs [actions] with [first]; a repeated action (two left clicks) taps again one game tick later per repeat. */
+    private fun inTicks(actions: List<Action>, first: (Action) -> Unit) {
+        val seen = HashMap<Action, Int>()
+        for (a in actions) {
+            val n = seen.merge(a, 1, Int::plus)!! - 1
+            if (n == 0) first(a) else uiHandler.postDelayed({ tap(a) }, n * 50L)
+        }
+    }
+
     private fun tap(a: Action) {
         when (a) {
             is Action.Key -> if (!hotbarKey(a.code)) {
@@ -870,7 +879,7 @@ class ControlsView(
         pressed[i]++
         vibrate()
         if (b.stunSlam) stunSlam(b)
-        else if (b.spam && b.press.isNotEmpty()) startSpam(i, b) else b.press.forEach(::down)
+        else if (b.spam && b.press.isNotEmpty()) startSpam(i, b) else inTicks(b.press, ::down)
         if (b.toggle.isNotEmpty()) {
             toggled[i] = !toggled[i]
             savedToggles?.let { if (i < it.size) it[i] = toggled[i] }
@@ -883,8 +892,8 @@ class ControlsView(
         val b = layout.buttons[i]
         if (pressed[i] > 0) pressed[i]--
         if (b.stunSlam) Unit
-        else if (b.spam && b.press.isNotEmpty()) stopSpam(i, b) else b.press.forEach(::up)
-        if (tapped) b.tap.forEach(::tap)
+        else if (b.spam && b.press.isNotEmpty()) stopSpam(i, b) else b.press.distinct().forEach(::up)
+        if (tapped) inTicks(b.tap, ::tap)
         invalidate()
     }
 

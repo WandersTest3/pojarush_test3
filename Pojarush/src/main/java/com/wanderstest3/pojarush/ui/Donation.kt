@@ -149,7 +149,7 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
                 },
             contentAlignment = Alignment.Center
         ) {
-            Text("$", color = Color(0xFF58D68D), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("$", color = if (hop.isRunning || hop.value != 0f) Color(0xFFFFC83D) else Color(0xFF58D68D), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
     }
 

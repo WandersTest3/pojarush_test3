@@ -39,7 +39,6 @@
     <string name="controls_long_press">Время удержания для ломания блоков</string>
     <string name="controls_tap_use">Быстрый тап: использовать / ставить</string>
     <string name="controls_vibrate">Вибрация при нажатии кнопки</string>
-    <string name="controls_hotbar">Нажмите на панель быстрого доступа, чтобы выбрать слот</string>
     <string name="controls_edit">Изменить раскладку</string>
     <string name="mouse_virtual">Виртуальная мышь в меню</string>
     <string name="mouse_speed">Скорость курсора</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">Назад</string>
     <string name="registry_next">Далее</string>
     <string name="registry_page">Страница %1$d из %2$d</string>
+    <string name="editor_undo">Отменить</string>
+    <string name="editor_section_actions">Действия</string>
+    <string name="editor_section_icons">Значки</string>
 </resources>

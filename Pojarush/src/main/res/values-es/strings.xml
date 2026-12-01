@@ -39,7 +39,6 @@
     <string name="controls_long_press">Tiempo de pulsación para romper bloques</string>
     <string name="controls_tap_use">Toque rápido usa / coloca</string>
     <string name="controls_vibrate">Vibrar al pulsar un botón</string>
-    <string name="controls_hotbar">Toca la barra rápida para elegir una ranura</string>
     <string name="controls_edit">Editar diseño</string>
     <string name="mouse_virtual">Ratón virtual en los menús</string>
     <string name="mouse_speed">Velocidad del cursor</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">Anterior</string>
     <string name="registry_next">Siguiente</string>
     <string name="registry_page">Página %1$d de %2$d</string>
+    <string name="editor_undo">Deshacer</string>
+    <string name="editor_section_actions">Acciones</string>
+    <string name="editor_section_icons">Iconos</string>
 </resources>

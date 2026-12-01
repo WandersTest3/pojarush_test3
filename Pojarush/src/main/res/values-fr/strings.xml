@@ -39,7 +39,6 @@
     <string name="controls_long_press">Durée d\'appui pour casser des blocs</string>
     <string name="controls_tap_use">Toucher rapide : utiliser / placer</string>
     <string name="controls_vibrate">Vibrer à l\'appui d\'un bouton</string>
-    <string name="controls_hotbar">Toucher la barre d\'action pour choisir un emplacement</string>
     <string name="controls_edit">Modifier la disposition</string>
     <string name="mouse_virtual">Souris virtuelle dans les menus</string>
     <string name="mouse_speed">Vitesse du curseur</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">Précédent</string>
     <string name="registry_next">Suivant</string>
     <string name="registry_page">Page %1$d sur %2$d</string>
+    <string name="editor_undo">Annuler</string>
+    <string name="editor_section_actions">Actions</string>
+    <string name="editor_section_icons">Icônes</string>
 </resources>

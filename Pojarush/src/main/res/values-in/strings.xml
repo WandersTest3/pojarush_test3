@@ -39,7 +39,6 @@
     <string name="controls_long_press">Lama menahan untuk menghancurkan blok</string>
     <string name="controls_tap_use">Ketuk cepat untuk memakai / menaruh</string>
     <string name="controls_vibrate">Getar saat tombol ditekan</string>
-    <string name="controls_hotbar">Ketuk hotbar untuk memilih slot</string>
     <string name="controls_edit">Edit tata letak</string>
     <string name="mouse_virtual">Mouse virtual di menu</string>
     <string name="mouse_speed">Kecepatan kursor</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">Sebelumnya</string>
     <string name="registry_next">Berikutnya</string>
     <string name="registry_page">Halaman %1$d dari %2$d</string>
+    <string name="editor_undo">Urungkan</string>
+    <string name="editor_section_actions">Aksi</string>
+    <string name="editor_section_icons">Ikon</string>
 </resources>

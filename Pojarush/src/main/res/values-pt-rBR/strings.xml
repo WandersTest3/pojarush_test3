@@ -50,7 +50,6 @@
     <string name="controls_long_press">Tempo segurando para quebrar blocos</string>
     <string name="controls_tap_use">Toque rápido usa / coloca</string>
     <string name="controls_vibrate">Vibrar ao tocar nos botões</string>
-    <string name="controls_hotbar">Tocar na hotbar seleciona o espaço</string>
     <string name="mouse_virtual">Mouse virtual nos menus</string>
     <string name="mouse_virtual_desc">Adicione um cursor virtual, toque para clicar, toque com dois dedos na tela e arraste para cima ou para baixo para scrolar facilmente</string>
     <string name="mouse_speed">Velocidade do cursor</string>
@@ -381,4 +380,7 @@
     <string name="registry_prev">Anterior</string>
     <string name="registry_next">Próxima</string>
     <string name="registry_page">Página %1$d de %2$d</string>
+    <string name="editor_undo">Desfazer</string>
+    <string name="editor_section_actions">Ações do botão</string>
+    <string name="editor_section_icons">Ícones do botão</string>
 </resources>

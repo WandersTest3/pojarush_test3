@@ -89,6 +89,11 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
     var savedLayout by remember { mutableStateOf<ControlLayout?>(null) }
     var pendingImport by remember { mutableStateOf<ControlButton?>(null) }
     val exportedText = stringResource(R.string.editor_exported)
+    val history = remember { ArrayList<ControlLayout>() }
+    var lastLayout by remember { mutableStateOf(controls.layout) }
+    var lastEditAt by remember { mutableStateOf(0L) }
+    var undoing by remember { mutableStateOf(false) }
+    var canUndo by remember { mutableStateOf(false) }
 
     DisposableEffect(controls) {
         controls.onSelectionChanged = { s ->
@@ -112,6 +117,16 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
             if (importing == null) {
                 dirty = true
                 version++
+                val now = android.os.SystemClock.uptimeMillis()
+                // One step per change: a drag or slider sends many edits close together.
+                if (!undoing && now - lastEditAt > 600 && lastLayout != controls.layout) {
+                    history.add(lastLayout)
+                    if (history.size > 100) history.removeAt(0)
+                }
+                if (!undoing) lastEditAt = now
+                if (undoing) lastEditAt = 0L
+                lastLayout = controls.layout
+                canUndo = history.isNotEmpty()
             }
         }
         onDispose {
@@ -280,6 +295,13 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
                 controls.editLayout(l.copy(sticks = l.sticks + s), Selection.Stick(l.sticks.size))
             }) { Text(stringResource(R.string.editor_add_stick)) }
             TextButton(onClick = { pickingImport = true }) { Text(stringResource(R.string.editor_import)) }
+            TextButton(enabled = canUndo, onClick = {
+                val prev = history.removeLastOrNull() ?: return@TextButton
+                undoing = true
+                controls.editLayout(prev, controls.selection)
+                undoing = false
+                canUndo = history.isNotEmpty()
+            }) { Text("↶ " + stringResource(R.string.editor_undo)) }
             if (dirty) {
                 Text(stringResource(R.string.editor_modified), color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
             }
@@ -487,34 +509,37 @@ private fun ButtonEditor(
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done)
         )
     }
-    Text(stringResource(R.string.editor_mode), style = MaterialTheme.typography.bodyMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(Mode.HOLD to R.string.editor_mode_hold, Mode.TOGGLE to R.string.editor_mode_toggle).forEach { (m, label) ->
-            FilterChip(selected = mode == m, onClick = { onChange(withActions(all, m)) }, label = { Text(stringResource(label)) })
+    EditorSection(stringResource(R.string.editor_section_actions)) {
+        Text(stringResource(R.string.editor_mode), style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(Mode.HOLD to R.string.editor_mode_hold, Mode.TOGGLE to R.string.editor_mode_toggle).forEach { (m, label) ->
+                FilterChip(selected = mode == m, onClick = { onChange(withActions(all, m)) }, label = { Text(stringResource(label)) })
+            }
         }
-    }
-    Text(stringResource(R.string.editor_actions), style = MaterialTheme.typography.bodyMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        all.forEachIndexed { i, a ->
-            AssistChip(onClick = { onChange(withActions(all.filterIndexed { j, _ -> j != i }, mode)) }, label = { Text("${ActionCatalog.label(context, a)}  ×") })
-        }
-        AssistChip(onClick = { kbOpen = true }, label = { Text(stringResource(R.string.editor_add_action)) })
-        if (kbOpen) {
-            ActionPickerDialog(context, all) { action ->
-                kbOpen = false
-                if (action != null && action !in all) onChange(withActions(all + action, mode))
+        Text(stringResource(R.string.editor_actions), style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            all.forEachIndexed { i, a ->
+                AssistChip(onClick = { onChange(withActions(all.filterIndexed { j, _ -> j != i }, mode)) }, label = { Text("${ActionCatalog.label(context, a)}  ×") })
+            }
+            AssistChip(onClick = { kbOpen = true }, label = { Text(stringResource(R.string.editor_add_action)) })
+            if (kbOpen) {
+                ActionPickerDialog(context, all) { action ->
+                    kbOpen = false
+                    if (action != null) onChange(withActions(all + action, mode))
+                }
             }
         }
     }
     VisibilityChips(b.visibility) { v -> onChange { it.copy(visibility = v) } }
-    HudImagePicker(stringResource(R.string.hud_image), b.style?.image.orEmpty()) { ref ->
-        onChange { it.copy(style = (it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).copy(image = ref)) }
+    EditorSection(stringResource(R.string.editor_section_icons)) {
+        HudImageSlots(listOf(stringResource(R.string.hud_image) to b.style?.image.orEmpty(), stringResource(R.string.hud_image_pressed) to b.style?.imagePressed.orEmpty())) { i, ref ->
+            onChange { val st = it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE; it.copy(style = if (i == 0) st.copy(image = ref) else st.copy(imagePressed = ref)) }
+        }
     }
-    HudImagePicker(stringResource(R.string.hud_image_pressed), b.style?.imagePressed.orEmpty()) { ref ->
-        onChange { it.copy(style = (it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).copy(imagePressed = ref)) }
-    }
-    ButtonColorPicker(b.id, b.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE) { f ->
-        onChange { it.copy(style = f(it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE)) }
+    EditorSection(stringResource(R.string.editor_button_color)) {
+        ButtonColorPicker(b.id, b.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE) { f ->
+            onChange { it.copy(style = f(it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE)) }
+        }
     }
     SettingSlider(
         stringResource(R.string.editor_opacity),
@@ -542,6 +567,20 @@ private fun ButtonEditor(
 }
 
 @Composable
+private fun EditorSection(title: String, content: @Composable () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
+            .clickable { open = !open }.padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(if (open) "▾" else "▸")
+    }
+    if (open) Column(Modifier.padding(start = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+}
+
+@Composable
 private fun StickEditor(
     s: ControlStick,
     version: Int,
@@ -551,11 +590,8 @@ private fun StickEditor(
 ) {
     SettingNumber(stringResource(R.string.editor_size), dpOf(s.size), 30f..600f, 1f, "dp") { v -> onChange { it.copy(size = Size(v)) } }
     VisibilityChips(s.visibility) { v -> onChange { it.copy(visibility = v) } }
-    HudImagePicker(stringResource(R.string.hud_stick_frame), s.style?.image.orEmpty()) { ref ->
-        onChange { it.copy(style = (it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).copy(image = ref)) }
-    }
-    HudImagePicker(stringResource(R.string.hud_stick_knob), s.style?.imagePressed.orEmpty()) { ref ->
-        onChange { it.copy(style = (it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).copy(imagePressed = ref)) }
+    HudImageSlots(listOf(stringResource(R.string.hud_stick_frame) to s.style?.image.orEmpty(), stringResource(R.string.hud_stick_knob) to s.style?.imagePressed.orEmpty())) { i, ref ->
+        onChange { val st = it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE; it.copy(style = if (i == 0) st.copy(image = ref) else st.copy(imagePressed = ref)) }
     }
     SettingSlider(
         stringResource(R.string.editor_opacity),
@@ -572,15 +608,24 @@ private fun StickEditor(
 
 @Composable
 private fun ActionPickerDialog(context: android.content.Context, existing: List<Action>, onPick: (Action?) -> Unit) {
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = { onPick(null) },
-        modifier = Modifier.fillMaxWidth(0.94f),
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        title = { Text(stringResource(R.string.editor_add_action)) },
-        text = { VisualKeyboard(disabled = existing.toSet()) { onPick(it) } },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = { onPick(null) }) { Text(stringResource(R.string.cancel)) } }
-    )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(18.dp)).background(Color(0xF21E1E22)).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.editor_add_action), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onPick(null) }) { Text(stringResource(R.string.cancel)) }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                VisualKeyboard(disabled = emptySet(), selected = existing) { onPick(it) }
+            }
+        }
+    }
 }
 
 private const val TINT_DEFAULT = 0x8F09E6
@@ -589,9 +634,8 @@ private const val TINT_DEFAULT = 0x8F09E6
 private fun ButtonColorPicker(id: String, style: com.wanderstest3.pojarush.controls.Style, update: ((com.wanderstest3.pojarush.controls.Style) -> com.wanderstest3.pojarush.controls.Style) -> Unit) {
     val intensity = android.graphics.Color.alpha(style.tint) / 255f
     val rgb = (style.tint and 0xFFFFFF).takeIf { it != 0 || intensity > 0f } ?: TINT_DEFAULT
-    Text(stringResource(R.string.editor_button_color), style = MaterialTheme.typography.bodyMedium)
     androidx.compose.runtime.key(id) {
-        ColorPanel(Color(0xFF000000.toInt() or rgb), widthFraction = 1f) { c ->
+        ColorPanel(Color(0xFF000000.toInt() or rgb), widthFraction = 0.82f, squareHeight = 110.dp) { c ->
             update { st ->
                 val a = android.graphics.Color.alpha(st.tint).takeIf { it > 0 } ?: 128
                 st.copy(tint = (c.toArgb() and 0xFFFFFF) or (a shl 24))

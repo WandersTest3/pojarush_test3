@@ -1,5 +1,9 @@
 package com.wanderstest3.pojarush.ui
 
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -121,10 +125,11 @@ private fun PixelKey(label: String, enabled: Boolean, blocked: Boolean, modifier
     ) {
         Text(
             label,
-            modifier = Modifier.padding(horizontal = 1.dp),
+            modifier = Modifier.padding(horizontal = 2.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 800),
             style = TextStyle(
+                fontFamily = MaterialTheme.typography.bodyMedium.fontFamily,
                 color = if (live) Color.White else Color(0xFF777777),
-                fontSize = 10.sp,
+                fontSize = (LocalKeyHeight.current.value * 0.36f).sp,
                 textAlign = TextAlign.Center,
                 shadow = if (live) Shadow(Color(0xFF1B1B1B), Offset(2f, 2f), 0f) else null,
             ),
@@ -175,12 +180,16 @@ fun VisualKeyboard(
     val board = remember { layout(context) }
     val specials = remember { ActionCatalog.all(context).filter { (_, action) -> action !is Action.Key } }
     Row(
-        modifier = Modifier.fillMaxWidth().background(Panel).padding(6.dp).verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2E2E33), Color(0xFF17171A))))
+            .border(3.dp, Color(0xFF0B0B0D), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .padding(10.dp).verticalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.weight(1f)) {
         val unit = (maxWidth - 16.dp) / 23f
-        androidx.compose.runtime.CompositionLocalProvider(LocalKeyHeight provides (unit * 0.9f).coerceIn(22.dp, 34.dp)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalKeyHeight provides (unit * 0.95f).coerceIn(22.dp, 56.dp)) {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             for (row in board.main.indices) {
                 val spacing = if (row == 1) 4.dp else 0.dp
@@ -194,10 +203,10 @@ fun VisualKeyboard(
         }
         }
         if (showSpecials) {
-            Column(modifier = Modifier.width(150.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.width(170.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SideTitle(stringResource(R.string.editor_actions_special))
                 specials.forEach { (label, action) ->
-                    PixelKey(label, enabled = action !in disabled, blocked = false, modifier = Modifier.fillMaxWidth()) { onPick(action) }
+                    PixelKey(label, enabled = action !in disabled, blocked = false, modifier = Modifier.fillMaxWidth(), selected = action in selected) { onPick(action) }
                 }
             }
         }

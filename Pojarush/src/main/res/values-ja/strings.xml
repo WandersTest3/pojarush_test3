@@ -39,7 +39,6 @@
     <string name="controls_long_press">ブロックを壊す長押し時間</string>
     <string name="controls_tap_use">すばやいタップで使用 / 設置</string>
     <string name="controls_vibrate">ボタンを押すと振動</string>
-    <string name="controls_hotbar">ホットバーをタップしてスロットを選択</string>
     <string name="controls_edit">レイアウトを編集</string>
     <string name="mouse_virtual">メニューで仮想マウスを使う</string>
     <string name="mouse_speed">カーソルの速度</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">前へ</string>
     <string name="registry_next">次へ</string>
     <string name="registry_page">%1$d / %2$d ページ</string>
+    <string name="editor_undo">元に戻す</string>
+    <string name="editor_section_actions">アクション</string>
+    <string name="editor_section_icons">アイコン</string>
 </resources>

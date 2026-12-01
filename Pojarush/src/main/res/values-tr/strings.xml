@@ -39,7 +39,6 @@
     <string name="controls_long_press">Blok kırmak için basılı tutma süresi</string>
     <string name="controls_tap_use">Hızlı dokunuş kullanır / yerleştirir</string>
     <string name="controls_vibrate">Düğmeye basınca titret</string>
-    <string name="controls_hotbar">Yuva seçmek için hızlı erişim çubuğuna dokun</string>
     <string name="controls_edit">Yerleşimi düzenle</string>
     <string name="mouse_virtual">Menülerde sanal fare</string>
     <string name="mouse_speed">İmleç hızı</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">Önceki</string>
     <string name="registry_next">Sonraki</string>
     <string name="registry_page">Sayfa %1$d / %2$d</string>
+    <string name="editor_undo">Geri al</string>
+    <string name="editor_section_actions">Eylemler</string>
+    <string name="editor_section_icons">Simgeler</string>
 </resources>

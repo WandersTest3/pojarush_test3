@@ -39,7 +39,6 @@
     <string name="controls_long_press">长按破坏方块所需时间</string>
     <string name="controls_tap_use">快速点击使用 / 放置</string>
     <string name="controls_vibrate">按下按钮时振动</string>
-    <string name="controls_hotbar">点击快捷栏以选择栏位</string>
     <string name="controls_edit">编辑布局</string>
     <string name="mouse_virtual">菜单中的虚拟鼠标</string>
     <string name="mouse_speed">光标速度</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">上一页</string>
     <string name="registry_next">下一页</string>
     <string name="registry_page">第 %1$d / %2$d 页</string>
+    <string name="editor_undo">撤销</string>
+    <string name="editor_section_actions">操作</string>
+    <string name="editor_section_icons">图标</string>
 </resources>

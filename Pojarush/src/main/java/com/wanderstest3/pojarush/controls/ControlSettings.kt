@@ -30,9 +30,8 @@ class ControlSettings(context: Context) {
     var vibrate: Boolean
         get() = prefs.getBoolean("vibrate", false)
         set(v) = prefs.edit().putBoolean("vibrate", v).apply()
-    var hotbarTouch: Boolean
-        get() = prefs.getBoolean("hotbar_touch", true)
-        set(v) = prefs.edit().putBoolean("hotbar_touch", v).apply()
+    /** Tapping the hotbar selects its slot: always on. */
+    val hotbarTouch: Boolean get() = true
     var virtualMouse: Boolean
         get() = prefs.getBoolean("virtual_mouse", true)
         set(v) = prefs.edit().putBoolean("virtual_mouse", v).apply()
@@ -122,9 +121,9 @@ class ControlSettings(context: Context) {
         set(v) = prefs.edit().putInt("accent_color", v or 0xFF000000.toInt()).apply()
     var savedColors: List<Int?>
         get() = (prefs.getString("saved_colors", "") ?: "").split(',').let { parts ->
-            List(9) { i -> parts.getOrNull(i)?.takeIf { it.isNotBlank() }?.toLongOrNull(16)?.toInt() }
+            List(8) { i -> parts.getOrNull(i)?.takeIf { it.isNotBlank() }?.toLongOrNull(16)?.toInt() }
         }
-        set(v) = prefs.edit().putString("saved_colors", v.take(9).joinToString(",") { c -> c?.let { String.format("%08X", it) } ?: "" }).apply()
+        set(v) = prefs.edit().putString("saved_colors", v.take(8).joinToString(",") { c -> c?.let { String.format("%08X", it) } ?: "" }).apply()
     var gameDate: String
         get() = prefs.getString("game_date", "").orEmpty()
         set(v) = prefs.edit().putString("game_date", v).apply()

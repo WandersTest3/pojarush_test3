@@ -34,6 +34,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,16 +93,22 @@ private fun FolderTile(name: String, onClick: () -> Unit) {
     }
 }
 
+/** One picker for several icon slots (normal and pressed, frame and knob): tap a slot (it
+ * wiggles) and then an icon to put it there, or drag an icon onto a slot. */
 @Composable
-fun HudImagePicker(label: String, value: String, onChange: (String) -> Unit) {
+fun HudImageSlots(slots: List<Pair<String, String>>, onChange: (Int, String) -> Unit) {
     val context = LocalContext.current
     val version = HudState.version
-    var folder by remember { mutableStateOf(HudImages.folderOf(value)) }
+    var active by remember { mutableStateOf(0) }
+    var folder by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     val (folders, files) = remember(version, folder, query) {
         if (query.isBlank()) HudImages.entries(folder) else HudImages.search(query)
     }
-    val current = remember(version, value) { HudImages.file(value) }
+    val bounds = remember { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    var dragged by remember { mutableStateOf<File?>(null) }
+    var dragAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val failed = stringResource(R.string.controls_import_failed, "%s")
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -100,56 +116,99 @@ fun HudImagePicker(label: String, value: String, onChange: (String) -> Unit) {
         var total = 0
         var lastError: String? = null
         uris.forEach { uri ->
-            runCatching { total += HudImages.import(context, uri) }
-                .onFailure { lastError = it.message.orEmpty() }
+            runCatching { total += HudImages.import(context, uri) }.onFailure { lastError = it.message.orEmpty() }
         }
         if (total > 0) {
             HudState.version++
-            (HudImages.list() - before).firstOrNull()?.let { f -> onChange(HudImages.ref(f)) }
+            (HudImages.list() - before).firstOrNull()?.let { f -> onChange(active, HudImages.ref(f)) }
         }
         lastError?.let { Toast.makeText(context, failed.replace("%s", it), Toast.LENGTH_LONG).show() }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Tile(selected = false, onClick = {}) { current?.let { Picture(it, 48.dp) } ?: Text("—", color = Color.Gray) }
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            Hint(if (value.isEmpty()) stringResource(R.string.hud_image_none) else value.substringAfterLast('/'))
-        }
-    }
-    OutlinedTextField(
-        value = query,
-        onValueChange = { query = it.take(40) },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        leadingIcon = { Text("🔍") },
-        trailingIcon = { if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("✕") } },
-        label = { Text(stringResource(R.string.hud_image_search)) },
+    val wiggle by androidx.compose.animation.core.rememberInfiniteTransition(label = "wiggle").animateFloat(
+        -4f, 4f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(110), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "wiggle",
     )
-    if (query.isBlank() && folder.isNotEmpty()) {
-        TextButton(onClick = { folder = folder.substringBeforeLast('/', "") }) {
-            Text("↩  ${folder.replace("/", " / ")}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-    LazyHorizontalGrid(
-        rows = GridCells.Fixed(2),
-        modifier = Modifier.fillMaxWidth().height(118.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(folders, key = { "d:" + it.path }) { d ->
-            FolderTile(d.name) {
-                folder = d.relativeTo(HudImages.dir()).path
-                query = ""
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                slots.forEachIndexed { i, (label, value) ->
+                    val file = remember(version, value) { HudImages.file(value) }
+                    val over = dragged != null && bounds[i]?.contains(dragAt) == true
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.onGloballyPositioned { bounds[i] = it.boundsInRoot() }
+                            .graphicsLayer { rotationZ = if (i == active) wiggle else 0f; scaleX = if (over) 1.12f else 1f; scaleY = scaleX },
+                    ) {
+                        Tile(selected = i == active || over, onClick = { active = i }) {
+                            file?.let { Picture(it, 48.dp) } ?: Text("+", color = Color.Gray)
+                        }
+                        Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(76.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.take(40) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                leadingIcon = { Text("🔍") },
+                trailingIcon = { if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("✕") } },
+                label = { Text(stringResource(R.string.hud_image_search)) },
+            )
+            if (query.isBlank() && folder.isNotEmpty()) {
+                TextButton(onClick = { folder = folder.substringBeforeLast('/', "") }) {
+                    Text("↩  ${folder.replace("/", " / ")}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            LazyHorizontalGrid(
+                rows = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxWidth().height(118.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(folders, key = { "d:" + it.path }) { d ->
+                    FolderTile(d.name) {
+                        folder = d.relativeTo(HudImages.dir()).path
+                        query = ""
+                    }
+                }
+                items(files, key = { "f:" + it.path }) { f ->
+                    var at by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+                    Box(
+                        Modifier.onGloballyPositioned { at = it.boundsInRoot().topLeft }
+                            .pointerInput(f) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { o -> dragged = f; dragAt = at + o },
+                                    onDrag = { change, d -> change.consume(); dragAt += d },
+                                    onDragEnd = {
+                                        bounds.entries.firstOrNull { it.value.contains(dragAt) }?.let { (i, _) ->
+                                            onChange(i, HudImages.ref(f))
+                                            active = i
+                                        }
+                                        dragged = null
+                                    },
+                                    onDragCancel = { dragged = null },
+                                )
+                            }
+                    ) {
+                        Tile(HudImages.sameImage(slots.getOrNull(active)?.second.orEmpty(), f), onClick = { onChange(active, HudImages.ref(f)) }) { Picture(f, 48.dp) }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { gallery.launch(arrayOf("image/*", "application/zip")) }) { Text(stringResource(R.string.hud_image_gallery)) }
+                if (slots.getOrNull(active)?.second.orEmpty().isNotEmpty()) {
+                    OutlinedButton(onClick = { onChange(active, "") }) { Text(stringResource(R.string.wallpaper_remove)) }
+                }
             }
         }
-        items(files, key = { "f:" + it.path }) { f ->
-            val ref = HudImages.ref(f)
-            Tile(value == ref || value == f.nameWithoutExtension || value == f.name, onClick = { onChange(ref) }) { Picture(f, 48.dp) }
+        dragged?.let { f ->
+            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset((dragAt.x - origin.x - 28.dp.toPx()).toInt(), (dragAt.y - origin.y - 28.dp.toPx()).toInt()) }
+                .graphicsLayer { alpha = 0.85f }) {
+                Tile(selected = true, onClick = {}) { Picture(f, 48.dp) }
+            }
         }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { gallery.launch(arrayOf("image/*", "application/zip")) }) { Text(stringResource(R.string.hud_image_gallery)) }
-        if (value.isNotEmpty()) OutlinedButton(onClick = { onChange("") }) { Text(stringResource(R.string.wallpaper_remove)) }
     }
 }
 

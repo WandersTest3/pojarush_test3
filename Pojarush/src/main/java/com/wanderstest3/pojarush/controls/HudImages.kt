@@ -55,8 +55,11 @@ object HudImages {
         return folders to all.filter { isImage(it) && q in it.nameWithoutExtension.lowercase() }.sortedBy { it.name.lowercase() }
     }
 
-    /** How a layout names [file]: its path under [dir], without the extension. */
-    fun ref(file: File): String = file.relativeTo(dir()).path.substringBeforeLast('.')
+    /** How a layout names [file]: its name, without folder or extension. */
+    fun ref(file: File): String = file.nameWithoutExtension
+
+    fun sameImage(ref: String, file: File): Boolean =
+        ref.isNotEmpty() && key(ref.substringAfterLast('/').substringBeforeLast('.').ifEmpty { ref }) == key(file.nameWithoutExtension)
 
     fun folderOf(ref: String): String = file(ref)?.parentFile?.relativeTo(dir())?.path.orEmpty()
 
@@ -133,10 +136,9 @@ object HudImages {
         if (ref.isEmpty()) return null
         val direct = File(ref)
         if (direct.isAbsolute) return direct.takeIf { it.isFile }
-        val base = dir()
-        return File(base, ref).takeIf { it.isFile }
-            ?: IMAGE.map { File(base, "$ref.$it") }.firstOrNull { it.isFile }
-            ?: indexed()[key(ref.substringBeforeLast('.').ifEmpty { ref })]
+        // Buttons remember an icon by its name only: found in any folder.
+        val name = ref.substringAfterLast('/')
+        return indexed()[key(name.substringBeforeLast('.').ifEmpty { name })]
     }
 
     fun has(ref: String): Boolean = file(ref) != null

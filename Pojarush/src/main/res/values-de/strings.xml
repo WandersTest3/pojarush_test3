@@ -39,7 +39,6 @@
     <string name="controls_long_press">Haltedauer zum Abbauen von Blöcken</string>
     <string name="controls_tap_use">Kurzes Tippen benutzt / platziert</string>
     <string name="controls_vibrate">Bei Tastendruck vibrieren</string>
-    <string name="controls_hotbar">Auf die Schnellleiste tippen, um einen Platz zu wählen</string>
     <string name="controls_edit">Layout bearbeiten</string>
     <string name="mouse_virtual">Virtuelle Maus in Menüs</string>
     <string name="mouse_speed">Zeigergeschwindigkeit</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">Zurück</string>
     <string name="registry_next">Weiter</string>
     <string name="registry_page">Seite %1$d von %2$d</string>
+    <string name="editor_undo">Rückgängig</string>
+    <string name="editor_section_actions">Aktionen</string>
+    <string name="editor_section_icons">Symbole</string>
 </resources>

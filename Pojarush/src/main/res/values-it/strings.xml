@@ -39,7 +39,6 @@
     <string name="controls_long_press">Tempo di pressione per rompere i blocchi</string>
     <string name="controls_tap_use">Tocco rapido usa / posiziona</string>
     <string name="controls_vibrate">Vibra alla pressione di un pulsante</string>
-    <string name="controls_hotbar">Tocca la barra rapida per scegliere uno slot</string>
     <string name="controls_edit">Modifica disposizione</string>
     <string name="mouse_virtual">Mouse virtuale nei menu</string>
     <string name="mouse_speed">Velocità del cursore</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">Precedente</string>
     <string name="registry_next">Successiva</string>
     <string name="registry_page">Pagina %1$d di %2$d</string>
+    <string name="editor_undo">Annulla</string>
+    <string name="editor_section_actions">Azioni</string>
+    <string name="editor_section_icons">Icone</string>
 </resources>

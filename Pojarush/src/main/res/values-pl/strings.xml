@@ -39,7 +39,6 @@
     <string name="controls_long_press">Czas przytrzymania do niszczenia bloków</string>
     <string name="controls_tap_use">Szybkie dotknięcie używa / stawia</string>
     <string name="controls_vibrate">Wibracje po naciśnięciu przycisku</string>
-    <string name="controls_hotbar">Dotknij paska szybkiego dostępu, aby wybrać miejsce</string>
     <string name="controls_edit">Edytuj układ</string>
     <string name="mouse_virtual">Wirtualna mysz w menu</string>
     <string name="mouse_speed">Prędkość kursora</string>
@@ -186,4 +185,7 @@
     <string name="registry_prev">Poprzednia</string>
     <string name="registry_next">Następna</string>
     <string name="registry_page">Strona %1$d z %2$d</string>
+    <string name="editor_undo">Cofnij</string>
+    <string name="editor_section_actions">Akcje</string>
+    <string name="editor_section_icons">Ikony</string>
 </resources>
