@@ -108,8 +108,11 @@ class ControlsView(
         override fun onInputDeviceChanged(deviceId: Int) = scanDevices()
     }
 
+    /** A mouse already moved: some phones list it under another source, so device changes don't drop it. */
+    private var mouseSeen = false
+
     private fun scanDevices() {
-        var mouse = false
+        var mouse = mouseSeen
         var keyboard = false
         for (id in InputDevice.getDeviceIds()) {
             val d = InputDevice.getDevice(id) ?: continue
@@ -133,7 +136,7 @@ class ControlsView(
 
     fun syncPointerCapture() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val want = physicalMouse && captured && !editMode && hasWindowFocus()
+        val want = physicalMouse && !editMode && hasWindowFocus()
         if (want) {
             if (!hasPointerCapture()) {
                 isFocusable = true
@@ -228,9 +231,25 @@ class ControlsView(
         }
     }
 
+    override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): android.view.PointerIcon? {
+        if (!editMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            return android.view.PointerIcon.getSystemIcon(context, android.view.PointerIcon.TYPE_NULL)
+        }
+        return super.onResolvePointerIcon(event, pointerIndex)
+    }
+
     override fun onCapturedPointerEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_MOVE -> look(e.x * PHYSICAL_LOOK, e.y * PHYSICAL_LOOK)
+            MotionEvent.ACTION_MOVE -> if (captured) {
+                look(e.x * PHYSICAL_LOOK, e.y * PHYSICAL_LOOK)
+            } else if (width > 0) {
+                // Menus: the captured mouse moves the launcher's cursor; the system arrow stays hidden.
+                if (cursorX < 0f) { cursorX = width / 2f; cursorY = height / 2f }
+                cursorX = (cursorX + e.x * settings.mouseSpeed).coerceIn(0f, width - 1f)
+                cursorY = (cursorY + e.y * settings.mouseSpeed).coerceIn(0f, height - 1f)
+                HorizonBridge.cursor(cursorX, cursorY)
+                invalidate()
+            }
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP,
             MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE -> {
                 val down = e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_BUTTON_PRESS
@@ -246,12 +265,13 @@ class ControlsView(
                 }
                 if (capturedButtonsDown[button] != down) {
                     capturedButtonsDown[button] = down
+                    if (!captured && cursorX >= 0f) HorizonBridge.cursor(cursorX, cursorY)
                     mouse(button, down)
                 }
             }
             MotionEvent.ACTION_SCROLL -> {
                 val lines = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
-                if (lines != 0f) HorizonBridge.wheel(-lines)
+                if (lines != 0f) HorizonBridge.wheel(if (captured) -lines else lines)
             }
         }
         return true
@@ -409,6 +429,7 @@ class ControlsView(
         editMode = on
         selection = null
         onSelectionChanged?.invoke(null)
+        syncPointerCapture()
         invalidate()
     }
 
@@ -949,10 +970,11 @@ class ControlsView(
         if (!fromMouse(e)) return super.onGenericMotionEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_HOVER_MOVE -> {
-                if (captured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !hasPointerCapture()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !hasPointerCapture() && !editMode) {
                     // A mouse is moving the arrow in game: capture it (hidden arrow, relative
                     // motion), even when its device did not look like a mouse.
-                    physicalMouse = true
+                    mouseSeen = true
+                    scanDevices()
                     syncPointerCapture()
                 }
                 if (captured) {
@@ -1378,7 +1400,7 @@ class ControlsView(
         val baseOpacity = if (editMode) settings.opacity.coerceAtLeast(0.60f) else settings.opacity
         if ((settings.controlsHidden || physicalInput) && !editMode) {
             drawMenuHandle(canvas, hidden = settings.controlsHidden)
-            if (!captured && virtualMouse) drawCursor(canvas)
+            if (!captured && (virtualMouse || physicalMouse)) drawCursor(canvas)
             return
         }
         layout.sticks.forEachIndexed { i, s ->
@@ -1440,7 +1462,7 @@ class ControlsView(
             guideY?.let { canvas.drawLine(0f, it, width.toFloat(), it, stroke) }
         }
         drawMenuHandle(canvas)
-        if (!editMode && !captured && virtualMouse) drawCursor(canvas)
+        if (!editMode && !captured && (virtualMouse || physicalMouse)) drawCursor(canvas)
     }
 
     private fun drawMenuHandle(canvas: Canvas, hidden: Boolean = false) {
