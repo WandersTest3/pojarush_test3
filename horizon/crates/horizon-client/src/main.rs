@@ -61,7 +61,7 @@ fn main() {
     raise_open_file_limit();
     if let Err(error) = game::run() {
         #[cfg(target_os = "android")]
-        if format!("{error:?}").contains("underlying handle is not available") {
+        if error.to_string().contains("underlying handle is not available") {
             log::info!("Horizon: the window closed before the game started");
             logging::flush();
             android::finished(game::exit_code::OK);
