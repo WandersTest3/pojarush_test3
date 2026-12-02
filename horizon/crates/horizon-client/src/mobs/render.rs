@@ -1395,6 +1395,19 @@ pub fn render_posed(
     render_visible(m, alpha, base, atlas, light, data, &[], true, out);
 }
 #[allow(clippy::too_many_arguments)]
+/// A `hidden_model_parts` bit past `PlayerModelPart`'s: the head, its hat and
+/// what is worn on it are left out (the first-person body).
+pub const HIDE_HEAD: u8 = 1 << 7;
+const HEAD_PARTS: [&str; 3] = ["head", "hat", "headwear"];
+
+fn hide_head(m: &Mob, poses: &mut Poses) {
+    if avatar(m) && m.extra.hidden_model_parts & HIDE_HEAD != 0 {
+        for name in HEAD_PARTS {
+            poses.visible(name, false);
+        }
+    }
+}
+
 fn render_visible(
     m: &Mob,
     alpha: f32,
@@ -1417,12 +1430,16 @@ fn render_visible(
         m.custom_name.as_deref(),
     );
     if !avatar(m) {
+        let (ground, biome) = super::cem::place(m.id);
         let subject = crate::random_entities::Subject {
             seed: u64::from(m.id),
             y: m.position.y.floor() as i32,
             name: m.custom_name.as_deref(),
             baby: m.is_baby(),
             health: m.health,
+            max_health: m.kind.max_health,
+            biome: biome.as_deref(),
+            ground: ground.as_deref(),
         };
         if let Some(t) = crate::random_entities::pick(&texture, &subject, &|n| atlas(n).is_some()) {
             texture = t;
@@ -1441,12 +1458,14 @@ fn render_visible(
     let custom = custom.map(|(_, cem)| cem);
     let mut poses = Poses::new(&model);
     anim::setup(m, &s, &mut poses, &data.animations);
+    hide_head(m, &mut poses);
     let cem_inputs = cem_inputs(m, &s, rule_index);
     if let Some(cem) = &custom {
         if let Some(t) = &cem.texture {
             texture.clone_from(t);
         }
         cem.animate(&cem_inputs, &mut poses);
+        hide_head(m, &mut poses);
         let at = std::sync::Arc::as_ptr(&model) as usize;
         CEM_POSES.with(|c| {
             let mut c = c.borrow_mut();
@@ -1545,6 +1564,7 @@ fn render_visible(
             if let Some((_, cem)) = &layer_cem {
                 cem.animate(&cem_inputs, &mut layer_poses);
             }
+            hide_head(m, &mut layer_poses);
         }
         if !same_model
             && matches!(m.species(), Species::Villager | Species::ZombieVillager)
@@ -1706,6 +1726,27 @@ fn cem_inputs(m: &Mob, s: &anim::State, rule_index: usize) -> super::cem::Inputs
     i.flag(P::IsGlowing, m.glowing);
     i.flag(P::IsSneaking, m.extra.crouching);
     i.flag(P::IsSprinting, m.extra.sprinting);
+    i.flag(P::IsBlocking, m.extra.blocking);
+    i.flag(P::IsClimbing, m.climbing);
+    i.flag(P::IsGliding, m.extra.fall_flying);
+    i.flag(P::IsSwimming, m.extra.swim.visually && m.fluids.in_water);
+    i.flag(P::IsCrawling, m.extra.swim.visually && !m.fluids.in_water && !m.extra.fall_flying);
+    i.flag(P::IsJumping, !m.on_ground && m.velocity.y > 0.0 && !m.fluids.in_water && !m.climbing);
+    i.flag(P::IsUsingItem, m.extra.using_item > 0);
+    let left = m.main_arm_left();
+    i.flag(P::IsRightHanded, !left);
+    let (right_item, left_item) = if left {
+        (&m.extra.off_hand, &m.extra.main_hand)
+    } else {
+        (&m.extra.main_hand, &m.extra.off_hand)
+    };
+    let holds = |item: &Option<std::sync::Arc<str>>| item.as_deref().is_some_and(|i| i != "minecraft:air");
+    i.flag(P::IsHoldingItemRight, holds(right_item));
+    i.flag(P::IsHoldingItemLeft, holds(left_item));
+    let swinging = s.swing > 0.0;
+    i.flag(P::IsSwingingRightArm, swinging && m.extra.swing_right_arm.unwrap_or(!left));
+    i.flag(P::IsSwingingLeftArm, swinging && !m.extra.swing_right_arm.unwrap_or(!left));
+    i.set(P::FluidDepth, m.fluids.water.max(m.fluids.lava) as f32);
     i
 }
 

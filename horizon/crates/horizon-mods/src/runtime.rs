@@ -202,8 +202,18 @@ pub struct PlayerSkin {
     pub hidden: Vec<String>,
     pub slim: bool,
     pub pixels: Option<Arc<[u8]>>,
+    /// The body is drawn in first person without its head (`render.set-first-person-body`).
+    pub first_person_body: bool,
+    /// The vanilla first-person arm is left out (`render.set-first-person-hand-hidden`).
+    pub first_person_hand_hidden: bool,
 }
-pub static PLAYER_SKIN: Mutex<PlayerSkin> = Mutex::new(PlayerSkin { hidden: Vec::new(), slim: false, pixels: None });
+pub static PLAYER_SKIN: Mutex<PlayerSkin> = Mutex::new(PlayerSkin {
+    hidden: Vec::new(),
+    slim: false,
+    pixels: None,
+    first_person_body: false,
+    first_person_hand_hidden: false,
+});
 
 /// Models one mod may have at once.
 pub const MAX_MODELS: usize = 64;
@@ -2253,6 +2263,16 @@ impl render::Host for State {
     fn hide_player_parts(&mut self, parts: Vec<String>) {
         if let Ok(mut p) = PLAYER_SKIN.lock() {
             p.hidden = parts.into_iter().filter(|s| s.len() <= 64).take(32).collect();
+        }
+    }
+    fn set_first_person_body(&mut self, on: bool) {
+        if let Ok(mut p) = PLAYER_SKIN.lock() {
+            p.first_person_body = on;
+        }
+    }
+    fn set_first_person_hand_hidden(&mut self, hidden: bool) {
+        if let Ok(mut p) = PLAYER_SKIN.lock() {
+            p.first_person_hand_hidden = hidden;
         }
     }
     fn player_skin_slim(&mut self) -> bool {

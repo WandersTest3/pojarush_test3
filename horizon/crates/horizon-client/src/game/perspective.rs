@@ -161,7 +161,7 @@ pub(super) fn player_type(root: &Path) -> Option<Arc<MobType>> {
 /// `player_type` from the document: the model and its layers from one parse.
 fn load_player_type(root: &Path) -> Option<Arc<MobType>> {
     let models = horizon_client::mobs::EntityModelDocument::load(root).ok()?;
-    models.model("minecraft:player#main").map(|model| {
+    let kind = models.model("minecraft:player#main").map(|model| {
         Arc::new(MobType {
             id: "minecraft:player".into(),
             // Players render as a humanoid; the species only drives local AI.
@@ -215,8 +215,21 @@ fn load_player_type(root: &Path) -> Option<Arc<MobType>> {
             food: Arc::from([]),
             tempt: Arc::from([]),
         })
-    })
+    });
+    // Custom Entity Models for the player (`player.jem`, `player_slim.jem`), as Fresh
+    // Animations: Player Extension ships them.
+    if let Some(kind) = &kind {
+        apply_player_cem(root, kind);
+    }
+    kind
 }
+/// Applies the packs' `player.jem` and `player_slim.jem` (and `player_cape.jem`) to the player's
+/// models; how many models a pack replaced.
+pub(super) fn apply_player_cem(root: &Path, kind: &MobType) -> usize {
+    horizon_client::mobs::cem::apply_type(root, "minecraft:player", kind)
+}
+/// How far back the first-person body is drawn, in blocks.
+const FIRST_PERSON_BODY_BACK: f64 = 0.28;
 fn wrap(d: f32) -> f32 {
     let d = d % 360.0;
     if d >= 180.0 {
@@ -545,11 +558,34 @@ impl Game<'_> {
     pub(super) fn own_body_in_view(&self) -> bool {
         !self.camera_type.first_person() || self.sleeping.is_some()
     }
+    /// A mod draws the player's own body in first person (`render.set-first-person-body`).
+    pub(super) fn first_person_body_shown(&self) -> bool {
+        self.camera_type.first_person() && self.sleeping.is_none() && Self::mod_first_person().0
+    }
+    /// A mod hides the vanilla first-person arm while it draws the body.
+    pub(super) fn first_person_hand_hidden(&self) -> bool {
+        let (body, hand) = Self::mod_first_person();
+        self.camera_type.first_person() && hand && (body || !self.own_body_in_view())
+    }
+    /// The camera the first-person body is drawn from: moved forward along the
+    /// body's yaw, which moves the body back so its neck stays behind the eye.
+    pub(super) fn first_person_body_camera(&self, camera: glam::DVec3, alpha: f32) -> glam::DVec3 {
+        if !self.first_person_body_shown() {
+            return camera;
+        }
+        let Some(m) = self.player_model.as_ref() else {
+            return camera;
+        };
+        let yaw = (m.previous_body_yaw + wrap(m.body_yaw - m.previous_body_yaw) * alpha).to_radians();
+        let back = if m.extra.crouching { FIRST_PERSON_BODY_BACK + 0.10 } else { FIRST_PERSON_BODY_BACK };
+        let forward = glam::DVec3::new(-f64::from(yaw.sin()), 0.0, f64::from(yaw.cos()));
+        camera + forward * back
+    }
     /// Whether the player's own model shows in the world view (its body or,
     /// while invisible, only its armour and held items).
     pub(super) fn player_model_shown(&self) -> bool {
         // A shader pack's shadow pass draws the player in first person too (shadowPlayer).
-        (self.own_body_in_view() || self.pack_shadow_casters.1)
+        (self.own_body_in_view() || self.pack_shadow_casters.1 || self.first_person_body_shown())
             && !self.spectator()
             && self
                 .player
@@ -587,9 +623,14 @@ impl Game<'_> {
         let Some(m) = self.player_model.as_ref() else {
             return;
         };
-        let hidden = Self::mod_hidden_parts();
+        let headless = self.first_person_body_shown();
+        let camera = self.first_person_body_camera(camera, alpha as f32);
+        let mut hidden = Self::mod_hidden_parts();
+        if headless {
+            hidden |= horizon_client::mobs::render::HIDE_HEAD;
+        }
         let hiding;
-        let m = if hidden != 0 && self.own_body_visible() {
+        let m = if hidden != 0 && (self.own_body_visible() || headless) {
             let mut copy = m.clone();
             copy.extra.hidden_model_parts |= hidden;
             hiding = copy;
@@ -629,9 +670,12 @@ impl Game<'_> {
         }
         self.player_elytra_geometry(m, chest, camera, alpha as f32, packed, out);
         self.spin_attack_geometry(m, camera, alpha as f32, packed, out);
-        self.held_item_geometry(m, camera, alpha, packed, true, out);
-        // CustomHeadLayer: a pumpkin, skull or other head item.
-        self.head_item_geometry(m, camera, alpha, packed, true, out);
+        // In first person the held items are the first-person renderer's.
+        if !headless {
+            self.held_item_geometry(m, camera, alpha, packed, true, out);
+            // CustomHeadLayer: a pumpkin, skull or other head item.
+            self.head_item_geometry(m, camera, alpha, packed, true, out);
+        }
         // LivingEntity.isCurrentlyGlowing: the Glowing effect.
         if self.potions.effects.get("glowing").is_some() {
             let color = super::glowing::team_color(self.own_team());

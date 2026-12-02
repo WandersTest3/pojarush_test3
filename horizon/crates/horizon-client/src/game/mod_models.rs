@@ -170,11 +170,12 @@ impl Game<'_> {
         if !self.player_model_shown() || !self.own_body_visible() {
             return;
         }
+        let headless = self.first_person_body_shown();
         let wanted: Vec<(PathBuf, horizon_mods::ModModel)> = self
             .mods
             .mods
             .models()
-            .filter(|(_, _, m)| m.attach.is_some())
+            .filter(|(_, _, m)| m.attach.as_deref().is_some_and(|a| !(headless && a == "head")))
             .map(|(_, path, m)| (path.to_owned(), m.clone()))
             .collect();
         if wanted.is_empty() {
@@ -186,7 +187,7 @@ impl Game<'_> {
             let Some((geometry, uv)) = self.mod_model_parts(&path, &m) else { continue };
             let Some(player) = self.player_model.as_ref() else { return };
             let part = m.attach.as_deref().unwrap_or_default();
-            let Some(base) = horizon_client::mobs::render::part_transform(player, alpha as f32, camera, self.res.mob_data(), part) else {
+            let Some(base) = horizon_client::mobs::render::part_transform(player, alpha as f32, self.first_person_body_camera(camera, alpha as f32), self.res.mob_data(), part) else {
                 continue;
             };
             let light = self.world.light(
@@ -275,6 +276,19 @@ impl Game<'_> {
     #[cfg(not(feature = "mods"))]
     pub(super) fn mod_hidden_parts() -> u8 {
         0
+    }
+    /// What mods ask of the first-person view: the body drawn without its head
+    /// (`render.set-first-person-body`) and the vanilla arm left out
+    /// (`render.set-first-person-hand-hidden`).
+    #[cfg(feature = "mods")]
+    pub(super) fn mod_first_person() -> (bool, bool) {
+        horizon_mods::PLAYER_SKIN
+            .lock()
+            .map_or((false, false), |s| (s.first_person_body, s.first_person_hand_hidden))
+    }
+    #[cfg(not(feature = "mods"))]
+    pub(super) fn mod_first_person() -> (bool, bool) {
+        (false, false)
     }
     #[cfg(not(feature = "mods"))]
     pub(super) fn mod_model_geometry(&mut self, _camera: glam::DVec3, _out: &mut Vec<Vertex>) {}

@@ -281,10 +281,13 @@ impl Game<'_> {
         self.options.resources = root.clone();
         horizon_client::random_entities::reload(&root);
         if let Some(rest) = self.res.rest.get() {
-            let n = horizon_client::mobs::cem::reload(
+            let mut n = horizon_client::mobs::cem::reload(
                 &root,
                 rest.mob_types.iter().map(|(id, t)| (id, &**t)),
             );
+            if let Some(player) = super::perspective::player_type(&root) {
+                n += super::perspective::apply_player_cem(&root, &player);
+            }
             if n > 0 {
                 log::info!("Custom entity models: {n} mob type(s) from the resource packs");
             }

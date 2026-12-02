@@ -221,6 +221,11 @@ Level 14: `input::inventory()` lists the player's stacks (0–8 hotbar, 9–35 i
 `input::swap_offhand(slot)` swaps a slot from 0 to 35 with the off hand, as the F key does in the inventory (PR Auto
 Totem uses it).
 
+Level 17 (capability `render`): `render::set_first_person_body(true)` draws your own body in first person: the head,
+the hat and anything worn on the head are hidden, and the body moves back so it does not cover the camera. Custom
+entity models (`player.jem`) and `hide_player_parts` apply to it. `render::set_first_person_hand_hidden(true)` leaves
+out the vanilla first-person arm (held items still draw). Example: `horizon/mods/pojarush-firstperson` (F6).
+
 Custom sky: the engine reads `assets/minecraft/optifine/sky/world0/skyN.properties` (and `mcpatcher/sky`, and
 `world1` for the End) and FabricSkyboxes' `square-textured` skies in `assets/fabricskyboxes/sky/*.json`, with fading
 by time of day, rotation with the sun, weather and OptiFine's blend modes. Shader packs that draw their own sky win.
@@ -234,9 +239,12 @@ Other OptiFine features in resource packs:
   methods and rules limited by `biomes` are left out.
 - **Natural Textures** (`optifine/natural.properties`): rotation and mirroring per block.
 - **Random Entities** (`optifine/random/entity/...`): `<texture>2.png`, `3`... per mob, with the `textures`/`skins`,
-  `weights`, `name`, `heights`, `baby` and `health` rules (rules with other tests, such as `biomes`, are skipped).
+  `weights`, `name`/`names`, `heights`, `baby`, `health` (also in `%`), `biomes`, `blocks`, `weather`, `dayTime` and
+  `moonPhase` rules (rules with other tests, such as `professions` or `nbt`, are skipped).
 - **Custom Entity Models** (`optifine/cem/*.jem`): reloaded with the resource packs, without a restart, and for baby
   models too (`zombie_baby.jem`), as Fresh Animations uses them.
+- **Player models** (`player.jem`, `player_slim.jem`): the player's own model and other players', as Fresh Animations:
+  Player Extension ships them; also drawn by the first-person body.
 
 Mod keys (`input::register_key`) show in Controls > Key Binds, in a section per mod, with a reset button. Settings
 pages lay buttons and sliders out in two columns. Translated name and description in the manifest:
@@ -258,7 +266,13 @@ the mobs' models and animate them with expressions (`cem_animation.txt`: functio
 `var.*` and `varb.*` belong to the mob and are shared by all its models (body and layers: wool, saddle, armour,
 charged creeper), as in OptiFine; `global_var.*` and `global_varb.*` are shared by every mob. `frame_time`,
 `frame_counter`, `day_time`, `day_count`, `dimension`, `player_pos_*`, `player_rot_*` and `rule_index` (the Random
-Entities rule that matched) come from the real frame. Layer models take OptiFine's names (`creeper_charge`,
+Entities rule that matched) come from the real frame. Entity Model Features' variables work too: `is_climbing`, `is_crawling`, `is_gliding`,
+`is_swimming`, `is_jumping`, `is_blocking`, `is_using_item`, `is_right_handed`, `is_holding_item_right`/`left`,
+`is_swinging_right_arm`/`left_arm`, `is_player_first_person`, `is_player_third_person(_reversed)`, `distance`,
+`fluid_depth` and `frame_count`; and its functions: `wrapdeg`, `wraprad`, `degdiff`, `raddiff`, `randomb`,
+`catmullrom`, `hermite`, `quadbezier`, `cubicbezier`, `keyframe`, `keyframeloop` and the easings
+(`easein<curve>`, `easeout<curve>`, `easeinout<curve>` with `quad`, `cubic`, `quart`, `quint`, `sine`, `expo`,
+`circ`, `back`, `elastic`, `bounce`; called as `easeinoutcubic(t, from, to)`). Layer models take OptiFine's names (`creeper_charge`,
 `sheep_wool`, `puffer_fish_*`, `tropical_fish_a/b`...).
 
 Full examples in this repository:
@@ -279,6 +293,7 @@ Full examples in this repository:
   textures are not in the repository: `horizon/mods/acvcape/fetch-capes.sh ACV-Cape-Fabric-<version>.jar` copies them
   from the jar.
 - `horizon/mods/combat-hitboxes`: a port of Combat Hitboxes (Apache-2.0).
+- `horizon/mods/pojarush-firstperson`: your own body in first person (level 17), the vanilla hand optional, F6.
 - `horizon/mods/pojarush-3dskinlayers`: an unofficial test port of 3D Skin Layers, by tr7zw (all credit to the
   original author; do not redistribute): the skin's second layer as 3D voxels.
 - `horizon/crates/horizon-mod-sdk/examples/`: `welcome`, `coords-hud`, `beacons`, `ruby-content`, `predator-missile`.

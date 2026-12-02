@@ -5088,12 +5088,36 @@ impl Game<'_> {
             },
             player_pos: [camera.x as f32, camera.y as f32, camera.z as f32],
             player_rot: [self.pitch, self.yaw],
+            camera: match self.camera_type {
+                super::perspective::CameraType::FirstPerson => 0,
+                super::perspective::CameraType::ThirdPersonBack => 1,
+                super::perspective::CameraType::ThirdPersonFront => 2,
+            },
         });
+        let (rain, thunder) = self.world.weather.levels(alpha as f32);
+        horizon_client::random_entities::set_environment(horizon_client::random_entities::Environment {
+            weather: if thunder > 0.9 {
+                2
+            } else if rain > 0.2 {
+                1
+            } else {
+                0
+            },
+            day_time: self.world.day_time.rem_euclid(24000) as i32,
+            moon_phase: self.world.day_time.div_euclid(24000).rem_euclid(8) as i32,
+        });
+        let biomes = horizon_client::random_entities::wants_biomes();
         let atlas = &self.gui.atlas;
         let lookup = |name: &str| atlas.sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]);
         let scale = self.view_scale();
         for mob in &self.mobs {
             horizon_client::mobs::cem::set_ground(mob.id, mob.supporting.map(|p| self.block_name(p)));
+            if biomes {
+                horizon_client::mobs::cem::set_biome(
+                    mob.id,
+                    self.biome_name_at(mob.position).map(|b| std::sync::Arc::from(b.as_str())),
+                );
+            }
             let entity_start = out.len();
             let outline = self.mob_outline(mob);
             // Entity.DATA_SHARED_FLAGS_ID invisible: only the name tag draws (and

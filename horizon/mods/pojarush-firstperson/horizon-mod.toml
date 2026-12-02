@@ -1,0 +1,26 @@
+id = "pojarush_firstperson"
+name = "PR First Person Body"
+version = "1.0.0"
+description = "Shows your own body in first person: the head and hat are hidden and the body is moved back so it never covers the camera. Works with Custom Entity Models such as Fresh Animations: Player Extension. Optionally hides the vanilla hand. F6 turns it on or off."
+
+authors = ["Wanders_Test3"]
+api = "0.1"
+side = "client"
+capabilities = ["render", "input", "ui", "storage"]
+experimental = ["render", "input", "ui"]
+minecraft = "26.3"
+license = "Mod Test3 License V1.0"
+icon = "assets/pojarush_firstperson/icon.png"
+
+[contact]
+homepage = "https://github.com/WandersTest3/Pojarush_Test3"
+sources = "https://github.com/WandersTest3/Pojarush_Test3/tree/main/horizon/mods/pojarush-firstperson"
+issues = "https://github.com/WandersTest3/Pojarush_Test3/issues"
+
+[translations.pt_br]
+name = "PR Corpo em Primeira Pessoa"
+description = "Mostra o seu próprio corpo em primeira pessoa: a cabeça e o chapéu ficam escondidos e o corpo recua para nunca cobrir a câmera. Funciona com Custom Entity Models como o Fresh Animations: Player Extension. Pode esconder a mão vanilla. F6 liga ou desliga."
+
+[translations.pt_pt]
+name = "PR Corpo na Primeira Pessoa"
+description = "Mostra o teu próprio corpo na primeira pessoa: a cabeça e o chapéu ficam escondidos e o corpo recua para nunca tapar a câmara. Funciona com Custom Entity Models como o Fresh Animations: Player Extension. Pode esconder a mão vanilla. F6 liga ou desliga."

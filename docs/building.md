@@ -30,6 +30,7 @@ Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and
 | `horizon/mods/pojarush-modmenu/` | Pojarush's Mod Menu |
 | `horizon/mods/pojarush-shaders/` | Pojarush's shaders mod (Iris shortcuts) |
 | `horizon/mods/pojarush-geckodemo/` | An example of the GeckoLib-style model API |
+| `horizon/mods/pojarush-firstperson/` | Pojarush's first-person body mod |
 | `horizon/mods/pojarush-3dskinlayers/` | A test port of 3D Skin Layers (tr7zw) |
 | `horizon/mods/combat-hitboxes/` | A port of Combat Hitboxes |
 | `horizon/mods/acvcape/` | A port of Acv Cape |

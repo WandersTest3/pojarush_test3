@@ -99,6 +99,8 @@ pub struct Frame {
     pub player_pos: [f32; 3],
     /// The player's pitch and yaw in degrees.
     pub player_rot: [f32; 2],
+    /// The camera: 0 first person, 1 third person behind, 2 third person in front.
+    pub camera: u8,
 }
 
 impl Frame {
@@ -111,6 +113,7 @@ impl Frame {
         dimension: 0.0,
         player_pos: [0.0; 3],
         player_rot: [0.0; 2],
+        camera: 0,
     };
 }
 
@@ -227,6 +230,31 @@ pub fn set_ground(mob: u32, block: Option<Arc<str>>) {
             }
         }
     }
+}
+
+/// The biome each mob stands in this frame, by mob id (random entities' `biomes`).
+static BIOME: Mutex<Option<HashMap<u32, Arc<str>>>> = Mutex::new(None);
+
+/// Records the biome mob `mob` stands in this frame.
+pub fn set_biome(mob: u32, biome: Option<Arc<str>>) {
+    if let Ok(mut g) = BIOME.lock() {
+        let map = g.get_or_insert_with(HashMap::new);
+        match biome {
+            Some(b) => {
+                map.insert(mob, b);
+            }
+            None => {
+                map.remove(&mob);
+            }
+        }
+    }
+}
+
+/// The block mob `mob` stands on and the biome it is in, as the game last recorded them.
+pub fn place(mob: u32) -> (Option<Arc<str>>, Option<Arc<str>>) {
+    let ground = GROUND.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&mob).cloned()));
+    let biome = BIOME.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&mob).cloned()));
+    (ground, biome)
 }
 
 /// `rule_index`: the number of the first rule of `id`'s `<name>.properties` the mob matches, 0
@@ -917,17 +945,26 @@ params! {
     "rot_x" => RotX, "rot_y" => RotY, "id" => Id,
     "player_pos_x" => PlayerPosX, "player_pos_y" => PlayerPosY, "player_pos_z" => PlayerPosZ,
     "player_rot_x" => PlayerRotX, "player_rot_y" => PlayerRotY,
-    "frame_time" => FrameTime, "frame_counter" => FrameCounter, "time" => Time,
+    "frame_time" => FrameTime, "frame_counter" | "frame_count" => FrameCounter, "time" => Time,
     "day_time" => DayTime, "day_count" => DayCount, "dimension" => Dimension,
     "rule_index" => RuleIndex, "move_forward" => MoveForward, "move_strafing" => MoveStrafing,
     "is_child" => IsChild, "is_on_ground" => IsOnGround, "is_alive" => IsAlive,
     "is_hurt" => IsHurt, "is_in_water" => IsInWater, "is_wet" => IsWet,
     "is_invisible" => IsInvisible, "is_burning" => IsBurning, "is_riding" => IsRiding,
-    "is_ridden" => IsRidden, "is_sitting" => IsSitting, "is_tamed" => IsTamed,
-    "is_aggressive" => IsAggressive, "is_in_lava" => IsInLava, "is_on_shoulder" => IsOnShoulder,
+    "is_ridden" | "is_riden" => IsRidden, "is_sitting" => IsSitting, "is_tamed" => IsTamed,
+    "is_aggressive" | "is_aggresive" | "is_agressive" | "is_agresive" => IsAggressive, "is_in_lava" => IsInLava, "is_on_shoulder" => IsOnShoulder,
     "is_glowing" => IsGlowing, "is_sneaking" => IsSneaking, "is_sprinting" => IsSprinting,
     "is_in_gui" => IsInGui, "is_in_hand" => IsInHand, "is_in_item_frame" => IsInItemFrame,
     "is_in_ground" => IsInGround, "is_on_head" => IsOnHead,
+    "is_blocking" => IsBlocking, "is_climbing" => IsClimbing, "is_crawling" => IsCrawling,
+    "is_gliding" => IsGliding, "is_swimming" => IsSwimming, "is_jumping" => IsJumping,
+    "is_using_item" => IsUsingItem, "is_right_handed" => IsRightHanded,
+    "is_holding_item_right" => IsHoldingItemRight, "is_holding_item_left" => IsHoldingItemLeft,
+    "is_swinging_right_arm" => IsSwingingRightArm, "is_swinging_left_arm" => IsSwingingLeftArm,
+    "is_player_first_person" => IsPlayerFirstPerson, "is_player_third_person" => IsPlayerThirdPerson,
+    "is_player_third_person_reversed" => IsPlayerThirdPersonReversed,
+    "is_first_person_hand" => IsFirstPersonHand,
+    "distance" => Distance, "fluid_depth" => FluidDepth,
 }
 
 fn func(name: &str) -> Option<Func> {
@@ -963,8 +1000,140 @@ fn func(name: &str) -> Option<Func> {
         "equals" => Equals,
         "in" => In,
         "print" | "printb" => Print,
-        _ => return None,
+        "wrapdeg" => WrapDeg,
+        "wraprad" => WrapRad,
+        "degdiff" => DegDiff,
+        "raddiff" => RadDiff,
+        "randomb" => RandomB,
+        "catmullrom" => CatmullRom,
+        "hermite" => Hermite,
+        "quadbezier" => QuadBezier,
+        "cubicbezier" => CubicBezier,
+        "keyframe" => Keyframe,
+        "keyframeloop" => KeyframeLoop,
+        other => return ease(other).map(|(curve, mode)| Ease(curve, mode)),
     })
+}
+
+/// The easing functions (`easeinoutcubic`...): the curve and whether it eases in (1), out (2)
+/// or both (3).
+fn ease(name: &str) -> Option<(Curve, u8)> {
+    let rest = name.strip_prefix("ease")?;
+    let (mode, curve) = if let Some(c) = rest.strip_prefix("inout") {
+        (3, c)
+    } else if let Some(c) = rest.strip_prefix("in") {
+        (1, c)
+    } else if let Some(c) = rest.strip_prefix("out") {
+        (2, c)
+    } else {
+        return None;
+    };
+    let curve = match curve {
+        "" | "cubic" => Curve::Cubic,
+        "quad" => Curve::Quad,
+        "quart" => Curve::Quart,
+        "quint" => Curve::Quint,
+        "sine" => Curve::Sine,
+        "expo" => Curve::Expo,
+        "circ" => Curve::Circ,
+        "back" => Curve::Back,
+        "elastic" => Curve::Elastic,
+        "bounce" => Curve::Bounce,
+        _ => return None,
+    };
+    Some((curve, mode))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Curve {
+    Quad,
+    Cubic,
+    Quart,
+    Quint,
+    Sine,
+    Expo,
+    Circ,
+    Back,
+    Elastic,
+    Bounce,
+}
+
+fn ease_in(c: Curve, t: f32) -> f32 {
+    use std::f32::consts::PI;
+    match c {
+        Curve::Quad => t * t,
+        Curve::Cubic => t * t * t,
+        Curve::Quart => t.powi(4),
+        Curve::Quint => t.powi(5),
+        Curve::Sine => 1.0 - (t * PI / 2.0).cos(),
+        Curve::Expo => {
+            if t <= 0.0 {
+                0.0
+            } else {
+                2f32.powf(10.0 * t - 10.0)
+            }
+        }
+        Curve::Circ => 1.0 - (1.0 - t * t).max(0.0).sqrt(),
+        Curve::Back => 2.701_58 * t * t * t - 1.701_58 * t * t,
+        Curve::Elastic => {
+            if t <= 0.0 || t >= 1.0 {
+                t.clamp(0.0, 1.0)
+            } else {
+                -(2f32.powf(10.0 * t - 10.0)) * ((t * 10.0 - 10.75) * (2.0 * PI / 3.0)).sin()
+            }
+        }
+        Curve::Bounce => 1.0 - bounce_out(1.0 - t),
+    }
+}
+
+fn bounce_out(t: f32) -> f32 {
+    let (n, d) = (7.5625, 2.75);
+    if t < 1.0 / d {
+        n * t * t
+    } else if t < 2.0 / d {
+        let t = t - 1.5 / d;
+        n * t * t + 0.75
+    } else if t < 2.5 / d {
+        let t = t - 2.25 / d;
+        n * t * t + 0.9375
+    } else {
+        let t = t - 2.625 / d;
+        n * t * t + 0.984_375
+    }
+}
+
+fn eased(c: Curve, mode: u8, t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    match mode {
+        1 => ease_in(c, t),
+        2 => 1.0 - ease_in(c, 1.0 - t),
+        _ => {
+            if t < 0.5 {
+                ease_in(c, t * 2.0) / 2.0
+            } else {
+                1.0 - ease_in(c, (1.0 - t) * 2.0) / 2.0
+            }
+        }
+    }
+}
+
+fn wrap_period(x: f32, half: f32) -> f32 {
+    (x + half).rem_euclid(half * 2.0) - half
+}
+
+/// `keyframe(t, v0, v1, ...)`: the values joined by straight lines, `t` counting keyframes.
+fn keyframe(t: f32, values: &[f32], looping: bool) -> f32 {
+    match values.len() {
+        0 => 0.0,
+        1 => values[0],
+        n => {
+            let t = if looping { t.rem_euclid(n as f32) } else { t.clamp(0.0, (n - 1) as f32) };
+            let i = (t.floor() as usize).min(n - 1);
+            let j = if looping { (i + 1) % n } else { (i + 1).min(n - 1) };
+            let f = t - i as f32;
+            values[i] + (values[j] - values[i]) * f
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1028,6 +1197,18 @@ pub enum Func {
     Equals,
     In,
     Print,
+    WrapDeg,
+    WrapRad,
+    DegDiff,
+    RadDiff,
+    RandomB,
+    CatmullRom,
+    Hermite,
+    QuadBezier,
+    CubicBezier,
+    Keyframe,
+    KeyframeLoop,
+    Ease(Curve, u8),
 }
 
 struct Parser<'a, 'b> {
@@ -1216,6 +1397,15 @@ impl Cem {
         inputs.set(Param::PlayerPosZ, frame.player_pos[2]);
         inputs.set(Param::PlayerRotX, frame.player_rot[0]);
         inputs.set(Param::PlayerRotY, frame.player_rot[1]);
+        inputs.flag(Param::IsPlayerFirstPerson, frame.camera == 0);
+        inputs.flag(Param::IsPlayerThirdPerson, frame.camera == 1);
+        inputs.flag(Param::IsPlayerThirdPersonReversed, frame.camera == 2);
+        let d = [
+            inputs.values[Param::PosX as usize] - frame.player_pos[0],
+            inputs.values[Param::PosY as usize] - frame.player_pos[1],
+            inputs.values[Param::PosZ as usize] - frame.player_pos[2],
+        ];
+        inputs.set(Param::Distance, (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt());
         let mut vars = vec![0.0; self.vars.len()];
         if !self.vars.is_empty()
             && let Ok(mut v) = VARS.lock()
@@ -1348,6 +1538,45 @@ fn eval(e: &Expr, inp: &Inputs, poses: &mut Poses, vars: &[f32]) -> f32 {
                 Func::In => b(v.iter().skip(1).any(|x| *x == g(0))),
                 Func::Print => g(2),
                 Func::If => 0.0,
+                Func::WrapDeg => wrap_period(g(0), 180.0),
+                Func::WrapRad => wrap_period(g(0), std::f32::consts::PI),
+                Func::DegDiff => wrap_period(g(1) - g(0), 180.0),
+                Func::RadDiff => wrap_period(g(1) - g(0), std::f32::consts::PI),
+                Func::RandomB => {
+                    let seed = if v.is_empty() { inp.values[Param::Time as usize] } else { g(0) };
+                    let x = (seed * 12.989_8 + inp.id as f32 * 78.233).sin() * 43_758.547;
+                    b(x - x.floor() >= 0.5)
+                }
+                Func::CatmullRom => {
+                    let (t, p0, p1, p2, p3) = (g(0), g(1), g(2), g(3), g(4));
+                    let (t2, t3) = (t * t, t * t * t);
+                    0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                        + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3)
+                }
+                Func::Hermite => {
+                    let (t, p0, p1, m0, m1) = (g(0), g(1), g(2), g(3), g(4));
+                    let (t2, t3) = (t * t, t * t * t);
+                    (2.0 * t3 - 3.0 * t2 + 1.0) * p0
+                        + (t3 - 2.0 * t2 + t) * m0
+                        + (-2.0 * t3 + 3.0 * t2) * p1
+                        + (t3 - t2) * m1
+                }
+                Func::QuadBezier => {
+                    let (t, p0, p1, p2) = (g(0), g(1), g(2), g(3));
+                    let u = 1.0 - t;
+                    u * u * p0 + 2.0 * u * t * p1 + t * t * p2
+                }
+                Func::CubicBezier => {
+                    let (t, p0, p1, p2, p3) = (g(0), g(1), g(2), g(3), g(4));
+                    let u = 1.0 - t;
+                    u * u * u * p0 + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * p3
+                }
+                Func::Keyframe => keyframe(g(0), v.get(1..).unwrap_or(&[]), false),
+                Func::KeyframeLoop => keyframe(g(0), v.get(1..).unwrap_or(&[]), true),
+                Func::Ease(curve, mode) => {
+                    let (t, from, to) = (g(0), g(1), g(2));
+                    from + (to - from) * eased(*curve, *mode, t)
+                }
             }
         }
     }
@@ -1359,6 +1588,21 @@ mod tests {
 
     fn part(name: &str, children: Vec<Part>) -> Part {
         Part { name: name.into(), pose: [0.0; 9], polygons: Vec::new(), children }
+    }
+
+    #[test]
+    fn emf_functions_and_variables() {
+        assert!(matches!(func("easeinoutcubic"), Some(Func::Ease(Curve::Cubic, 3))));
+        assert!(matches!(func("easeoutbounce"), Some(Func::Ease(Curve::Bounce, 2))));
+        assert!(func("easeinwhat").is_none());
+        assert!((eased(Curve::Quad, 1, 0.5) - 0.25).abs() < 1e-6);
+        assert!((eased(Curve::Sine, 3, 1.0) - 1.0).abs() < 1e-6);
+        assert!((wrap_period(190.0, 180.0) + 170.0).abs() < 1e-4);
+        assert!((keyframe(1.5, &[0.0, 10.0, 20.0], false) - 15.0).abs() < 1e-6);
+        assert!((keyframe(2.5, &[0.0, 10.0, 20.0], true) - 10.0).abs() < 1e-6);
+        assert_eq!(param("is_crawling"), Some(Param::IsCrawling));
+        assert_eq!(param("is_riden"), Some(Param::IsRidden));
+        assert_eq!(param("frame_count"), Some(Param::FrameCounter));
     }
 
     #[test]
