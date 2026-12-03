@@ -865,8 +865,9 @@ fn steps(
         let log = run.log_file(&log_path)?;
         let _alive = Heartbeat::start("Running vanilla's data generator reports");
         run.jdk
-            .java(
+            .java_until(
                 &[
+                    "-Xmx1G".into(),
                     "-DbundlerMainClass=net.minecraft.data.Main".into(),
                     "-jar".into(),
                     arg(&lock.directory.join("jars").join("server.jar")),
@@ -876,6 +877,8 @@ fn steps(
                 ],
                 Some(&datagen),
                 &log,
+                &log_path,
+                "Caching: total files",
             )
             .map_err(|e| format!("{e} in the data generator; see {}", log_path.display()))?;
         let reports = datagen.join("out").join("reports");

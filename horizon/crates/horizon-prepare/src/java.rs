@@ -341,7 +341,7 @@ impl Jdk {
         command
             .args(["--release", &major.to_string(), "-proc:none"])
             .args(args);
-        run(command, log)
+        run(command, log, None)
     }
 
     pub fn java(&self, args: &[String], cwd: Option<&Path>, log: &fs::File) -> Result<(), String> {
@@ -350,11 +350,33 @@ impl Jdk {
         if let Some(dir) = cwd {
             command.current_dir(dir);
         }
-        run(command, log)
+        run(command, log, None)
+    }
+
+    pub fn java_until(
+        &self,
+        args: &[String],
+        cwd: Option<&Path>,
+        log: &fs::File,
+        log_path: &Path,
+        finished: &str,
+    ) -> Result<(), String> {
+        let mut command = command(&self.java);
+        command.args(args);
+        if let Some(dir) = cwd {
+            command.current_dir(dir);
+        }
+        run(command, log, Some((log_path, finished)))
     }
 }
 
-fn run(mut command: Command, log: &fs::File) -> Result<(), String> {
+const LINGER: Duration = Duration::from_secs(20);
+
+fn logged(path: &Path, line: &str) -> bool {
+    fs::read(path).is_ok_and(|b| String::from_utf8_lossy(&b).contains(line))
+}
+
+fn run(mut command: Command, log: &fs::File, done: Option<(&Path, &str)>) -> Result<(), String> {
     let out = log.try_clone().map_err(|e| e.to_string())?;
     let err = log.try_clone().map_err(|e| e.to_string())?;
     let program = Path::new(command.get_program())
@@ -371,6 +393,8 @@ fn run(mut command: Command, log: &fs::File) -> Result<(), String> {
     let start = Instant::now();
     // A slow phone runs one JVM for many minutes: a line a minute shows the launcher it lives.
     let mut said = 0u64;
+    let mut seen: Option<Instant> = None;
+    let mut checked = Instant::now();
     loop {
         let minutes = start.elapsed().as_secs() / 60;
         if minutes > said {
@@ -383,6 +407,20 @@ fn run(mut command: Command, log: &fs::File) -> Result<(), String> {
             } else {
                 Err(format!("{program} failed ({status})"))
             };
+        }
+        if let Some((path, line)) = done {
+            if seen.is_none() && checked.elapsed() >= Duration::from_secs(1) {
+                checked = Instant::now();
+                if logged(path, line) {
+                    seen = Some(Instant::now());
+                }
+            }
+            if seen.is_some_and(|t| t.elapsed() > LINGER) {
+                println!("{program}: finished its work but did not exit; stopping it");
+                let _ = child.kill();
+                let _ = child.wait();
+                return Ok(());
+            }
         }
         if start.elapsed() > TIMEOUT {
             let _ = child.kill();
