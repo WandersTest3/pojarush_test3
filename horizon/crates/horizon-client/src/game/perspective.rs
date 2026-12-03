@@ -230,6 +230,8 @@ pub(super) fn apply_player_cem(root: &Path, kind: &MobType) -> usize {
 }
 /// How far back the first-person body is drawn, in blocks.
 const FIRST_PERSON_BODY_BACK: f64 = 0.28;
+/// How far behind the eye the neck sits in a horizontal pose, in blocks.
+const FIRST_PERSON_BODY_NECK: f64 = 0.35;
 fn wrap(d: f32) -> f32 {
     let d = d % 360.0;
     if d >= 180.0 {
@@ -576,6 +578,26 @@ impl Game<'_> {
         let Some(m) = self.player_model.as_ref() else {
             return camera;
         };
+        if m.extra.swim.visually || m.extra.fall_flying {
+            // A horizontal body (swimming, crawling, gliding): the neck is put behind the eye
+            // along the view, so the torso never reaches the camera.
+            if let Some(t) = horizon_client::mobs::render::part_transform(
+                m,
+                alpha,
+                camera,
+                self.res.mob_data(),
+                "head",
+            ) {
+                let neck = glam::DVec3::new(
+                    f64::from(t.w_axis.x),
+                    f64::from(t.w_axis.y),
+                    f64::from(t.w_axis.z),
+                );
+                let (yaw, pitch) = (f64::from(self.yaw).to_radians(), f64::from(self.pitch).to_radians());
+                let look = glam::DVec3::new(-yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos());
+                return camera - (look * -FIRST_PERSON_BODY_NECK - neck);
+            }
+        }
         let yaw = (m.previous_body_yaw + wrap(m.body_yaw - m.previous_body_yaw) * alpha).to_radians();
         let back = if m.extra.crouching { FIRST_PERSON_BODY_BACK + 0.10 } else { FIRST_PERSON_BODY_BACK };
         let forward = glam::DVec3::new(-f64::from(yaw.sin()), 0.0, f64::from(yaw.cos()));
@@ -670,9 +692,9 @@ impl Game<'_> {
         }
         self.player_elytra_geometry(m, chest, camera, alpha as f32, packed, out);
         self.spin_attack_geometry(m, camera, alpha as f32, packed, out);
-        // In first person the held items are the first-person renderer's.
+        // The held items are in the body's hands; the first-person renderer draws none.
+        self.held_item_geometry(m, camera, alpha, packed, true, out);
         if !headless {
-            self.held_item_geometry(m, camera, alpha, packed, true, out);
             // CustomHeadLayer: a pumpkin, skull or other head item.
             self.head_item_geometry(m, camera, alpha, packed, true, out);
         }

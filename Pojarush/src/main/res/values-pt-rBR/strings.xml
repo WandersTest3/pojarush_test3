@@ -195,6 +195,8 @@
     <string name="menu_button_hint">Arraste o botão flutuante no jogo para mudar de lugar.</string>
     <string name="mouse_screen_touch">Toque fora dos botões</string>
     <string name="mouse_screen_touch_desc">Desligado, tocar ou segurar a tela fora dos botões não clica (sem botão direito, sem quebrar); arrastar continua girando a câmera.</string>
+    <string name="mouse_hold_to_mine">Segurar para atacar ou quebrar</string>
+    <string name="mouse_hold_to_mine_desc">Ligado, manter o dedo parado na tela fora dos botões segura o ataque. Desligado por padrão, para um polegar apoiado nunca atacar sozinho.</string>
     <string name="editor_auto_run">Correr automático</string>
     <string name="editor_auto_run_desc">Corre enquanto o joystick aponta para frente, sem precisar soltar.</string>
     <string name="keep_alive_channel">Em segundo plano</string>

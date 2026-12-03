@@ -544,7 +544,7 @@ private fun ButtonEditor(
     SettingSlider(
         stringResource(R.string.editor_opacity),
         (b.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).opacity,
-        0.05f..1f, 0.05f, { "${Math.round(it * 100)}%" },
+        0f..1f, 0.05f, { "${Math.round(it * 100)}%" },
         default = com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE.opacity,
     ) { v ->
         onChange { it.copy(style = (it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).copy(opacity = v)) }
@@ -596,7 +596,7 @@ private fun StickEditor(
     SettingSlider(
         stringResource(R.string.editor_opacity),
         (s.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).opacity,
-        0.05f..1f, 0.05f, { "${Math.round(it * 100)}%" },
+        0f..1f, 0.05f, { "${Math.round(it * 100)}%" },
         default = com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE.opacity,
     ) { v ->
         onChange { it.copy(style = (it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).copy(opacity = v)) }

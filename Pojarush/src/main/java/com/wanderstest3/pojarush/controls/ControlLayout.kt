@@ -46,7 +46,18 @@ data class Style(
     val opacity: Float = 1f,
     /** The button's color laid over it and its image; the alpha is the intensity. */
     val tint: Int = 0,
-)
+) {
+    fun withExtractedOpacity(): Style {
+        if (image.isNotEmpty() || imagePressed.isNotEmpty() || opacity < 0.999f) return this
+        val peak = maxOf(Color.alpha(fill), Color.alpha(fillPressed), Color.alpha(text), Color.alpha(textPressed), Color.alpha(stroke))
+        if (peak <= 0 || peak >= 255) return this
+        fun scale(c: Int) = Color.argb((Color.alpha(c) * 255f / peak).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
+        return copy(
+            fill = scale(fill), fillPressed = scale(fillPressed), text = scale(text), textPressed = scale(textPressed), stroke = scale(stroke),
+            opacity = peak / 255f,
+        )
+    }
+}
 
 data class ControlButton(
     val id: String,
@@ -192,7 +203,7 @@ private object Zalith {
             radiusDp = radius.toFloat(),
             textSp = s.optDouble("fontSize", 14.0).toFloat(),
             radiusInPx = true,
-        )
+        ).withExtractedOpacity()
     }
 
     private fun size(s: JSONObject?): Pair<Size, Size> {
@@ -527,7 +538,6 @@ private object Pojav {
 
     private fun style(b: JSONObject, w: Float, h: Float): Style {
         val opacity = b.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f)
-        fun alpha(c: Int, extra: Float) = Color.argb((Color.alpha(c) * extra).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
         val bg = b.optLong("bgColor", 0x4D000000).toInt()
         val stroke = b.optLong("strokeColor", 0xFFFFFFFF).toInt()
         val pressed = Color.argb(
@@ -538,14 +548,15 @@ private object Pojav {
         )
         val radius = b.optDouble("cornerRadius", 0.0).toFloat().coerceIn(0f, 100f) / 100f * minOf(w, h) / 2f
         return Style(
-            fill = alpha(bg, opacity),
-            fillPressed = alpha(pressed, opacity),
-            text = alpha(Color.WHITE, opacity),
-            textPressed = alpha(Color.WHITE, opacity),
-            stroke = alpha(stroke, opacity),
+            fill = bg,
+            fillPressed = pressed,
+            text = Color.WHITE,
+            textPressed = Color.WHITE,
+            stroke = stroke,
             strokeDp = b.optDouble("strokeWidth", 0.0).toFloat(),
             radiusDp = radius,
             textSp = 13f,
+            opacity = opacity,
         )
     }
 
@@ -828,7 +839,7 @@ private object PojarushFormat {
             it.optString("image", ""), it.optString("imagePressed", ""),
             it.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
             it.optInt("tint", 0),
-        )
+        ).let { st -> if (it.has("opacity")) st else st.withExtractedOpacity() }
     }
 
     fun action(a: Action): JSONObject = when (a) {

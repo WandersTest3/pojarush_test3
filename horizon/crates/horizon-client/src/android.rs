@@ -231,6 +231,13 @@ pub(crate) fn finished(code: i32) {
     if let Some(path) = std::env::var_os("POJARUSH_EXIT_FILE") {
         let _ = std::fs::write(path, code.to_string());
     }
+    // Leaving through `exit` runs the static destructors while the driver's threads still lock
+    // their mutexes ("pthread_mutex_lock called on a destroyed mutex", SIGABRT): the launcher
+    // has the exit code, so the process ends here.
+    unsafe extern "C" {
+        fn _exit(code: i32) -> !;
+    }
+    unsafe { _exit(code) }
 }
 
 fn push(input: Input) {

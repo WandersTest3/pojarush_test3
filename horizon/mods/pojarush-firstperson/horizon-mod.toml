@@ -1,7 +1,7 @@
 id = "pojarush_firstperson"
 name = "PR First Person Body"
-version = "1.0.0"
-description = "Shows your own body in first person: the head and hat are hidden and the body is moved back so it never covers the camera. Works with Custom Entity Models such as Fresh Animations: Player Extension. Optionally hides the vanilla hand. F6 turns it on or off."
+version = "1.0.1"
+description = "Shows your own body in first person: the head and hat are hidden and the body is moved back so it never covers the camera. Works with Custom Entity Models such as Fresh Animations: Player Extension. The vanilla hand is replaced by the body's own. F6 turns it on or off."
 
 authors = ["Wanders_Test3"]
 api = "0.1"
@@ -19,8 +19,8 @@ issues = "https://github.com/WandersTest3/Pojarush_Test3/issues"
 
 [translations.pt_br]
 name = "PR Corpo em Primeira Pessoa"
-description = "Mostra o seu próprio corpo em primeira pessoa: a cabeça e o chapéu ficam escondidos e o corpo recua para nunca cobrir a câmera. Funciona com Custom Entity Models como o Fresh Animations: Player Extension. Pode esconder a mão vanilla. F6 liga ou desliga."
+description = "Mostra o seu próprio corpo em primeira pessoa: a cabeça e o chapéu ficam escondidos e o corpo recua para nunca cobrir a câmera. Funciona com Custom Entity Models como o Fresh Animations: Player Extension. A mão vanilla dá lugar à do corpo. F6 liga ou desliga."
 
 [translations.pt_pt]
 name = "PR Corpo na Primeira Pessoa"
-description = "Mostra o teu próprio corpo na primeira pessoa: a cabeça e o chapéu ficam escondidos e o corpo recua para nunca tapar a câmara. Funciona com Custom Entity Models como o Fresh Animations: Player Extension. Pode esconder a mão vanilla. F6 liga ou desliga."
+description = "Mostra o teu próprio corpo na primeira pessoa: a cabeça e o chapéu ficam escondidos e o corpo recua para nunca tapar a câmara. Funciona com Custom Entity Models como o Fresh Animations: Player Extension. A mão vanilla dá lugar à do corpo. F6 liga ou desliga."

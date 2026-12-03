@@ -223,7 +223,7 @@ Totem uses it).
 
 Level 17 (capability `render`): `render::set_first_person_body(true)` draws your own body in first person: the head,
 the hat and anything worn on the head are hidden, and the body moves back so it does not cover the camera. Custom
-entity models (`player.jem`) and `hide_player_parts` apply to it. `render::set_first_person_hand_hidden(true)` leaves
+entity models (`player.jem`) and `hide_player_parts` apply to it; the vanilla hand and held item are not drawn, the body's own hands hold the items. `render::set_first_person_hand_hidden(true)` leaves
 out the vanilla first-person arm (held items still draw). Example: `horizon/mods/pojarush-firstperson` (F6).
 
 Custom sky: the engine reads `assets/minecraft/optifine/sky/world0/skyN.properties` (and `mcpatcher/sky`, and

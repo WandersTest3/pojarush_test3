@@ -80,6 +80,9 @@ class ControlSettings(context: Context) {
     var screenTouch: Boolean
         get() = prefs.getBoolean("screen_touch", true)
         set(v) = prefs.edit().putBoolean("screen_touch", v).apply()
+    var holdToMine: Boolean
+        get() = prefs.getBoolean("hold_to_mine", false)
+        set(v) = prefs.edit().putBoolean("hold_to_mine", v).apply()
     var bedrockDrop: Boolean
         get() = prefs.getBoolean("bedrock_drop", true)
         set(v) = prefs.edit().putBoolean("bedrock_drop", v).apply()

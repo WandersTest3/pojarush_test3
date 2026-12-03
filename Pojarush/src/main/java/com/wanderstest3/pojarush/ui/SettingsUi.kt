@@ -253,6 +253,7 @@ fun MouseSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
         SettingSlider(stringResource(R.string.mouse_speed), settings.mouseSpeed, 0.25f..3.00f, 0.05f, { "${fmt(it)}x" }, default = 1.75f) { settings.mouseSpeed = it; onChange(Change.MOUSE) }
         SettingSlider(stringResource(R.string.mouse_size), settings.cursorSize, 0.25f..2.00f, 0.05f, { "${fmt(it)}x" }, default = 0.80f) { settings.cursorSize = it; onChange(Change.MOUSE) }
         SettingSwitch(stringResource(R.string.mouse_screen_touch), settings.screenTouch, stringResource(R.string.mouse_screen_touch_desc)) { settings.screenTouch = it; onChange(Change.MOUSE) }
+        SettingSwitch(stringResource(R.string.mouse_hold_to_mine), settings.holdToMine, stringResource(R.string.mouse_hold_to_mine_desc)) { settings.holdToMine = it; onChange(Change.MOUSE) }
     }
     PojarushCard {
         CardTitle(stringResource(R.string.mouse_cursor_image))

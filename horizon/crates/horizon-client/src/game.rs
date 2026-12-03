@@ -11644,6 +11644,7 @@ impl Game<'_> {
             || self.ui.hide_gui
             || self.sleeping.is_some()
             || !self.camera_type.first_person()
+            || self.first_person_body_shown()
             || self
                 .player
                 .as_ref()

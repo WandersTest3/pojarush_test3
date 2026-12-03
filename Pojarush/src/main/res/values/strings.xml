@@ -196,6 +196,8 @@
     <string name="menu_button_hint">Drag the floating button in game to move it.</string>
     <string name="mouse_screen_touch">Touch outside the buttons</string>
     <string name="mouse_screen_touch_desc">When off, tapping or holding the screen outside the buttons does not click (no right click, no breaking); dragging still turns the camera.</string>
+    <string name="mouse_hold_to_mine">Hold to attack or mine</string>
+    <string name="mouse_hold_to_mine_desc">When on, holding a finger still on the screen outside the buttons holds the attack. Off by default, so a resting thumb never attacks by itself.</string>
     <string name="editor_auto_run">Auto sprint</string>
     <string name="editor_auto_run_desc">Sprints while the joystick points forward, without releasing it.</string>
     <string name="keep_alive_channel">Running in background</string>

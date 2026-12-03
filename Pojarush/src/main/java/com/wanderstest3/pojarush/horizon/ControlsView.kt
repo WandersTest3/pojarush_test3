@@ -1109,7 +1109,7 @@ class ControlsView(
                 }
             }
             val look = Role.Look(x, y, x, y, time)
-            if (settings.screenTouch) {
+            if (settings.screenTouch && settings.holdToMine) {
                 look.longPress = Runnable {
                     if (!look.moved && roles[id] === look) {
                         look.mining = true

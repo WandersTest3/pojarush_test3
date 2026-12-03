@@ -8,16 +8,15 @@ use horizon_mod_sdk::{
 const KEY: &str = "toggle";
 const FILE: &str = "pojarush_firstperson.txt";
 const ENABLED: u32 = 1;
-const HIDE_HAND: u32 = 2;
 const RESET: u32 = 3;
 
-const LANGS: [(&str, [&str; 5]); 3] = [
-    ("en", ["First person body", "Hide vanilla hand", "Reset to defaults", "On", "Off"]),
-    ("pt_br", ["Corpo em primeira pessoa", "Esconder mão vanilla", "Restaurar padrões", "Ligado", "Desligado"]),
-    ("pt_pt", ["Corpo na primeira pessoa", "Esconder mão vanilla", "Repor predefinições", "Ligado", "Desligado"]),
+const LANGS: [(&str, [&str; 4]); 3] = [
+    ("en", ["First person body", "Reset to defaults", "On", "Off"]),
+    ("pt_br", ["Corpo em primeira pessoa", "Restaurar padrões", "Ligado", "Desligado"]),
+    ("pt_pt", ["Corpo na primeira pessoa", "Repor predefinições", "Ligado", "Desligado"]),
 ];
 
-fn strings() -> &'static [&'static str; 5] {
+fn strings() -> &'static [&'static str; 4] {
     let code = ui::language().to_lowercase();
     let find = |c: &str| LANGS.iter().find(|(l, _)| *l == c).map(|(_, s)| s);
     find(&code)
@@ -27,7 +26,6 @@ fn strings() -> &'static [&'static str; 5] {
 
 struct FirstPerson {
     enabled: bool,
-    hide_hand: bool,
 }
 
 impl FirstPerson {
@@ -39,28 +37,26 @@ impl FirstPerson {
                 .find(|(k, _)| k.trim() == key)
                 .map_or(default, |(_, v)| v.trim() == "1")
         };
-        Self { enabled: get("enabled", true), hide_hand: get("hide_hand", false) }
+        Self { enabled: get("enabled", true) }
     }
 
     fn save(&self) {
-        let text = format!("enabled={}\nhide_hand={}\n", u32::from(self.enabled), u32::from(self.hide_hand));
+        let text = format!("enabled={}\n", u32::from(self.enabled));
         let _ = storage::set(FILE, text.as_bytes());
     }
 
     fn apply(&self) {
         render::set_first_person_body(self.enabled);
-        render::set_first_person_hand_hidden(self.enabled && self.hide_hand);
     }
 
     fn page(&self) {
         let t = strings();
-        let state = |on: bool| if on { t[3] } else { t[4] };
+        let state = |on: bool| if on { t[2] } else { t[3] };
         ui::set_settings_v2(&[
             Widget::Button(ButtonWidget { id: ENABLED, label: format!("{}: {}", t[0], state(self.enabled)) }),
-            Widget::Button(ButtonWidget { id: HIDE_HAND, label: format!("{}: {}", t[1], state(self.hide_hand)) }),
-            Widget::Button(ButtonWidget { id: RESET, label: t[2].into() }),
+            Widget::Button(ButtonWidget { id: RESET, label: t[1].into() }),
         ]);
-        ui::set_resets(&[ENABLED, HIDE_HAND]);
+        ui::set_resets(&[ENABLED]);
     }
 
     fn changed(&self) {
@@ -96,10 +92,8 @@ impl Mod for FirstPerson {
         let reset = row == u32::MAX;
         match id {
             ENABLED => self.enabled = reset || !self.enabled,
-            HIDE_HAND => self.hide_hand = !reset && !self.hide_hand,
             RESET => {
                 self.enabled = true;
-                self.hide_hand = false;
             }
             _ => return,
         }
