@@ -14,6 +14,7 @@ fn opaque(facts: &StateFacts) -> bool {
 
 impl Game<'_> {
     pub(super) fn prepare_entity_culling(&mut self, camera: glam::DVec3) {
+        horizon_client::skins::keep_transparency(self.settings.horizon.skin_transparency);
         // Spans tell the pack's passes which entities are hidden; without them, nothing changes.
         self.pack_shadow_casters = match (&self.renderer, &self.pack_ids) {
             (Some(r), Some(_)) => r.pack_shadow_casters(),

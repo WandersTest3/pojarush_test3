@@ -609,6 +609,13 @@ pub fn lookup(
     skin
 }
 
+static KEEP_TRANSPARENCY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether skins keep their body's transparency from now on (`Graphics::skin_transparency`).
+pub fn keep_transparency(on: bool) {
+    KEEP_TRANSPARENCY.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// `SkinTextureDownloader.processLegacySkin` on RGBA pixels: 64x32 skins
 /// get the 64x64 layout, and the opaque parts lose their alpha. `None` for
 /// any other size (the download fails).
@@ -646,7 +653,11 @@ pub fn process_legacy_skin(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u
             }
         }
     }
+    let keep = KEEP_TRANSPARENCY.load(std::sync::atomic::Ordering::Relaxed);
     let no_alpha = |img: &mut Vec<u8>, x0: i32, y0: i32, x1: i32, y1: i32| {
+        if keep {
+            return;
+        }
         for x in x0..x1 {
             for y in y0..y1 {
                 img[at(x, y) + 3] = 255;

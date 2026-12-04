@@ -161,7 +161,7 @@ pub(super) struct Draw {
     /// The first vertex.
     pub base: u32,
     pub quads: u32,
-    /// The kind of program that draws it (`ENTITY`, `BLOCK`, `TRANSLUCENT`, `PARTICLE`).
+    /// The kind of program that draws it (`ENTITY`, `BLOCK`, `TRANSLUCENT`, `PARTICLE`, `DAMAGED`).
     pub program: usize,
     /// The pack's gbuffers program draws it (else Horizon does).
     pub pack: bool,
@@ -323,6 +323,7 @@ impl PackEntities {
         drawn: [bool; PROGRAMS],
         shadow: Casters,
         portal_rect: [f32; 4],
+        crack_size: [f32; 2],
         rest: &mut Vec<Vertex>,
     ) {
         self.draws.clear();
@@ -356,7 +357,7 @@ impl PackEntities {
                 let program = if on_portal {
                     Some(BLOCK)
                 } else {
-                    program_of(&span).filter(|_| plain(run))
+                    program_of(&span).filter(|&p| p == DAMAGED || plain(run))
                 };
                 let pack = program.is_some_and(|p| drawn[p]) && !span.hidden;
                 let casts = program.is_some_and(|p| shadow.cast(&span, p));
@@ -370,6 +371,9 @@ impl PackEntities {
                 self.scratch.extend_from_slice(run);
                 if on_portal {
                     as_portal_texture(&mut self.scratch[start as usize..], portal_rect);
+                }
+                if program == DAMAGED {
+                    as_crack_texture(&mut self.scratch[start as usize..], crack_size);
                 }
                 let (entity_id, block_id) = match program {
                     BLOCK => (0, span.id),
@@ -469,12 +473,39 @@ fn as_portal_texture(run: &mut [Vertex], rect: [f32; 4]) {
     }
 }
 
+/// A crack run's quads as a pack's `gbuffers_damagedblock` reads them: the stage sprite's own
+/// texels of the shared atlas (`size`: its extent, the origin riding in the light bytes), white
+/// and unlit. The decal UVs shift by whole turns, so a quad stays continuous where it wraps.
+fn as_crack_texture(run: &mut [Vertex], size: [f32; 2]) {
+    for quad in run.chunks_mut(4) {
+        let turn = [
+            quad.iter().map(|v| v.uv[0]).fold(f32::INFINITY, f32::min).floor(),
+            quad.iter().map(|v| v.uv[1]).fold(f32::INFINITY, f32::min).floor(),
+        ];
+        for v in quad {
+            let origin = [
+                (v.light & 0xffff) as f32 / 65535.0,
+                (v.light >> 16) as f32 / 65535.0,
+            ];
+            let local = [
+                (v.uv[0] - turn[0]).clamp(0.0, 1.0),
+                (v.uv[1] - turn[1]).clamp(0.0, 1.0),
+            ];
+            v.uv = [origin[0] + local[0] * size[0], origin[1] + local[1] * size[1]];
+            v.layer = 0;
+            v.color = 0xFFFF_FFFF;
+            v.light = 0x0000_F0F0;
+        }
+    }
+}
+
 /// The programs of entity runs, in the order they draw.
 pub const ENTITY: usize = 0;
 pub const BLOCK: usize = 1;
 pub const TRANSLUCENT: usize = 2;
 pub const PARTICLE: usize = 3;
-pub const PROGRAMS: usize = 4;
+pub const DAMAGED: usize = 4;
+pub const PROGRAMS: usize = 5;
 
 /// Which program draws `span`'s run, given which of them (or their fallbacks) the pack has;
 /// `None`: Horizon draws it.
@@ -495,6 +526,8 @@ pub fn program_of(span: &EntitySpan) -> Option<usize> {
         BLOCK
     } else if span.stage == render_stage("PARTICLES") {
         PARTICLE
+    } else if span.stage == render_stage("DESTROY") {
+        DAMAGED
     } else {
         return None;
     })
@@ -538,15 +571,15 @@ mod tests {
         let all = [true; PROGRAMS];
         assert_eq!(drawn_by_pack(&spans[0], all), Some(ENTITY));
         assert_eq!(drawn_by_pack(&spans[1], all), Some(PARTICLE));
-        assert_eq!(drawn_by_pack(&spans[1], [true, true, true, false]), None);
-        assert_eq!(drawn_by_pack(&spans[2], [true, false, true, true]), None);
+        assert_eq!(drawn_by_pack(&spans[1], [true, true, true, false, true]), None);
+        assert_eq!(drawn_by_pack(&spans[2], [true, false, true, true, true]), None);
         assert_eq!(drawn_by_pack(&spans[2], all), Some(BLOCK));
         let shadow = EntitySpan {
             translucent: true,
             ..spans[0]
         };
         assert_eq!(drawn_by_pack(&shadow, all), Some(TRANSLUCENT));
-        assert_eq!(drawn_by_pack(&span(0, "DESTROY", 0), all), None);
+        assert_eq!(drawn_by_pack(&span(0, "DESTROY", 0), all), Some(DAMAGED));
         // A beacon beam's quads stay Horizon's.
         assert!(plain(&[v(0), v(0), v(0), v(0), v(1)]));
         assert!(!plain(&[v(0), v(0), v(0), v(0), v(6)]));

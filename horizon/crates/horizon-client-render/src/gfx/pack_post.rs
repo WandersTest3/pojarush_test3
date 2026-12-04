@@ -2232,8 +2232,9 @@ impl PackPost {
             post.block,
             post.entities_translucent,
             post.particles,
+            post.damaged,
         ];
-        let late = [false, false, post.translucent_late, post.particles_late];
+        let late = [false, false, post.translucent_late, post.particles_late, false];
         let shadow_only = (post.shadow_only_player, post.shadow_only_lit_blocks);
         let shadow_programs = [post.shadow_entities, post.shadow_block];
         let entity_vertices = (programs.iter().chain(&shadow_programs))
@@ -2354,6 +2355,7 @@ impl PackPost {
             "block entities",
             "translucent entities",
             "particles",
+            "breaking cracks",
         ];
         if let Some(c) = &clouds {
             notes.push(format!("clouds draw with {}", c.name));
@@ -2496,7 +2498,7 @@ impl PackPost {
             },
             &[
                 texture_entry(0, float),
-                texture_entry(1, wgpu::TextureSampleType::Depth),
+                texture_entry(1, wgpu::TextureSampleType::Float { filterable: false }),
             ],
             &blit_targets,
             // GL's window depth, written for depthtex0 and the terrain's depth test.
@@ -3246,6 +3248,7 @@ impl PackPost {
         spans: &[super::pack_draw::EntitySpan],
         portal: Option<wgpu::TextureView>,
         portal_rect: [f32; 4],
+        crack_size: [f32; 2],
         rest: &mut Vec<super::Vertex>,
     ) {
         let portal_rect = if portal.is_some() { [0.0, 0.0, 1.0, 1.0] } else { portal_rect };
@@ -3266,6 +3269,7 @@ impl PackPost {
             drawn,
             shadow,
             portal_rect,
+            crack_size,
             rest,
         );
     }

@@ -183,6 +183,18 @@ const PARTICLES: [&str; 4] = [
     "gbuffers_basic",
 ];
 
+/// `gbuffers_damagedblock` and its fallbacks: the breaking cracks over the block (2.3).
+const DAMAGED: [&str; 5] = [
+    "gbuffers_damagedblock",
+    "gbuffers_terrain",
+    "gbuffers_textured_lit",
+    "gbuffers_textured",
+    "gbuffers_basic",
+];
+
+/// The cracks' blend, as vanilla draws them: the block's colour times the crack's.
+pub const DAMAGED_BLEND: Blend = [Factor::DstColor, Factor::SrcColor, Factor::One, Factor::Zero];
+
 /// The sun and moon's default blend: added to the sky, as vanilla draws them.
 pub const CELESTIAL_BLEND: Blend = [
     Factor::SrcAlpha,
@@ -429,6 +441,8 @@ pub struct Post {
     pub entities_translucent: Option<PostProgram>,
     /// What draws particles.
     pub particles: Option<PostProgram>,
+    /// What draws the breaking cracks over a block.
+    pub damaged: Option<PostProgram>,
     /// What draws the game's clouds.
     pub clouds: Option<PostProgram>,
     /// `clouds=off` (or `false`): the game's clouds are not drawn.
@@ -579,6 +593,7 @@ pub fn load_post(
         block: None,
         entities_translucent: None,
         particles: None,
+        damaged: None,
         clouds: None,
         clouds_off: false,
         sky_parts: SkyParts::default(),
@@ -725,6 +740,7 @@ pub fn load_post(
     let translucent =
         |names: &[&str],
          cut: f32,
+         default: Blend,
          gbuffers: &mut dyn FnMut(&[&str], &GbuffersInputs) -> Option<PostProgram>| {
             let i = inputs.entities.as_ref()?;
             let mut i = i.clone();
@@ -733,13 +749,14 @@ pub fn load_post(
                 reference: cut,
             });
             gbuffers(names, &i).map(|mut p| {
-                p.blend = blend(properties, &p.name).unwrap_or(Some(TRANSLUCENT_BLEND));
+                p.blend = blend(properties, &p.name).unwrap_or(Some(default));
                 p
             })
         };
     let mut gbuffers_dyn = |names: &[&str], i: &GbuffersInputs| gbuffers(names, Group::Gbuffers, i);
-    let entities_translucent = translucent(&ENTITIES_TRANSLUCENT, 0.0, &mut gbuffers_dyn);
-    let particles = translucent(&PARTICLES, 0.1, &mut gbuffers_dyn);
+    let entities_translucent = translucent(&ENTITIES_TRANSLUCENT, 0.0, TRANSLUCENT_BLEND, &mut gbuffers_dyn);
+    let particles = translucent(&PARTICLES, 0.1, TRANSLUCENT_BLEND, &mut gbuffers_dyn);
+    let damaged = translucent(&DAMAGED, 0.1, DAMAGED_BLEND, &mut gbuffers_dyn);
     // Clouds blend, as vanilla's do (OQ-23).
     let clouds = inputs
         .clouds
@@ -793,6 +810,7 @@ pub fn load_post(
     loader.post.block = block;
     loader.post.entities_translucent = entities_translucent;
     loader.post.particles = particles;
+    loader.post.damaged = damaged;
     loader.post.clouds = clouds;
     loader.post.weather = weather;
     loader.post.hand = hand;
@@ -807,6 +825,7 @@ pub fn load_post(
             &mut post.block,
             &mut post.entities_translucent,
             &mut post.particles,
+            &mut post.damaged,
             &mut post.clouds,
             &mut post.weather,
             &mut post.hand,
@@ -863,6 +882,7 @@ fn load_shadow(
         &post.block,
         &post.entities_translucent,
         &post.particles,
+        &post.damaged,
         &post.clouds,
         &post.weather,
         &post.hand,

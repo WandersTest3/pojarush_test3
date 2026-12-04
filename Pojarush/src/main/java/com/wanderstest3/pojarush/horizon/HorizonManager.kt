@@ -661,6 +661,35 @@ object HorizonManager {
 
     fun consumeReveal(): Boolean = revealFile.exists().also { if (it) revealFile.delete() }
 
+    private fun modId(bytes: ByteArray): String? = runCatching {
+        java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+            generateSequence { zip.nextEntry }.firstOrNull { it.name == "horizon-mod.toml" }?.let {
+                zip.bufferedReader().readText().lineSequence()
+                    .map { line -> line.trim().replace(" ", "") }
+                    .firstOrNull { line -> line.startsWith("id=\"") }
+                    ?.removePrefix("id=\"")?.substringBefore('"')
+            }
+        }
+    }.getOrNull()
+
+    fun installBundledMods(context: Context) {
+        runCatching {
+            val names = context.assets.list("pojarush-mods").orEmpty().filter { it.endsWith(".hmod") }
+            val bundled = names.associateWith { name -> context.assets.open("pojarush-mods/$name").use { it.readBytes() } }
+            val ids = bundled.mapNotNull { (name, bytes) -> modId(bytes)?.let { it to name } }.toMap()
+            modsDir.mkdirs()
+            modsDir.listFiles { f -> f.isFile && f.extension.equals("hmod", true) && f.name !in bundled }.orEmpty().forEach { f ->
+                val id = runCatching { modId(f.readBytes()) }.getOrNull()
+                if (id != null && id in ids) runCatching { f.delete() }
+            }
+            bundled.forEach { (name, bytes) ->
+                val target = File(modsDir, name)
+                val same = target.isFile && target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)
+                if (!same) runCatching { target.writeBytes(bytes) }
+            }
+        }
+    }
+
     fun removeLegacyBundledMods(context: Context) {
         val prefs = context.getSharedPreferences("bundled_mods", Context.MODE_PRIVATE)
         val key = "installed_pojarush_zoom.hmod"
@@ -696,6 +725,7 @@ object HorizonManager {
     fun launchIntent(context: Context, profile: Profile?): Intent {
         ensureFolders()
         removeLegacyBundledMods(context)
+        installBundledMods(context)
         disableBuiltInCounter()
         privateRoot.mkdirs()
         toggleDir(modsDir, true)

@@ -26,6 +26,7 @@ pub enum H {
     FarDetail,
     CaveCulling,
     EntityCulling,
+    SkinTransparency,
     ChunkUpdates,
     UploadBudget,
     Sky,
@@ -174,6 +175,11 @@ pub fn rows(level: Level) -> Vec<Row> {
                 H::EntityCulling,
                 None,
                 "Hides models behind opaque blocks. Entities update. Off with custom packs.",
+            ),
+            h(
+                H::SkinTransparency,
+                None,
+                "Keeps skin transparency, as animated eyes need. Rejoin to apply.",
             ),
             h(
                 H::ChunkUpdates,
@@ -402,6 +408,7 @@ impl H {
             H::FarDetail => labelled("Far Detail", g.far_detail.label()),
             H::CaveCulling => labelled("Cave Culling", on_off(g.cave_culling)),
             H::EntityCulling => labelled("Entity Culling", on_off(g.entity_culling)),
+            H::SkinTransparency => labelled("Skin Transparency", on_off(g.skin_transparency)),
             H::ChunkUpdates => match g.chunk_updates {
                 0 => labelled("Chunk Updates", "Unlimited"),
                 n => labelled("Chunk Updates", format!("{n} per frame")),
@@ -530,6 +537,7 @@ impl H {
             }
             H::CaveCulling => g.cave_culling = !g.cave_culling,
             H::EntityCulling => g.entity_culling = !g.entity_culling,
+            H::SkinTransparency => g.skin_transparency = !g.skin_transparency,
             H::Sky => g.sky = !g.sky,
             H::Fog => g.fog = !g.fog,
             H::Weather => g.weather = !g.weather,
@@ -605,6 +613,7 @@ impl Item {
         Some(match self {
             Item::Horizon(H::CaveCulling) => g.cave_culling,
             Item::Horizon(H::EntityCulling) => g.entity_culling,
+            Item::Horizon(H::SkinTransparency) => g.skin_transparency,
             Item::Horizon(H::Sky) => g.sky,
             Item::Horizon(H::Fog) => g.fog,
             Item::Horizon(H::Weather) => g.weather,

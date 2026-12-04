@@ -53,6 +53,7 @@ fun ModsPage() {
     val entries = remember(tab, version) {
         HorizonManager.ensureFolders()
         HorizonManager.removeLegacyBundledMods(context)
+        HorizonManager.installBundledMods(context)
         GameFiles.list(kind)
     }
     val restart = { HorizonManager.restartPrewarm(context, com.wanderstest3.pojarush.Accounts.profile.value) }

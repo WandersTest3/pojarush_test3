@@ -4776,6 +4776,7 @@ impl Renderer {
                 frame.entity_spans,
                 portal,
                 rect,
+                [frame.crumbling_sprite[2], frame.crumbling_sprite[3]],
                 &mut self.pack_entity_rest,
             );
             entities = &self.pack_entity_rest;
