@@ -15,7 +15,7 @@ key and settings hooks those mods use; a mod calling anything else stops that ca
 
 ## 1. Tools
 
-You need Rust installed and this repository cloned.
+You need Rust installed and this repository cloned. For a ready project, a GitHub workflow that builds the `.hmod` without a computer, and an installer, see [`toolchain/`](../toolchain/README.md).
 
 ```sh
 git clone https://github.com/WandersTest3/Pojarush_Test3

@@ -1,0 +1,9 @@
+id = "my_mod"
+name = "My Mod"
+version = "0.1.0"
+description = "What your mod does, in one line."
+authors = ["Your name"]
+api = "0.1"
+side = "client"
+capabilities = ["chat"]
+minecraft = "26.3"
