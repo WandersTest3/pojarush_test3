@@ -584,9 +584,21 @@ A move of the mod's draggable area, in its HUD pixels (before `set-hud-scale`).
 | `smooth` | `bool` | Ease in and out through the game's field-of-view easing, as the spyglass does, instead of at once. |
 | `turn` | `f32` | Mouse turning is multiplied by it while zoomed: 1 keeps the player's sensitivity, at least 0.05. |
 
-### record `model-place`
+### record `hand-animations`
 
-Where a mod's model stands: its feet in world coordinates, its yaw and pitch in degrees, and its size (1 = as modelled).
+Where a mod's model stands: its feet in world coordinates, its yaw and pitch in degrees, and its size (1 = as modelled). First-person hand animations in the style of Punchy (API level 18). Each strength is 0 (off) to 2, 1 the default look.
+
+| Field | Type | |
+| --- | --- | --- |
+| `enabled` | `bool` | Turns every animation below on or off. |
+| `arm-holds-items` | `bool` | The arm is drawn holding every item, not only when the hand is empty. |
+| `sway` | `f32` | The hands lag behind when the camera turns. |
+| `bob` | `f32` | The hands bob as the player walks. |
+| `breathe` | `f32` | The hands rise and fall gently while standing still. |
+| `swing` | `f32` | Swings that depend on the item: slashes, chops and punches. |
+| `equip` | `f32` | The hand lowers and turns while switching items. |
+
+### record `model-place`
 
 | Field | Type | |
 | --- | --- | --- |
@@ -690,8 +702,9 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `spawn-model-json` | `func(geometry: string, texture: string, place: model-place) -> result<u32, string>` | A model from Bedrock geometry text the mod builds itself (as 3D Skin Layers builds voxels), textured by a PNG in `models/` or by `player:skin`, the local player's skin. |
 | `attach-model` | `func(id: u32, part: string)` | Hangs the model on a part of the local player's model (`head`, `body`, `right_arm`, `left_arm`, `right_leg`, `left_leg`), drawn with it in third person and moving with it; empty puts it back in the world. In the part's own space a Bedrock point (x, y, z) is (-x, 24 - y, z) in Java's. |
 | `hide-player-parts` | `func(parts: list<string>)` | Hides these parts of the local player's model (`hat`, `jacket`, `left_sleeve`, ...), as 3D Skin Layers hides the flat second layer. |
-| `set-first-person-body` | `func(on: bool)` | Draws the local player's own body in first person: the head, the hat and what is worn on the head are left out, and the body moves back so it does not cover the camera. Custom entity models (`player.jem`, `player_slim.jem`) and the parts hidden with `hide-player-parts` apply to it. Level 17. |
-| `set-first-person-hand-hidden` | `func(hidden: bool)` | Leaves out the vanilla first-person arm (held items still draw), for a mod that shows the body's arms instead. Level 17. |
+| `set-first-person-body` | `func(on: bool)` | Draws the local player's own body in first person: its head and hat (and anything worn on the head) are left out and the body moves back so it does not cover the camera. Custom entity models (`player.jem`) and the parts hidden with `hide-player-parts` apply to it. |
+| `set-first-person-hand-hidden` | `func(hidden: bool)` | Leaves out the vanilla first-person arm (the held items still draw), for a mod that shows the arms of the body instead. |
+| `set-hand-animations` | `func(animations: hand-animations)` | Animates the first-person hands (API level 18). The game keeps the last call's values; `enabled: false` gives vanilla's hands back. |
 | `player-skin-slim` | `func() -> bool` | Whether the local player's skin has slim (3 pixel) arms. |
 | `player-skin` | `func() -> option<list<u8>>` | The local player's skin as drawn: 64x64 RGBA, row by row; none before a world is open. |
 | `set-player-cape` | `func(texture: string) -> result<_, string>` | Gives the local player this cape, a 64x32 PNG in the mod's `models/` (also drawn on its elytra), in place of its account's; empty gives the account's back. |

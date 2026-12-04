@@ -574,7 +574,7 @@ fn arg(path: &Path) -> String {
 
 fn steps(
     run: &Run,
-    lock: &artifacts::Lock,
+    _lock: &artifacts::Lock,
     oracle: &Path,
     minecraft: Option<&Path>,
 ) -> Result<(), String> {
@@ -857,7 +857,8 @@ fn steps(
     )?;
 
     if datagen_reports_missing(root) || !run.same("server_sha256") {
-        // Vanilla's own data generator reports every item's default components.
+        // Vanilla's own data generator reports every item's default components, run from the
+        // server classes the exporters use rather than through the bundler of server.jar.
         (run.log)("Running vanilla's data generator reports");
         let datagen = run.local.join("datagen");
         mkdir(&datagen)?;
@@ -868,9 +869,9 @@ fn steps(
             .java_until(
                 &[
                     "-Xmx1G".into(),
-                    "-DbundlerMainClass=net.minecraft.data.Main".into(),
-                    "-jar".into(),
-                    arg(&lock.directory.join("jars").join("server.jar")),
+                    "-cp".into(),
+                    run.server_classpath.clone(),
+                    "net.minecraft.data.Main".into(),
                     "--reports".into(),
                     "--output".into(),
                     "out".into(),

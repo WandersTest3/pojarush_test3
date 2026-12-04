@@ -3849,16 +3849,16 @@ impl Game<'_> {
         // An offline name's skin from the launcher, where neither the server
         // nor an account gives the local player one.
         if !resolved.iter().any(|(u, _)| *u == local)
-            && let Some((rgba, is_slim)) = horizon_client::skins::offline_skin()
+            && let Some((rgba, is_slim, clear)) = horizon_client::skins::offline_skin()
         {
-            const OFFLINE: &str = "horizon/offline_skin";
-            if !self.skin_slots.contains(OFFLINE) {
-                self.store_skin(OFFLINE.into(), rgba.clone());
+            let offline = if clear { "horizon/offline_skin_clear" } else { "horizon/offline_skin" };
+            if !self.skin_slots.contains(offline) {
+                self.store_skin(offline.into(), rgba.clone());
             }
-            if *is_slim {
+            if is_slim {
                 slim.insert(local);
             }
-            resolved.push((local, OFFLINE.into()));
+            resolved.push((local, offline.into()));
         }
         // An offline name's cape from the launcher, where the profile has none.
         if !capes.contains_key(&local)

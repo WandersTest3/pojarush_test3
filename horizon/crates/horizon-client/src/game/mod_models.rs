@@ -290,6 +290,23 @@ impl Game<'_> {
     pub(super) fn mod_first_person() -> (bool, bool) {
         (false, false)
     }
+    /// The Punchy-style hand animations a mod asked for (`render.set-hand-animations`).
+    #[cfg(feature = "mods")]
+    pub(super) fn mod_hand_style() -> Option<super::hand_motion::HandStyle> {
+        let h = horizon_mods::HAND_ANIMATIONS.lock().ok().map(|h| *h)?;
+        h.enabled.then_some(super::hand_motion::HandStyle {
+            arm_holds_items: h.arm_holds_items,
+            sway: h.sway,
+            bob: h.bob,
+            breathe: h.breathe,
+            swing: h.swing,
+            equip: h.equip,
+        })
+    }
+    #[cfg(not(feature = "mods"))]
+    pub(super) fn mod_hand_style() -> Option<super::hand_motion::HandStyle> {
+        None
+    }
     #[cfg(not(feature = "mods"))]
     pub(super) fn mod_model_geometry(&mut self, _camera: glam::DVec3, _out: &mut Vec<Vertex>) {}
 

@@ -2771,12 +2771,15 @@ impl Renderer {
             },
             mapped_at_creation: false,
         });
+        // Phone GPUs left whole sections out (chunks missing at their edges), so on Android
+        // culling runs only when HORIZON_GPU_CULL asks for it.
         // HORIZON_GPU_CULL=0 turns occlusion culling off, `all` culls every
         // frame however few its draws and little it hides, `shader` tests in
         // the shader as on Metal (A/B checks).
         let cull_env = std::env::var("HORIZON_GPU_CULL");
         let cull = cull::Cull::supported(&adapter, &device)
             .filter(|_| cull_env.as_deref() != Ok("0"))
+            .filter(|_| !cfg!(target_os = "android") || cull_env.is_ok())
             .map(|depth_test| match cull_env.as_deref() {
                 Ok("shader") => cull::DepthTest::InShader,
                 _ => depth_test,

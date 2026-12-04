@@ -529,9 +529,10 @@ pub fn offline_cape() -> Option<&'static [u8]> {
 /// The skin the launcher gives an offline name (`HORIZON_OFFLINE_SKIN`, a
 /// PNG's path, and `HORIZON_OFFLINE_SKIN_MODEL`, `classic` or `slim`;
 /// launcher/src/skins.rs): its 64x64 RGBA as `process_legacy_skin` lays it
-/// out, and whether it is slim. Read once.
-pub fn offline_skin() -> Option<&'static (Vec<u8>, bool)> {
-    static SKIN: std::sync::OnceLock<Option<(Vec<u8>, bool)>> = std::sync::OnceLock::new();
+/// out, whether it is slim and whether it kept its transparency. Read once.
+pub fn offline_skin() -> Option<(&'static Vec<u8>, bool, bool)> {
+    static SKIN: std::sync::OnceLock<Option<(Vec<u8>, Vec<u8>, bool)>> = std::sync::OnceLock::new();
+    let keep = KEEP_TRANSPARENCY.load(std::sync::atomic::Ordering::Relaxed);
     SKIN.get_or_init(|| {
         let path = std::env::var_os("HORIZON_OFFLINE_SKIN").filter(|p| !p.is_empty())?;
         let model = std::env::var("HORIZON_OFFLINE_SKIN_MODEL").unwrap_or_default();
@@ -540,12 +541,14 @@ pub fn offline_skin() -> Option<&'static (Vec<u8>, bool)> {
             .ok()
     })
     .as_ref()
+    .map(|(opaque, clear, slim)| (if keep { clear } else { opaque }, *slim, keep))
 }
-fn read_offline_skin(path: &std::path::Path, model: &str) -> Result<(Vec<u8>, bool), String> {
+fn read_offline_skin(path: &std::path::Path, model: &str) -> Result<(Vec<u8>, Vec<u8>, bool), String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let (w, h, rgba) = crate::hud::decode_bytes(&bytes).map_err(|e| e.to_string())?;
-    let skin = process_legacy_skin(w, h, &rgba).ok_or("not a 64x64 or 64x32 skin")?;
-    Ok((skin, model == "slim"))
+    let opaque = process_skin(w, h, &rgba, false).ok_or("not a 64x64 or 64x32 skin")?;
+    let clear = process_skin(w, h, &rgba, true).ok_or("not a 64x64 or 64x32 skin")?;
+    Ok((opaque, clear, model == "slim"))
 }
 
 /// The signed-in account's own profile properties (`Minecraft.profileFuture`:
@@ -609,7 +612,7 @@ pub fn lookup(
     skin
 }
 
-static KEEP_TRANSPARENCY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static KEEP_TRANSPARENCY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// Whether skins keep their body's transparency from now on (`Graphics::skin_transparency`).
 pub fn keep_transparency(on: bool) {
@@ -620,6 +623,12 @@ pub fn keep_transparency(on: bool) {
 /// get the 64x64 layout, and the opaque parts lose their alpha. `None` for
 /// any other size (the download fails).
 pub fn process_legacy_skin(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    process_skin(width, height, rgba, KEEP_TRANSPARENCY.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// [`process_legacy_skin`], keeping the body's transparency when `keep` (ETF's "allow skin
+/// transparency: all skins").
+pub fn process_skin(width: u32, height: u32, rgba: &[u8], keep: bool) -> Option<Vec<u8>> {
     if width != 64 || height != 32 && height != 64 {
         return None;
     }
@@ -653,7 +662,6 @@ pub fn process_legacy_skin(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u
             }
         }
     }
-    let keep = KEEP_TRANSPARENCY.load(std::sync::atomic::Ordering::Relaxed);
     let no_alpha = |img: &mut Vec<u8>, x0: i32, y0: i32, x1: i32, y1: i32| {
         if keep {
             return;
@@ -945,8 +953,10 @@ mod tests {
         for (h, model, slim) in [(64, "slim", true), (32, "classic", false), (64, "", false)] {
             let (bytes, rgba) = png(64, h);
             std::fs::write(&file, bytes).unwrap();
-            let (skin, is_slim) = super::read_offline_skin(&file, model).unwrap();
-            assert_eq!(skin, super::process_legacy_skin(64, h, &rgba).unwrap());
+            let (opaque, clear, is_slim) = super::read_offline_skin(&file, model).unwrap();
+            assert_eq!(opaque, super::process_skin(64, h, &rgba, false).unwrap());
+            assert_eq!(clear, super::process_skin(64, h, &rgba, true).unwrap());
+            let skin = opaque;
             assert_eq!(skin.len(), 64 * 64 * 4);
             assert_eq!(is_slim, slim);
         }

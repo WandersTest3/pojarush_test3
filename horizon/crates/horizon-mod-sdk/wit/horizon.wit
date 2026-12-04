@@ -647,6 +647,24 @@ interface render {
     set-zoom: func(zoom: zoom);
     /// Where a mod's model stands: its feet in world coordinates, its yaw and
     /// pitch in degrees, and its size (1 = as modelled).
+    /// First-person hand animations in the style of Punchy (API level 18).
+    /// Each strength is 0 (off) to 2, 1 the default look.
+    record hand-animations {
+        /// Turns every animation below on or off.
+        enabled: bool,
+        /// The arm is drawn holding every item, not only when the hand is empty.
+        arm-holds-items: bool,
+        /// The hands lag behind when the camera turns.
+        sway: f32,
+        /// The hands bob as the player walks.
+        bob: f32,
+        /// The hands rise and fall gently while standing still.
+        breathe: f32,
+        /// Swings that depend on the item: slashes, chops and punches.
+        swing: f32,
+        /// The hand lowers and turns while switching items.
+        equip: f32,
+    }
     record model-place {
         x: f64,
         y: f64,
@@ -693,6 +711,9 @@ interface render {
     /// Leaves out the vanilla first-person arm (the held items still draw),
     /// for a mod that shows the arms of the body instead.
     set-first-person-hand-hidden: func(hidden: bool);
+    /// Animates the first-person hands (API level 18). The game keeps the
+    /// last call's values; `enabled: false` gives vanilla's hands back.
+    set-hand-animations: func(animations: hand-animations);
     /// Whether the local player's skin has slim (3 pixel) arms.
     player-skin-slim: func() -> bool;
     /// The local player's skin as drawn: 64x64 RGBA, row by row; none before a

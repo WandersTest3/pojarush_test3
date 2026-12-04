@@ -274,14 +274,21 @@ pub fn rule_index(id: &str, mob: u32, y: i32, baby: bool, name: Option<&str>) ->
         .map_or(0, |r| r.index)
 }
 
-/// Applies `<root>/assets/minecraft/optifine/cem/<name>.jem` to `model`, registering the new
+/// Where packs keep their models: Entity Model Features' folder first, as EMF reads it, then
+/// OptiFine's.
+const CEM_DIRS: [&str; 2] = ["assets/minecraft/emf/cem", "assets/minecraft/optifine/cem"];
+
+/// Applies `<root>/assets/minecraft/{emf,optifine}/cem/<name>.jem` to `model`, registering the new
 /// model and its animations for it; true when the pack has one for `id`.
 pub fn apply(root: &Path, id: &str, model: &Arc<Part>) -> bool {
     let name = id.rsplit(':').next().unwrap_or(id);
-    let dir = root.join("assets/minecraft/optifine/cem");
-    let Some((found, jem)) = jem_names(name).into_iter().find_map(|n| {
-        let jem = std::fs::read(dir.join(format!("{n}.jem"))).ok().and_then(|t| serde_json::from_slice::<Value>(&t).ok())?;
-        Some((n, jem))
+    let Some((dir, found, jem)) = CEM_DIRS.iter().find_map(|d| {
+        let dir = root.join(d);
+        jem_names(name).into_iter().find_map(|n| {
+            let jem =
+                std::fs::read(dir.join(format!("{n}.jem"))).ok().and_then(|t| serde_json::from_slice::<Value>(&t).ok())?;
+            Some((dir.clone(), n, jem))
+        })
     }) else {
         return false;
     };
@@ -1146,6 +1153,100 @@ pub enum Expr {
     Not(Box<Expr>),
     Bin(Op, Box<Expr>, Box<Expr>),
     Call(Func, Vec<Expr>),
+    Nbt(Box<Nbt>),
+}
+
+/// EMF's `nbt(path, test)` over the few entity tags the game knows here: the held items
+/// (`SelectedItem`, `equipment.mainhand`, `equipment.offhand`, with `.id`), sleeping
+/// (`sleeping_pos`, `SleepingX`...), `abilities.flying` and the vehicle (`RootVehicle`). Other
+/// paths do not exist.
+#[derive(Clone, Debug)]
+pub struct Nbt {
+    source: NbtSource,
+    test: NbtTest,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum NbtSource {
+    MainHand { id: bool },
+    OffHand { id: bool },
+    Sleeping,
+    Flying,
+    Missing,
+}
+
+#[derive(Clone, Debug)]
+enum NbtTest {
+    Exists(bool),
+    Number(f32),
+    Name(horizon_optifine::Name),
+}
+
+impl Nbt {
+    fn parse(path: &str, test: &str) -> Self {
+        let source = match path.trim() {
+            "SelectedItem" | "equipment.mainhand" => NbtSource::MainHand { id: false },
+            "SelectedItem.id" | "equipment.mainhand.id" => NbtSource::MainHand { id: true },
+            "equipment.offhand" => NbtSource::OffHand { id: false },
+            "equipment.offhand.id" => NbtSource::OffHand { id: true },
+            "sleeping_pos" | "SleepingX" | "SleepingY" | "SleepingZ" => NbtSource::Sleeping,
+            "abilities.flying" => NbtSource::Flying,
+            _ => NbtSource::Missing,
+        };
+        let test = test.trim();
+        let test = if let Some(v) = test.strip_prefix("exists:") {
+            NbtTest::Exists(v.trim() != "false")
+        } else if let Ok(n) = test.parse::<f32>() {
+            NbtTest::Number(n)
+        } else {
+            let raw = test.strip_prefix("raw:").unwrap_or(test);
+            horizon_optifine::Name::parse(raw)
+                .map(NbtTest::Name)
+                .unwrap_or_else(|| NbtTest::Name(horizon_optifine::Name::Exact(raw.to_owned())))
+        };
+        Self { source, test }
+    }
+
+    fn eval(&self, inp: &Inputs) -> bool {
+        let item = |key: u32, id: bool| {
+            item_name(key).map(|name| if id { name.to_string() } else { format!("{{count:1,id:\"{name}\"}}") })
+        };
+        let (value, number) = match self.source {
+            NbtSource::MainHand { id } => (item(inp.main_hand, id), None),
+            NbtSource::OffHand { id } => (item(inp.off_hand, id), None),
+            NbtSource::Sleeping => (inp.sleeping.then(|| "0".to_owned()), None),
+            NbtSource::Flying => (Some(u8::from(inp.flying).to_string()), Some(f32::from(u8::from(inp.flying)))),
+            NbtSource::Missing => (None, None),
+        };
+        match &self.test {
+            NbtTest::Exists(want) => value.is_some() == *want,
+            NbtTest::Number(n) => number.or_else(|| value.as_deref().and_then(|v| v.parse().ok())) == Some(*n),
+            NbtTest::Name(name) => value.is_some_and(|v| name.matches(&v) || name.matches(&format!("\"{v}\""))),
+        }
+    }
+}
+
+static ITEM_NAMES: std::sync::RwLock<Vec<Arc<str>>> = std::sync::RwLock::new(Vec::new());
+
+/// A held item's id as a key for [`Inputs`] (0: nothing or air).
+pub fn item_key(id: Option<&str>) -> u32 {
+    let Some(id) = id.filter(|i| *i != "minecraft:air") else { return 0 };
+    if let Ok(names) = ITEM_NAMES.read()
+        && let Some(i) = names.iter().position(|n| &**n == id)
+    {
+        return i as u32 + 1;
+    }
+    let Ok(mut names) = ITEM_NAMES.write() else { return 0 };
+    if let Some(i) = names.iter().position(|n| &**n == id) {
+        return i as u32 + 1;
+    }
+    names.push(Arc::from(id));
+    names.len() as u32
+}
+
+fn item_name(key: u32) -> Option<Arc<str>> {
+    let i = key.checked_sub(1)? as usize;
+    ITEM_NAMES.read().ok()?.get(i).cloned()
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1314,6 +1415,28 @@ impl Parser<'_, '_> {
             return Err(format!("unexpected {:?}", c as char));
         }
         let name = std::str::from_utf8(&self.s[start..self.i]).unwrap_or("").to_owned();
+        if name == "nbt" && self.eat("(") {
+            let (mut depth, from) = (0, self.i);
+            let mut comma = None;
+            while self.i < self.s.len() {
+                match self.s[self.i] {
+                    b'(' => depth += 1,
+                    b')' if depth == 0 => break,
+                    b')' => depth -= 1,
+                    b',' if depth == 0 && comma.is_none() => comma = Some(self.i),
+                    _ => {}
+                }
+                self.i += 1;
+            }
+            if self.i >= self.s.len() {
+                return Err("missing )".into());
+            }
+            let comma = comma.ok_or("nbt needs a path and a test")?;
+            let path = std::str::from_utf8(&self.s[from..comma]).unwrap_or("");
+            let test = std::str::from_utf8(&self.s[comma + 1..self.i]).unwrap_or("");
+            self.i += 1;
+            return Ok(Expr::Nbt(Box::new(Nbt::parse(path, test))));
+        }
         if self.eat("(") {
             let f = func(&name).ok_or_else(|| format!("unknown function {name}"))?;
             let mut args = Vec::new();
@@ -1358,11 +1481,16 @@ impl Parser<'_, '_> {
 pub struct Inputs {
     pub values: [f32; PARAM_COUNT],
     pub id: u32,
+    /// [`item_key`]s of the held items, for `nbt()`.
+    pub main_hand: u32,
+    pub off_hand: u32,
+    pub sleeping: bool,
+    pub flying: bool,
 }
 
 impl Inputs {
     pub fn new(id: u32) -> Self {
-        Self { values: [0.0; PARAM_COUNT], id }
+        Self { values: [0.0; PARAM_COUNT], id, main_hand: 0, off_hand: 0, sleeping: false, flying: false }
     }
 
     pub fn set(&mut self, p: Param, v: f32) {
@@ -1465,6 +1593,7 @@ fn eval(e: &Expr, inp: &Inputs, poses: &mut Poses, vars: &[f32]) -> f32 {
         Expr::Var(i) => vars.get(*i).copied().unwrap_or(0.0),
         Expr::Read(name, Field::Pose(i)) => poses.get(name)[*i],
         Expr::Read(name, Field::Visible | Field::VisibleBoxes) => b(!poses.hidden(name)),
+        Expr::Nbt(n) => b(n.eval(inp)),
         Expr::Neg(x) => -eval(x, inp, poses, vars),
         Expr::Not(x) => b(!truth(eval(x, inp, poses, vars))),
         Expr::Bin(op, l, r) => {
@@ -1624,7 +1753,7 @@ mod tests {
     fn real_pack_parses() {
         let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
         let root = PathBuf::from(root);
-        let dir = root.join("assets/minecraft/optifine/cem");
+        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.is_dir()).unwrap();
         let mut failed = 0;
         let mut total = 0;
         for e in std::fs::read_dir(&dir).unwrap().flatten() {
@@ -1891,5 +2020,29 @@ mod tests {
         assert!(ok);
         let Target::Part(name, _) = &cem.animations[0].0 else { panic!("a part target") };
         assert!(name.starts_with("cem#"), "{name}");
+    }
+}
+
+#[cfg(test)]
+mod nbt_tests {
+    use super::*;
+
+    #[test]
+    fn nbt_reads_held_items_and_sleeping() {
+        let mut i = Inputs::new(1);
+        i.main_hand = item_key(Some("minecraft:shield"));
+        i.off_hand = item_key(Some("minecraft:filled_map"));
+        let t = |path: &str, test: &str, i: &Inputs| Nbt::parse(path, test).eval(i);
+        assert!(t("SelectedItem.id", "raw:iregex:.*shield.*", &i));
+        assert!(t("SelectedItem.id", "raw:minecraft:shield", &i));
+        assert!(t("SelectedItem.id", " minecraft:shield", &i));
+        assert!(!t("SelectedItem.id", "raw:iregex:.*\\_pickaxe", &i));
+        assert!(t("equipment.offhand", "raw:iregex:.*filled_map.*", &i));
+        assert!(!t("sleeping_pos", "exists:true", &i));
+        i.sleeping = true;
+        assert!(t("SleepingX", "exists:true", &i));
+        assert!(t("abilities.flying", "0", &i));
+        assert!(!t("abilities.flying", "1", &i));
+        assert!(!t("RootVehicle.Entity.id", "raw:iregex:.*boat", &i));
     }
 }

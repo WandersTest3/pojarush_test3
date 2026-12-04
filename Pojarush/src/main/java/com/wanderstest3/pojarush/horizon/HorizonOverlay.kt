@@ -262,6 +262,7 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
                         0 -> {
                             LayoutSettings(settings, onEdit = { openEditor() }, onChange = ::apply)
                             ControlsSettings(settings, ::apply)
+                            com.wanderstest3.pojarush.ui.MenuButtonSettings(settings, ::apply)
                         }
                         1 -> MouseSettings(settings, ::apply)
                         3 -> MusicSettings()

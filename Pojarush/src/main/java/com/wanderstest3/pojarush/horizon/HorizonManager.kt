@@ -493,9 +493,10 @@ object HorizonManager {
 
     private fun download(url: String, target: File, sha1: String) {
         target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, target.name + ".part")
+        val temp = File(target.parentFile, "${target.name}.${java.util.UUID.randomUUID()}.part")
         var last: Exception? = null
-        repeat(3) {
+        repeat(5) { attempt ->
+            if (attempt > 0) Thread.sleep(1000L * attempt * attempt)
             try {
                 downloadClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
                     if (!response.isSuccessful) throw IOException("HTTP ${response.code} for $url")

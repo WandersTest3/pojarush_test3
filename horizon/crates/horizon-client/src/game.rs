@@ -101,6 +101,7 @@ mod entity_culling;
 mod events;
 mod execution_role;
 mod explosion;
+mod hand_motion;
 mod extras;
 mod falling_damage;
 mod fangs;
@@ -1972,6 +1973,8 @@ struct Game<'a> {
     /// The hands' lag behind the view (`LocalPlayer.xBob`, `yBob`); a new
     /// LocalPlayer (joining, respawning, changing dimension) starts at 0.
     sway: horizon_client::first_person::HandSway,
+    /// Punchy-style hand animations a mod asked for (`render.set-hand-animations`).
+    hand_motion: hand_motion::HandMotion,
     visible_hands: [(usize, Option<ItemStack>); 2],
     /// Whether the main and off hand's slots were set to a new stack that
     /// the hand doesn't show yet (`Game::hand_stack_replaced`).
@@ -11605,6 +11608,22 @@ impl Game<'_> {
     /// `renderPlayerHand` (`AvatarRenderer.renderHand`): the player's own
     /// `left` or right arm with its skin at pose `m`, in its rest pose
     /// turned 0.1 radians outwards.
+    /// The arm under a held item (Punchy's arm holding every item): the empty arm at rest, its
+    /// fist moved onto the item's grip (`item`, the item's pose in view space).
+    fn held_arm_pose(&self, left: bool, inverse_height: f32, item: glam::Mat4) -> glam::Mat4 {
+        let rest = horizon_client::first_person::player_arm_pose(left, inverse_height, 0.0);
+        let slim = self.player_model.as_ref().is_some_and(|m| m.slim);
+        let pivot = self
+            .res
+            .player_arm(slim, left)
+            .as_ref()
+            .map_or([if left { 5.0 } else { -5.0 }, 2.0, 0.0], |arm| {
+                [arm.pose[0], arm.pose[1], arm.pose[2]]
+            });
+        let side = if slim { 0.5 } else { 1.0 };
+        let fist = glam::Vec3::new(pivot[0] + if left { side } else { -side }, pivot[1] + 10.0, pivot[2]) / 16.0;
+        hand_motion::arm_under_item(rest, fist, item)
+    }
     fn first_person_arm(&self, left: bool, m: glam::Mat4, light: u32, out: &mut Vec<Vertex>) {
         if self.first_person_hand_hidden() {
             return;
@@ -11669,9 +11688,16 @@ impl Game<'_> {
         let view = horizon_client::camera::view_matrix(self.yaw, self.pitch);
         // The hand sway: both hands turn by a tenth of the bobs' lag.
         let [sway_x, sway_y] = self.sway.rotation(a, self.pitch, self.yaw);
+        let style = Self::mod_hand_style();
+        let motion = style.as_ref().map_or(glam::Mat4::IDENTITY, |style| {
+            let walk = self.avatar.backwards_interpolated_walk_distance(a);
+            let bob = self.avatar.interpolated_bob(a);
+            self.hand_motion.frame(style, self.yaw, self.pitch, walk, bob)
+        });
         let to_world = view.inverse()
             * glam::Mat4::from_rotation_x(sway_x.to_radians())
-            * glam::Mat4::from_rotation_y(sway_y.to_radians());
+            * glam::Mat4::from_rotation_y(sway_y.to_radians())
+            * motion;
         let eye = self.eye_position().unwrap_or_default();
         let light = self.world.light(
             eye[0].floor() as i32,
@@ -11710,7 +11736,11 @@ impl Game<'_> {
                     continue;
                 }
                 // renderPlayerArm
+                let own = style.as_ref().map_or(glam::Mat4::IDENTITY, |s| {
+                    hand_motion::hand(s, left, None, attack, inverse_height)
+                });
                 let m = to_world
+                    * own
                     * horizon_client::first_person::player_arm_pose(left, inverse_height, attack);
                 self.first_person_arm(left, m, packed, &mut out);
                 continue;
@@ -11822,8 +11852,15 @@ impl Game<'_> {
                 }
                 _ => ItemPose::Swing,
             };
-            let m = to_world
-                * horizon_client::first_person::item_pose(left, inverse_height, attack, pose);
+            let own = style.as_ref().map_or(glam::Mat4::IDENTITY, |s| {
+                hand_motion::hand(s, left, Some(&stack.item), attack, inverse_height)
+            });
+            let item_view = own * horizon_client::first_person::item_pose(left, inverse_height, attack, pose);
+            if style.as_ref().is_some_and(|s| s.arm_holds_items) && !self.own_invisible() {
+                let arm = self.held_arm_pose(left, inverse_height, item_view);
+                self.first_person_arm(left, to_world * arm, packed, &mut out);
+            }
+            let m = to_world * item_view;
             // Seeded by the player id plus the context ordinal.
             let (context, seed) = if left {
                 (
@@ -15381,6 +15418,7 @@ impl<'a> Game<'a> {
             swings_started: 0,
             heights: Default::default(),
             sway: Default::default(),
+            hand_motion: Default::default(),
             visible_hands: [(0, None), (0, None)],
             hands_replaced: [false; 2],
             clicks: Default::default(),

@@ -175,6 +175,7 @@ pub use render_bindings::horizon::mods::render::{
     HudDrag, ModelPlace, TextShape, WorldBox, WorldLine, WorldPoint, WorldPos, WorldShape,
     Zoom as ModZoom,
 };
+use render_bindings::horizon::mods::render::HandAnimations as HandAnimationsWit;
 /// Shapes in the world one mod may draw per list (`render.set-world-shapes`).
 pub const MAX_WORLD_SHAPES: usize = 8192;
 /// How far `game.entities` reaches.
@@ -213,6 +214,27 @@ pub static PLAYER_SKIN: Mutex<PlayerSkin> = Mutex::new(PlayerSkin {
     pixels: None,
     first_person_body: false,
     first_person_hand_hidden: false,
+});
+
+/// First-person hand animations a mod asked for (`render.set-hand-animations`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HandAnimations {
+    pub enabled: bool,
+    pub arm_holds_items: bool,
+    pub sway: f32,
+    pub bob: f32,
+    pub breathe: f32,
+    pub swing: f32,
+    pub equip: f32,
+}
+pub static HAND_ANIMATIONS: Mutex<HandAnimations> = Mutex::new(HandAnimations {
+    enabled: false,
+    arm_holds_items: false,
+    sway: 0.0,
+    bob: 0.0,
+    breathe: 0.0,
+    swing: 0.0,
+    equip: 0.0,
 });
 
 /// Models one mod may have at once.
@@ -2273,6 +2295,20 @@ impl render::Host for State {
     fn set_first_person_hand_hidden(&mut self, hidden: bool) {
         if let Ok(mut p) = PLAYER_SKIN.lock() {
             p.first_person_hand_hidden = hidden;
+        }
+    }
+    fn set_hand_animations(&mut self, a: HandAnimationsWit) {
+        let k = |v: f32| if v.is_finite() { v.clamp(0.0, 2.0) } else { 0.0 };
+        if let Ok(mut h) = HAND_ANIMATIONS.lock() {
+            *h = HandAnimations {
+                enabled: a.enabled,
+                arm_holds_items: a.arm_holds_items,
+                sway: k(a.sway),
+                bob: k(a.bob),
+                breathe: k(a.breathe),
+                swing: k(a.swing),
+                equip: k(a.equip),
+            };
         }
     }
     fn player_skin_slim(&mut self) -> bool {

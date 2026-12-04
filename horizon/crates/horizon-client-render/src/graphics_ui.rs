@@ -179,7 +179,7 @@ pub fn rows(level: Level) -> Vec<Row> {
             h(
                 H::SkinTransparency,
                 None,
-                "Keeps skin transparency, as animated eyes need. Rejoin to apply.",
+                "Keeps skin transparency, as animated eyes need. Restart to apply.",
             ),
             h(
                 H::ChunkUpdates,

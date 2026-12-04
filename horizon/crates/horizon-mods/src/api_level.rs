@@ -7,13 +7,13 @@
 //! version's level so the launcher can tell before it installs.
 
 /// The newest level this Horizon serves.
-pub const LEVEL: u32 = 17;
+pub const LEVEL: u32 = 18;
 
 /// Every function the game offers mods, as `interface.function`, with its
 /// level. Level 0 is the contract of Horizon 0.2.67 to 0.2.69. A new
 /// function takes the next level and raises [`LEVEL`] (the `api_reference`
 /// test fails until it is listed here).
-pub const FUNCTIONS: [(&str, u32); 92] = [
+pub const FUNCTIONS: [(&str, u32); 93] = [
     ("log.write", 0),
     ("game.get-player", 0),
     ("game.get-clock", 0),
@@ -106,6 +106,7 @@ pub const FUNCTIONS: [(&str, u32); 92] = [
     ("input.swap-hands", 16),
     ("render.set-first-person-body", 17),
     ("render.set-first-person-hand-hidden", 17),
+    ("render.set-hand-animations", 18),
 ];
 
 /// What the game's program carries so the launcher can read its level

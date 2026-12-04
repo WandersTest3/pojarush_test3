@@ -1747,6 +1747,9 @@ fn cem_inputs(m: &Mob, s: &anim::State, rule_index: usize) -> super::cem::Inputs
     i.flag(P::IsSwingingRightArm, swinging && m.extra.swing_right_arm.unwrap_or(!left));
     i.flag(P::IsSwingingLeftArm, swinging && !m.extra.swing_right_arm.unwrap_or(!left));
     i.set(P::FluidDepth, m.fluids.water.max(m.fluids.lava) as f32);
+    i.main_hand = super::cem::item_key(m.extra.main_hand.as_deref());
+    i.off_hand = super::cem::item_key(m.extra.off_hand.as_deref());
+    i.sleeping = m.extra.avatar_pose == crate::pose::Pose::Sleeping;
     i
 }
 

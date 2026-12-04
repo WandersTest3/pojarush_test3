@@ -12,6 +12,8 @@ use std::{
 pub const FILE: &str = "horizon-mods.txt";
 /// The folder holding `.hmod` files, beside `options.txt`.
 pub const DIR: &str = "horizon-mods";
+/// The problem shown for a mod this build of the game does not include.
+pub const NOT_BUILT: &str = "Not part of this build";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModList {
