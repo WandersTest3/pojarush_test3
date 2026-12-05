@@ -11622,7 +11622,22 @@ impl Game<'_> {
             });
         let side = if slim { 0.5 } else { 1.0 };
         let fist = glam::Vec3::new(pivot[0] + if left { side } else { -side }, pivot[1] + 10.0, pivot[2]) / 16.0;
-        hand_motion::arm_under_item(rest, fist, item)
+        let size = Self::mod_hand_size();
+        hand_motion::arm_under_item(rest * hand_motion::about(fist, size), fist, item)
+    }
+    /// The shoulder of the player model's arm in blocks, the point the arm shrinks about.
+    fn arm_shoulder(&self, left: bool) -> glam::Vec3 {
+        let slim = self.player_model.as_ref().is_some_and(|m| m.slim);
+        let pivot = self
+            .res
+            .player_arm(slim, left)
+            .as_ref()
+            .map_or([if left { 5.0 } else { -5.0 }, 2.0, 0.0], |arm| [arm.pose[0], arm.pose[1], arm.pose[2]]);
+        glam::Vec3::from(pivot) / 16.0
+    }
+    /// The first-person arm at `m` in the size a mod asked for.
+    fn sized_arm(&self, left: bool, m: glam::Mat4) -> glam::Mat4 {
+        m * hand_motion::about(self.arm_shoulder(left), Self::mod_hand_size())
     }
     /// Where the held item sits on the forward arm (`ItemInHandLayer`: `PlayerModel.translateToHand`
     /// with the arm reaching forward, then the hand offset), under `held_root`.
@@ -11757,12 +11772,13 @@ impl Game<'_> {
                 });
                 if style.as_ref().is_some_and(|s| s.arm_holds_items) {
                     let root = to_world * own * hand_motion::held_root(inverse_height);
-                    self.posed_arm(left, root, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
+                    self.posed_arm(left, self.sized_arm(left, root), hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
                     continue;
                 }
                 let m = to_world
                     * own
                     * horizon_client::first_person::player_arm_pose(left, inverse_height, attack);
+                let m = if style.is_some() { self.sized_arm(left, m) } else { m };
                 self.first_person_arm(left, m, packed, &mut out);
                 continue;
             };
@@ -11882,10 +11898,20 @@ impl Game<'_> {
             let forward = holds && matches!(pose, ItemPose::Swing);
             let item_view = if forward {
                 let root = own * hand_motion::held_root(inverse_height);
+                let size = Self::mod_hand_size();
                 if !self.own_invisible() {
-                    self.posed_arm(left, to_world * root, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
+                    self.posed_arm(
+                        left,
+                        self.sized_arm(left, to_world * root),
+                        hand_motion::HELD_ARM_PITCH,
+                        0.0,
+                        packed,
+                        &mut out,
+                    );
                 }
-                root * self.held_hand(left)
+                root * hand_motion::about(self.arm_shoulder(left), size)
+                    * self.held_hand(left)
+                    * glam::Mat4::from_scale(glam::Vec3::splat(1.0 / size))
             } else {
                 own * horizon_client::first_person::item_pose(left, inverse_height, attack, pose)
             };
@@ -11913,6 +11939,12 @@ impl Game<'_> {
                 )
             };
             let state = self.resolve_item(&stack, context, Some(&owner), seed);
+            let m = if forward && state.uses_block_light() {
+                m * glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.03, -0.02))
+                    * glam::Mat4::from_scale(glam::Vec3::splat(1.45))
+            } else {
+                m
+            };
             let light = self.world.light(
                 eye[0].floor() as i32,
                 eye[1].floor() as i32,

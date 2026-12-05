@@ -705,6 +705,7 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `set-first-person-body` | `func(on: bool)` | Draws the local player's own body in first person: its head and hat (and anything worn on the head) are left out and the body moves back so it does not cover the camera. Custom entity models (`player.jem`) and the parts hidden with `hide-player-parts` apply to it. |
 | `set-first-person-hand-hidden` | `func(hidden: bool)` | Leaves out the vanilla first-person arm (the held items still draw), for a mod that shows the arms of the body instead. |
 | `set-hand-animations` | `func(animations: hand-animations)` | Animates the first-person hands (API level 18). The game keeps the last call's values; `enabled: false` gives vanilla's hands back. |
+| `set-hand-size` | `func(scale: f32)` | Sizes the first-person arms (API level 19): 1 is the normal size, from 0.25 to 2. The game keeps the last call's value. |
 | `player-skin-slim` | `func() -> bool` | Whether the local player's skin has slim (3 pixel) arms. |
 | `player-skin` | `func() -> option<list<u8>>` | The local player's skin as drawn: 64x64 RGBA, row by row; none before a world is open. |
 | `set-player-cape` | `func(texture: string) -> result<_, string>` | Gives the local player this cape, a 64x32 PNG in the mod's `models/` (also drawn on its elytra), in place of its account's; empty gives the account's back. |

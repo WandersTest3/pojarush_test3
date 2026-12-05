@@ -714,6 +714,9 @@ interface render {
     /// Animates the first-person hands (API level 18). The game keeps the
     /// last call's values; `enabled: false` gives vanilla's hands back.
     set-hand-animations: func(animations: hand-animations);
+    /// Sizes the first-person arms (API level 19): 1 is the normal size,
+    /// from 0.25 to 2. The game keeps the last call's value.
+    set-hand-size: func(scale: f32);
     /// Whether the local player's skin has slim (3 pixel) arms.
     player-skin-slim: func() -> bool;
     /// The local player's skin as drawn: 64x64 RGBA, row by row; none before a

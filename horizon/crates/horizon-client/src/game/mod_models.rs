@@ -290,6 +290,15 @@ impl Game<'_> {
     pub(super) fn mod_first_person() -> (bool, bool) {
         (false, false)
     }
+    /// The size of the first-person arms a mod asked for (`render.set-hand-size`).
+    #[cfg(feature = "mods")]
+    pub(super) fn mod_hand_size() -> f32 {
+        horizon_mods::HAND_SIZE.lock().map_or(1.0, |h| *h)
+    }
+    #[cfg(not(feature = "mods"))]
+    pub(super) fn mod_hand_size() -> f32 {
+        1.0
+    }
     /// The Punchy-style hand animations a mod asked for (`render.set-hand-animations`).
     #[cfg(feature = "mods")]
     pub(super) fn mod_hand_style() -> Option<super::hand_motion::HandStyle> {

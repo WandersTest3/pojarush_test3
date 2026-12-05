@@ -77,35 +77,63 @@ fn swing_of(item: Option<&str>) -> Swing {
     }
 }
 
+fn ease(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// A swing's progress (`attack` 0 to 1): a pull back by `wind` (0 to 1), a fast strike to 1 and
+/// a slower return to 0.
+fn strike(attack: f32, wind: f32) -> f32 {
+    if attack < 0.22 {
+        -wind * ease(attack / 0.22)
+    } else if attack < 0.5 {
+        -wind + (1.0 + wind) * ease((attack - 0.22) / 0.28)
+    } else {
+        1.0 - ease((attack - 0.5) / 0.5)
+    }
+}
+
 /// A hand's own motion around its grip (`left` the hand on the left arm): the swing of the
 /// held item (`attack` 0 to 1) and the turn while switching items (`lowered` 0 to 1).
 pub(super) fn hand(style: &HandStyle, left: bool, item: Option<&str>, attack: f32, lowered: f32) -> Mat4 {
-    use std::f32::consts::PI;
     let f = if left { -1.0 } else { 1.0 };
     let grip = Vec3::new(f * 0.31, -0.34 - HELD_DROP, -0.62);
     let k = style.swing;
-    let s = (attack * PI).sin();
-    let root = (attack.sqrt() * PI).sin();
     let swing = match swing_of(item) {
         Swing::Slash => {
-            Mat4::from_translation(Vec3::new(f * -0.06 * s, 0.04 * s, -0.04 * s) * k)
-                * Mat4::from_rotation_y((f * s * -28.0 * k).to_radians())
-                * Mat4::from_rotation_z((f * s * 18.0 * k).to_radians())
+            let w = strike(attack, 0.45);
+            Mat4::from_translation(Vec3::new(f * -0.12 * w, -0.05 * w, -0.14 * w) * k)
+                * Mat4::from_rotation_y((f * -16.0 * w * k).to_radians())
+                * Mat4::from_rotation_z((f * 32.0 * w * k).to_radians())
+                * Mat4::from_rotation_x((-36.0 * w * k).to_radians())
         }
         Swing::Chop => {
-            let lift = (attack * 2.0 * PI).sin().max(0.0) * 18.0;
-            Mat4::from_translation(Vec3::new(0.0, 0.0, -0.06 * root * k))
-                * Mat4::from_rotation_x(((lift - s * 32.0) * k).to_radians())
+            let w = strike(attack, 0.7);
+            Mat4::from_translation(Vec3::new(f * -0.03 * w, -0.08 * w, -0.12 * w) * k)
+                * Mat4::from_rotation_z((f * 8.0 * w * k).to_radians())
+                * Mat4::from_rotation_x((-52.0 * w * k).to_radians())
         }
         Swing::Punch => {
-            Mat4::from_translation(Vec3::new(f * -0.03 * root, 0.02 * root, -0.16 * root) * k)
-                * Mat4::from_rotation_x((-s * 10.0 * k).to_radians())
+            let w = strike(attack, 0.3);
+            Mat4::from_translation(Vec3::new(f * -0.04 * w, 0.03 * w, -0.3 * w) * k)
+                * Mat4::from_rotation_z((f * 8.0 * w * k).to_radians())
+                * Mat4::from_rotation_x((-8.0 * w * k).to_radians())
         }
-        Swing::Push => Mat4::from_rotation_x((-s * 14.0 * k).to_radians()),
+        Swing::Push => {
+            let w = strike(attack, 0.35);
+            Mat4::from_translation(Vec3::new(f * -0.02 * w, -0.04 * w, -0.14 * w) * k)
+                * Mat4::from_rotation_x((-22.0 * w * k).to_radians())
+        }
     };
     let e = lowered.clamp(0.0, 1.0) * style.equip;
     let equip = Mat4::from_rotation_x((-e * 35.0).to_radians()) * Mat4::from_rotation_z((f * e * 15.0).to_radians());
     Mat4::from_translation(grip) * swing * equip * Mat4::from_translation(-grip)
+}
+
+/// A scale of `k` about `pivot` (in blocks), as the arm shrinks about its shoulder.
+pub(super) fn about(pivot: Vec3, k: f32) -> Mat4 {
+    Mat4::from_translation(pivot) * Mat4::from_scale(Vec3::splat(k)) * Mat4::from_translation(-pivot)
 }
 
 /// How far below the shoulders the forward arms are drawn, in blocks.
@@ -164,6 +192,23 @@ mod tests {
         assert!(fist.z < -0.5 && fist.z > -0.8, "{fist}");
         let left = (root * held_hand(true, Vec3::new(5.0, 2.0, 0.0))).transform_point3(Vec3::ZERO);
         assert!((left.x + fist.x).abs() < 1e-5 && (left.y - fist.y).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_swing_pulls_back_strikes_and_returns() {
+        assert_eq!(strike(0.0, 0.5), 0.0);
+        assert!(strike(0.15, 0.5) < -0.1);
+        assert!((strike(0.5, 0.5) - 1.0).abs() < 1e-5);
+        assert!(strike(0.75, 0.5) > 0.0 && strike(0.75, 0.5) < 1.0);
+        assert!(strike(1.0, 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn shrinking_keeps_the_pivot() {
+        let pivot = Vec3::new(0.3, 0.1, -0.2);
+        let m = about(pivot, 0.75);
+        assert!(m.transform_point3(pivot).abs_diff_eq(pivot, 1e-6));
+        assert!(m.transform_point3(pivot + Vec3::Y).abs_diff_eq(pivot + Vec3::Y * 0.75, 1e-6));
     }
 
     #[test]

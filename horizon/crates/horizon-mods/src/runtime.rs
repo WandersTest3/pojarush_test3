@@ -227,6 +227,8 @@ pub struct HandAnimations {
     pub swing: f32,
     pub equip: f32,
 }
+/// The first-person arms' size a mod asked for (`render.set-hand-size`), 1 by default.
+pub static HAND_SIZE: Mutex<f32> = Mutex::new(1.0);
 pub static HAND_ANIMATIONS: Mutex<HandAnimations> = Mutex::new(HandAnimations {
     enabled: false,
     arm_holds_items: false,
@@ -2311,6 +2313,11 @@ impl render::Host for State {
                 swing: k(a.swing),
                 equip: k(a.equip),
             };
+        }
+    }
+    fn set_hand_size(&mut self, scale: f32) {
+        if let Ok(mut h) = HAND_SIZE.lock() {
+            *h = if scale.is_finite() { scale.clamp(0.25, 2.0) } else { 1.0 };
         }
     }
     fn player_skin_slim(&mut self) -> bool {

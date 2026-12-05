@@ -7,7 +7,7 @@ use horizon_mod_sdk::{
 };
 
 const KEY: &str = "toggle";
-const FILE: &str = "pojarush_punchy.txt";
+const FILE: &str = "pojarush_punshi.txt";
 const ENABLED: u32 = 0;
 const ARM: u32 = 1;
 const FIRST_SLIDER: u32 = 2;
@@ -17,14 +17,19 @@ const STEPS: u32 = 40;
 struct Slider {
     key: &'static str,
     label: [&'static str; 3],
+    default: f32,
+    min: f32,
+    max: f32,
 }
 
+const EQUIP: f32 = 2.0;
+
 const SLIDERS: [Slider; 5] = [
-    Slider { key: "sway", label: ["Turn sway", "Balanço ao virar", "Balanço ao rodar"] },
-    Slider { key: "bob", label: ["Walk bob", "Balanço ao andar", "Balanço ao andar"] },
-    Slider { key: "breathe", label: ["Breathing", "Respiração", "Respiração"] },
-    Slider { key: "swing", label: ["Swings", "Golpes", "Golpes"] },
-    Slider { key: "equip", label: ["Item switch", "Troca de item", "Troca de item"] },
+    Slider { key: "sway", label: ["Turn sway", "Balanço ao virar", "Balanço ao rodar"], default: 0.5, min: 0.0, max: 1.0 },
+    Slider { key: "bob", label: ["Walk bob", "Balanço ao andar", "Balanço ao andar"], default: 0.75, min: 0.0, max: 1.0 },
+    Slider { key: "breathe", label: ["Breathing", "Respiração", "Respiração"], default: 1.0, min: 0.0, max: 2.0 },
+    Slider { key: "swing", label: ["Swings", "Golpes", "Golpes"], default: 1.5, min: 0.0, max: 2.0 },
+    Slider { key: "size", label: ["Arm size", "Tamanho dos braços", "Tamanho dos braços"], default: 0.75, min: 0.25, max: 1.5 },
 ];
 
 const TEXT: [[&str; 5]; 3] = [
@@ -50,7 +55,7 @@ struct Punchy {
 
 impl Punchy {
     fn defaults() -> Self {
-        Self { enabled: true, arm: true, values: [1.0; 5] }
+        Self { enabled: true, arm: true, values: SLIDERS.map(|s| s.default) }
     }
 
     fn load() -> Self {
@@ -63,7 +68,7 @@ impl Punchy {
         p.arm = get("arm").is_none_or(|v| v == "1");
         for (i, s) in SLIDERS.iter().enumerate() {
             if let Some(v) = get(s.key).and_then(|v| v.parse::<f32>().ok()) {
-                p.values[i] = v.clamp(0.0, 2.0);
+                p.values[i] = v.clamp(s.min, s.max);
             }
         }
         p
@@ -78,7 +83,8 @@ impl Punchy {
     }
 
     fn apply(&self) {
-        let [sway, bob, breathe, swing, equip] = self.values;
+        let [sway, bob, breathe, swing, size] = self.values;
+        render::set_hand_size(size);
         render::set_hand_animations(HandAnimations {
             enabled: self.enabled,
             arm_holds_items: self.arm,
@@ -86,12 +92,22 @@ impl Punchy {
             bob,
             breathe,
             swing,
-            equip,
+            equip: EQUIP,
         });
     }
 
     fn slider_label(&self, i: usize) -> String {
         format!("{}: {}%", SLIDERS[i].label[lang()], (self.values[i] * 100.0).round() as u32)
+    }
+
+    fn position(i: usize, value: f32) -> u32 {
+        let s = &SLIDERS[i];
+        ((value - s.min) / (s.max - s.min) * STEPS as f32).round() as u32
+    }
+
+    fn value(i: usize, row: u32) -> f32 {
+        let s = &SLIDERS[i];
+        s.min + row.min(STEPS) as f32 / STEPS as f32 * (s.max - s.min)
     }
 
     fn page(&self) {
@@ -106,7 +122,7 @@ impl Punchy {
                 id: FIRST_SLIDER + i as u32,
                 label: self.slider_label(i),
                 steps: STEPS,
-                position: (self.values[i] / 2.0 * STEPS as f32).round() as u32,
+                position: Self::position(i, self.values[i]),
             }));
         }
         widgets.push(Widget::Button(ButtonWidget { id: RESET, label: t[2].into() }));
@@ -144,7 +160,7 @@ impl Mod for Punchy {
             RESET => *self = Self::defaults(),
             _ if (FIRST_SLIDER..FIRST_SLIDER + SLIDERS.len() as u32).contains(&id) => {
                 let i = (id - FIRST_SLIDER) as usize;
-                self.values[i] = if reset { 1.0 } else { row.min(STEPS) as f32 / STEPS as f32 * 2.0 };
+                self.values[i] = if reset { SLIDERS[i].default } else { Self::value(i, row) };
                 self.save();
                 self.apply();
                 if reset {
