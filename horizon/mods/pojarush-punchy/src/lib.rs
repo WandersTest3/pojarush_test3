@@ -119,7 +119,7 @@ impl Punchy {
 
 impl Mod for Punchy {
     fn init() -> Result<(Self, Registration), String> {
-        input::register_key(KEY, "PR Punchy", "key.keyboard.f8")?;
+        input::register_key(KEY, "PR Punshi", "key.keyboard.f8")?;
         let p = Self::load();
         p.apply();
         p.page();

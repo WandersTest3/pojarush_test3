@@ -1,7 +1,7 @@
 id = "pojarush_punchy"
-name = "PR Punchy"
-version = "1.0.1"
-description = "First person animations in the style of Punchy: the hands sway when you turn, bob as you walk and breathe while you stand, swords slash, tools chop, the empty hand punches, switching items lowers and turns the hand, and the arm holds every item. Every animation has a strength in the settings. F8 turns it on or off."
+name = "PR Punshi"
+version = "1.0.2"
+description = "First person animations inspired by Java first-person animation mods: the hands sway when you turn, bob as you walk and breathe while you stand, swords slash, tools chop, the empty hand punches, switching items lowers and turns the hand, and the arm holds every item. Every animation has a strength in the settings. F8 turns it on or off."
 authors = ["Wanders_Test3"]
 api = "0.1"
 side = "client"
@@ -17,9 +17,9 @@ sources = "https://github.com/WandersTest3/Pojarush_Test3/tree/main/horizon/mods
 issues = "https://github.com/WandersTest3/Pojarush_Test3/issues"
 
 [translations.pt_br]
-name = "PR Punchy"
-description = "Animações em primeira pessoa no estilo do Punchy: as mãos balançam ao virar, acompanham a caminhada e respiram parado, espadas cortam, ferramentas golpeiam, a mão vazia dá soco, trocar de item abaixa e gira a mão, e o braço segura todos os itens. Cada animação tem intensidade nas configurações. F8 liga ou desliga."
+name = "PR Punshi"
+description = "Animações em primeira pessoa inspiradas em mods de animação em primeira pessoa do Java: as mãos balançam ao virar, acompanham a caminhada e respiram parado, espadas cortam, ferramentas golpeiam, a mão vazia dá soco, trocar de item abaixa e gira a mão, e o braço segura todos os itens. Cada animação tem intensidade nas configurações. F8 liga ou desliga."
 
 [translations.pt_pt]
-name = "PR Punchy"
-description = "Animações na primeira pessoa ao estilo do Punchy: as mãos balançam ao rodar, acompanham a caminhada e respiram paradas, as espadas cortam, as ferramentas golpeiam, a mão vazia dá murro, trocar de item baixa e roda a mão, e o braço segura todos os itens. Cada animação tem intensidade nas definições. F8 liga ou desliga."
+name = "PR Punshi"
+description = "Animações na primeira pessoa inspiradas em mods de animação na primeira pessoa do Java: as mãos balançam ao rodar, acompanham a caminhada e respiram paradas, as espadas cortam, as ferramentas golpeiam, a mão vazia dá murro, trocar de item baixa e roda a mão, e o braço segura todos os itens. Cada animação tem intensidade nas definições. F8 liga ou desliga."
