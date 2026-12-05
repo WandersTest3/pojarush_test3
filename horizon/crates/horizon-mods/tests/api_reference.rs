@@ -293,7 +293,7 @@ fn every_capability_with_an_interface_is_in_the_contract() {
     let package = resolve.push_file(root().join(WIT)).unwrap();
     let interfaces = &resolve.packages[package].interfaces;
     for c in Capability::ALL {
-        if c != Capability::Registries {
+        if !matches!(c, Capability::Registries | Capability::Worldgen) {
             assert!(
                 interfaces.contains_key(c.interface()),
                 "capability {c} grants `{}`, missing from {WIT}",

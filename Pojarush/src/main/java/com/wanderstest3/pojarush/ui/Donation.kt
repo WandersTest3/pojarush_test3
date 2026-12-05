@@ -128,29 +128,40 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
         }
     }
 
-    if (buttonVisible && step == null) {
-        val hop = remember { androidx.compose.animation.core.Animatable(0f) }
-        LaunchedEffect(Unit) {
-            while (true) {
-                delay(20_000)
-                hop.animateTo(-9f, androidx.compose.animation.core.tween(150))
-                hop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f))
+    val version = "v" + com.wanderstest3.pojarush.BuildConfig.VERSION_NAME.substringBefore('-')
+    Row(
+        modifier = buttonModifier.padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(version, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.Transparent)
+        Box(Modifier.size(36.dp)) {
+            if (buttonVisible && step == null) {
+                val hop = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        delay(20_000)
+                        hop.animateTo(-9f, androidx.compose.animation.core.tween(150))
+                        hop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f))
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer { translationY = hop.value * density }
+                        .size(36.dp)
+                        .liquidGlass(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            automatic = false
+                            step = DonationStep.Prompt
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("$", color = if (hop.isRunning || hop.value != 0f) Color(0xFFFFC83D) else Color(0xFF58D68D), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                }
             }
         }
-        Box(
-            modifier = buttonModifier.padding(top = 4.dp)
-                .graphicsLayer { translationY = hop.value * density }
-                .size(36.dp)
-                .liquidGlass(RoundedCornerShape(12.dp))
-                .clip(RoundedCornerShape(12.dp))
-                .clickable {
-                    automatic = false
-                    step = DonationStep.Prompt
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Text("$", color = if (hop.isRunning || hop.value != 0f) Color(0xFFFFC83D) else Color(0xFF58D68D), fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        }
+        Text(version, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
     }
 
     val current = step ?: return

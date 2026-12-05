@@ -197,6 +197,15 @@ radius. `kernel_size` 0 is none.
     "top": "carve", "bottom": "none", "rigid_junctions": true, "inflate": true } }
 ```
 
+A mod with capability `worldgen` (API level 20, alongside `registries`) may also replace vanilla's world generation
+files: `data/minecraft/worldgen/` (noise settings, density functions, noises, biomes, features, carvers, material
+rules, structures), `data/minecraft/dimension/` and `data/minecraft/dimension_type/`. Its worldgen files of every kind,
+vanilla's or its own, join the generator's bundles (a file for a vanilla id takes that entry's place); its level stems
+and dimension types become a data pack of the mod's own (`mod-datapacks/datapacks/<id>/` in the resource root) under
+each world's data packs, which still win. Biome files in any namespace join the game's biome table after vanilla's,
+so a mod's biomes have their colours and the generator keeps them. Without `worldgen`, a mod's terrain and biome
+files stay out of the generator, as before. New dimensions besides the three vanilla ones are not supported.
+
 ## Native mods
 
 Behaviour that needs code (a new key, a HUD, a tool that changes how mining works) is a native mod. It is a bundle of

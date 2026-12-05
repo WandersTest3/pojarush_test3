@@ -117,7 +117,7 @@ impl WorldRequest {
             level.position = None;
         }
         let dim = Dim::from_id(&level.dimension);
-        let shapes = level_shapes(&save_root, res.biomes());
+        let shapes = level_shapes(&save_root, &options.resources, res.biomes());
         let shape = shapes.get(dim.id());
         let (mut streaming, save, locator) = make_streaming(
             res, pack, options, settings, &save_root, dim, shape, level.seed,
@@ -323,18 +323,43 @@ pub(super) fn preload_server_loot(resources: &std::path::Path) {
     }
 }
 
-/// The worldgen entries of the world's enabled data packs, logging what
-/// the generator leaves out of them.
+/// The content mods' data packs (capability `worldgen`'s level stems and
+/// dimension types) in the resource root, `mod/<mod>`.
+fn mod_packs(resources: &std::path::Path) -> Vec<horizon_client::datapack::DataPack> {
+    let mut packs =
+        horizon_client::datapack::discover(&resources.join(horizon_client::mod_content::MOD_PACKS));
+    for p in &mut packs {
+        p.id = format!("mod/{}", p.id.trim_start_matches("file/"));
+    }
+    packs
+}
+
+/// The packs a world's generator reads, lowest first: the mods' packs, then
+/// the world's enabled data packs.
+fn world_packs(
+    world_root: &std::path::Path,
+    resources: &std::path::Path,
+) -> Vec<horizon_client::datapack::DataPack> {
+    let mut packs = horizon_client::datapack::discover(world_root);
+    let enabled = horizon_client::datapack::enabled_ids(world_root, &packs);
+    let mut out = mod_packs(resources);
+    for id in enabled {
+        if let Some(i) = packs.iter().position(|p| p.id == id) {
+            out.push(packs.swap_remove(i));
+        }
+    }
+    out
+}
+
+/// The worldgen entries of the mods' and the world's enabled data packs,
+/// logging what the generator leaves out of them.
 fn world_worldgen_overrides(
     world_root: &std::path::Path,
+    resources: &std::path::Path,
     biomes: &horizon_client::biome::Biomes,
 ) -> horizon_world::worldgen::overrides::WorldgenOverrides {
-    let packs = horizon_client::datapack::discover(world_root);
-    let enabled = horizon_client::datapack::enabled_ids(world_root, &packs);
-    let enabled: Vec<_> = enabled
-        .iter()
-        .filter_map(|id| packs.iter().find(|p| &p.id == id))
-        .collect();
+    let packs = world_packs(world_root, resources);
+    let enabled: Vec<_> = packs.iter().collect();
     let (overrides, warnings) =
         horizon_client::datapack::worldgen_overrides(&enabled, |b| biomes.contains(b));
     for warning in warnings {
@@ -348,15 +373,12 @@ fn world_worldgen_overrides(
 /// vanilla shape, with a warning.
 pub(super) fn level_shapes(
     world_root: &std::path::Path,
+    resources: &std::path::Path,
     biomes: &horizon_client::biome::Biomes,
 ) -> horizon_client::chunk::LevelShapes {
     use horizon_client::chunk::{LevelShape, LevelShapes};
-    let packs = horizon_client::datapack::discover(world_root);
-    let enabled = horizon_client::datapack::enabled_ids(world_root, &packs);
-    let enabled: Vec<_> = enabled
-        .iter()
-        .filter_map(|id| packs.iter().find(|p| &p.id == id))
-        .collect();
+    let packs = world_packs(world_root, resources);
+    let enabled: Vec<_> = packs.iter().collect();
     let mut shapes = LevelShapes::VANILLA;
     if enabled.is_empty() {
         return shapes;
@@ -437,7 +459,7 @@ pub(super) fn make_streaming(
         let structures =
             horizon_client::save::WorldGen::read(world_root).is_none_or(|w| w.structures);
         let preset = horizon_client::save::WorldGen::preset(world_root);
-        let overrides = world_worldgen_overrides(world_root, res.biomes());
+        let overrides = world_worldgen_overrides(world_root, &options.resources, res.biomes());
         let inner = Arc::new(VanillaTerrain::for_world_with(&options.resources.join("worldgen"), &overrides, pack.assets.registry, res.biomes(), seed, preset, dim.id(), structures).map_err(|e| {
                 if overrides.is_empty() {
                     format!("{e}\nPrepare the worldgen bundle with the launcher, or: horizon-prepare --prepare")

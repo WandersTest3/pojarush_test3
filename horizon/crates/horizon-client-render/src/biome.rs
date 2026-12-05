@@ -276,21 +276,41 @@ impl Biomes {
             dry: colormap(root, "dry_foliage")?,
         };
         let mut list = Vec::new();
-        let mut names: Vec<_> = fs::read_dir(root.join("data/minecraft/worldgen/biome"))?
+        let biome_files = |namespace: &str| -> Vec<std::path::PathBuf> {
+            let mut names: Vec<_> = fs::read_dir(root.join(format!("data/{namespace}/worldgen/biome")))
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|e| e == "json"))
+                .collect();
+            names.sort();
+            names
+        };
+        // Vanilla's biomes first, keeping their ids; then the content mods'
+        // (capability `worldgen`), by namespace.
+        fs::read_dir(root.join("data/minecraft/worldgen/biome"))?;
+        let mut namespaces: Vec<String> = fs::read_dir(root.join("data"))
+            .into_iter()
+            .flatten()
             .filter_map(|e| e.ok())
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "json"))
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| n != "minecraft")
             .collect();
-        names.sort();
-        for path in names {
-            let name = format!(
-                "minecraft:{}",
-                path.file_stem()
-                    .and_then(|s| s.to_str())
-                    .ok_or("bad biome")?
-            );
-            let v: Value = serde_json::from_slice(&fs::read(&path)?)?;
-            list.push(BiomeInfo::from_json(name, &v, &maps));
+        namespaces.sort();
+        for namespace in std::iter::once("minecraft".to_owned()).chain(namespaces) {
+            for path in biome_files(&namespace) {
+                let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                let Ok(v) = serde_json::from_slice::<Value>(&fs::read(&path)?) else {
+                    if namespace == "minecraft" {
+                        return Err(format!("bad biome {}", path.display()).into());
+                    }
+                    continue;
+                };
+                list.push(BiomeInfo::from_json(format!("{namespace}:{stem}"), &v, &maps));
+            }
         }
         let index = list
             .iter()

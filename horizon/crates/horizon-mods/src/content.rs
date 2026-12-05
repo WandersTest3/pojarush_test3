@@ -17,6 +17,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The vanilla data folders a mod with capability `worldgen` may replace files in.
+pub const WORLDGEN_FOLDERS: [&str; 3] = ["worldgen/", "dimension/", "dimension_type/"];
+
 /// Content files per mod, bytes per file and bytes per mod.
 pub const MAX_FILES: usize = 65_536;
 pub const MAX_FILE: u64 = 16 << 20;
@@ -433,6 +436,9 @@ pub struct Content {
     pub menu_types: Vec<MenuType>,
     /// The namespaces it owns: the mod id, then the manifest's `namespaces`.
     pub namespaces: Vec<String>,
+    /// Capability `worldgen`: its terrain, biome and dimension files reach
+    /// the world generator, vanilla's replaced.
+    pub worldgen: bool,
 }
 
 /// Reads a mod's content files ([`Content::reader`]).
@@ -523,6 +529,7 @@ impl Content {
             entity_types: Vec::new(),
             menu_types: Vec::new(),
             namespaces: manifest.owned_namespaces().map(str::to_owned).collect(),
+            worldgen: manifest.capabilities.contains(&Capability::Worldgen),
         };
         content.check(manifest)?;
         Ok(content)
@@ -580,10 +587,16 @@ impl Content {
             // Vanilla's own files stay vanilla's; a mod may only add to its
             // tags, and to the convention tags mods share.
             let shared = matches!(namespace, "minecraft" | "c");
-            let allowed = owned || (top == "data" && shared && rest.starts_with("tags/"));
+            // Capability `worldgen`: vanilla's world generation, replaced.
+            let worldgen = manifest.capabilities.contains(&Capability::Worldgen)
+                && top == "data"
+                && namespace == "minecraft"
+                && WORLDGEN_FOLDERS.iter().any(|f| rest.starts_with(f));
+            let allowed =
+                owned || worldgen || (top == "data" && shared && rest.starts_with("tags/"));
             if !allowed {
                 return Err(format!(
-                    "{name}: a mod adds files in its own namespaces ({top}/{id}/ and those listed in namespaces) or to vanilla and convention (c) tags"
+                    "{name}: a mod adds files in its own namespaces ({top}/{id}/ and those listed in namespaces) or to vanilla and convention (c) tags; with capability worldgen also to data/minecraft/worldgen/, dimension/ and dimension_type/"
                 ));
             }
             if !own && top == "data" && rest.starts_with("horizon/") {
@@ -1000,6 +1013,23 @@ capabilities = ["registries"]
         let content = package.and_then(|p| Content::read(&path, &p.manifest));
         std::fs::remove_dir_all(&dir).unwrap();
         content
+    }
+
+    #[test]
+    fn only_capability_worldgen_replaces_vanilla_world_generation() {
+        let files: &[(&str, &[u8])] = &[
+            ("data/minecraft/worldgen/noise_settings/overworld.json", b"{}"),
+            ("data/minecraft/dimension/overworld.json", b"{}"),
+            ("data/ruby/worldgen/biome/ruby_fields.json", b"{}"),
+        ];
+        let err = hmod("no-worldgen", MANIFEST_TEXT, files).err().unwrap();
+        assert!(err.contains("capability worldgen"), "{err}");
+        let manifest = MANIFEST_TEXT.replace(r#"["registries"]"#, r#"["registries", "worldgen"]"#);
+        let content = hmod("worldgen", &manifest, files).unwrap();
+        assert!(content.worldgen);
+        assert_eq!(content.files.len(), 3);
+        let recipes: &[(&str, &[u8])] = &[("data/minecraft/recipe/stone.json", b"{}")];
+        assert!(hmod("worldgen-recipe", &manifest, recipes).is_err());
     }
 
     #[test]

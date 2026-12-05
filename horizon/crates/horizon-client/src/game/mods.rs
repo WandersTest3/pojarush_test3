@@ -315,7 +315,7 @@ impl Game<'_> {
     }
     pub(super) fn mod_screen_scroll(&mut self, _delta: f32) {}
     pub(super) fn mod_screen_drag(&mut self) {}
-    pub(super) fn mod_screen_release(&mut self) {}
+    pub(super) fn mod_screen_release(&mut self, _button: winit::event::MouseButton) {}
     pub(super) fn mods_hide_hitboxes(&self) -> bool {
         false
     }
@@ -595,7 +595,42 @@ impl Game<'_> {
             placing: self.mod_recipe_screen(),
             creative: self.creative,
             screen: self.mod_screen_kind(),
+            effects: self.mod_effects(),
+            options: self.mod_options(),
+            cursor: (self.screen != Screen::Playing || self.title.is_some()).then_some(self.cursor),
         }
+    }
+    /// The player's status effects (`game.effects`).
+    fn mod_effects(&self) -> std::sync::Arc<[horizon_mods::ModEffect]> {
+        if self.player.is_none() {
+            return std::sync::Arc::from([]);
+        }
+        self.potions
+            .effects
+            .list
+            .iter()
+            .map(|e| horizon_mods::ModEffect {
+                id: format!("minecraft:{}", e.id),
+                amplifier: e.amplifier.max(0) as u32,
+                duration: e.duration,
+                ambient: e.ambient,
+                visible: e.visible,
+            })
+            .collect()
+    }
+    /// The options as `options.txt` writes them, for capability `settings`.
+    fn mod_options(&self) -> std::sync::Arc<[(String, String)]> {
+        if !self.mods.mods.wants_settings() {
+            return std::sync::Arc::from([]);
+        }
+        self.settings
+            .serialize()
+            .lines()
+            .filter_map(|line| {
+                let (key, value) = line.split_once(':')?;
+                Some((key.to_owned(), value.to_owned()))
+            })
+            .collect()
     }
     /// The entities around the player as this frame draws them
     /// (`game.entities`), from the hitboxes F3+B shows.
@@ -949,6 +984,20 @@ impl Game<'_> {
                         self.capture(false);
                     }
                     self.open_options_at(self.title.is_some(), Page::ModMenu);
+                }
+                horizon_mods::UiRequest::SetOption(key, value) => {
+                    if let Err(e) = self.apply_option(&key, &value) {
+                        log::warn!("Horizon: a mod set option {key} to {value:?}: {e}");
+                    }
+                }
+                horizon_mods::UiRequest::Sound {
+                    event,
+                    at,
+                    volume,
+                    pitch,
+                } => {
+                    let event = horizon_client::sound_events::normalize(&event);
+                    self.audio.play_unshared(&event, at, volume, pitch);
                 }
                 horizon_mods::UiRequest::ReloadShaderPack => {
                     self.pack_ids = None;
@@ -1403,7 +1452,8 @@ impl Game<'_> {
         // Only the settings page is drawn at the title (Options > Mods); a
         // mod's own screen waits for a world, unless its title button opened it.
         let from_title = self.mods.title_click.take() == Some(owner);
-        if self.title.is_some() && !settings && !from_title {
+        let canvas = self.mods.mods.screen(owner).is_some_and(|s| s.canvas);
+        if self.title.is_some() && !settings && !from_title && !canvas {
             return;
         }
         let mut settings = settings;
@@ -1481,6 +1531,10 @@ impl Game<'_> {
             self.close_mod_screen(false);
             return;
         };
+        // A canvas is all the mod's: it draws it with its own shapes.
+        if !ms.settings && self.mods.mods.screen(ms.owner).is_some_and(|s| s.canvas) {
+            return;
+        }
         // Item icons draw in a second pass: `draw_item` needs `&mut self`,
         // so `atlas` may not stay borrowed across it.
         let mut items: Vec<(String, f32, f32)> = Vec::new();
@@ -1724,7 +1778,35 @@ impl Game<'_> {
     }
     /// A click on the mod screen: Done leaves it, a `list` row is the mod's
     /// `ui-events::select`.
+    /// The mod screen up is a canvas (`ui.open-canvas`): the button goes to
+    /// its mod (`input.poll-pointer`).
+    fn mod_canvas_pointer(&mut self, button: MouseButton, pressed: bool) -> bool {
+        let Some(owner) = self.mod_canvas_owner() else {
+            return false;
+        };
+        let button = match button {
+            MouseButton::Left => 0,
+            MouseButton::Right => 1,
+            MouseButton::Middle => 2,
+            _ => return true,
+        };
+        let (x, y) = self.cursor;
+        self.mods.mods.pointer(owner, horizon_mods::PointerEvent { x, y, button, pressed });
+        true
+    }
+    /// The mod whose canvas is the screen up.
+    fn mod_canvas_owner(&self) -> Option<usize> {
+        let ms = self.mods.screen.as_ref().filter(|ms| !ms.settings)?;
+        self.mods
+            .mods
+            .screen(ms.owner)
+            .is_some_and(|s| s.canvas)
+            .then_some(ms.owner)
+    }
     pub(super) fn mod_screen_click(&mut self, button: MouseButton) {
+        if self.mod_canvas_pointer(button, true) {
+            return;
+        }
         // Key Binds: a mouse button pressed while waiting binds it.
         if self
             .mods
@@ -1913,7 +1995,10 @@ impl Game<'_> {
         }
     }
     /// The mouse button came up: no slider is held.
-    pub(super) fn mod_screen_release(&mut self) {
+    pub(super) fn mod_screen_release(&mut self, button: MouseButton) {
+        if self.mod_canvas_pointer(button, false) {
+            return;
+        }
         if let Some(ms) = self.mods.screen.as_mut() {
             ms.slider = None;
             ms.pan = None;

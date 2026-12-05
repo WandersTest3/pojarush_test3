@@ -1116,14 +1116,50 @@ const BIOME_TAGS: &str = "worldgen/biome_tags.json";
 /// worldgen loader reads each from (id → the file's text): what structure
 /// mods hold. Biomes, noise and density functions change the terrain and
 /// are not read from mods.
-const WORLDGEN_BUNDLES: [(&str, &str); 6] = [
+const WORLDGEN_BUNDLES: [(&str, &str); 16] = [
     ("structure", "worldgen/structures.json"),
     ("structure_set", "worldgen/structure_sets.json"),
     ("template_pool", "worldgen/template_pools.json"),
     ("processor_list", "worldgen/processor_lists.json"),
     ("configured_feature", "worldgen/features.json"),
     ("placed_feature", "worldgen/placed_features.json"),
+    // 26.3's name for configured features and carvers, and the rest of the
+    // generator's registries: terrain, biomes, carvers.
+    ("feature", "worldgen/features.json"),
+    ("carver", "worldgen/carvers.json"),
+    ("configured_carver", "worldgen/carvers.json"),
+    ("biome", "worldgen/biomes.json"),
+    ("block_state_provider", "worldgen/state_providers.json"),
+    ("density_function", "worldgen/densities.json"),
+    ("material_condition", "worldgen/conditions.json"),
+    ("material_rule", "worldgen/rules.json"),
+    ("noise", "worldgen/noises.json"),
+    ("noise_settings", "worldgen/settings.json"),
 ];
+
+/// The kinds of [`WORLDGEN_BUNDLES`] every content mod adds to; the rest
+/// (terrain, biomes, carvers) only a mod with capability `worldgen` does.
+const STRUCTURE_KINDS: [&str; 6] = [
+    "structure",
+    "structure_set",
+    "template_pool",
+    "processor_list",
+    "configured_feature",
+    "placed_feature",
+];
+
+/// Where the mods' level stems and dimension types go, as one data pack per
+/// mod (`<root>/MOD_PACKS/datapacks/<mod>/`): the generator reads them as a
+/// world's data packs, under the world's own.
+pub const MOD_PACKS: &str = "mod-datapacks";
+
+/// A mod file the data pack of its mod carries: a level stem or a dimension
+/// type, `data/<ns>/dimension/...` or `data/<ns>/dimension_type/...`.
+fn pack_file(file: &str) -> bool {
+    file.strip_prefix("data/")
+        .and_then(|r| r.split_once('/'))
+        .is_some_and(|(_, rest)| rest.starts_with("dimension/") || rest.starts_with("dimension_type/"))
+}
 
 /// The registry of `command-registries.json` that each bundle's ids join,
 /// for the commands that suggest them (`/locate`, `/place`).
@@ -1149,9 +1185,12 @@ const COMMAND_REGISTRIES: [(&str, &str); 6] = [
 ];
 
 /// A mod file that adds to a worldgen bundle: (bundle, id).
-fn worldgen_entry(file: &str) -> Option<(&'static str, String)> {
+fn worldgen_entry(file: &str, worldgen: bool) -> Option<(&'static str, String)> {
     let (ns, rest) = file.strip_prefix("data/")?.split_once("/worldgen/")?;
     let (kind, path) = rest.split_once('/')?;
+    if !worldgen && !STRUCTURE_KINDS.contains(&kind) {
+        return None;
+    }
     let (_, bundle) = WORLDGEN_BUNDLES.iter().find(|(k, _)| *k == kind)?;
     Some((bundle, format!("{ns}:{}", path.strip_suffix(".json")?)))
 }
@@ -1590,7 +1629,15 @@ pub fn build(base: &Path, mods: &[ContentMod], out: &Path) -> Result<Vec<String>
                 warnings.extend(merge.add(&m.id, file, replace, shared, values));
             } else if !file.starts_with(&declarations) {
                 overlay.write(file, &bytes)?;
-                if let Some((bundle, id)) = worldgen_entry(file) {
+                if m.content.worldgen && pack_file(file) {
+                    let pack = format!("{MOD_PACKS}/datapacks/{}", m.id);
+                    overlay.write(&format!("{pack}/{file}"), &bytes)?;
+                    overlay.write(
+                        &format!("{pack}/pack.mcmeta"),
+                        br#"{"pack":{"description":"Horizon mod worldgen","pack_format":0}}"#,
+                    )?;
+                }
+                if let Some((bundle, id)) = worldgen_entry(file, m.content.worldgen) {
                     let text = String::from_utf8(bytes).map_err(|e| format!("{file}: {e}"))?;
                     let entries = worldgen.entry(bundle).or_default();
                     match Addition::read(bundle, &text).map_err(|e| format!("{file}: {e}"))? {

@@ -11608,24 +11608,18 @@ impl Game<'_> {
     /// `renderPlayerHand` (`AvatarRenderer.renderHand`): the player's own
     /// `left` or right arm with its skin at pose `m`, in its rest pose
     /// turned 0.1 radians outwards.
-    /// The arm under a held item (Punchy's arm holding every item): the empty arm at rest, its
-    /// fist moved onto the item's grip (`item`, the item's pose in view space).
-    fn held_arm_pose(&self, left: bool, inverse_height: f32, item: glam::Mat4) -> glam::Mat4 {
-        let rest = horizon_client::first_person::player_arm_pose(left, inverse_height, 0.0);
+    /// The arm under a held item in use (Punchy's arm holding every item): Punchy's arm at rest,
+    /// its fist moved onto the item's grip (`item`, the item's pose in view space). Drawn at
+    /// [`hand_motion::HELD_ARM_PITCH`].
+    fn held_arm_pose(&self, style: &hand_motion::HandStyle, left: bool, item: glam::Mat4) -> glam::Mat4 {
         let slim = self.player_model.as_ref().is_some_and(|m| m.slim);
-        let pivot = self
-            .res
-            .player_arm(slim, left)
-            .as_ref()
-            .map_or([if left { 5.0 } else { -5.0 }, 2.0, 0.0], |arm| {
-                [arm.pose[0], arm.pose[1], arm.pose[2]]
-            });
+        let pivot = self.arm_shoulder(left) * 16.0;
         let side = if slim { 0.5 } else { 1.0 };
-        let fist = glam::Vec3::new(pivot[0] + if left { side } else { -side }, pivot[1] + 10.0, pivot[2]) / 16.0;
-        let size = Self::mod_hand_size();
-        hand_motion::arm_under_item(rest * hand_motion::about(fist, size), fist, item)
+        let fist = glam::Vec3::new(pivot.x + if left { side } else { -side }, pivot.y, pivot.z - 10.0) / 16.0;
+        let rest = self.punchy_hold(style, left, None, 0.0, 0.0).arm * hand_motion::held_root(0.0);
+        hand_motion::arm_under_item(rest, fist, item)
     }
-    /// The shoulder of the player model's arm in blocks, the point the arm shrinks about.
+    /// The pivot of the player model's arm in blocks (model space).
     fn arm_shoulder(&self, left: bool) -> glam::Vec3 {
         let slim = self.player_model.as_ref().is_some_and(|m| m.slim);
         let pivot = self
@@ -11635,9 +11629,17 @@ impl Game<'_> {
             .map_or([if left { 5.0 } else { -5.0 }, 2.0, 0.0], |arm| [arm.pose[0], arm.pose[1], arm.pose[2]]);
         glam::Vec3::from(pivot) / 16.0
     }
-    /// The first-person arm at `m` in the size a mod asked for.
-    fn sized_arm(&self, left: bool, m: glam::Mat4) -> glam::Mat4 {
-        m * hand_motion::about(self.arm_shoulder(left), Self::mod_hand_size())
+    /// Punchy's arm for `left` holding `item`, in the size a mod asked for.
+    fn punchy_hold(
+        &self,
+        style: &hand_motion::HandStyle,
+        left: bool,
+        item: Option<&str>,
+        attack: f32,
+        lowered: f32,
+    ) -> hand_motion::Held {
+        let shoulder = hand_motion::held_root(0.0).transform_point3(self.arm_shoulder(left));
+        hand_motion::punchy(style, left, item, attack, lowered, Self::mod_hand_size(), shoulder)
     }
     /// Where the held item sits on the forward arm (`ItemInHandLayer`: `PlayerModel.translateToHand`
     /// with the arm reaching forward, then the hand offset), under `held_root`.
@@ -11770,15 +11772,15 @@ impl Game<'_> {
                 let own = style.as_ref().map_or(glam::Mat4::IDENTITY, |s| {
                     hand_motion::hand(s, left, None, attack, inverse_height)
                 });
-                if style.as_ref().is_some_and(|s| s.arm_holds_items) {
-                    let root = to_world * own * hand_motion::held_root(inverse_height);
-                    self.posed_arm(left, self.sized_arm(left, root), hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
+                if let Some(s) = style.as_ref().filter(|s| s.arm_holds_items) {
+                    let hold = self.punchy_hold(s, left, None, attack, inverse_height);
+                    let m = to_world * hold.arm * hand_motion::held_root(0.0);
+                    self.posed_arm(left, m, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
                     continue;
                 }
                 let m = to_world
                     * own
                     * horizon_client::first_person::player_arm_pose(left, inverse_height, attack);
-                let m = if style.is_some() { self.sized_arm(left, m) } else { m };
                 self.first_person_arm(left, m, packed, &mut out);
                 continue;
             };
@@ -11892,56 +11894,42 @@ impl Game<'_> {
             let own = style.as_ref().map_or(glam::Mat4::IDENTITY, |s| {
                 hand_motion::hand(s, left, Some(&stack.item), attack, inverse_height)
             });
-            let holds = style.as_ref().is_some_and(|s| s.arm_holds_items);
-            // Punchy's hold: the arm reaches forward and the item stands in its fist, as the
-            // player model holds it. Items in use keep vanilla's pose with the arm under them.
-            let forward = holds && matches!(pose, ItemPose::Swing);
-            let item_view = if forward {
-                let root = own * hand_motion::held_root(inverse_height);
-                let size = Self::mod_hand_size();
+            let holds = style.as_ref().filter(|s| s.arm_holds_items);
+            // Punchy's hold: the arm reaches up from the corner of the view with the item in its
+            // fist. Items in use keep vanilla's pose with the arm under them.
+            let forward = holds.filter(|_| matches!(pose, ItemPose::Swing));
+            let hand = hand_motion::held_root(0.0) * self.held_hand(left);
+            let strapped = matches!(hand_motion::grip_of(&stack.item, false), hand_motion::Grip::Strapped);
+            let item_view = if let Some(s) = forward {
+                let hold = self.punchy_hold(s, left, Some(&stack.item), attack, inverse_height);
                 if !self.own_invisible() {
-                    self.posed_arm(
-                        left,
-                        self.sized_arm(left, to_world * root),
-                        hand_motion::HELD_ARM_PITCH,
-                        0.0,
-                        packed,
-                        &mut out,
-                    );
+                    let arm = to_world * hold.arm * hand_motion::held_root(0.0);
+                    self.posed_arm(left, arm, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
                 }
-                root * hand_motion::about(self.arm_shoulder(left), size)
-                    * self.held_hand(left)
-                    * glam::Mat4::from_scale(glam::Vec3::splat(1.0 / size))
+                if strapped { hold.arm * hand } else { hold.item }
             } else {
                 own * horizon_client::first_person::item_pose(left, inverse_height, attack, pose)
             };
-            if holds && !forward && !self.own_invisible() {
-                let arm = self.held_arm_pose(left, inverse_height, item_view);
-                self.first_person_arm(left, to_world * arm, packed, &mut out);
+            if let Some(s) = holds.filter(|_| forward.is_none())
+                && !self.own_invisible()
+            {
+                let arm = self.held_arm_pose(s, left, item_view);
+                self.posed_arm(left, to_world * arm, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
             }
             let m = to_world * item_view;
             // Seeded by the player id plus the context ordinal.
-            let (context, seed) = if forward {
-                if left {
-                    (horizon_assets::item_model::DisplayContext::ThirdPersonLeftHand, 3)
-                } else {
-                    (horizon_assets::item_model::DisplayContext::ThirdPersonRightHand, 4)
-                }
-            } else if left {
-                (
-                    horizon_assets::item_model::DisplayContext::FirstPersonLeftHand,
-                    3,
-                )
-            } else {
-                (
-                    horizon_assets::item_model::DisplayContext::FirstPersonRightHand,
-                    4,
-                )
+            use horizon_assets::item_model::DisplayContext;
+            let (context, seed) = match (forward.is_some(), strapped, left) {
+                (true, true, true) => (DisplayContext::ThirdPersonLeftHand, 1),
+                (true, true, false) => (DisplayContext::ThirdPersonRightHand, 2),
+                (true, false, _) => (DisplayContext::None, 0),
+                (false, _, true) => (DisplayContext::FirstPersonLeftHand, 3),
+                (false, _, false) => (DisplayContext::FirstPersonRightHand, 4),
             };
             let state = self.resolve_item(&stack, context, Some(&owner), seed);
-            let m = if forward && state.uses_block_light() {
-                m * glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.03, -0.02))
-                    * glam::Mat4::from_scale(glam::Vec3::splat(1.45))
+            let m = if forward.is_some() && !strapped {
+                let grip = hand_motion::grip_of(&stack.item, state.uses_block_light());
+                m * hand_motion::grip_pose(grip, left, hand)
             } else {
                 m
             };
@@ -14479,7 +14467,7 @@ impl ApplicationHandler for Game<'_> {
                     if state == ElementState::Pressed {
                         self.mod_screen_click(button);
                     } else {
-                        self.mod_screen_release();
+                        self.mod_screen_release(button);
                     }
                 }
                 WindowEvent::MouseInput { state, button, .. } if self.screen == Screen::Options => {
@@ -14676,7 +14664,7 @@ impl ApplicationHandler for Game<'_> {
                         }
                         Screen::Stats if button == MouseButton::Left => self.stats_release(),
                         Screen::Mod if pressed => self.mod_screen_click(button),
-                        Screen::Mod => self.mod_screen_release(),
+                        Screen::Mod => self.mod_screen_release(button),
                         _ => {}
                     }
                 }

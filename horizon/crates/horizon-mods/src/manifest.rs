@@ -197,9 +197,18 @@ pub enum Capability {
     /// The recipes and items the game knows, for recipe viewers
     /// (interface `recipes`).
     Recipes,
+    /// The game's options, read and changed as the Options screens do
+    /// (interface `settings`).
+    Settings,
+    /// Sounds only the player hears (interface `sound`).
+    Sound,
+    /// Vanilla's world generation replaced by the mod's `data/minecraft/`
+    /// files (terrain, biomes, features, dimensions): no WIT interface, the
+    /// game reads them before the world loads. Needs `registries` too.
+    Worldgen,
 }
 impl Capability {
-    pub const ALL: [Capability; 12] = [
+    pub const ALL: [Capability; 15] = [
         Capability::GameRead,
         Capability::Chat,
         Capability::Hud,
@@ -212,6 +221,9 @@ impl Capability {
         Capability::Players,
         Capability::World,
         Capability::Recipes,
+        Capability::Settings,
+        Capability::Sound,
+        Capability::Worldgen,
     ];
     /// Whether a server mod may have it: the others act on a local player.
     pub fn on_server(self) -> bool {
@@ -235,6 +247,9 @@ impl Capability {
             Capability::Players => "players",
             Capability::World => "world",
             Capability::Recipes => "recipes",
+            Capability::Settings => "settings",
+            Capability::Sound => "sound",
+            Capability::Worldgen => "worldgen",
         }
     }
     /// May change in any release: a mod uses it only with
@@ -266,6 +281,11 @@ impl Capability {
             Capability::Recipes => {
                 "read the game's recipes and items and which recipes you know, place recipes in your crafting grid and, in creative mode, give you items"
             }
+            Capability::Settings => "read and change the game's options",
+            Capability::Sound => "play sounds to you",
+            Capability::Worldgen => {
+                "change how new terrain, biomes and structures are generated in your worlds"
+            }
         }
     }
     /// The capability a component import needs, `Ok(None)` for one every
@@ -286,7 +306,7 @@ impl Capability {
         }
         Capability::ALL
             .into_iter()
-            .filter(|c| *c != Capability::Registries)
+            .filter(|c| !matches!(c, Capability::Registries | Capability::Worldgen))
             .find(|c| c.interface() == interface)
             .map(Some)
             .ok_or_else(unknown)
@@ -307,6 +327,9 @@ impl fmt::Display for Capability {
             Capability::Players => "players",
             Capability::World => "world",
             Capability::Recipes => "recipes",
+            Capability::Settings => "settings",
+            Capability::Sound => "sound",
+            Capability::Worldgen => "worldgen",
         };
         f.write_str(name)
     }

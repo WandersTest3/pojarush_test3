@@ -19,6 +19,9 @@ The contract between Horizon and its mods: the WIT package `horizon:mods@0.1.0`,
 | `players` | [`players`](#players) | see who is on the server and message them |
 | `world` | [`world`](#world) | read and change the world's blocks |
 | `recipes` | [`recipes`](#recipes) | read the game's recipes and items and which recipes you know, place recipes in your crafting grid and, in creative mode, give you items |
+| `settings` | [`settings`](#settings) | read and change the game's options |
+| `sound` | [`sound`](#sound) | play sounds to you |
+| `worldgen` | data files (`assets/`, `data/`), no interface | change how new terrain, biomes and structures are generated in your worlds |
 
 ## World `horizon-mod`
 
@@ -38,7 +41,7 @@ A server mod (manifest `side = "server"`, `api = "0.3"`, experimental): runs whe
 
 A mod with widgets (capability `ui`): the SDK builds every mod against this world. Mods built for `horizon-mod` alone (no `ui-events` export) still load and simply hear nothing of their widgets.
 
-- Imports (what the game offers): `ui`, `render`, `input`, `recipes`, `browser`, `log`, `game`, `chat`, `hud`, `storage`, `command`
+- Imports (what the game offers): `ui`, `render`, `input`, `recipes`, `browser`, `settings`, `sound`, `log`, `game`, `chat`, `hud`, `storage`, `command`
 - Exports (what the mod provides): `ui-events`, `events`
 
 ## World `ui-host`
@@ -50,9 +53,9 @@ The game's side of `horizon-ui-mod` beyond `horizon-mod`.
 
 ## World `render-host`
 
-The game's side of capability `render` (imports only).
+The game's side of capability `render` (imports only), with `settings` and `sound`.
 
-- Imports (what the game offers): `render`, `input`
+- Imports (what the game offers): `render`, `input`, `settings`, `sound`
 - Exports (what the mod provides): 
 
 ## World `recipes-host`
@@ -147,6 +150,18 @@ An entity near the player as this frame draws it, with the hitbox F3+B shows.
 | `targeted` | `bool` | The crosshair is on it (`Minecraft.hitResult`). |
 | `mine` | `bool` | The player's own. |
 
+### record `effect`
+
+A status effect on the player (API level 20).
+
+| Field | Type | |
+| --- | --- | --- |
+| `id` | `string` | `minecraft:speed`, `minecraft:poison`, ... |
+| `amplifier` | `u32` | 0 for level I. |
+| `duration` | `s32` | Ticks left; -1 for an infinite one. |
+| `ambient` | `bool` | From a beacon or a conduit. |
+| `visible` | `bool` | Shows its particles. |
+
 | Function | Signature | What it does |
 | --- | --- | --- |
 | `get-player` | `func() -> option<player>` | None on the title screen. |
@@ -154,6 +169,7 @@ An entity near the player as this frame draws it, with the hitbox F3+B shows.
 | `raycast` | `func(distance: f32) -> option<hit>` | The first block along the player's view (fluids pass), up to `distance` blocks (at most 1024; past the loaded chunks, across the distant terrain when LOD Distance is on), as of this tick. None when nothing is hit, and on the title screen. |
 | `entities` | `func(distance: f32) -> list<entity>` | The entities whose position lies within `distance` blocks (at most 256) of the player, nearest first, as of this frame; empty on the title screen. The game gathers them only while a mod calls this. |
 | `hitboxes-shown` | `func() -> bool` | The hitboxes are shown (F3+B). |
+| `effects` | `func() -> list<effect>` | The player's status effects as of this tick (API level 20); empty on the title screen. |
 
 ## `chat`
 
@@ -377,6 +393,7 @@ A mod the game has, as a mod list shows it: its manifest and whether it runs.
 | `set-title-button` | `func(label: string)` | An icon button (the mod's icon, this label as its name) in the title screen's and pause menu's icon rows, as Mod Menu adds; empty takes it away. A click calls `ui-events.select` with id 4294967040 (`0xFFFFFF00`), and a screen the mod opens then shows over the title screen. |
 | `set-video-button` | `func(label: string)` | A full-width button at the top of Options > Video Settings with this label (as Iris's "Shader Packs..."); empty takes it away. A click calls `ui-events.select` with id 4294967041 (`0xFFFFFF01`). |
 | `open-mod-list` | `func()` | Opens the game's Mod Menu screen (API level 11): the installed mods in a list with their icons, the picked one's details, links and settings. |
+| `open-canvas` | `func(title: string)` | Opens a screen that is all the mod's (API level 20), for menus of its own: the game draws nothing on it, the mod draws it with `render.set-hud` and `render.set-hud-always(true)`, and hears the mouse through `input.poll-pointer` and `input.cursor`. Esc leaves it (`ui-events.closed`); `close-screen` closes it. It opens on the title screen too, so a mod can replace the main menu. `title` is read out by narration. |
 
 ## `ui-events`
 
@@ -452,6 +469,17 @@ What the game shows: playing, the player's own inventory screen, or another scre
 | `inventory` |  |
 | `other` |  |
 
+### record `pointer-event`
+
+A mouse button on the mod's canvas (`ui.open-canvas`), pressed or let go, where the cursor was, in GUI pixels as `render` shapes use them (API level 20). A tap on a touch screen is the left button.
+
+| Field | Type | |
+| --- | --- | --- |
+| `x` | `f32` |  |
+| `y` | `f32` |  |
+| `button` | `u32` | 0 the left button, 1 the right one, 2 the middle one. |
+| `pressed` | `bool` |  |
+
 | Function | Signature | What it does |
 | --- | --- | --- |
 | `claim-items` | `func(ids: list<string>)` | The items whose use the mod handles instead of the game, by id (at most 64). Replaces the previous list. |
@@ -468,6 +496,8 @@ What the game shows: playing, the player's own inventory screen, or another scre
 | `select-hotbar` | `func(slot: u32) -> result<_, string>` | Selects hotbar slot `slot` (0 to 8) at the end of the tick, as the number keys do (the server learns of it with the next `ServerboundSetCarriedItemPacket`). The game skips it while a screen is open, for a spectator or without a player. The last call of a tick wins. |
 | `swap-hands` | `func()` | Swaps the main hand with the off hand at the end of the tick, as the swap-hands key (F) does: on a server it sends `ServerboundPlayerActionPacket` SWAP_ITEM_WITH_OFFHAND and the server answers with both slots. The game skips it while a screen is open or for a spectator. At most one a tick. |
 | `close-inventory` | `func()` | Closes the player's inventory screen at the end of the tick, as Esc does (`ServerboundContainerClosePacket` for the player's menu). The game skips it while another screen is open. |
+| `poll-pointer` | `func() -> list<pointer-event>` | The mouse buttons on the mod's canvas since the last call, oldest first, at most 256 (API level 20). |
+| `cursor` | `func() -> option<tuple<f32, f32>>` | Where the cursor is in GUI pixels while a screen is open; none while playing (API level 20). |
 
 ## `render`
 
@@ -705,7 +735,7 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `set-first-person-body` | `func(on: bool)` | Draws the local player's own body in first person: its head and hat (and anything worn on the head) are left out and the body moves back so it does not cover the camera. Custom entity models (`player.jem`) and the parts hidden with `hide-player-parts` apply to it. |
 | `set-first-person-hand-hidden` | `func(hidden: bool)` | Leaves out the vanilla first-person arm (the held items still draw), for a mod that shows the arms of the body instead. |
 | `set-hand-animations` | `func(animations: hand-animations)` | Animates the first-person hands (API level 18). The game keeps the last call's values; `enabled: false` gives vanilla's hands back. |
-| `set-hand-size` | `func(scale: f32)` | Sizes the first-person arms (API level 19): 1 is the normal size, from 0.25 to 2. The game keeps the last call's value. |
+| `set-hand-size` | `func(scale: f32)` | Sizes the first-person arms (API level 19), from 0.25 to 2. With the arm holding items (`set-hand-animations`), 0.75 gives Punchy's proportions. The game keeps the last call's value. |
 | `player-skin-slim` | `func() -> bool` | Whether the local player's skin has slim (3 pixel) arms. |
 | `player-skin` | `func() -> option<list<u8>>` | The local player's skin as drawn: 64x64 RGBA, row by row; none before a world is open. |
 | `set-player-cape` | `func(texture: string) -> result<_, string>` | Gives the local player this cape, a 64x32 PNG in the mod's `models/` (also drawn on its elytra), in place of its account's; empty gives the account's back. |
@@ -1027,3 +1057,26 @@ An argument's value, parsed as its kind says.
 | `command` | `func(player: player, name: string, args: string, values: list<tuple<string, argument-value>>) -> result<option<string>, string>` | `/name args` typed by `player`: ok(some(text)) is their feedback, err(text) their error in red. `values` holds each argument given, by name, in order (an optional one left out isn't there); a line that doesn't parse never reaches the mod: the player gets vanilla's error. |
 | `block-broken` | `func(player: player, pos: block-pos, state: string)` | A player broke the block at `pos` in their dimension: `state` is what was there, as `minecraft:oak_log[axis=y]`. |
 | `block-placed` | `func(player: player, pos: block-pos, state: string)` | A player placed `state` at `pos` in their dimension. |
+
+## `settings`
+
+Access: capability `settings`.
+
+Capability `settings` (API level 20): the game's options, as `options.txt` names and writes them (`renderDistance`, `graphicsMode`, `maxFps`, `particles`, `key_key.jump`...). A mod reads every option and changes any of them as the Options screens do: video presets, performance packs, a whole settings menu of its own.
+
+| Function | Signature | What it does |
+| --- | --- | --- |
+| `option-keys` | `func() -> list<string>` | Every option's key, as `options.txt` writes it. |
+| `get-option` | `func(key: string) -> option<string>` | An option's value as `options.txt` writes it (`12`, `true`, `"fancy"`, `key.keyboard.w`), as of this tick; none for a key the game lacks. |
+| `set-option` | `func(key: string, value: string) -> result<_, string>` | Changes an option as the Options screens do: the game applies it after the hook (reloading what it needs) and saves `options.txt`. The value is written as `options.txt` writes it; enums also by name, lists as JSON. An error for a key the game lacks or more than 64 changes in one hook; a value the game refuses is logged. |
+
+## `sound`
+
+Access: capability `sound`.
+
+Capability `sound` (API level 20): sounds only this player hears. Events are vanilla's (`minecraft:entity.experience_orb.pickup`) or the mod's own, from `assets/<mod>/sounds.json` and `.ogg` files in its package.
+
+| Function | Signature | What it does |
+| --- | --- | --- |
+| `play` | `func(event: string, volume: f32, pitch: f32)` | Plays `event` to the player without distance (as menus play their clicks), at `volume` (0 to 4) and `pitch` (0.5 to 2). At most 64 sounds a hook. |
+| `play-at` | `func(event: string, x: f64, y: f64, z: f64, volume: f32, pitch: f32)` | Plays `event` from a point in the world, quieter with distance. |

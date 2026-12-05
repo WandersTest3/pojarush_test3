@@ -44,7 +44,7 @@ mod ui_bindings {
     });
 }
 pub use bindings::horizon::mods::{
-    game::{Clock, Entity as ModEntity, Hit, Player},
+    game::{Clock, Effect as ModEffect, Entity as ModEntity, Hit, Player},
     hud::{Corner, Line},
 };
 use bindings::{
@@ -97,6 +97,15 @@ pub enum UiRequest {
     ShaderPacks,
     ReloadShaderPack,
     ModList,
+    /// `settings.set-option`: an `options.txt` key and its new value.
+    SetOption(String, String),
+    /// `sound.play` (`at` none) and `sound.play-at`.
+    Sound {
+        event: String,
+        at: Option<[f64; 3]>,
+        volume: f32,
+        pitch: f32,
+    },
 }
 
 static DIRECTORY: Mutex<Directory> = Mutex::new(Directory {
@@ -124,14 +133,19 @@ pub fn ui_request_pending() -> bool {
     REQUESTS.lock().is_ok_and(|r| !r.is_empty())
 }
 
-fn request(r: UiRequest) {
-    if let Ok(mut q) = REQUESTS.lock()
-        && q.len() < 64
-        && !q.contains(&r)
-    {
-        q.push(r);
+fn request(r: UiRequest) -> bool {
+    match REQUESTS.lock() {
+        Ok(q) if q.contains(&r) => true,
+        Ok(mut q) if q.len() < 256 => {
+            q.push(r);
+            true
+        }
+        _ => false,
     }
 }
+
+/// Changes and sounds one mod may queue in one hook.
+const QUEUED_PER_HOOK: u32 = 64;
 use ui_bindings::{UiHost, horizon::mods::ui};
 
 /// A mod's screen as the game stores it: `ui.open-screen`'s `screen`, its
@@ -139,6 +153,8 @@ use ui_bindings::{UiHost, horizon::mods::ui};
 pub struct UiScreen {
     pub title: String,
     pub widgets: Vec<UiWidget>,
+    /// `ui.open-canvas`: the game draws nothing, the mod hears the pointer.
+    pub canvas: bool,
 }
 
 fn widget_v2(w: WidgetV1) -> UiWidget {
@@ -165,9 +181,11 @@ mod render_bindings {
         world: "render-host",
     });
 }
-use render_bindings::horizon::mods::input;
+use render_bindings::horizon::mods::{input, settings as mod_settings, sound as mod_sound};
 /// Capability `input`'s records (WIT `interface input`).
-pub use render_bindings::horizon::mods::input::{Event as InputEvent, HeldItem, ItemUse};
+pub use render_bindings::horizon::mods::input::{
+    Event as InputEvent, HeldItem, ItemUse, PointerEvent,
+};
 /// What capability `render` asks the game to draw (WIT `interface render`).
 pub use render_bindings::horizon::mods::render::{
     Corner as RenderCorner, FarTerrain as ModFarTerrain, FillShape, FrameRate, ItemShape,
@@ -359,6 +377,14 @@ pub struct Snapshot {
     /// What the game shows (`input.current-screen`): 0 playing, 1 the player's
     /// inventory, 2 another screen.
     pub screen: u8,
+    /// The player's status effects (`game.effects`).
+    pub effects: Arc<[ModEffect]>,
+    /// The game's options as `options.txt` writes them (`settings`); the game
+    /// fills them only while a running mod has capability `settings`
+    /// ([`Mods::wants_settings`]).
+    pub options: Arc<[(String, String)]>,
+    /// The cursor in GUI pixels while a screen is open (`input.cursor`).
+    pub cursor: Option<(f32, f32)>,
 }
 
 /// Capability `recipes`'s tables: `items` in the registry's order, which
@@ -644,6 +670,8 @@ struct State {
     /// not disk I/O time, so a loop of small-fuel, large-payload `set`s
     /// needs its own budget.
     storage_budget: u64,
+    /// Option changes and sounds queued in this hook call (`settings`, `sound`).
+    queued: u32,
     limits: StoreLimits,
     world: WorldSlot,
 }
@@ -855,6 +883,7 @@ impl Mods {
             browser: BrowserState::default(),
             data_dir,
             storage_budget: STORAGE_WRITE_BUDGET,
+            queued: 0,
             limits: StoreLimitsBuilder::new()
                 .memory_size(MEMORY)
                 .instances(16)
@@ -1028,6 +1057,7 @@ impl Mods {
         let run = entry.run.as_mut()?;
         run.store.data_mut().snapshot = self.snapshot.clone();
         run.store.data_mut().storage_budget = STORAGE_WRITE_BUDGET;
+        run.store.data_mut().queued = 0;
         let started = Instant::now();
         let result = run.store.set_fuel(fuel).and_then(|()| f(run));
         // An average over about the last 64 calls.
@@ -1292,6 +1322,26 @@ impl Mods {
     }
     /// Some running mod reads capability `recipes`: the snapshot needs
     /// [`Snapshot::recipes`] and [`Snapshot::known_recipes`].
+    /// A mouse button on mod `i`'s canvas (`input.poll-pointer`).
+    pub fn pointer(&mut self, i: usize, event: PointerEvent) {
+        if let Some(run) = self.entries.get_mut(i).and_then(|e| e.run.as_mut()) {
+            let queue = &mut run.store.data_mut().input.pointer;
+            if queue.len() >= INPUT_EVENTS {
+                queue.pop_front();
+            }
+            queue.push_back(event);
+        }
+    }
+    /// Some running mod has capability `settings`: the game puts its options
+    /// in the snapshot.
+    pub fn wants_settings(&self) -> bool {
+        self.entries.iter().any(|e| {
+            e.run.is_some()
+                && e.manifest
+                    .as_ref()
+                    .is_some_and(|m| m.capabilities.contains(&crate::Capability::Settings))
+        })
+    }
     pub fn wants_recipes(&self) -> bool {
         self.entries
             .iter()
@@ -1797,6 +1847,9 @@ impl game::Host for State {
             .cloned()
             .collect()
     }
+    fn effects(&mut self) -> Vec<ModEffect> {
+        self.snapshot.effects.to_vec()
+    }
     fn hitboxes_shown(&mut self) -> bool {
         self.snapshot.hitboxes_shown
     }
@@ -2027,6 +2080,8 @@ struct InputState {
     /// The keys the player chose, `name → key`: they win over
     /// `register-key`'s.
     bindings: Vec<(String, String)>,
+    /// Mouse buttons on the mod's canvas, for `poll-pointer`.
+    pointer: std::collections::VecDeque<PointerEvent>,
 }
 /// Events kept for `poll`, items claimed and keys, per mod.
 const INPUT_EVENTS: usize = 256;
@@ -2097,6 +2152,12 @@ impl input::Host for State {
     }
     fn poll(&mut self) -> Vec<InputEvent> {
         self.input.events.drain(..).collect()
+    }
+    fn poll_pointer(&mut self) -> Vec<PointerEvent> {
+        self.input.pointer.drain(..).collect()
+    }
+    fn cursor(&mut self) -> Option<(f32, f32)> {
+        self.snapshot.cursor
     }
     fn mapping(&mut self, name: String) -> Option<input::MappingState> {
         let (_, label, down) = self.snapshot.mappings.iter().find(|m| m.0 == name)?;
@@ -2445,6 +2506,57 @@ impl render::Host for State {
     }
 }
 
+impl mod_settings::Host for State {
+    fn option_keys(&mut self) -> Vec<String> {
+        self.snapshot.options.iter().map(|(k, _)| k.clone()).collect()
+    }
+    fn get_option(&mut self, key: String) -> Option<String> {
+        self.snapshot
+            .options
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v.clone())
+    }
+    fn set_option(&mut self, key: String, value: String) -> Result<(), String> {
+        if !self.snapshot.options.iter().any(|(k, _)| *k == key) {
+            return Err(format!("unknown option {key}"));
+        }
+        if self.queued >= QUEUED_PER_HOOK || value.len() > 4096 {
+            return Err("too many changes in one hook".into());
+        }
+        self.queued += 1;
+        if !request(UiRequest::SetOption(key, value)) {
+            return Err("too many changes queued".into());
+        }
+        Ok(())
+    }
+}
+impl State {
+    fn queue_sound(&mut self, event: String, at: Option<[f64; 3]>, volume: f32, pitch: f32) {
+        let finite = |v: f32, lo: f32, hi: f32, or: f32| if v.is_finite() { v.clamp(lo, hi) } else { or };
+        if self.queued >= QUEUED_PER_HOOK || event.is_empty() || event.len() > 256 {
+            return;
+        }
+        if at.is_some_and(|p| p.iter().any(|v| !v.is_finite())) {
+            return;
+        }
+        self.queued += 1;
+        request(UiRequest::Sound {
+            event,
+            at,
+            volume: finite(volume, 0.0, 4.0, 1.0),
+            pitch: finite(pitch, 0.5, 2.0, 1.0),
+        });
+    }
+}
+impl mod_sound::Host for State {
+    fn play(&mut self, event: String, volume: f32, pitch: f32) {
+        self.queue_sound(event, None, volume, pitch);
+    }
+    fn play_at(&mut self, event: String, x: f64, y: f64, z: f64, volume: f32, pitch: f32) {
+        self.queue_sound(event, Some([x, y, z]), volume, pitch);
+    }
+}
 impl command::Host for State {
     fn run(&mut self, line: String) {
         let queued = self
@@ -2495,6 +2607,7 @@ impl ui::Host for State {
         self.ui.screen = Some(UiScreen {
             title: clip(screen.title),
             widgets: clip_widgets(screen.widgets.into_iter().map(widget_v2).collect()),
+            canvas: false,
         });
         self.ui.open = true;
     }
@@ -2512,6 +2625,15 @@ impl ui::Host for State {
         self.ui.screen = Some(UiScreen {
             title: clip(screen.title),
             widgets: clip_widgets(screen.widgets),
+            canvas: false,
+        });
+        self.ui.open = true;
+    }
+    fn open_canvas(&mut self, title: String) {
+        self.ui.screen = Some(UiScreen {
+            title: clip(title),
+            widgets: Vec::new(),
+            canvas: true,
         });
         self.ui.open = true;
     }

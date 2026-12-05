@@ -63,14 +63,7 @@ impl Game<'_> {
                     .map(str::trim)
                     .filter(|v| !v.is_empty())
                     .ok_or("options-set KEY VALUE: missing the value")?;
-                self.settings = self.settings.with_option(key, value)?;
-                // As the options screen applies a change.
-                self.handle_option_events(vec![Event::Changed])?;
-                match *key {
-                    "lang" => self.load_language(&self.settings.language.clone()),
-                    "resourcePacks" | "incompatibleResourcePacks" => self.reload_packs(),
-                    _ => {}
-                }
+                self.apply_option(key, value)?;
                 // Labels change (a language, a value): `ui` reads the redrawn screen.
                 self.ui_wait.clicked();
                 let now = self.settings.to_file().describe(key);
@@ -78,6 +71,18 @@ impl Game<'_> {
             }
             _ => Ok(None),
         }
+    }
+    /// One `options.txt` value changed and applied as the Options screens
+    /// apply a change (`options-set`, a mod's `settings.set-option`).
+    pub(super) fn apply_option(&mut self, key: &str, value: &str) -> Result<()> {
+        self.settings = self.settings.with_option(key, value)?;
+        self.handle_option_events(vec![Event::Changed])?;
+        match key {
+            "lang" => self.load_language(&self.settings.language.clone()),
+            "resourcePacks" | "incompatibleResourcePacks" => self.reload_packs(),
+            _ => {}
+        }
+        Ok(())
     }
     pub(super) fn options_path() -> std::path::PathBuf {
         std::env::current_dir()

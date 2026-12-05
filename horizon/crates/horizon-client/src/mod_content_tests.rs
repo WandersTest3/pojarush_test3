@@ -896,6 +896,81 @@ fn content_root_carries_a_structure_mod() {
     let _ = fs::remove_dir_all(&scratch);
 }
 
+#[test]
+fn terrain_and_biomes_reach_the_generator_only_with_capability_worldgen() {
+    let noise = "data/minecraft/worldgen/noise_settings/overworld.json";
+    assert_eq!(
+        worldgen_entry(noise, true),
+        Some(("worldgen/settings.json", "minecraft:overworld".to_owned()))
+    );
+    assert_eq!(worldgen_entry(noise, false), None);
+    let biome = "data/ruby/worldgen/biome/ruby_fields.json";
+    assert_eq!(
+        worldgen_entry(biome, true),
+        Some(("worldgen/biomes.json", "ruby:ruby_fields".to_owned()))
+    );
+    assert_eq!(worldgen_entry(biome, false), None);
+    // 26.3's folder name for configured features joins the same bundle.
+    assert_eq!(
+        worldgen_entry("data/ruby/worldgen/feature/ruby_ore.json", true),
+        Some(("worldgen/features.json", "ruby:ruby_ore".to_owned()))
+    );
+    let structure = "data/huts/worldgen/structure/hut.json";
+    assert_eq!(
+        worldgen_entry(structure, false),
+        Some(("worldgen/structures.json", "huts:hut".to_owned()))
+    );
+    assert!(pack_file("data/minecraft/dimension/overworld.json"));
+    assert!(pack_file("data/minecraft/dimension_type/overworld.json"));
+    assert!(!pack_file("data/minecraft/worldgen/biome/plains.json"));
+}
+
+/// A mod with capability `worldgen` replaces vanilla's terrain: its noise
+/// settings take the vanilla entry's place, its biome joins the bundle and
+/// its level stem becomes a data pack of its own.
+#[test]
+fn a_worldgen_mod_replaces_vanilla_terrain() {
+    let Some(base) = prepared() else {
+        return;
+    };
+    let scratch = std::env::temp_dir().join(format!("hz-worldgen-mod-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let vanilla: BTreeMap<String, String> =
+        serde_json::from_slice(&fs::read(base.join("worldgen/settings.json")).unwrap()).unwrap();
+    let mut settings: serde_json::Value =
+        serde_json::from_str(&vanilla["minecraft:overworld"]).unwrap();
+    settings["sea_level"] = serde_json::json!(80);
+    let manifest = "id = \"terra\"\nname = \"terra\"\nversion = \"1.0\"\napi = \"0.2\"\ncapabilities = [\"registries\", \"worldgen\"]\n";
+    let settings_text = settings.to_string();
+    let plains = fs::read_to_string(base.join("data/minecraft/worldgen/biome/plains.json")).unwrap();
+    let m = folder_mod(
+        &scratch.join("terra"),
+        &[
+            ("horizon-mod.toml", manifest),
+            ("data/minecraft/worldgen/noise_settings/overworld.json", &settings_text),
+            ("data/terra/worldgen/biome/flats.json", &plains),
+            ("data/minecraft/dimension_type/overworld.json", r#"{"min_y":-64,"height":384}"#),
+        ],
+    );
+    let root = resource_root(&base, &[m], &scratch.join("cache")).unwrap();
+    let ours: BTreeMap<String, String> =
+        serde_json::from_slice(&fs::read(root.join("worldgen/settings.json")).unwrap()).unwrap();
+    let replaced: serde_json::Value = serde_json::from_str(&ours["minecraft:overworld"]).unwrap();
+    assert_eq!(replaced["sea_level"], 80);
+    let biomes: BTreeMap<String, String> =
+        serde_json::from_slice(&fs::read(root.join("worldgen/biomes.json")).unwrap()).unwrap();
+    assert!(biomes.contains_key("terra:flats"));
+    assert!(root.join(MOD_PACKS).join("datapacks/terra/pack.mcmeta").exists());
+    assert!(root
+        .join(MOD_PACKS)
+        .join("datapacks/terra/data/minecraft/dimension_type/overworld.json")
+        .exists());
+    let table = crate::biome::Biomes::load(&root).unwrap();
+    assert!(table.contains("terra:flats"));
+    assert_eq!(table.id("minecraft:plains"), crate::biome::Biomes::load(&base).unwrap().id("minecraft:plains"));
+    let _ = fs::remove_dir_all(&scratch);
+}
+
 /// A content mod folder from `(path, text)` pairs, read as the game reads it.
 fn folder_mod(dir: &Path, files: &[(&str, &str)]) -> ContentMod {
     for (name, text) in files {

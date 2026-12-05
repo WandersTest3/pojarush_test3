@@ -106,6 +106,22 @@ interface game {
     entities: func(distance: f32) -> list<entity>;
     /// The hitboxes are shown (F3+B).
     hitboxes-shown: func() -> bool;
+    /// A status effect on the player (API level 20).
+    record effect {
+        /// `minecraft:speed`, `minecraft:poison`, ...
+        id: string,
+        /// 0 for level I.
+        amplifier: u32,
+        /// Ticks left; -1 for an infinite one.
+        duration: s32,
+        /// From a beacon or a conduit.
+        ambient: bool,
+        /// Shows its particles.
+        visible: bool,
+    }
+    /// The player's status effects as of this tick (API level 20); empty on
+    /// the title screen.
+    effects: func() -> list<effect>;
 }
 
 /// Capability `chat`: messages only the local player sees.
@@ -377,6 +393,14 @@ interface ui {
     /// Opens the game's Mod Menu screen (API level 11): the installed mods in a
     /// list with their icons, the picked one's details, links and settings.
     open-mod-list: func();
+    /// Opens a screen that is all the mod's (API level 20), for menus of
+    /// its own: the game draws nothing on it, the mod draws it with
+    /// `render.set-hud` and `render.set-hud-always(true)`, and hears the
+    /// mouse through `input.poll-pointer` and `input.cursor`. Esc leaves it
+    /// (`ui-events.closed`); `close-screen` closes it. It opens on the title
+    /// screen too, so a mod can replace the main menu. `title` is read out
+    /// by narration.
+    open-canvas: func(title: string);
 }
 
 /// What the game calls on a mod that shows widgets (capability `ui`):
@@ -503,6 +527,22 @@ interface input {
     /// does (`ServerboundContainerClosePacket` for the player's menu). The
     /// game skips it while another screen is open.
     close-inventory: func();
+    /// A mouse button on the mod's canvas (`ui.open-canvas`), pressed or
+    /// let go, where the cursor was, in GUI pixels as `render` shapes use
+    /// them (API level 20). A tap on a touch screen is the left button.
+    record pointer-event {
+        x: f32,
+        y: f32,
+        /// 0 the left button, 1 the right one, 2 the middle one.
+        button: u32,
+        pressed: bool,
+    }
+    /// The mouse buttons on the mod's canvas since the last call, oldest
+    /// first, at most 256 (API level 20).
+    poll-pointer: func() -> list<pointer-event>;
+    /// Where the cursor is in GUI pixels while a screen is open; none while
+    /// playing (API level 20).
+    cursor: func() -> option<tuple<f32, f32>>;
 }
 
 /// Capability `render` (experimental: the manifest needs
@@ -714,8 +754,9 @@ interface render {
     /// Animates the first-person hands (API level 18). The game keeps the
     /// last call's values; `enabled: false` gives vanilla's hands back.
     set-hand-animations: func(animations: hand-animations);
-    /// Sizes the first-person arms (API level 19): 1 is the normal size,
-    /// from 0.25 to 2. The game keeps the last call's value.
+    /// Sizes the first-person arms (API level 19), from 0.25 to 2. With the
+    /// arm holding items (`set-hand-animations`), 0.75 gives Punchy's
+    /// proportions. The game keeps the last call's value.
     set-hand-size: func(scale: f32);
     /// Whether the local player's skin has slim (3 pixel) arms.
     player-skin-slim: func() -> bool;
@@ -1159,6 +1200,37 @@ interface server-events {
     block-placed: func(player: player, pos: block-pos, state: string);
 }
 
+/// Capability `settings` (API level 20): the game's options, as `options.txt`
+/// names and writes them (`renderDistance`, `graphicsMode`, `maxFps`,
+/// `particles`, `key_key.jump`...). A mod reads every option and changes any
+/// of them as the Options screens do: video presets, performance packs,
+/// a whole settings menu of its own.
+interface settings {
+    /// Every option's key, as `options.txt` writes it.
+    option-keys: func() -> list<string>;
+    /// An option's value as `options.txt` writes it (`12`, `true`, `"fancy"`,
+    /// `key.keyboard.w`), as of this tick; none for a key the game lacks.
+    get-option: func(key: string) -> option<string>;
+    /// Changes an option as the Options screens do: the game applies it
+    /// after the hook (reloading what it needs) and saves `options.txt`.
+    /// The value is written as `options.txt` writes it; enums also by name,
+    /// lists as JSON. An error for a key the game lacks or more than 64
+    /// changes in one hook; a value the game refuses is logged.
+    set-option: func(key: string, value: string) -> result<_, string>;
+}
+
+/// Capability `sound` (API level 20): sounds only this player hears. Events
+/// are vanilla's (`minecraft:entity.experience_orb.pickup`) or the mod's own,
+/// from `assets/<mod>/sounds.json` and `.ogg` files in its package.
+interface sound {
+    /// Plays `event` to the player without distance (as menus play their
+    /// clicks), at `volume` (0 to 4) and `pitch` (0.5 to 2). At most 64 sounds
+    /// a hook.
+    play: func(event: string, volume: f32, pitch: f32);
+    /// Plays `event` from a point in the world, quieter with distance.
+    play-at: func(event: string, x: f64, y: f64, z: f64, volume: f32, pitch: f32);
+}
+
 /// A client mod: runs in the player's game.
 world horizon-mod {
     import log;
@@ -1191,6 +1263,8 @@ world horizon-ui-mod {
     import input;
     import recipes;
     import browser;
+    import settings;
+    import sound;
     export ui-events;
 }
 
@@ -1200,10 +1274,13 @@ world ui-host {
     export ui-events;
 }
 
-/// The game's side of capability `render` (imports only).
+/// The game's side of capability `render` (imports only), with `settings`
+/// and `sound`.
 world render-host {
     import render;
     import input;
+    import settings;
+    import sound;
 }
 
 /// The game's side of capability `recipes` (imports only).
