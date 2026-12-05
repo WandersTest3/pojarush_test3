@@ -127,6 +127,9 @@ class ControlSettings(context: Context) {
             List(8) { i -> parts.getOrNull(i)?.takeIf { it.isNotBlank() }?.toLongOrNull(16)?.toInt() }
         }
         set(v) = prefs.edit().putString("saved_colors", v.take(8).joinToString(",") { c -> c?.let { String.format("%08X", it) } ?: "" }).apply()
+    var skinModel: String
+        get() = prefs.getString("skin_model", "wide")?.takeIf { it == "wide" || it == "slim" } ?: "wide"
+        set(v) = prefs.edit().putString("skin_model", v).apply()
     var gameDate: String
         get() = prefs.getString("game_date", "").orEmpty()
         set(v) = prefs.edit().putString("game_date", v).apply()

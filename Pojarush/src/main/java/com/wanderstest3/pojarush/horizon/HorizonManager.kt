@@ -372,7 +372,9 @@ object HorizonManager {
     }
 
     private fun fpsModActive(): Boolean = runCatching {
-        modsDir.listFiles { f -> f.isFile && f.extension.equals("hmod", true) }.orEmpty().any { f ->
+        listOf(modsDir, builtinModsDir).flatMap { dir ->
+            dir.listFiles { f: File -> f.isFile && f.extension.equals("hmod", true) }.orEmpty().toList()
+        }.any { f ->
             java.util.zip.ZipFile(f).use { zip ->
                 val entry = zip.getEntry("horizon-mod.toml") ?: return@use false
                 zip.getInputStream(entry).bufferedReader().readText().lineSequence()
@@ -673,18 +675,21 @@ object HorizonManager {
         }
     }.getOrNull()
 
+    val builtinModsDir: File get() = File(modsDir, ".builtin")
+
     fun installBundledMods(context: Context) {
         runCatching {
             val names = context.assets.list("pojarush-mods").orEmpty().filter { it.endsWith(".hmod") }
             val bundled = names.associateWith { name -> context.assets.open("pojarush-mods/$name").use { it.readBytes() } }
             val ids = bundled.mapNotNull { (name, bytes) -> modId(bytes)?.let { it to name } }.toMap()
-            modsDir.mkdirs()
-            modsDir.listFiles { f -> f.isFile && f.extension.equals("hmod", true) && f.name !in bundled }.orEmpty().forEach { f ->
+            builtinModsDir.mkdirs()
+            modsDir.listFiles { f -> f.isFile && f.extension.equals("hmod", true) }.orEmpty().forEach { f ->
                 val id = runCatching { modId(f.readBytes()) }.getOrNull()
                 if (id != null && id in ids) runCatching { f.delete() }
             }
+            builtinModsDir.listFiles { f -> f.isFile && f.name !in bundled }.orEmpty().forEach { runCatching { it.delete() } }
             bundled.forEach { (name, bytes) ->
-                val target = File(modsDir, name)
+                val target = File(builtinModsDir, name)
                 val same = target.isFile && target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)
                 if (!same) runCatching { target.writeBytes(bytes) }
             }

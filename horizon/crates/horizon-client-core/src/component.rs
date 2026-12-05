@@ -234,6 +234,11 @@ fn object_style(o: &serde_json::Map<String, Value>) -> Style {
             Some("show_dialog") => e.get("dialog").map(|dialog| {
                 crate::text::ClickEvent::ShowDialog(crate::scoreboard::json_to_tag(dialog))
             }),
+            // ClickEvent.Custom.CODEC: an identifier and an optional payload.
+            Some("custom") => text("id").map(|id| crate::text::ClickEvent::Custom {
+                id: if id.contains(':') { id } else { format!("minecraft:{id}") },
+                payload: e.get("payload").map(crate::scoreboard::json_to_tag),
+            }),
             _ => None,
         };
     }

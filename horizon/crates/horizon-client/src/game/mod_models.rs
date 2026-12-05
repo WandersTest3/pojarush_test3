@@ -170,7 +170,7 @@ impl Game<'_> {
         if !self.player_model_shown() || !self.own_body_visible() {
             return;
         }
-        let headless = self.first_person_body_shown();
+        let headless = self.own_head_hidden();
         let wanted: Vec<(PathBuf, horizon_mods::ModModel)> = self
             .mods
             .mods

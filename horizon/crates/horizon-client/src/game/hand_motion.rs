@@ -82,7 +82,7 @@ fn swing_of(item: Option<&str>) -> Swing {
 pub(super) fn hand(style: &HandStyle, left: bool, item: Option<&str>, attack: f32, lowered: f32) -> Mat4 {
     use std::f32::consts::PI;
     let f = if left { -1.0 } else { 1.0 };
-    let grip = Vec3::new(f * 0.56, -0.52, -0.72);
+    let grip = Vec3::new(f * 0.31, -0.34 - HELD_DROP, -0.62);
     let k = style.swing;
     let s = (attack * PI).sin();
     let root = (attack.sqrt() * PI).sin();
@@ -108,6 +108,30 @@ pub(super) fn hand(style: &HandStyle, left: bool, item: Option<&str>, attack: f3
     Mat4::from_translation(grip) * swing * equip * Mat4::from_translation(-grip)
 }
 
+/// How far below the shoulders the forward arms are drawn, in blocks.
+const HELD_DROP: f32 = 0.10;
+/// The forward arm's pitch: the player model's arm raised level with the view.
+pub(super) const HELD_ARM_PITCH: f32 = -std::f32::consts::FRAC_PI_2;
+
+/// The player model seen from its own eyes, facing the view (`LivingEntityRenderer`'s flip and
+/// feet offset under the eye), lowered by the switch's `lowered` (0 to 1) as vanilla lowers items.
+pub(super) fn held_root(lowered: f32) -> Mat4 {
+    Mat4::from_translation(Vec3::new(0.0, -1.62 - HELD_DROP - lowered * 0.6, 0.0))
+        * Mat4::from_scale(Vec3::new(-1.0, -1.0, 1.0))
+        * Mat4::from_translation(Vec3::new(0.0, -1.501, 0.0))
+}
+
+/// The held item on the forward arm under [`held_root`] (`ItemInHandLayer`): the arm's pivot
+/// (`pivot`, in pixels) turned to [`HELD_ARM_PITCH`], then the hand's offset.
+pub(super) fn held_hand(left: bool, pivot: Vec3) -> Mat4 {
+    let f = if left { -1.0 } else { 1.0 };
+    Mat4::from_translation(pivot / 16.0)
+        * Mat4::from_rotation_x(HELD_ARM_PITCH)
+        * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2)
+        * Mat4::from_rotation_y(std::f32::consts::PI)
+        * Mat4::from_translation(Vec3::new(f / 16.0, 2.0 / 16.0, -10.0 / 16.0))
+}
+
 /// The arm under a held item: the empty arm's pose at rest (`arm`), moved so its fist sits on
 /// the item's grip (`item`, the item's pose this frame). `fist` is the fist's point in the
 /// arm's pose space.
@@ -129,6 +153,17 @@ mod tests {
         let mut motion = HandMotion::default();
         let first = motion.frame(&style, 10.0, 5.0, 0.0, 0.0);
         assert!(first.abs_diff_eq(Mat4::IDENTITY, 1e-5));
+    }
+
+    #[test]
+    fn the_forward_fist_is_low_and_to_the_side() {
+        let root = held_root(0.0);
+        let fist = (root * held_hand(false, Vec3::new(-5.0, 2.0, 0.0))).transform_point3(Vec3::ZERO);
+        assert!(fist.x > 0.2 && fist.x < 0.45, "{fist}");
+        assert!(fist.y < -0.15 && fist.y > -0.6, "{fist}");
+        assert!(fist.z < -0.5 && fist.z > -0.8, "{fist}");
+        let left = (root * held_hand(true, Vec3::new(5.0, 2.0, 0.0))).transform_point3(Vec3::ZERO);
+        assert!((left.x + fist.x).abs() < 1e-5 && (left.y - fist.y).abs() < 1e-5);
     }
 
     #[test]

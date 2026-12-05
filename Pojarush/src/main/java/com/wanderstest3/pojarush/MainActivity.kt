@@ -223,6 +223,25 @@ private fun PojarushScreen() {
     }
 
     var menuOpen by rememberSaveable { mutableStateOf(true) }
+    var askExit by rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler {
+        if (section != Section.Home) section = Section.Home else askExit = true
+    }
+    if (askExit) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askExit = false },
+            title = { Text(stringResource(R.string.exit_title)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    askExit = false
+                    (context as? android.app.Activity)?.let(::exitEverything)
+                }) { Text(stringResource(R.string.exit_yes)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { askExit = false }) { Text(stringResource(R.string.exit_no)) }
+            }
+        )
+    }
     com.wanderstest3.pojarush.ui.UpdateDialogs()
     Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -280,6 +299,8 @@ private fun PojarushScreen() {
                                 val settings = remember { ControlSettings(context) }
                                 ResolutionSettings(settings) {}
                                 GraphicsApiSettings(settings)
+                                com.wanderstest3.pojarush.ui.FpsCounterSettings()
+                                com.wanderstest3.pojarush.ui.ZoomSettings()
                                 MemorySettings(settings)
                             }
                             Section.Interface -> {
@@ -303,6 +324,18 @@ private fun PojarushScreen() {
         PlayButton(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp))
         com.wanderstest3.pojarush.ui.DonationHost(Modifier.align(Alignment.TopCenter))
     }
+}
+
+private fun exitEverything(activity: android.app.Activity) {
+    Thread {
+        runCatching { HorizonManager.stopRunningGame(activity) }
+        KeepAliveService.stop(activity, GameKeepAliveService::class.java)
+        KeepAliveService.stop(activity, PrepareKeepAliveService::class.java)
+        activity.runOnUiThread {
+            activity.finishAndRemoveTask()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
+    }.start()
 }
 
 @Composable

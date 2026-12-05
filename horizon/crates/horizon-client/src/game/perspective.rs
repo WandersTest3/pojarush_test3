@@ -438,11 +438,17 @@ impl Game<'_> {
         // LivingEntity.getBedOrientation: the model lies in the bed as
         // another player's does (`villager::sleep_pose`).
         let bed = self.sleeping.map_or(0, |head| self.bed_facing(head));
+        let remote = self.remote.is_some();
         let Some(m) = self.player_model.as_mut() else {
             return;
         };
         m.extra.ints[1] = bed;
         m.extra.model_scale = scale;
+        // The integrated server's player: the launcher's arms (Steve's unless Alex's are picked).
+        if !remote && let Some(slim) = horizon_client::tab_list::own_model() {
+            m.slim = slim;
+            m.skin = Some(horizon_client::tab_list::own_default_skin(slim).to_owned());
+        }
         // The crouch flag is still last tick's here.
         let (from, at) =
             player_model_positions(previous_position, position, m.extra.crouching, crouching);
@@ -564,6 +570,11 @@ impl Game<'_> {
     pub(super) fn first_person_body_shown(&self) -> bool {
         self.camera_type.first_person() && self.sleeping.is_none() && Self::mod_first_person().0
     }
+    /// The own model is drawn without its head: the first-person body, or a sleeper seen from
+    /// its own eyes, whose camera sits just above the pillow.
+    pub(super) fn own_head_hidden(&self) -> bool {
+        self.first_person_body_shown() || (self.camera_type.first_person() && self.sleeping.is_some())
+    }
     /// A mod hides the vanilla first-person arm while it draws the body.
     pub(super) fn first_person_hand_hidden(&self) -> bool {
         let (body, hand) = Self::mod_first_person();
@@ -645,7 +656,7 @@ impl Game<'_> {
         let Some(m) = self.player_model.as_ref() else {
             return;
         };
-        let headless = self.first_person_body_shown();
+        let headless = self.own_head_hidden();
         let camera = self.first_person_body_camera(camera, alpha as f32);
         let mut hidden = Self::mod_hidden_parts();
         if headless {

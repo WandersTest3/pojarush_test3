@@ -49,6 +49,8 @@ struct Fps {
     last: (u32, u32, u32, u32, u32),
     drawn: bool,
     area: (f32, f32, f32, f32, f32, f32),
+    seen: std::cell::RefCell<String>,
+    wait: f32,
 }
 
 fn on_off(s: &[&'static str; 25], on: bool) -> &'static str {
@@ -183,7 +185,7 @@ impl Fps {
 
     /// Shift + click: one setting back at its default.
     fn reset(&mut self, id: u32) {
-        let mut d = Fps { ..*self };
+        let mut d = Fps { seen: std::cell::RefCell::new(String::new()), ..*self };
         d.defaults();
         match id {
             SHOW => self.show = d.show,
@@ -221,6 +223,36 @@ impl Fps {
                 storage::delete(k);
             }
         }
+        *self.seen.borrow_mut() = text;
+    }
+
+    fn apply(&mut self, cfg: &[(String, String)]) {
+        self.show = stored(cfg, "show", 1, 0, 1) == 1;
+        self.scale = (stored(cfg, "scale", 100, SCALE_MIN, SCALE_MAX) / SCALE_STEP * SCALE_STEP).max(SCALE_MIN);
+        self.x = stored(cfg, "x", 320, 0, 1000) / 5 * 5;
+        self.y = stored(cfg, "y", 0, 0, 1000) / 5 * 5;
+        self.pad = stored(cfg, "pad", 4, 0, PAD_MAX);
+        self.opacity = stored(cfg, "opacity", 50, 0, 100);
+        self.lows = stored(cfg, "lows", 0, 0, 1) == 1;
+        self.background = stored(cfg, "background", 1, 0, 1) == 1;
+        self.color = stored(cfg, "color", 4, 0, COLORS.len() as u32 - 1);
+        self.drawn = false;
+    }
+
+    fn reread(&mut self, seconds: f32) {
+        self.wait += seconds;
+        if self.wait < 1.0 {
+            return;
+        }
+        self.wait = 0.0;
+        let Some(text) = storage::get(FILE).and_then(|v| String::from_utf8(v).ok()) else {
+            return;
+        };
+        if *self.seen.borrow() == text {
+            return;
+        }
+        *self.seen.borrow_mut() = text;
+        self.apply(&load_config());
     }
 
     fn defaults(&mut self) {
@@ -346,6 +378,8 @@ impl Mod for Fps {
             last: (0, 0, 0, 0, 0),
             drawn: false,
             area: (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+            seen: std::cell::RefCell::new(String::new()),
+            wait: 0.0,
         };
         fps.scale = fps.scale.max(SCALE_MIN);
         fps.save();
@@ -353,7 +387,8 @@ impl Mod for Fps {
         Ok((fps, Registration::new().on_frame()))
     }
 
-    fn frame(&mut self, _seconds: f32) {
+    fn frame(&mut self, seconds: f32) {
+        self.reread(seconds);
         self.dragged();
         self.draw();
     }

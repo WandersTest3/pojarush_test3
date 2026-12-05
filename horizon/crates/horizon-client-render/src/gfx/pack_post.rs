@@ -1167,6 +1167,7 @@ fn bindings(
     shadow: Option<&[wgpu::TextureFormat; 2]>,
     notes: &mut Vec<String>,
     pack: &Resources<'_>,
+    flipped: u16,
 ) -> Option<(
     Vec<wgpu::BindGroupLayoutEntry>,
     Vec<Binding>,
@@ -1220,7 +1221,10 @@ fn bindings(
             ));
             return None;
         }
-        let custom = pack_textures::find(textures, group, &s.ty, &s.name);
+        // Iris's `flippedAtLeastOnce`: a stage's texture stands in for a buffer only until an
+        // earlier pass of the frame writes that buffer; from then on the buffer is read.
+        let custom = pack_textures::find(textures, group, &s.ty, &s.name)
+            .filter(|_| horizon_shaders::buffer_index(&s.name).is_none_or(|n| flipped & 1 << n == 0));
         let image = pack
             .images
             .iter()
@@ -1482,6 +1486,7 @@ fn build_pass(
     custom: &[String],
     draws: &wgpu::BindGroupLayout,
     pack: &Resources<'_>,
+    flipped: u16,
 ) -> Option<Pass> {
     let features = device.features();
     // The frame's uniforms, then the pack's custom ones.
@@ -1512,7 +1517,7 @@ fn build_pass(
         return None;
     }
     let (mut entries, samplers, slots, reads, shadow_reads, images) = bindings(
-        features, interface, &p.name, p.group, &p.buffers, geometry, formats, shadow, notes, pack,
+        features, interface, &p.name, p.group, &p.buffers, geometry, formats, shadow, notes, pack, flipped,
     )?;
     let final_pass = p.group == Group::Final;
     let max_attachments = device.limits().max_color_attachments.clamp(1, 8) as usize;
@@ -1826,6 +1831,7 @@ fn build_compute(
     notes: &mut Vec<String>,
     custom: &[String],
     pack: &Resources<'_>,
+    flipped: u16,
 ) -> Option<Pass> {
     let index = |name: &str| {
         pack_uniforms::index(name).or_else(|| {
@@ -1845,6 +1851,7 @@ fn build_compute(
         shadow,
         notes,
         pack,
+        flipped,
     )?;
     let local = c.module.entry_points[0].workgroup_size;
     let max_groups = device.limits().max_bind_groups;
@@ -2072,8 +2079,11 @@ impl PackPost {
             gpu,
             storable,
         };
+        let mut flipped = 0u16;
         let mut build = |mut p: horizon_shaders::PostProgram, geometry: Option<&Geometry<'_>>| {
             let in_shadow = p.group.shadow();
+            let chain = geometry.is_none() && !in_shadow;
+            let before = if chain { flipped } else { 0 };
             let mut compute = std::mem::take(&mut p.compute);
             if !gpu.compute {
                 compute.clear();
@@ -2093,6 +2103,7 @@ impl PackPost {
                         &mut notes,
                         &custom_names,
                         &pack,
+                        before,
                     )
                 })
                 .collect();
@@ -2114,6 +2125,7 @@ impl PackPost {
                     &custom_names,
                     &draws.layout,
                     &pack,
+                    before,
                 )?
             };
             pass.compute.append(&mut computes);
@@ -2138,6 +2150,9 @@ impl PackPost {
             for p in std::iter::once(&pass).chain(&pass.compute) {
                 if !in_shadow {
                     used |= p.reads | p.written | p.flip;
+                }
+                if chain {
+                    flipped |= p.written;
                 }
                 storage |= image_buffers(&p.images);
                 image_copied |= p.image_copies;

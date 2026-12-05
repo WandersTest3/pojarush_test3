@@ -285,8 +285,23 @@ impl Game<'_> {
                 &root,
                 rest.mob_types.iter().map(|(id, t)| (id, &**t)),
             );
-            if let Some(player) = super::perspective::player_type(&root) {
-                n += super::perspective::apply_player_cem(&root, &player);
+            // Every player type in use: the one the game started with draws the local player,
+            // a server's players may use the one of the root they joined with.
+            let mut players: Vec<std::sync::Arc<horizon_client::mobs::MobType>> = Vec::new();
+            for kind in [
+                rest.player_type.clone(),
+                self.remote.as_ref().and_then(|r| r.player_type.clone()),
+                super::perspective::player_type(&root),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if !players.iter().any(|p| std::sync::Arc::ptr_eq(p, &kind)) {
+                    players.push(kind);
+                }
+            }
+            for player in &players {
+                n += super::perspective::apply_player_cem(&root, player);
             }
             if n > 0 {
                 log::info!("Custom entity models: {n} mob type(s) from the resource packs");

@@ -11624,7 +11624,23 @@ impl Game<'_> {
         let fist = glam::Vec3::new(pivot[0] + if left { side } else { -side }, pivot[1] + 10.0, pivot[2]) / 16.0;
         hand_motion::arm_under_item(rest, fist, item)
     }
+    /// Where the held item sits on the forward arm (`ItemInHandLayer`: `PlayerModel.translateToHand`
+    /// with the arm reaching forward, then the hand offset), under `held_root`.
+    fn held_hand(&self, left: bool) -> glam::Mat4 {
+        let slim = self.player_model.as_ref().is_some_and(|m| m.slim);
+        let pivot = self
+            .res
+            .player_arm(slim, left)
+            .as_ref()
+            .map_or([if left { 5.0 } else { -5.0 }, 2.0, 0.0], |arm| [arm.pose[0], arm.pose[1], arm.pose[2]]);
+        let shift = if slim { if left { -0.5 } else { 0.5 } } else { 0.0 };
+        hand_motion::held_hand(left, glam::Vec3::new(pivot[0] + shift, pivot[1], pivot[2]))
+    }
     fn first_person_arm(&self, left: bool, m: glam::Mat4, light: u32, out: &mut Vec<Vertex>) {
+        self.posed_arm(left, m, 0.0, if left { -0.1 } else { 0.1 }, light, out);
+    }
+    /// The player's own arm at `m` with its part turned by `x_rot` and `z_rot` (radians).
+    fn posed_arm(&self, left: bool, m: glam::Mat4, x_rot: f32, z_rot: f32, light: u32, out: &mut Vec<Vertex>) {
         if self.first_person_hand_hidden() {
             return;
         }
@@ -11644,12 +11660,12 @@ impl Game<'_> {
         else {
             return;
         };
-        let z_rot = if left { -0.1 } else { 0.1 };
         let pose = |p: &horizon_client::mobs::Part| {
             let mut pose = p.pose;
-            pose[3] = 0.0;
+            let own = p.name == arm.name;
+            pose[3] = if own { x_rot } else { 0.0 };
             pose[4] = 0.0;
-            pose[5] = if p.name == arm.name { z_rot } else { 0.0 };
+            pose[5] = if own { z_rot } else { 0.0 };
             pose
         };
         horizon_client::mobs::render_model(arm, m, &pose, [r.u0, r.v0, r.u1, r.v1], light, 0, out);
@@ -11739,6 +11755,11 @@ impl Game<'_> {
                 let own = style.as_ref().map_or(glam::Mat4::IDENTITY, |s| {
                     hand_motion::hand(s, left, None, attack, inverse_height)
                 });
+                if style.as_ref().is_some_and(|s| s.arm_holds_items) {
+                    let root = to_world * own * hand_motion::held_root(inverse_height);
+                    self.posed_arm(left, root, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
+                    continue;
+                }
                 let m = to_world
                     * own
                     * horizon_client::first_person::player_arm_pose(left, inverse_height, attack);
@@ -11855,14 +11876,32 @@ impl Game<'_> {
             let own = style.as_ref().map_or(glam::Mat4::IDENTITY, |s| {
                 hand_motion::hand(s, left, Some(&stack.item), attack, inverse_height)
             });
-            let item_view = own * horizon_client::first_person::item_pose(left, inverse_height, attack, pose);
-            if style.as_ref().is_some_and(|s| s.arm_holds_items) && !self.own_invisible() {
+            let holds = style.as_ref().is_some_and(|s| s.arm_holds_items);
+            // Punchy's hold: the arm reaches forward and the item stands in its fist, as the
+            // player model holds it. Items in use keep vanilla's pose with the arm under them.
+            let forward = holds && matches!(pose, ItemPose::Swing);
+            let item_view = if forward {
+                let root = own * hand_motion::held_root(inverse_height);
+                if !self.own_invisible() {
+                    self.posed_arm(left, to_world * root, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
+                }
+                root * self.held_hand(left)
+            } else {
+                own * horizon_client::first_person::item_pose(left, inverse_height, attack, pose)
+            };
+            if holds && !forward && !self.own_invisible() {
                 let arm = self.held_arm_pose(left, inverse_height, item_view);
                 self.first_person_arm(left, to_world * arm, packed, &mut out);
             }
             let m = to_world * item_view;
             // Seeded by the player id plus the context ordinal.
-            let (context, seed) = if left {
+            let (context, seed) = if forward {
+                if left {
+                    (horizon_assets::item_model::DisplayContext::ThirdPersonLeftHand, 3)
+                } else {
+                    (horizon_assets::item_model::DisplayContext::ThirdPersonRightHand, 4)
+                }
+            } else if left {
                 (
                     horizon_assets::item_model::DisplayContext::FirstPersonLeftHand,
                     3,

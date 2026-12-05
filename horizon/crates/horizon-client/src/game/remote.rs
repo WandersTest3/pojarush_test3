@@ -268,7 +268,7 @@ pub(super) struct Remote {
     death_message: Option<horizon_client::text::Text>,
     /// `LocalPlayer.showDeathScreen`: off with `immediate_respawn`.
     show_death_screen: bool,
-    player_type: Option<Arc<MobType>>,
+    pub(super) player_type: Option<Arc<MobType>>,
     /// Inventory, off hand and armour as last synchronised, for creative-mode
     /// slot updates (`creative_sync_stacks`).
     synced: Vec<Option<ItemStack>>,
@@ -3892,6 +3892,7 @@ impl Game<'_> {
         }) else {
             return;
         };
+        horizon_client::tab_list::set_own(own);
         // Only the skins drawn hold atlas slots: the level's players, not
         // every entry of a busy server's player list.
         for (id, uuid) in level {

@@ -323,6 +323,18 @@ impl Game<'_> {
         (Vec::new(), Vec::new())
     }
 }
+/// The folder in `horizon-mods/` with the mods that are part of the launcher.
+#[cfg(feature = "mods")]
+const BUILTIN_DIR: &str = ".builtin";
+
+/// A mod of the launcher's own (`horizon-mods/.builtin/`).
+#[cfg(feature = "mods")]
+fn is_builtin(path: &std::path::Path) -> bool {
+    path.parent()
+        .and_then(|p| p.file_name())
+        .is_some_and(|n| n == BUILTIN_DIR)
+}
+
 /// What the launcher writes beside a game it built with native mods: their ids under `mods`.
 const BUILD_INFO: &str = "native-mods.json";
 
@@ -336,6 +348,19 @@ impl Game<'_> {
         let mut paths = horizon_mods::find(&dir);
         paths.retain(|p| !dev.contains(p));
         paths.extend(dev.iter().cloned());
+        // The launcher's own mods: always on, after the player's (whose copies of them stay
+        // off), and left out of the Mods page.
+        let builtin = horizon_mods::find(&dir.join(BUILTIN_DIR));
+        let builtin_ids: Vec<String> = builtin
+            .iter()
+            .filter_map(|p| horizon_mods::Package::read(p).ok())
+            .map(|p| p.manifest.id)
+            .collect();
+        paths.retain(|p| {
+            horizon_mods::Package::read(p)
+                .map_or(true, |pkg| !builtin_ids.contains(&pkg.manifest.id))
+        });
+        paths.extend(builtin);
         // A dev mod is on whatever the list says.
         let dev_ids: Vec<String> = dev
             .iter()
@@ -347,7 +372,9 @@ impl Game<'_> {
         self.native_mods(&mut native);
         let enabled = &self.settings.mods.enabled;
         let on = |id: &str| {
-            (enabled.contains(id) || dev_ids.iter().any(|d| d == id))
+            (enabled.contains(id)
+                || dev_ids.iter().any(|d| d == id)
+                || builtin_ids.iter().any(|b| b == id))
                 && !native.iter().any(|n| n.id == id)
         };
         let mods = Mods::load_for(self.mod_runs(), &paths, on, vanilla_command);
@@ -388,6 +415,7 @@ impl Game<'_> {
             .enumerate()
             .filter(|(_, e)| {
                 !matches!(&e.status, Status::Failed(r) if r.contains(horizon_mods::manifest::UPSTREAM_WASM))
+                    && !is_builtin(&e.path)
             })
             .map(|(i, e)| {
                 let keys: Vec<[String; 3]> = self

@@ -865,22 +865,38 @@ fn pack_varyings(
         candidates.push((name.clone(), words.join(" "), ty.to_owned(), n));
     }
     candidates.sort_by(|a, b| a.1.cmp(&b.1).then(b.3.cmp(&a.3)).then(a.0.cmp(&b.0)));
-    let mut slots: Vec<(String, usize, Vec<(String, String, usize, usize)>)> = Vec::new();
+    // Slots fill in order; a varying of the pack's own may run on into the next slot
+    // (`vec3` at `.w` and `.xy`), a matrix or array part stays in one slot.
+    type Piece = (String, String, usize, usize, usize);
+    let mut slots: Vec<(String, usize, Vec<Piece>)> = Vec::new();
     for (name, qualifiers, ty, n) in candidates {
-        let slot = slots
-            .iter_mut()
-            .find(|(q, used, _)| *q == qualifiers && used + n <= 4);
-        match slot {
-            Some((_, used, members)) => {
-                members.push((name, ty, *used, n));
-                *used += n;
-            }
-            None => slots.push((qualifiers, n, vec![(name, ty, 0, n)])),
+        let whole = name.starts_with("hz_v_");
+        let open = slots
+            .iter()
+            .rposition(|(q, used, _)| *q == qualifiers && *used < 4 && (!whole || used + n <= 4));
+        let mut from = 0;
+        let mut at = open;
+        while from < n {
+            let k = match at {
+                Some(k) => k,
+                None => {
+                    slots.push((qualifiers.clone(), 0, Vec::new()));
+                    slots.len() - 1
+                }
+            };
+            let (_, used, members) = &mut slots[k];
+            let take = (4 - *used).min(n - from);
+            members.push((name.clone(), ty.clone(), *used, from, take));
+            *used += take;
+            from += take;
+            at = None;
         }
     }
+    let mut pieces: BTreeMap<String, (String, Vec<(String, String)>)> = BTreeMap::new();
     let mut renamed: HashMap<String, String> = HashMap::new();
     for (k, (qualifiers, used, members)) in slots.into_iter().enumerate() {
-        if members.len() < 2 {
+        let packed = members.len() > 1 || members.iter().any(|m| m.4 < size(&m.1).unwrap_or(4));
+        if !packed {
             continue;
         }
         let part = format!("hz_pk_{k}");
@@ -891,17 +907,26 @@ fn pack_varyings(
         };
         let ty = if used == 1 { "float".to_owned() } else { format!("vec{used}") };
         locations.insert(part.clone(), (0, format!("{q}{ty} @;")));
-        for (name, member_ty, at, n) in members {
+        for (name, member_ty, at, from, take) in members {
             locations.remove(&name);
-            let swizzle: String = "xyzw"[at..at + n].to_owned();
-            let target = format!("{part}.{swizzle}");
+            let target = if used == 1 {
+                part.clone()
+            } else {
+                format!("{part}.{}", &"xyzw"[at..at + take])
+            };
+            let n = size(&member_ty).unwrap_or(4);
             if name.starts_with("hz_v_") {
                 renamed.insert(name, target);
             } else {
-                split.insert(name, (format!("{member_ty} @;"), vec![(target, String::new())]));
+                let access = if take == n { String::new() } else { format!(".{}", &"xyzw"[from..from + take]) };
+                let entry = pieces
+                    .entry(name)
+                    .or_insert_with(|| (format!("{member_ty} @;"), Vec::new()));
+                entry.1.push((target, access));
             }
         }
     }
+    split.extend(pieces);
     for (_, copies) in split.values_mut() {
         for (part, _) in copies.iter_mut() {
             if let Some(to) = renamed.get(part) {

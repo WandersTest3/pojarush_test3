@@ -1359,6 +1359,7 @@ impl Renderer {
             let caps = surface.get_capabilities(&adapter);
             config.format = surface_format(&caps.formats, config.format);
             config.view_formats = vec![config.format.remove_srgb_suffix()];
+            config.desired_maximum_frame_latency = 1;
             // Screenshots copy the presented frame back from the swapchain.
             if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
                 config.usage |= wgpu::TextureUsages::COPY_SRC;
@@ -5905,6 +5906,7 @@ impl Renderer {
             );
         }
         let present = Instant::now();
+        let surface_frame_presented = surface_frame.is_some();
         if let Some(surface_frame) = surface_frame {
             // On Wayland this ties RedrawRequested to the compositor's frame
             // callbacks, one per refresh. Only VSync (Fifo) waits for the
@@ -5930,16 +5932,18 @@ impl Renderer {
                     self.hdr.as_ref(),
                 );
             }
-        } else {
-            // No swapchain paces offscreen frames: keep two on the GPU at most.
-            self.in_flight.push_back(submission);
-            while self.in_flight.len() > 2 {
-                let index = self.in_flight.pop_front();
-                let _ = self.device.poll(wgpu::PollType::Wait {
-                    submission_index: index,
-                    timeout: Some(std::time::Duration::from_secs(5)),
-                });
-            }
+        }
+        // Offscreen frames have no swapchain to pace them: two on the GPU at most. On screen
+        // the frame before this one has finished before the next reads the mouse and the
+        // touch camera, so a slow GPU delays the view by one frame, not by the whole queue.
+        self.in_flight.push_back(submission);
+        let kept = if surface_frame_presented { 1 } else { 2 };
+        while self.in_flight.len() > kept {
+            let index = self.in_flight.pop_front();
+            let _ = self.device.poll(wgpu::PollType::Wait {
+                submission_index: index,
+                timeout: Some(std::time::Duration::from_secs(5)),
+            });
         }
         self.last_wait += present.elapsed();
         self.last_encode = started.elapsed().saturating_sub(self.last_wait);

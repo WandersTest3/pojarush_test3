@@ -53,8 +53,36 @@ impl TabPlayer {
     }
 }
 
+/// The launcher's arms for the local player's default skin (`POJARUSH_SKIN_MODEL`): `Some(true)`
+/// Alex's slim arms, `Some(false)` Steve's, `None` the profile's own pick.
+pub fn own_model() -> Option<bool> {
+    static MODEL: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    *MODEL.get_or_init(|| match std::env::var("POJARUSH_SKIN_MODEL").as_deref() {
+        Ok("slim") => Some(true),
+        Ok("wide") => Some(false),
+        _ => None,
+    })
+}
+
+static OWN: std::sync::Mutex<Option<u128>> = std::sync::Mutex::new(None);
+
+/// The local player's profile id, whose default skin follows [`own_model`].
+pub fn set_own(uuid: u128) {
+    *OWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(uuid);
+}
+
+/// The default skin [`own_model`] picks: Alex's or Steve's.
+pub fn own_default_skin(slim: bool) -> &'static str {
+    if slim { "entity/player/slim/alex" } else { "entity/player/wide/steve" }
+}
+
 /// `DefaultPlayerSkin.get(UUID)`: the default skin by `UUID.hashCode`.
 pub fn default_skin(uuid: u128) -> &'static str {
+    if let Some(slim) = own_model()
+        && *OWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) == Some(uuid)
+    {
+        return own_default_skin(slim);
+    }
     const SKINS: [&str; 18] = [
         "entity/player/slim/alex",
         "entity/player/slim/ari",

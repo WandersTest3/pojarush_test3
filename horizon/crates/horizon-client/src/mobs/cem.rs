@@ -1876,6 +1876,75 @@ mod tests {
         }
     }
 
+    fn humanoid() -> Part {
+        let part = |n: &str, at: [f32; 3], from: [f32; 3], size: [f32; 3], children: Vec<Part>| Part {
+            name: n.into(),
+            pose: [at[0], at[1], at[2], 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            polygons: cube_polygons([0.0, 0.0], from, size, [0.0; 3], false, [64.0, 64.0], &[None; 6]),
+            children,
+        };
+        let layer = |n: &str, from: [f32; 3], size: [f32; 3]| part(n, [0.0; 3], from, size, Vec::new());
+        Part {
+            name: "root".into(),
+            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            polygons: Vec::new(),
+            children: vec![
+                part("head", [0.0, 0.0, 0.0], [-4.0, -8.0, -4.0], [8.0; 3], vec![layer("hat", [-4.0, -8.0, -4.0], [8.0; 3])]),
+                part("body", [0.0, 0.0, 0.0], [-4.0, 0.0, -2.0], [8.0, 12.0, 4.0], vec![layer("jacket", [-4.0, 0.0, -2.0], [8.0, 12.0, 4.0])]),
+                part("right_arm", [-5.0, 2.0, 0.0], [-3.0, -2.0, -2.0], [4.0, 12.0, 4.0], vec![layer("right_sleeve", [-3.0, -2.0, -2.0], [4.0, 12.0, 4.0])]),
+                part("left_arm", [5.0, 2.0, 0.0], [-1.0, -2.0, -2.0], [4.0, 12.0, 4.0], vec![layer("left_sleeve", [-1.0, -2.0, -2.0], [4.0, 12.0, 4.0])]),
+                part("right_leg", [-1.9, 12.0, 0.0], [-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], vec![layer("right_pants", [-2.0, 0.0, -2.0], [4.0, 12.0, 4.0])]),
+                part("left_leg", [1.9, 12.0, 0.0], [-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], vec![layer("left_pants", [-2.0, 0.0, -2.0], [4.0, 12.0, 4.0])]),
+            ],
+        }
+    }
+
+    fn names(p: &Part, out: &mut Vec<String>) {
+        out.push(p.name.clone());
+        for c in &p.children {
+            names(c, out);
+        }
+    }
+
+    /// Animates a real pack's `player.jem` on a humanoid while walking and prints how its parts
+    /// move (`HORIZON_CEM_PACK=<pack root>`).
+    #[test]
+    #[ignore]
+    fn real_player_pack_animates() {
+        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
+        let root = PathBuf::from(root);
+        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
+        let jem: Value = serde_json::from_slice(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
+        let mut model = humanoid();
+        let (cem, ok) = build(&root, &dir, &jem, &mut model, "player");
+        println!("applied {ok}, {} animation blocks", cem.animations.len());
+        let mut all = Vec::new();
+        names(&model, &mut all);
+        let mut first: Option<Vec<[f32; 9]>> = None;
+        let mut moved = std::collections::BTreeSet::new();
+        for frame in 0..120u32 {
+            begin_frame(Frame { time: frame as f32 * 0.5, ..Frame::START });
+            let mut inputs = Inputs::new(7);
+            inputs.set(Param::LimbSwing, frame as f32 * 0.6);
+            inputs.set(Param::LimbSpeed, if frame < 60 { 0.8 } else { 0.0 });
+            inputs.set(Param::Age, frame as f32 * 0.5);
+            inputs.flag(Param::IsOnGround, true);
+            let mut poses = Poses::new(&model);
+            cem.animate(&inputs, &mut poses);
+            let now: Vec<[f32; 9]> = all.iter().map(|n| *poses.get(n)).collect();
+            if let Some(f) = &first {
+                for (i, (a, b)) in f.iter().zip(&now).enumerate() {
+                    if (0..9).any(|k| (a[k] - b[k]).abs() > 1e-3) {
+                        moved.insert(all[i].clone());
+                    }
+                }
+            } else {
+                first = Some(now);
+            }
+        }
+        println!("{} parts, moved: {moved:?}", all.len());
+    }
+
     fn head() -> Part {
         Part {
             name: "root".into(),

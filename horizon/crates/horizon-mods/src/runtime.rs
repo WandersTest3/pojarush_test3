@@ -819,11 +819,13 @@ impl Mods {
         if let Some(why) = crate::api_level::too_new(level, function) {
             return Err(why);
         }
-        let data_dir = path
-            .parent()
-            .unwrap_or(Path::new("."))
-            .join(crate::manifest::STORAGE_DIR)
-            .join(&m.id);
+        // A launcher's own mod (`horizon-mods/.builtin/`) keeps its data with the others.
+        let folder = path.parent().unwrap_or(Path::new("."));
+        let folder = match folder.file_name() {
+            Some(n) if n == ".builtin" => folder.parent().unwrap_or(folder),
+            _ => folder,
+        };
+        let data_dir = folder.join(crate::manifest::STORAGE_DIR).join(&m.id);
         let state = State {
             name: m.name.clone(),
             id: m.id.clone(),

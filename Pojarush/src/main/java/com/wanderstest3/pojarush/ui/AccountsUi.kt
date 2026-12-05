@@ -215,7 +215,16 @@ fun SkinCard(profile: Profile) {
                 }
             }
         }
-        val current = data
+        val settings = remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }
+        var model by remember { mutableStateOf(settings.skinModel) }
+        if (!profile.microsoft) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.skin_arms), style = MaterialTheme.typography.bodyMedium)
+                FilterChip(selected = model == "wide", onClick = { model = "wide"; settings.skinModel = "wide" }, label = { Text(stringResource(R.string.skin_arms_steve)) })
+                FilterChip(selected = model == "slim", onClick = { model = "slim"; settings.skinModel = "slim" }, label = { Text(stringResource(R.string.skin_arms_alex)) })
+            }
+        }
+        val current = data?.let { if (profile.microsoft) it else it.copy(slim = model == "slim") }
         if (current?.skin != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SkinViewer(

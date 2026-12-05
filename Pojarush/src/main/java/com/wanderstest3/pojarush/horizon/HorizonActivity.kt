@@ -79,6 +79,7 @@ class HorizonActivity : GameActivity() {
         com.wanderstest3.pojarush.controls.ControlSettings(this).gameDate.let { if (it.isEmpty()) Os.unsetenv("POJARUSH_DATE") else Os.setenv("POJARUSH_DATE", it, true) }
         Os.setenv("POJARUSH_EXIT_FILE", File(home, "exit-code").absolutePath, true)
         Os.setenv("HORIZON_HOME", home, true)
+        Os.setenv("POJARUSH_SKIN_MODEL", com.wanderstest3.pojarush.controls.ControlSettings(this).skinModel, true)
         intent.getStringExtra(EXTRA_CACHE)?.takeIf { it.isNotEmpty() }?.let {
             File(it).mkdirs()
             Os.setenv("HORIZON_CACHE_DIR", it, true)

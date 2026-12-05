@@ -34,6 +34,8 @@ struct Zoom {
     active: bool,
     target: f32,
     current: f32,
+    seen: std::cell::RefCell<String>,
+    wait: f32,
 }
 
 const LANGS: [(&str, [&str; 10]); 19] = [
@@ -182,6 +184,32 @@ impl Zoom {
                 storage::delete(k);
             }
         }
+        *self.seen.borrow_mut() = text;
+    }
+
+    fn reread(&mut self, seconds: f32) {
+        self.wait += seconds;
+        if self.wait < 1.0 {
+            return;
+        }
+        self.wait = 0.0;
+        let Some(text) = storage::get(FILE).and_then(|v| String::from_utf8(v).ok()) else {
+            return;
+        };
+        if *self.seen.borrow() == text {
+            return;
+        }
+        *self.seen.borrow_mut() = text;
+        let cfg = load_config();
+        self.level = stored(&cfg, "level", 8, LEVEL_MIN, LEVEL_MAX);
+        self.speed = stored(&cfg, "speed", 6, SPEED_MIN, SPEED_MAX);
+        self.step = stored(&cfg, "step", 2, 0, STEPS.len() as u32 - 1);
+        let toggle = stored(&cfg, "toggle", 0, 0, 1) == 1;
+        if toggle != self.toggle && self.active {
+            self.stop();
+        }
+        self.toggle = toggle;
+        self.steady = stored(&cfg, "steady", 1, 0, 1) == 1;
     }
 
     fn rate(&self) -> f32 {
@@ -220,6 +248,8 @@ impl Mod for Zoom {
             active: false,
             target: 1.0,
             current: 1.0,
+            seen: std::cell::RefCell::new(String::new()),
+            wait: 0.0,
         };
         zoom.save();
         zoom.page();
@@ -227,6 +257,7 @@ impl Mod for Zoom {
     }
 
     fn frame(&mut self, seconds: f32) {
+        self.reread(seconds);
         for event in input::poll() {
             match event {
                 Event::KeyDown(k) if k == KEY => {
