@@ -4644,6 +4644,7 @@ impl Game<'_> {
         if canceled {
             return Ok(());
         }
+        self.mod_block_event(pos, state, false);
         self.pad_rumble(horizon_client::gamepad::Rumble::BlockBroken);
         let broken = state;
         let facts = self.res.facts().get(state).clone();
@@ -4993,6 +4994,7 @@ impl Game<'_> {
             // TRY_WITH_EMPTY_HAND: only the main hand's turn uses the block
             // itself (useWithoutItem).
             if !anchor_passed && !chains_sign && self.hand == Hand::Main {
+                self.mod_block_used(hit.pos, hit.face, held.as_ref().map(|s| &*s.item));
                 let face = match hit.face {
                     [0, 1, 0] => Direction::Up,
                     [0, -1, 0] => Direction::Down,
@@ -5295,6 +5297,7 @@ impl Game<'_> {
         self.stats.add("used", &stack.item, 1);
         self.trigger_block("minecraft:placed_block", target, &stack);
         self.native_place_block(&stack, target, state);
+        self.mod_block_event(target, state, true);
         self.check_wither_spawn(target)?;
         self.check_golem_spawn(target)?;
         self.consume_held();

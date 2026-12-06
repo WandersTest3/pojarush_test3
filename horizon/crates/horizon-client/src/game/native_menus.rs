@@ -224,7 +224,9 @@ impl Game<'_> {
             if host.hub.native_menu_events.is_empty() {
                 return;
             }
-            match host.hub.native_menu_events.remove(0) {
+            let event = host.hub.native_menu_events.remove(0);
+            self.mod_menu_event(event);
+            match event {
                 NativeMenuEvent::Click {
                     uuid,
                     window,

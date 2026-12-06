@@ -226,6 +226,15 @@ the hat and anything worn on the head are hidden, and the body moves back so it 
 entity models (`player.jem`) and `hide_player_parts` apply to it; the vanilla hand and held item are not drawn, the body's own hands hold the items. `render::set_first_person_hand_hidden(true)` leaves
 out the vanilla first-person arm (held items still draw). Example: `horizon/mods/pojarush-firstperson` (F6).
 
+Level 21 (server mods, `side = "server"`, `api = "0.3"`): capabilities `server-commands` (`server_commands::run`: any vanilla
+command, quietly, with the operator level the mod names), `entities` (`entities::nearby`: the mobs the server simulates),
+`items` (`items::count`, `take`, `give` on the plain items players carry) and `menus` (`menus::open`, `set_items`, `close`: a
+chest-shaped menu of 1 to 6 rows whose clicks reach the mod). New hooks: `block_used`, `menu_clicked`, `menu_closed`. They run
+where the world is simulated: the integrated server in single player and on a server. Not covered: new dimensions, new entity
+types with their own models or goals, container screens other than chest-shaped menus, and a binary client-server message channel.
+Example: `horizon/crates/horizon-mod-sdk/examples/workshop` (a machine with a menu, and a Sentinel mob); reference:
+`horizon/docs/api/mods-reference.md`. Server mods run on the 64-bit APK only.
+
 Custom sky: the engine reads `assets/minecraft/optifine/sky/world0/skyN.properties` (and `mcpatcher/sky`, and
 `world1` for the End) and FabricSkyboxes' `square-textured` skies in `assets/fabricskyboxes/sky/*.json`, with fading
 by time of day, rotation with the sun, weather and OptiFine's blend modes. Shader packs that draw their own sky win.

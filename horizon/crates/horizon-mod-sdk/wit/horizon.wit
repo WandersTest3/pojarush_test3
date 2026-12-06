@@ -1108,6 +1108,131 @@ interface %world {
     set-blocks: func(dimension: string, blocks: list<block-change>) -> result<_, string>;
 }
 
+/// Capability `server-commands` (API level 21), server mods only: vanilla
+/// commands run for the mod by the server. A command is the whole of the
+/// game's rules (`summon`, `data merge entity`, `execute`, `tp`, `give`,
+/// `effect`, `attribute`, `particle`, `playsound`, `scoreboard`, `title`,
+/// `bossbar`, `fill`, `setblock`, `place`...), so this is the widest power a
+/// server mod has: new mobs (a vanilla body summoned with its own name,
+/// attributes and equipment, `NoAI` and moved by the mod every tick), effects,
+/// structures. The server owner turns the mod on knowing it.
+interface server-commands {
+    /// Queues one vanilla command (without the slash, at most 2,048
+    /// characters) to run after the hook returns, in the order queued,
+    /// quietly (no chat feedback), as `as-player`: the UUID of a player online
+    /// (their position, dimension and rotation are the command's `~ ~ ~`, `@s`
+    /// and `execute in` default), or none for the first player online. It runs
+    /// with operator `level` (0 to 4), whatever the player's own. An error
+    /// for an empty or long line, a level above 4, a player not online, no
+    /// player online at all or more than 64 commands in one hook; a command
+    /// the game then refuses is logged as `[mod <id>] /<line>: <why>`.
+    run: func(line: string, as-player: option<string>, level: u8) -> result<_, string>;
+}
+
+/// Capability `entities` (API level 21), server mods only: the mobs the
+/// server simulates, to decide what a custom mob does next. Read only: act
+/// with `server-commands`.
+interface entities {
+    record entity {
+        /// The number `@e[...]` and the network know it by.
+        id: s32,
+        /// `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`: `execute as <uuid>` and
+        /// `data merge entity <uuid>` name it.
+        uuid: string,
+        /// `minecraft:zombie`.
+        kind: string,
+        /// `minecraft:overworld`, ...
+        dimension: string,
+        /// Feet position.
+        x: f64,
+        y: f64,
+        z: f64,
+        yaw: f32,
+        pitch: f32,
+        /// Blocks per tick.
+        vx: f64,
+        vy: f64,
+        vz: f64,
+        health: f32,
+        /// `CustomName` as plain text: how a mod marks the mobs it made.
+        name: option<string>,
+        on-ground: bool,
+        /// `NoAI`: the mob's own goals and movement are off.
+        no-ai: bool,
+    }
+    /// The mobs within `radius` blocks (at most 128) of a point in a
+    /// dimension the server has loaded, nearest first, at most 256, as of
+    /// this call. Players are in `players`, not here.
+    nearby: func(dimension: string, x: f64, y: f64, z: f64, radius: f64) -> list<entity>;
+}
+
+/// Capability `items` (API level 21), server mods only: the plain items a
+/// player carries (no components: a named, enchanted or damaged item is
+/// left as it is).
+interface items {
+    /// How many of `item` (`minecraft:diamond`, `<mod>:<path>`) the 36 slots
+    /// of the player (UUID) hold; 0 for a player not online.
+    count: func(player: string, item: string) -> u32;
+    /// Takes up to `count` of `item` from the player, hotbar first, and
+    /// returns how many were taken.
+    take: func(player: string, item: string, count: u32) -> u32;
+    /// Gives up to `count` of `item`, onto matching stacks first; returns how
+    /// many fit. What does not fit stays with the mod.
+    give: func(player: string, item: string, count: u32) -> u32;
+}
+
+/// Capability `menus` (API level 21), server mods only: a chest-shaped menu
+/// (1 to 6 rows of 9 slots) a mod opens for a player and fills, in place of a
+/// container screen of its own: a machine's inputs, fuel and output, a shop,
+/// a kit chooser. No click moves anything by itself: each reaches the mod
+/// (`server-events-v2.menu-clicked`) and the mod decides, changing the menu
+/// with `set-items` and the player's items with `items`. A stock client shows
+/// it.
+interface menus {
+    record stack {
+        /// `minecraft:diamond`, `<mod>:<path>`.
+        item: string,
+        count: u32,
+        /// Shown in place of the item's own name.
+        name: option<string>,
+        /// Lines under the name.
+        lore: list<string>,
+    }
+    /// Opens the menu for the player (UUID), in place of the one they had
+    /// open: `slots` fills it from the first slot (a shorter list leaves the
+    /// rest empty; more than `rows` x 9 is an error). The mod hears its
+    /// clicks and closing. An error for a player not online, rows outside 1 to
+    /// 6, an item the game does not know or a title over 256 characters.
+    open: func(player: string, title: string, rows: u8, slots: list<option<stack>>) -> result<_, string>;
+    /// Replaces what the player's open menu shows, when it is the mod's.
+    set-items: func(player: string, slots: list<option<stack>>) -> result<_, string>;
+    /// Closes the player's menu, when it is the mod's.
+    close: func(player: string);
+}
+
+/// More of what the server tells a server mod (API level 21): the hooks that
+/// came after `server-events`, a second export so a mod built before it
+/// still loads and simply hears none of them. Every one is called for a
+/// mod with this export; leave the ones it does not need empty.
+interface server-events-v2 {
+    use players.{player};
+    use server-events.{block-pos};
+    /// A player right-clicked the block at `pos` with the main hand (a chest
+    /// or a door still opens: this hears the click, it does not take it).
+    /// `face` is `up`, `down`, `north`, `south`, `west` or `east`; `state` is
+    /// the block, `minecraft:oak_log[axis=y]`; `held` is the item in hand,
+    /// none when empty.
+    block-used: func(player: player, pos: block-pos, face: string, state: string, held: option<string>);
+    /// A click on a menu the mod opened: `slot` counts the menu's slots
+    /// first, then the player's inventory under it (27, then the 9 of the
+    /// hotbar), as vanilla's chest menu does; `inventory` is the player's
+    /// own slot (0 to 8 hotbar, 9 to 35 the rest) when the click landed there;
+    /// `button` is 0 left, 1 right; `shift` is a Shift click.
+    menu-clicked: func(player: player, slot: s32, inventory: option<u32>, button: u8, shift: bool);
+    /// The player's menu of the mod closed, by them or by the mod.
+    menu-closed: func(player: player);
+}
+
 /// What the server calls in a server mod (manifest `api = "0.3"`,
 /// experimental). Only the hooks `init` asks for are ever called. The player
 /// in each event is as the server saw them when it happened.
@@ -1250,7 +1375,24 @@ world horizon-server-mod {
     import storage;
     import players;
     import %world;
+    import server-commands;
+    import entities;
+    import items;
+    import menus;
     export server-events;
+}
+
+/// The game's side of `server-events-v2`: a world of its own, so a server
+/// mod built before it (no export) still instantiates as `horizon-server-mod`.
+world server-host-v2 {
+    export server-events-v2;
+}
+
+/// What the SDK builds a server mod against: `horizon-server-mod` and the
+/// hooks of `server-events-v2`.
+world horizon-server-mod-v2 {
+    include horizon-server-mod;
+    export server-events-v2;
 }
 
 /// A mod with widgets (capability `ui`): the SDK builds every mod against

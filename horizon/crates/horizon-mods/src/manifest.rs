@@ -206,9 +206,19 @@ pub enum Capability {
     /// files (terrain, biomes, features, dimensions): no WIT interface, the
     /// game reads them before the world loads. Needs `registries` too.
     Worldgen,
+    /// Vanilla commands run by the server for the mod, with operator rights
+    /// (server mods; interface `server-commands`).
+    ServerCommands,
+    /// The mobs the server simulates (server mods; interface `entities`).
+    Entities,
+    /// A player's plain items (server mods; interface `items`).
+    Items,
+    /// Chest-shaped menus the mod opens for players (server mods; interface
+    /// `menus`).
+    Menus,
 }
 impl Capability {
-    pub const ALL: [Capability; 15] = [
+    pub const ALL: [Capability; 19] = [
         Capability::GameRead,
         Capability::Chat,
         Capability::Hud,
@@ -224,12 +234,22 @@ impl Capability {
         Capability::Settings,
         Capability::Sound,
         Capability::Worldgen,
+        Capability::ServerCommands,
+        Capability::Entities,
+        Capability::Items,
+        Capability::Menus,
     ];
     /// Whether a server mod may have it: the others act on a local player.
     pub fn on_server(self) -> bool {
         matches!(
             self,
-            Capability::Storage | Capability::Players | Capability::World
+            Capability::Storage
+                | Capability::Players
+                | Capability::World
+                | Capability::ServerCommands
+                | Capability::Entities
+                | Capability::Items
+                | Capability::Menus
         )
     }
     /// The WIT interface it grants, in `horizon:mods`.
@@ -250,6 +270,10 @@ impl Capability {
             Capability::Settings => "settings",
             Capability::Sound => "sound",
             Capability::Worldgen => "worldgen",
+            Capability::ServerCommands => "server-commands",
+            Capability::Entities => "entities",
+            Capability::Items => "items",
+            Capability::Menus => "menus",
         }
     }
     /// May change in any release: a mod uses it only with
@@ -286,6 +310,12 @@ impl Capability {
             Capability::Worldgen => {
                 "change how new terrain, biomes and structures are generated in your worlds"
             }
+            Capability::ServerCommands => {
+                "run any vanilla command on the server with operator rights: summon and move mobs, change the world, give effects"
+            }
+            Capability::Entities => "see the mobs the server simulates and where they are",
+            Capability::Items => "count, take and give the plain items players carry",
+            Capability::Menus => "open chest-shaped menus for players and hear their clicks",
         }
     }
     /// The capability a component import needs, `Ok(None)` for one every
@@ -330,6 +360,10 @@ impl fmt::Display for Capability {
             Capability::Settings => "settings",
             Capability::Sound => "sound",
             Capability::Worldgen => "worldgen",
+            Capability::ServerCommands => "server-commands",
+            Capability::Entities => "entities",
+            Capability::Items => "items",
+            Capability::Menus => "menus",
         };
         f.write_str(name)
     }

@@ -77,6 +77,17 @@ pub(super) struct ModsState {
     /// tick.
     #[cfg(feature = "mods")]
     pub(super) block_writes: Vec<(String, horizon_mods::BlockChange)>,
+    /// What server mods asked for beyond blocks (commands, items, menus),
+    /// made at the end of the tick.
+    #[cfg(feature = "mods")]
+    pub(super) actions: Vec<Output>,
+    /// The server mod whose menu a player has open (its id, the menu's slots
+    /// and its window), by the player's UUID.
+    #[cfg(feature = "mods")]
+    pub(super) menu_owner: std::collections::HashMap<String, (String, usize, i32)>,
+    /// Stack sizes other than 64, once a mod gives items.
+    #[cfg(feature = "mods")]
+    pub(super) stack_sizes: Option<std::sync::Arc<std::collections::HashMap<String, u32>>>,
     /// `command.run` lines for this window's own world, run on the next tick:
     /// run at once, their chat lines would reach the mods while their output
     /// is still being shown, and a mod answering its own lines would recurse.
@@ -598,6 +609,9 @@ impl Game<'_> {
             effects: self.mod_effects(),
             options: self.mod_options(),
             cursor: (self.screen != Screen::Playing || self.title.is_some()).then_some(self.cursor),
+            mobs: self.mod_mobs(),
+            carried: self.mod_carried(),
+            stack_sizes: self.mod_stack_sizes(),
         }
     }
     /// The player's status effects (`game.effects`).
@@ -1122,7 +1136,13 @@ impl Game<'_> {
                 server @ (Output::Tell { .. }
                 | Output::Broadcast { .. }
                 | Output::Reply { .. }
-                | Output::SetBlocks { .. }) => {
+                | Output::SetBlocks { .. }
+                | Output::ServerCommand { .. }
+                | Output::TakeItems { .. }
+                | Output::GiveItems { .. }
+                | Output::MenuOpen { .. }
+                | Output::MenuSet { .. }
+                | Output::MenuClose { .. }) => {
                     self.route_server_output(host.as_deref_mut(), server);
                     continue;
                 }

@@ -254,6 +254,14 @@ fn play(path: &Path, report: &mut Report) -> Result<(), String> {
     }
     mods.chat("<Steve> hello");
     mods.player_chat(&steve, "hello");
+    let server_id = mods.entries()[0]
+        .manifest
+        .as_ref()
+        .map_or_else(String::new, |m| m.id.clone());
+    let there = horizon_mods::BlockPos { x: 0, y: 64, z: 0 };
+    mods.block_used(&steve, there, "up", "minecraft:stone", None);
+    mods.menu_clicked(&server_id, &steve, 0, None, 0, false);
+    mods.menu_closed(&server_id, &steve);
     for name in &client {
         mods.command(name);
     }
@@ -280,6 +288,12 @@ fn play(path: &Path, report: &mut Report) -> Result<(), String> {
             } => {
                 format!("set {} block(s) in {dimension}", blocks.len())
             }
+            Output::ServerCommand { line, .. } => format!("server command: /{line}"),
+            Output::TakeItems { item, count, .. } => format!("took {count} {item}"),
+            Output::GiveItems { item, count, .. } => format!("gave {count} {item} to a player"),
+            Output::MenuOpen { title, .. } => format!("opened the menu {title}"),
+            Output::MenuSet { .. } => "changed its menu".to_string(),
+            Output::MenuClose { .. } => "closed its menu".to_string(),
             Output::OpenScreen { .. } => "opened a screen".to_string(),
             Output::CloseScreen { .. } => "closed its screen".to_string(),
             Output::PlaceRecipe { book_id, all } => {

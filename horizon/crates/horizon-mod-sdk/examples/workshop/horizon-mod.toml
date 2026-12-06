@@ -1,0 +1,8 @@
+id = "workshop"
+name = "Workshop"
+version = "0.1.0"
+description = "Right-click a lodestone with an empty hand for the Compactor: nine iron ingots become an iron block from its menu. /sentinel summons an iron golem that heals the players near it."
+authors = ["Wanders_Test3"]
+api = "0.3"
+side = "server"
+capabilities = ["players", "storage", "server-commands", "entities", "items", "menus"]

@@ -2159,6 +2159,11 @@ impl Game<'_> {
         if self.guest_message_command(host, conn, command, signed.as_ref()) {
             return;
         }
+        if signed.is_none()
+            && self.guest_server_mod_command(host, conn, command.trim_start_matches('/'))
+        {
+            return;
+        }
         // ListPlayersCommand needs no permission and lists every player.
         let words: Vec<&str> = command.trim_start_matches('/').split(' ').collect();
         if words[0] == "list" && (words.len() == 1 || words[1..] == ["uuids"]) {

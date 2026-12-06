@@ -184,7 +184,7 @@ macro_rules! export_mod {
 pub mod server {
     wit_bindgen::generate!({
         path: "wit",
-        world: "horizon-server-mod",
+        world: "horizon-server-mod-v2",
         pub_export_macro: true,
         export_macro_name: "__export_horizon_server_mod",
         default_bindings_module: "horizon_mod_sdk::server",
@@ -198,7 +198,12 @@ pub mod server {
         Argument, ArgumentKind, ArgumentValue, BlockPos, Guest as __Guest, Registration,
         ServerCommand,
     };
+    pub use exports::horizon::mods::server_events_v2::Guest as __GuestV2;
+    pub use horizon::mods::entities::{self, Entity};
+    pub use horizon::mods::items;
+    pub use horizon::mods::menus::{self, Stack as MenuStack};
     pub use horizon::mods::players::{self, GameMode, Player};
+    pub use horizon::mods::server_commands;
     pub use horizon::mods::world::{self, BlockChange};
 
     /// The server's calls into a mod. Only the hooks [`Registration`] asks
@@ -228,6 +233,34 @@ pub mod server {
         /// When [`Registration::blocks`] is set: `state` is what was there.
         fn block_broken(&mut self, _player: &Player, _pos: BlockPos, _state: &str) {}
         fn block_placed(&mut self, _player: &Player, _pos: BlockPos, _state: &str) {}
+        /// A player right-clicked the block `state` at `pos` with the main
+        /// hand (API level 21). `face` is `up`, `down`, `north`, `south`,
+        /// `west` or `east`; `held` is the item in hand, none when empty. The
+        /// click is heard, not taken: a chest still opens.
+        fn block_used(
+            &mut self,
+            _player: &Player,
+            _pos: BlockPos,
+            _face: &str,
+            _state: &str,
+            _held: Option<&str>,
+        ) {
+        }
+        /// A click on a menu this mod opened ([`menus::open`], API level 21):
+        /// `slot` counts the menu's slots then the player's inventory under
+        /// it, `inventory` is the player's own slot (0 to 8 hotbar, 9 to 35)
+        /// when the click landed there, `button` 0 is left and 1 right.
+        fn menu_clicked(
+            &mut self,
+            _player: &Player,
+            _slot: i32,
+            _inventory: Option<u32>,
+            _button: u8,
+            _shift: bool,
+        ) {
+        }
+        /// The player's menu of this mod closed, by them or by the mod.
+        fn menu_closed(&mut self, _player: &Player) {}
     }
 
     impl Registration {
@@ -436,6 +469,29 @@ macro_rules! export_server_mod {
                 }
                 fn block_placed(player: Player, pos: BlockPos, state: String) {
                     with(|m| m.block_placed(&player, pos, &state))
+                }
+            }
+            impl $crate::server::__GuestV2 for Export {
+                fn block_used(
+                    player: Player,
+                    pos: BlockPos,
+                    face: String,
+                    state: String,
+                    held: Option<String>,
+                ) {
+                    with(|m| m.block_used(&player, pos, &face, &state, held.as_deref()))
+                }
+                fn menu_clicked(
+                    player: Player,
+                    slot: i32,
+                    inventory: Option<u32>,
+                    button: u8,
+                    shift: bool,
+                ) {
+                    with(|m| m.menu_clicked(&player, slot, inventory, button, shift))
+                }
+                fn menu_closed(player: Player) {
+                    with(|m| m.menu_closed(&player))
                 }
             }
             #[cfg(target_arch = "wasm32")]

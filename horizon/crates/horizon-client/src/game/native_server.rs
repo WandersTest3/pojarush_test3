@@ -299,7 +299,7 @@ impl Game<'_> {
 /// Plain stacks: no components beyond the count (no damage, name,
 /// enchantment...), the only ones the item helpers count, take or give, so
 /// a mod never prices a worn or enchanted item as a new one.
-fn plain(stack: &ItemStack) -> bool {
+pub(super) fn plain(stack: &ItemStack) -> bool {
     stack.damage == 0 && stack.extra.is_none()
 }
 
@@ -310,10 +310,10 @@ fn order(selected: usize) -> impl Iterator<Item = usize> {
         .chain(std::iter::once(OFFHAND))
         .chain((0..36).filter(move |&i| i != selected))
 }
-const OFFHAND: usize = 36;
+pub(super) const OFFHAND: usize = 36;
 
 /// The 36 inventory slots and the off hand as one list ([`OFFHAND`] last).
-fn slots<'a>(
+pub(super) fn slots<'a>(
     inventory: &'a mut [Option<ItemStack>],
     offhand: &'a mut Option<ItemStack>,
 ) -> Vec<&'a mut Option<ItemStack>> {
@@ -325,7 +325,7 @@ fn slots<'a>(
 }
 
 /// How many of plain `item` the slots hold.
-fn count_in(slots: &[&mut Option<ItemStack>], item: &str) -> u32 {
+pub(super) fn count_in(slots: &[&mut Option<ItemStack>], item: &str) -> u32 {
     slots
         .iter()
         .filter_map(|s| s.as_ref())
@@ -335,7 +335,7 @@ fn count_in(slots: &[&mut Option<ItemStack>], item: &str) -> u32 {
 }
 
 /// Takes up to `count` plain `item`, selected slot first; what it took.
-fn take_from(
+pub(super) fn take_from(
     mut slots: Vec<&mut Option<ItemStack>>,
     selected: usize,
     item: &str,
@@ -363,7 +363,7 @@ fn take_from(
 }
 
 /// How many plain `item` (stacking to `max`) still fit.
-fn room_in(slots: &[&mut Option<ItemStack>], item: &str, max: u32) -> u32 {
+pub(super) fn room_in(slots: &[&mut Option<ItemStack>], item: &str, max: u32) -> u32 {
     slots
         .iter()
         .enumerate()
@@ -381,7 +381,7 @@ fn room_in(slots: &[&mut Option<ItemStack>], item: &str, max: u32) -> u32 {
 /// (`getSlotWithRemainingSpace`: the off hand's too), then into empty slots
 /// of the inventory (`getFreeSlot`), in [`order`]; what it added. Nothing
 /// is dropped.
-fn add_to(
+pub(super) fn add_to(
     mut slots: Vec<&mut Option<ItemStack>>,
     selected: usize,
     item: &str,

@@ -3,7 +3,10 @@ use crate::manifest::{Manifest, Package, Side};
 use server_bindings::{
     HorizonServerMod,
     exports::horizon::mods::server_events::Registration as ServerRegistration,
-    horizon::mods::{players, world as mod_world},
+    horizon::mods::{
+        entities as mod_entities, items as mod_items, menus as mod_menus, players,
+        server_commands, world as mod_world,
+    },
 };
 use std::{
     collections::BTreeMap,
@@ -34,6 +37,14 @@ mod server_bindings {
         },
     });
 }
+/// The hooks that came after `server-events` (API level 21): a second
+/// world, so server mods built before it still instantiate and hear none.
+mod server_v2_bindings {
+    wasmtime::component::bindgen!({
+        path: "../horizon-mod-sdk/wit",
+        world: "server-host-v2",
+    });
+}
 /// Capability `ui`'s world beyond `horizon-mod` (docs/mods.md): a second
 /// world, so mods built before it (no `ui-events` export) still instantiate
 /// as `horizon-mod` and simply hear nothing of their widgets.
@@ -56,9 +67,33 @@ pub use server_bindings::{
     exports::horizon::mods::server_events::{
         Argument, ArgumentKind, ArgumentValue, BlockPos, ServerCommand,
     },
+    horizon::mods::entities::Entity as ServerEntity,
+    horizon::mods::menus::Stack as MenuStack,
     horizon::mods::players::{GameMode, Player as ServerPlayer},
     horizon::mods::world::BlockChange,
 };
+use server_v2_bindings::ServerHostV2;
+use server_v2_bindings::horizon::mods::{players as v2_players, server_events as v2_events};
+
+/// A player as `server-events-v2` has the type (the same record as the
+/// first world's: each world's bindings hold their own copy).
+fn v2_player(p: &ServerPlayer) -> v2_players::Player {
+    v2_players::Player {
+        id: p.id.clone(),
+        name: p.name.clone(),
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        dimension: p.dimension.clone(),
+        game_mode: match p.game_mode {
+            GameMode::Survival => v2_players::GameMode::Survival,
+            GameMode::Creative => v2_players::GameMode::Creative,
+            GameMode::Adventure => v2_players::GameMode::Adventure,
+            GameMode::Spectator => v2_players::GameMode::Spectator,
+        },
+        health: p.health,
+    }
+}
 type ClientEvents = bindings::exports::horizon::mods::events::Guest;
 type ServerEvents = server_bindings::exports::horizon::mods::server_events::Guest;
 /// The widget model a `ui` screen or settings page shows (WIT `interface
@@ -385,6 +420,28 @@ pub struct Snapshot {
     pub options: Arc<[(String, String)]>,
     /// The cursor in GUI pixels while a screen is open (`input.cursor`).
     pub cursor: Option<(f32, f32)>,
+    /// The mobs near the players (`entities.nearby`); the server fills them
+    /// only while a running server mod has capability `entities`
+    /// ([`Mods::wants_mobs`]).
+    pub mobs: Arc<[ServerEntity]>,
+    /// What each player carries (`items`); filled while a running server mod
+    /// has capability `items` ([`Mods::wants_carried`]).
+    pub carried: Arc<[Carried]>,
+    /// Stack sizes other than 64, by item (`items.give`'s room).
+    pub stack_sizes: Arc<std::collections::HashMap<String, u32>>,
+}
+
+/// The plain items one player carries, as `items` reads them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Carried {
+    /// The player's UUID.
+    pub player: String,
+    /// Items in plain stacks and how many of each in all.
+    pub counts: Vec<(String, u32)>,
+    /// How many more of an item the stacks it already fills have room for.
+    pub room: Vec<(String, u32)>,
+    /// Empty slots among the 36.
+    pub empty: u32,
 }
 
 /// Capability `recipes`'s tables: `items` in the registry's order, which
@@ -449,6 +506,44 @@ pub enum Output {
         dimension: String,
         blocks: Vec<BlockChange>,
     },
+    /// `server-commands.run`: a vanilla command for the server to run, quietly,
+    /// as the player with this UUID and operator `level`.
+    ServerCommand {
+        mod_id: String,
+        player: String,
+        level: u8,
+        line: String,
+    },
+    /// `items.take`: up to `count` of `item` from the player with this UUID.
+    TakeItems {
+        mod_id: String,
+        player: String,
+        item: String,
+        count: u32,
+    },
+    /// `items.give`: up to `count` of `item` to the player with this UUID.
+    GiveItems {
+        mod_id: String,
+        player: String,
+        item: String,
+        count: u32,
+    },
+    /// `menus.open`: a chest menu for the player with this UUID.
+    MenuOpen {
+        mod_id: String,
+        player: String,
+        title: String,
+        rows: u8,
+        slots: Vec<Option<MenuStack>>,
+    },
+    /// `menus.set-items`: what the player's open menu of the mod shows.
+    MenuSet {
+        mod_id: String,
+        player: String,
+        slots: Vec<Option<MenuStack>>,
+    },
+    /// `menus.close`: the player's menu of the mod.
+    MenuClose { mod_id: String, player: String },
     /// `ui.open-screen`: the mod's entry in `entries()`; what it shows is
     /// [`Mods::screen`].
     OpenScreen { owner: usize },
@@ -542,12 +637,19 @@ struct Running {
     /// server mod.
     ui: Option<UiHost>,
     hooks: Hooks,
+    /// A server mod's `server-events-v2` export; none for one built before
+    /// it.
+    v2: Option<ServerHostV2>,
     /// It imports `game.raycast`.
     raycasts: bool,
     /// It imports `game.entities`.
     entities: bool,
     /// It imports capability `recipes`.
     reads_recipes: bool,
+    /// It imports `entities.nearby`.
+    mobs: bool,
+    /// It imports capability `items`.
+    items: bool,
 }
 
 /// A running mod's exports and the hooks its `init` asked for.
@@ -670,8 +772,12 @@ struct State {
     /// not disk I/O time, so a loop of small-fuel, large-payload `set`s
     /// needs its own budget.
     storage_budget: u64,
-    /// Option changes and sounds queued in this hook call (`settings`, `sound`).
+    /// Option changes and sounds queued in this hook call (`settings`, `sound`),
+    /// and a server mod's commands, items and menus.
     queued: u32,
+    /// What `items` has taken and given in this hook call, by player: the
+    /// next calls see it.
+    pantry: Vec<Carried>,
     limits: StoreLimits,
     world: WorldSlot,
 }
@@ -789,6 +895,14 @@ impl Mods {
                 .map_err(|e| e.to_string())?;
             mod_world::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)
                 .map_err(|e| e.to_string())?;
+            server_commands::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)
+                .map_err(|e| e.to_string())?;
+            mod_entities::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)
+                .map_err(|e| e.to_string())?;
+            mod_items::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)
+                .map_err(|e| e.to_string())?;
+            mod_menus::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)
+                .map_err(|e| e.to_string())?;
             UiHost::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)
                 .map_err(|e| e.to_string())?;
             RenderHost::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)
@@ -884,6 +998,7 @@ impl Mods {
             data_dir,
             storage_budget: STORAGE_WRITE_BUDGET,
             queued: 0,
+            pantry: Vec::new(),
             limits: StoreLimitsBuilder::new()
                 .memory_size(MEMORY)
                 .instances(16)
@@ -939,10 +1054,20 @@ impl Mods {
         }
         self.generation += 1;
         self.out.append(&mut store.data_mut().out);
+        let v2 = if server {
+            ServerHostV2::new(&mut store, &instance).ok()
+        } else {
+            None
+        };
+        let mods_mobs = functions.iter().any(|f| f == "entities.nearby");
+        let mods_items = functions.iter().any(|f| f.starts_with("items."));
         Ok(Some(Running {
             store,
             ui,
             hooks,
+            v2,
+            mobs: mods_mobs,
+            items: mods_items,
             raycasts: functions.iter().any(|f| f == "game.raycast"),
             entities: functions.iter().any(|f| f == "game.entities"),
             reads_recipes: functions.iter().any(|f| f.starts_with("recipes.")),
@@ -1058,6 +1183,7 @@ impl Mods {
         run.store.data_mut().snapshot = self.snapshot.clone();
         run.store.data_mut().storage_budget = STORAGE_WRITE_BUDGET;
         run.store.data_mut().queued = 0;
+        run.store.data_mut().pantry.clear();
         let started = Instant::now();
         let result = run.store.set_fuel(fuel).and_then(|()| f(run));
         // An average over about the last 64 calls.
@@ -1341,6 +1467,105 @@ impl Mods {
                     .as_ref()
                     .is_some_and(|m| m.capabilities.contains(&crate::Capability::Settings))
         })
+    }
+    /// Some running server mod reads the mobs (`entities.nearby`): the
+    /// server gathers them for the snapshot only then.
+    pub fn wants_mobs(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|e| e.run.as_ref().is_some_and(|r| r.mobs))
+    }
+    /// Some running server mod uses `items`: the server gathers what players
+    /// carry only then.
+    pub fn wants_carried(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|e| e.run.as_ref().is_some_and(|r| r.items))
+    }
+    /// A server mod with `server-events-v2` runs: `block-used` is worth
+    /// telling.
+    pub fn wants_block_uses(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|e| e.run.as_ref().is_some_and(|r| r.v2.is_some()))
+    }
+    /// The running server mod with this id, for the hooks only the mod that
+    /// opened a menu hears.
+    fn server_index(&self, mod_id: &str) -> Option<usize> {
+        self.entries.iter().position(|e| {
+            e.run
+                .as_ref()
+                .is_some_and(|r| r.hooks.server().is_some() && r.store.data().id == mod_id)
+        })
+    }
+    /// Calls `f` on every running server mod's `server-events-v2`.
+    fn each_v2(
+        &mut self,
+        only: Option<usize>,
+        mut f: impl FnMut(
+            &server_v2_bindings::exports::horizon::mods::server_events_v2::Guest,
+            &mut Store<State>,
+        ) -> wasmtime::Result<()>,
+    ) {
+        for i in 0..self.entries.len() {
+            if only.is_some_and(|o| o != i) {
+                continue;
+            }
+            if self.entries[i].run.as_ref().is_some_and(|r| r.v2.is_some()) {
+                self.call(i, FUEL_EVENT, |run| match &run.v2 {
+                    Some(v2) => f(v2.horizon_mods_server_events_v2(), &mut run.store),
+                    None => Ok(()),
+                });
+            }
+        }
+    }
+    /// `player` right-clicked the block `state` at `pos` (`face`: `up`, `down`,
+    /// `north`, `south`, `west` or `east`) with the main hand holding `held`.
+    pub fn block_used(
+        &mut self,
+        player: &ServerPlayer,
+        pos: BlockPos,
+        face: &str,
+        state: &str,
+        held: Option<&str>,
+    ) {
+        let (player, pos) = (
+            v2_player(player),
+            v2_events::BlockPos {
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+            },
+        );
+        self.each_v2(None, |m, s| {
+            m.call_block_used(s, &player, pos, face, state, held)
+        });
+    }
+    /// A click on the menu `mod_id` opened for `player`.
+    pub fn menu_clicked(
+        &mut self,
+        mod_id: &str,
+        player: &ServerPlayer,
+        slot: i32,
+        inventory: Option<u32>,
+        button: u8,
+        shift: bool,
+    ) {
+        let only = self.server_index(mod_id);
+        if only.is_some() {
+            let player = v2_player(player);
+            self.each_v2(only, |m, s| {
+                m.call_menu_clicked(s, &player, slot, inventory, button, shift)
+            });
+        }
+    }
+    /// The menu `mod_id` opened for `player` closed.
+    pub fn menu_closed(&mut self, mod_id: &str, player: &ServerPlayer) {
+        let only = self.server_index(mod_id);
+        if only.is_some() {
+            let player = v2_player(player);
+            self.each_v2(only, |m, s| m.call_menu_closed(s, &player));
+        }
     }
     pub fn wants_recipes(&self) -> bool {
         self.entries
@@ -2033,6 +2258,247 @@ impl mod_world::Host for State {
             });
         }
         Ok(())
+    }
+}
+/// A command line, the longest a server mod may queue.
+const COMMAND_CHARS: usize = 2048;
+/// Items a server mod's `items` call may name at most, characters.
+const ID_CHARS: usize = 256;
+/// Menu title characters and the largest stack a menu shows.
+const MENU_TITLE_CHARS: usize = 256;
+const MENU_STACK_MAX: u32 = 99;
+/// How far and how many mobs `entities.nearby` gives.
+const MOBS_RADIUS: f64 = 128.0;
+const MOBS_MAX: usize = 256;
+
+fn item_id_ok(id: &str) -> bool {
+    id.len() <= ID_CHARS
+        && id.split_once(':').is_some_and(|(namespace, path)| {
+            let ok = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);
+            !namespace.is_empty()
+                && !path.is_empty()
+                && namespace.bytes().all(ok)
+                && path.bytes().all(|b| ok(b) || b == b'/')
+        })
+}
+
+impl State {
+    fn online_player(&self, id: &str) -> bool {
+        self.snapshot.players.iter().any(|p| p.id == id)
+    }
+    /// The player's items as this call has them so far.
+    fn pantry_of(&mut self, player: &str) -> Option<&mut Carried> {
+        if !self.pantry.iter().any(|c| c.player == player) {
+            let start = self.snapshot.carried.iter().find(|c| c.player == player)?;
+            self.pantry.push(start.clone());
+        }
+        self.pantry.iter_mut().find(|c| c.player == player)
+    }
+    fn stack_size(&self, item: &str) -> u32 {
+        self.snapshot.stack_sizes.get(item).copied().unwrap_or(64).max(1)
+    }
+    fn queue_ok(&mut self) -> Result<(), String> {
+        if self.queued >= QUEUED_PER_HOOK {
+            return Err(format!("more than {QUEUED_PER_HOOK} queued in one hook"));
+        }
+        self.queued += 1;
+        Ok(())
+    }
+    fn menu_stacks(&self, slots: &[Option<MenuStack>], rows: u8) -> Result<(), String> {
+        if slots.len() > usize::from(rows) * 9 {
+            return Err(format!("{} slots do not fit {rows} rows", slots.len()));
+        }
+        for s in slots.iter().flatten() {
+            if !item_id_ok(&s.item) {
+                return Err(format!("{:?} is not an item id", s.item));
+            }
+            if s.count == 0 || s.count > MENU_STACK_MAX {
+                return Err(format!("a stack of {} (1 to {MENU_STACK_MAX})", s.count));
+            }
+            if s.name.as_ref().is_some_and(|n| n.len() > LINE_CHARS) || s.lore.len() > 16 {
+                return Err("a name over 256 characters or more than 16 lore lines".into());
+            }
+        }
+        Ok(())
+    }
+}
+impl server_commands::Host for State {
+    fn run(&mut self, line: String, as_player: Option<String>, level: u8) -> Result<(), String> {
+        let line = line.trim_start_matches('/').trim().to_owned();
+        if line.is_empty() || line.len() > COMMAND_CHARS || line.contains(['\n', '\r']) {
+            return Err(format!(
+                "a command is one line of 1 to {COMMAND_CHARS} characters"
+            ));
+        }
+        if level > 4 {
+            return Err("the operator level is 0 to 4".into());
+        }
+        let player = match as_player {
+            Some(p) if self.online_player(&p) => p,
+            Some(p) => return Err(format!("{p} is not online")),
+            None => match self.snapshot.players.first() {
+                Some(p) => p.id.clone(),
+                None => return Err("no player is online".into()),
+            },
+        };
+        self.queue_ok()?;
+        self.out.push(Output::ServerCommand {
+            mod_id: self.id.clone(),
+            player,
+            level,
+            line,
+        });
+        Ok(())
+    }
+}
+impl mod_entities::Host for State {
+    fn nearby(&mut self, dimension: String, x: f64, y: f64, z: f64, radius: f64) -> Vec<ServerEntity> {
+        if ![x, y, z, radius].iter().all(|v| v.is_finite()) {
+            return Vec::new();
+        }
+        let radius = radius.clamp(0.0, MOBS_RADIUS);
+        let near = |e: &&ServerEntity| {
+            let d = (e.x - x).powi(2) + (e.y - y).powi(2) + (e.z - z).powi(2);
+            e.dimension == dimension && d <= radius * radius
+        };
+        let mut found: Vec<(f64, &ServerEntity)> = self
+            .snapshot
+            .mobs
+            .iter()
+            .filter(near)
+            .map(|e| ((e.x - x).powi(2) + (e.y - y).powi(2) + (e.z - z).powi(2), e))
+            .collect();
+        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+        found.into_iter().take(MOBS_MAX).map(|(_, e)| e.clone()).collect()
+    }
+}
+impl mod_items::Host for State {
+    fn count(&mut self, player: String, item: String) -> u32 {
+        self.pantry_of(&player)
+            .and_then(|c| c.counts.iter().find(|(i, _)| *i == item).map(|(_, n)| *n))
+            .unwrap_or(0)
+    }
+    fn take(&mut self, player: String, item: String, count: u32) -> u32 {
+        if count == 0 || !item_id_ok(&item) || self.queued >= QUEUED_PER_HOOK {
+            return 0;
+        }
+        let Some(have) = self.pantry_of(&player).and_then(|c| {
+            c.counts
+                .iter_mut()
+                .find(|(i, _)| *i == item)
+                .map(|(_, n)| n)
+        }) else {
+            return 0;
+        };
+        let n = count.min(*have);
+        *have -= n;
+        if n == 0 {
+            return 0;
+        }
+        self.queued += 1;
+        self.out.push(Output::TakeItems {
+            mod_id: self.id.clone(),
+            player,
+            item,
+            count: n,
+        });
+        n
+    }
+    fn give(&mut self, player: String, item: String, count: u32) -> u32 {
+        if count == 0 || !item_id_ok(&item) || self.queued >= QUEUED_PER_HOOK {
+            return 0;
+        }
+        let size = self.stack_size(&item);
+        let Some(c) = self.pantry_of(&player) else {
+            return 0;
+        };
+        let partial = c
+            .room
+            .iter()
+            .find(|(i, _)| *i == item)
+            .map_or(0, |(_, n)| *n);
+        let fits = partial.saturating_add(c.empty.saturating_mul(size));
+        let n = count.min(fits);
+        if n == 0 {
+            return 0;
+        }
+        let from_partial = n.min(partial);
+        let from_empty = n - from_partial;
+        match c.room.iter_mut().find(|(i, _)| *i == item) {
+            Some((_, room)) => *room -= from_partial,
+            None if from_partial > 0 => {}
+            None => {}
+        }
+        c.empty -= from_empty.div_ceil(size).min(c.empty);
+        if from_empty % size != 0 {
+            let left = size - from_empty % size;
+            match c.room.iter_mut().find(|(i, _)| *i == item) {
+                Some((_, room)) => *room += left,
+                None => c.room.push((item.clone(), left)),
+            }
+        }
+        match c.counts.iter_mut().find(|(i, _)| *i == item) {
+            Some((_, have)) => *have += n,
+            None => c.counts.push((item.clone(), n)),
+        }
+        self.queued += 1;
+        self.out.push(Output::GiveItems {
+            mod_id: self.id.clone(),
+            player,
+            item,
+            count: n,
+        });
+        n
+    }
+}
+impl mod_menus::Host for State {
+    fn open(
+        &mut self,
+        player: String,
+        title: String,
+        rows: u8,
+        slots: Vec<Option<MenuStack>>,
+    ) -> Result<(), String> {
+        if !self.online_player(&player) {
+            return Err(format!("{player} is not online"));
+        }
+        if !(1..=6).contains(&rows) {
+            return Err("a menu has 1 to 6 rows".into());
+        }
+        if title.len() > MENU_TITLE_CHARS {
+            return Err(format!("a title of {MENU_TITLE_CHARS} characters at most"));
+        }
+        self.menu_stacks(&slots, rows)?;
+        self.queue_ok()?;
+        self.out.push(Output::MenuOpen {
+            mod_id: self.id.clone(),
+            player,
+            title,
+            rows,
+            slots,
+        });
+        Ok(())
+    }
+    fn set_items(&mut self, player: String, slots: Vec<Option<MenuStack>>) -> Result<(), String> {
+        if !self.online_player(&player) {
+            return Err(format!("{player} is not online"));
+        }
+        self.menu_stacks(&slots, 6)?;
+        self.queue_ok()?;
+        self.out.push(Output::MenuSet {
+            mod_id: self.id.clone(),
+            player,
+            slots,
+        });
+        Ok(())
+    }
+    fn close(&mut self, player: String) {
+        if self.online_player(&player) && self.queue_ok().is_ok() {
+            self.out.push(Output::MenuClose {
+                mod_id: self.id.clone(),
+                player,
+            });
+        }
     }
 }
 impl players::Host for State {

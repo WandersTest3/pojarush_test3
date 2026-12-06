@@ -206,6 +206,31 @@ each world's data packs, which still win. Biome files in any namespace join the 
 so a mod's biomes have their colours and the generator keeps them. Without `worldgen`, a mod's terrain and biome
 files stay out of the generator, as before. New dimensions besides the three vanilla ones are not supported.
 
+### Machines, menus and mobs of your own (API level 21, server mods)
+
+A server mod (`side = "server"`, `api = "0.3"`) with the capabilities below can give blocks a behaviour and
+mobs a mind of their own. The mod keeps its own state and the server carries it out at the end of each tick;
+`docs/api/mods-reference.md` has every call, and `crates/horizon-mod-sdk/examples/workshop` is a working
+mod (a compactor machine with a menu, and a Sentinel that heals the players near it).
+
+| Capability | What the mod gets |
+| --- | --- |
+| `server-commands` | `server_commands::run(line, player, level)`: any vanilla command, quietly, with operator `level` (summon, move or change mobs, give effects, edit the world). |
+| `entities` | `entities::nearby(dimension, x, y, z, radius)`: the mobs the server simulates, with their position, speed, health, `CustomName` and `NoAI`. Read only. |
+| `items` | `items::count`, `take` and `give` on the plain items a player carries. |
+| `menus` | `menus::open`, `set_items` and `close`: a chest-shaped menu (1 to 6 rows) a mod fills; each click reaches the mod's `menu_clicked`, and nothing moves unless the mod moves it. |
+
+The mod also hears `block_used` (a right click on a block with the main hand; the block's own use still
+happens), `menu_clicked` and `menu_closed`. A mod built for an older level still loads: the new hooks are a
+second export that only mods built with this SDK have.
+
+What this does not cover, so a mod does not promise it: a mob is a vanilla mob that the mod names and drives
+with commands every tick, not a new entity type with its own model or goals; a machine is a block of the game
+plus state the mod keeps in `storage` (a block has no block entity of the mod's own); a custom screen is a
+chest-shaped menu, not a window drawn by the mod; and new dimensions are not supported (the engine knows the
+Overworld, the Nether and the End). Messages between a mod on the server and code in a player's game are not
+part of this level.
+
 ## Native mods
 
 Behaviour that needs code (a new key, a HUD, a tool that changes how mining works) is a native mod. It is a bundle of
