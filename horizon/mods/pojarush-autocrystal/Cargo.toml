@@ -1,0 +1,20 @@
+[package]
+name = "pojarush_autocrystal"
+version = "1.0.0"
+edition = "2024"
+license-file = "LICENSE.txt"
+publish = false
+description = "Pojarush Auto Crystal: while you hold use on obsidian with an End Crystal, it breaks each crystal with the smallest, smoothest camera move."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+horizon-mod-sdk = { path = "../../crates/horizon-mod-sdk" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+
+[workspace]

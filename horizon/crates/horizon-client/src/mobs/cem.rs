@@ -14,6 +14,121 @@ use std::{
     time::Instant,
 };
 
+/// A jem read keeping the order of every animation block's entries (a block is evaluated top to
+/// bottom, and serde_json's maps sort their keys): each block becomes an array of `[key, value]`.
+pub fn parse_jem(bytes: &[u8]) -> Option<Value> {
+    use serde::de::{Deserialize, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
+    struct Tree;
+    struct Blocks;
+    struct Block;
+    impl<'de> DeserializeSeed<'de> for Tree {
+        type Value = Value;
+        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
+            d.deserialize_any(Tree)
+        }
+    }
+    impl<'de> Visitor<'de> for Tree {
+        type Value = Value;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("any JSON value")
+        }
+        fn visit_bool<E>(self, v: bool) -> Result<Value, E> {
+            Ok(Value::Bool(v))
+        }
+        fn visit_i64<E>(self, v: i64) -> Result<Value, E> {
+            Ok(v.into())
+        }
+        fn visit_u64<E>(self, v: u64) -> Result<Value, E> {
+            Ok(v.into())
+        }
+        fn visit_f64<E>(self, v: f64) -> Result<Value, E> {
+            Ok(serde_json::Number::from_f64(v).map_or(Value::Null, Value::Number))
+        }
+        fn visit_str<E>(self, v: &str) -> Result<Value, E> {
+            Ok(Value::String(v.to_owned()))
+        }
+        fn visit_unit<E>(self) -> Result<Value, E> {
+            Ok(Value::Null)
+        }
+        fn visit_none<E>(self) -> Result<Value, E> {
+            Ok(Value::Null)
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+            let mut out = Vec::new();
+            while let Some(v) = seq.next_element_seed(Tree)? {
+                out.push(v);
+            }
+            Ok(Value::Array(out))
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+            let mut out = serde_json::Map::new();
+            while let Some(k) = map.next_key::<String>()? {
+                let v = if k == "animations" { map.next_value_seed(Blocks)? } else { map.next_value_seed(Tree)? };
+                out.insert(k, v);
+            }
+            Ok(Value::Object(out))
+        }
+    }
+    impl<'de> DeserializeSeed<'de> for Blocks {
+        type Value = Value;
+        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
+            d.deserialize_any(self)
+        }
+    }
+    impl<'de> Visitor<'de> for Blocks {
+        type Value = Value;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a list of animation blocks")
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+            let mut out = Vec::new();
+            while let Some(v) = seq.next_element_seed(Block)? {
+                out.push(v);
+            }
+            Ok(Value::Array(out))
+        }
+    }
+    impl<'de> DeserializeSeed<'de> for Block {
+        type Value = Value;
+        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
+            d.deserialize_any(self)
+        }
+    }
+    impl<'de> Visitor<'de> for Block {
+        type Value = Value;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("an animation block")
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+            let mut out = Vec::new();
+            while let Some((k, v)) = map.next_entry::<String, Value>()? {
+                out.push(Value::Array(vec![Value::String(k), v]));
+            }
+            Ok(Value::Array(out))
+        }
+    }
+    let mut de = serde_json::Deserializer::from_slice(bytes);
+    let v = Tree.deserialize(&mut de).ok()?;
+    de.end().ok()?;
+    Some(v)
+}
+
+/// The entries of one animation block of a [`parse_jem`] value, in the file's order.
+fn block_entries(block: &Value) -> Vec<(String, &Value)> {
+    if let Some(map) = block.as_object() {
+        return map.iter().map(|(k, v)| (k.clone(), v)).collect();
+    }
+    block
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let pair = e.as_array()?;
+            Some((pair.first()?.as_str()?.to_owned(), pair.get(1)?))
+        })
+        .collect()
+}
+
 /// A mob type's custom model: its texture and its animations, the parts being in the model.
 pub struct Cem {
     /// The atlas sprite of the jem's texture (`entity/...`), when it names one there.
@@ -286,7 +401,7 @@ pub fn apply(root: &Path, id: &str, model: &Arc<Part>) -> bool {
         let dir = root.join(d);
         jem_names(name).into_iter().find_map(|n| {
             let jem =
-                std::fs::read(dir.join(format!("{n}.jem"))).ok().and_then(|t| serde_json::from_slice::<Value>(&t).ok())?;
+                std::fs::read(dir.join(format!("{n}.jem"))).ok().and_then(|t| parse_jem(&t))?;
             Some((dir.clone(), n, jem))
         })
     }) else {
@@ -750,6 +865,15 @@ const KEPT_CHILDREN: [&str; 17] = [
     "upper_mouth", "jaw", "eye", "eyes", "tongue", "left_horn", "right_horn",
 ];
 
+/// A jem part the model has no counterpart for keeps its animations (a pack hangs its whole
+/// animation program on one, Detailed Animations on `cloak`) but is not drawn.
+fn hide_boxes(part: &mut Part) {
+    part.polygons.clear();
+    for c in &mut part.children {
+        hide_boxes(c);
+    }
+}
+
 fn build(root: &Path, dir: &Path, jem: &Value, model: &mut Part, entity: &str) -> (Cem, bool) {
     let tex = floats(&jem["textureSize"], [64.0, 32.0]);
     let mut b = Builder { root, dir, count: 0, ids: Vec::new(), tex };
@@ -767,7 +891,16 @@ fn build(root: &Path, dir: &Path, jem: &Value, model: &mut Part, entity: &str) -
     for entry in jem["models"].as_array().into_iter().flatten() {
         let Some(part) = entry["part"].as_str() else { continue };
         let Some(target) = resolve_for(entity, model, part) else {
-            log::debug!("Horizon: CEM part `{part}` matches no part of the model");
+            log::debug!("Horizon: CEM part `{part}` matches no part of the model: only its animations run");
+            let mut custom = b.part(entry, b.tex);
+            hide_boxes(&mut custom);
+            let custom_name = custom.name.clone();
+            model.children.push(custom);
+            if let Some(Value::Array(anims)) = b.resolved(entry).get("animations") {
+                for a in anims {
+                    blocks.push((custom_name.clone(), model.name.clone(), a.clone()));
+                }
+            }
             continue;
         };
         let target = target.as_str();
@@ -796,14 +929,18 @@ fn build(root: &Path, dir: &Path, jem: &Value, model: &mut Part, entity: &str) -
     let mut animations = Vec::new();
     let mut vars = Vec::new();
     for (this, part, block) in blocks {
-        let Value::Object(map) = block else { continue };
+        let map = block_entries(&block);
         let mut scope =
             Scope { this: &this, part: &part, model, ids: &b.ids, vars: &mut vars, entity, jem_parts: &jem_parts };
         for (k, e) in map {
             let Some(text) = e.as_str().map(str::to_owned).or_else(|| e.as_f64().map(|f| f.to_string())) else {
                 continue;
             };
-            let (Some(target), Ok(expr)) = (scope.target(&k), parse(&text, &mut scope)) else { continue };
+            let (Some(target), Ok(expr)) = (scope.target(&k), parse(&text, &mut scope)) else {
+                #[cfg(test)]
+                eprintln!("DROPPED {k} = {}", text.chars().take(120).collect::<String>());
+                continue;
+            };
             animations.push((target, expr));
         }
     }
@@ -1550,6 +1687,10 @@ impl Cem {
         for (target, expr) in &self.animations {
             let x = eval(expr, &inputs, poses, &vars);
             if !x.is_finite() {
+                #[cfg(test)]
+                if std::env::var("HORIZON_CEM_NAN").is_ok() {
+                    eprintln!("NONFINITE {x} -> {target:?}");
+                }
                 continue;
             }
             match target {
@@ -1761,7 +1902,7 @@ mod tests {
             if p.extension().and_then(|x| x.to_str()) != Some("jem") {
                 continue;
             }
-            let jem: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+            let jem: Value = parse_jem(&std::fs::read(&p).unwrap()).unwrap();
             let mut b = Builder { root: &root, dir: &dir, count: 0, ids: Vec::new(), tex: [64.0, 32.0] };
             let mut model = head();
             let mut names = Vec::new();
@@ -1774,7 +1915,7 @@ mod tests {
             for entry in jem["models"].as_array().into_iter().flatten() {
                 let resolved = b.resolved(entry);
                 for block in resolved["animations"].as_array().into_iter().flatten() {
-                    for (k, e) in block.as_object().into_iter().flatten() {
+                    for (k, e) in block_entries(block) {
                         total += 1;
                         let text = e.as_str().map(str::to_owned).unwrap_or_else(|| e.to_string());
                         let mut scope = Scope { this: &names[0], part: &names[0], model: &model, ids: &b.ids, vars: &mut vars, entity: "", jem_parts: &[] };
@@ -1784,7 +1925,7 @@ mod tests {
                                 println!("{}: {k} = {text}: {err}", p.file_name().unwrap().to_string_lossy());
                             }
                         }
-                        if scope.target(k).is_none() && failed < 40 {
+                        if scope.target(&k).is_none() && failed < 40 {
                             println!("{}: target {k} unresolved", p.file_name().unwrap().to_string_lossy());
                         }
                     }
@@ -1818,7 +1959,7 @@ mod tests {
 
     fn load_cem(root: &Path, name: &str) -> (Part, Cem) {
         let dir = root.join("assets/minecraft/optifine/cem");
-        let jem: Value = serde_json::from_slice(&std::fs::read(dir.join(format!("{name}.jem"))).unwrap()).unwrap();
+        let jem: Value = parse_jem(&std::fs::read(dir.join(format!("{name}.jem"))).unwrap()).unwrap();
         let mut model = sheep_model();
         let (cem, ok) = build(root, &dir, &jem, &mut model, name);
         assert!(ok, "{name} applies");
@@ -1914,7 +2055,7 @@ mod tests {
         let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
         let root = PathBuf::from(root);
         let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
-        let jem: Value = serde_json::from_slice(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
+        let jem: Value = parse_jem(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
         let mut model = humanoid();
         let (cem, ok) = build(&root, &dir, &jem, &mut model, "player");
         println!("applied {ok}, {} animation blocks", cem.animations.len());
@@ -1943,6 +2084,85 @@ mod tests {
             }
         }
         println!("{} parts, moved: {moved:?}", all.len());
+    }
+
+    #[test]
+    #[ignore]
+    fn real_player_pack_dump() {
+        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
+        let root = PathBuf::from(root);
+        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
+        let jem: Value = parse_jem(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
+        let mut model = humanoid();
+        let (cem, _) = build(&root, &dir, &jem, &mut model, "player");
+        println!("LOADED {} animations", cem.animations.len());
+        for (label, speed, ground) in [("standing", 0.0f32, true), ("walking", 0.8, true)] {
+            for frame in [1u32, 2, 3, 10, 11, 12, 13] {
+                begin_frame(Frame { time: frame as f32 * 0.05, frame_time: 0.05, frame_counter: frame as f32, ..Frame::START });
+                let mut inputs = Inputs::new(7);
+                inputs.set(Param::LimbSwing, frame as f32 * 0.6);
+                inputs.set(Param::LimbSpeed, speed);
+                inputs.set(Param::Age, frame as f32 * 0.5);
+                inputs.flag(Param::IsOnGround, ground);
+                inputs.flag(Param::IsAlive, true);
+                let mut poses = Poses::new(&model);
+                cem.animate(&inputs, &mut poses);
+                let mut show = |n: &str| {
+                    let p = *poses.get(n);
+                    format!("{n}: t=({:.1},{:.1},{:.1}) r=({:.0},{:.0},{:.0}) s=({:.2},{:.2},{:.2})", p[0], p[1], p[2], p[3].to_degrees(), p[4].to_degrees(), p[5].to_degrees(), p[6], p[7], p[8])
+                };
+                if let Ok(v) = VARS.lock() && let Some(st) = v.as_ref() {
+                    let get = |n: &str| st.names.get(n).and_then(|slot| st.mobs.get(&7).and_then(|m| m.vars.get(*slot))).copied().unwrap_or(f32::NAN);
+                    let names = std::env::var("HORIZON_CEM_VARS").unwrap_or_default();
+                    let out: Vec<String> = names.split(',').filter(|n| !n.is_empty()).map(|n| format!("{n}={:.3}", get(n))).collect();
+                    println!("VARS {label} f{frame}: {}", out.join(" "));
+                }
+                println!("{label} f{frame}\n  {}\n  {}\n  {}\n  {}\n  {}", show("head"), show("body"), show("right_arm"), show("right_leg"), show("root"));
+            }
+        }
+    }
+
+    #[test]
+    fn a_jem_keeps_the_order_of_each_animation_blocks_entries() {
+        let jem = parse_jem(br#"{"models":[{"part":"head","animations":[{"var.z":"1","var.a":"2","var.m":"3"}]}]}"#).unwrap();
+        let block = &jem["models"][0]["animations"][0];
+        let keys: Vec<String> = block_entries(block).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(keys, ["var.z", "var.a", "var.m"]);
+    }
+
+    #[test]
+    #[ignore]
+    fn real_player_pack_quads() {
+        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
+        let out_path = std::env::var("HORIZON_CEM_QUADS").unwrap_or_else(|_| "/tmp/quads.txt".into());
+        let root = PathBuf::from(root);
+        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
+        let jem: Value = parse_jem(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
+        let mut model = humanoid();
+        let (cem, _) = build(&root, &dir, &jem, &mut model, "player");
+        let mut text = String::new();
+        for frame in 0..40u32 {
+            begin_frame(Frame { time: frame as f32 * 0.05, frame_time: 0.05, frame_counter: frame as f32, ..Frame::START });
+            let mut inputs = Inputs::new(7);
+            inputs.set(Param::Age, frame as f32 * 0.5);
+            inputs.flag(Param::IsOnGround, true);
+            inputs.flag(Param::IsAlive, true);
+            let mut poses = Poses::new(&model);
+            cem.animate(&inputs, &mut poses);
+            if frame != 39 {
+                continue;
+            }
+            let mut verts = Vec::new();
+            crate::mobs::render::draw(&model, glam::Mat4::IDENTITY, &poses, [0.0, 0.0, 1.0, 1.0], 0xFFFF_FFFF, 0, 0, &mut verts);
+            for q in verts.chunks(4) {
+                if q.len() < 4 {
+                    continue;
+                }
+                let v: Vec<String> = q.iter().map(|v| format!("{:.4},{:.4},{:.4},{:.5},{:.5}", v.pos[0], v.pos[1], v.pos[2], v.uv[0], v.uv[1])).collect();
+                text.push_str(&format!("Q {}\n", v.join(" ")));
+            }
+        }
+        std::fs::write(out_path, text).unwrap();
     }
 
     fn head() -> Part {

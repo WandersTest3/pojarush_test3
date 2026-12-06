@@ -280,8 +280,8 @@ pub struct HandAnimations {
     pub swing: f32,
     pub equip: f32,
 }
-/// The first-person arms' size a mod asked for (`render.set-hand-size`), 1 by default.
-pub static HAND_SIZE: Mutex<f32> = Mutex::new(1.0);
+/// The first-person arms' size a mod asked for (`render.set-hand-size`), 0.75 (the unchanged size) by default.
+pub static HAND_SIZE: Mutex<f32> = Mutex::new(0.75);
 pub static HAND_ANIMATIONS: Mutex<HandAnimations> = Mutex::new(HandAnimations {
     enabled: false,
     arm_holds_items: false,
@@ -570,6 +570,10 @@ pub enum Output {
     SelectHotbar { slot: u32 },
     /// `input.swap-hands`: the swap-hands key (F).
     SwapHands,
+    /// `input.aim`: the view's yaw and pitch in degrees.
+    Aim { yaw: f32, pitch: f32 },
+    /// `input.attack`: one click of the attack button.
+    Attack,
 }
 
 /// The game's world as capability `world` reads it during a call: the
@@ -2696,6 +2700,18 @@ impl input::Host for State {
             self.out.push(Output::SwapHands);
         }
     }
+    fn aim(&mut self, yaw: f32, pitch: f32) {
+        if !yaw.is_finite() || !pitch.is_finite() {
+            return;
+        }
+        self.out.retain(|o| !matches!(o, Output::Aim { .. }));
+        self.out.push(Output::Aim { yaw, pitch: pitch.clamp(-90.0, 90.0) });
+    }
+    fn attack(&mut self) {
+        if !self.out.iter().any(|o| matches!(o, Output::Attack)) {
+            self.out.push(Output::Attack);
+        }
+    }
 }
 
 /// HUD shapes one mod may keep (capability `render`).
@@ -2850,7 +2866,7 @@ impl render::Host for State {
     }
     fn set_hand_size(&mut self, scale: f32) {
         if let Ok(mut h) = HAND_SIZE.lock() {
-            *h = if scale.is_finite() { scale.clamp(0.25, 2.0) } else { 1.0 };
+            *h = if scale.is_finite() { scale.clamp(0.05, 2.0) } else { 0.75 };
         }
     }
     fn player_skin_slim(&mut self) -> bool {

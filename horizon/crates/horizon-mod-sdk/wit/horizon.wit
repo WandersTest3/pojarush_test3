@@ -544,6 +544,18 @@ interface input {
     /// Where the cursor is in GUI pixels while a screen is open; none while
     /// playing (API level 20).
     cursor: func() -> option<tuple<f32, f32>>;
+    /// Turns the player's view to `yaw` and `pitch` (degrees, as
+    /// `game.player` reads them; pitch is limited to -90 to 90) at the end of
+    /// the tick, as a mouse move does. The game skips it while a screen is
+    /// open, while the player rides a vehicle that steers by the view or
+    /// without a player. The last call of a tick wins (API level 22).
+    aim: func(yaw: f32, pitch: f32);
+    /// Clicks the attack button once at the end of the tick, as the player's
+    /// left click does: it hits what the crosshair is on, or digs the block
+    /// it starts to break, with the item in the main hand and the usual
+    /// cooldowns. The game skips it while a screen is open, for a spectator
+    /// or without a player. At most one a tick (API level 22).
+    attack: func();
 }
 
 /// Capability `render` (experimental: the manifest needs
@@ -755,9 +767,10 @@ interface render {
     /// Animates the first-person hands (API level 18). The game keeps the
     /// last call's values; `enabled: false` gives vanilla's hands back.
     set-hand-animations: func(animations: hand-animations);
-    /// Sizes the first-person arms (API level 19), from 0.25 to 2. With the
-    /// arm holding items (`set-hand-animations`), 0.75 gives Punchy's
-    /// proportions. The game keeps the last call's value.
+    /// Sizes the first-person arms and what they hold (API level 19), from
+    /// 0.05 to 2; 0.75 leaves them as they are (with the arm holding items
+    /// it gives Punchy's proportions). It applies to vanilla's hands too.
+    /// The game keeps the last call's value.
     set-hand-size: func(scale: f32);
     /// Whether the local player's skin has slim (3 pixel) arms.
     player-skin-slim: func() -> bool;

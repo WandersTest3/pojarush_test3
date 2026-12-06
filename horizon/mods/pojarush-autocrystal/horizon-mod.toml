@@ -1,0 +1,23 @@
+id = "pojarush_autocrystal"
+name = "PR Auto Crystal"
+version = "1.0.0"
+description = "Hold use on obsidian or bedrock with an End Crystal in hand: the game places it, the camera rises only as far as the crystal's hitbox, hits it and comes back to the block, again and again. Smooth camera, random delays, speed, noise, reach, hits per second and more in Mod Menu. Needs Horizon API level 22."
+authors = ["Wanders_Test3"]
+api = "0.1"
+side = "client"
+capabilities = ["game-read", "chat", "input", "ui", "storage"]
+experimental = ["input", "ui"]
+minecraft = "26.3"
+license = "Mod Test3 License V1.0"
+icon = "assets/pojarush_autocrystal/icon.png"
+
+[contact]
+homepage = "https://github.com/WandersTest3/Pojarush_Test3"
+sources = "https://github.com/WandersTest3/Pojarush_Test3/tree/main/horizon/mods/pojarush-autocrystal"
+issues = "https://github.com/WandersTest3/Pojarush_Test3/issues"
+
+[translations.pt_br]
+description = "Segure o botão de usar em obsidiana ou bedrock com um Cristal do End na mão: o jogo coloca, a câmera sobe só até a hitbox do cristal, bate e volta para o bloco, repetidamente. Câmera suave, atrasos aleatórios, velocidade, ruído, alcance, golpes por segundo e mais no Mod Menu. Requer a API nível 22 do Horizon."
+
+[translations.pt_pt]
+description = "Mantém o botão de usar em obsidiana ou bedrock com um Cristal do End na mão: o jogo coloca-o, a câmara sobe só até à hitbox do cristal, bate e volta ao bloco, repetidamente. Câmara suave, atrasos aleatórios, velocidade, ruído, alcance, golpes por segundo e mais no Mod Menu. Requer a API nível 22 do Horizon."

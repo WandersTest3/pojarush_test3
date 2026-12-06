@@ -29,7 +29,7 @@ const SLIDERS: [Slider; 5] = [
     Slider { key: "bob", label: ["Walk bob", "Balanço ao andar", "Balanço ao andar"], default: 0.75, min: 0.0, max: 1.0 },
     Slider { key: "breathe", label: ["Breathing", "Respiração", "Respiração"], default: 1.0, min: 0.0, max: 2.0 },
     Slider { key: "swing", label: ["Swings", "Golpes", "Golpes"], default: 1.5, min: 0.0, max: 2.0 },
-    Slider { key: "size", label: ["Arm size", "Tamanho dos braços", "Tamanho dos braços"], default: 0.75, min: 0.25, max: 1.5 },
+    Slider { key: "size", label: ["Arm size", "Tamanho dos braços", "Tamanho dos braços"], default: 0.75, min: 0.10, max: 1.5 },
 ];
 
 const TEXT: [[&str; 5]; 3] = [

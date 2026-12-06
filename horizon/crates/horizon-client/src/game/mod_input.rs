@@ -153,6 +153,27 @@ impl Game<'_> {
             log::warn!("input.swap-hands: {e}");
         }
     }
+    /// `input.aim`: the view turned as a mouse move turns it, while playing.
+    pub(super) fn mod_aim(&mut self, yaw: f32, pitch: f32) {
+        if self.player.is_none() || self.screen != Screen::Playing || self.mod_screen_kind() != 0 {
+            log::debug!("input.aim: skipped");
+            return;
+        }
+        self.yaw = yaw;
+        self.pitch = pitch.clamp(-90.0, 90.0);
+    }
+    /// `input.attack`: one click of the attack button, while playing and not a spectator.
+    pub(super) fn mod_attack(&mut self) {
+        if self.player.is_none() || self.spectator() || self.screen != Screen::Playing || self.mod_screen_kind() != 0 {
+            log::debug!("input.attack: skipped");
+            return;
+        }
+        if self.remote.is_some() {
+            self.remote_press_attack();
+        } else {
+            self.attack_clicks += 1;
+        }
+    }
     /// `input.close-inventory`: closes the player's own inventory as Esc does.
     pub(super) fn mod_close_inventory(&mut self) {
         if self.mod_screen_kind() != 1 {

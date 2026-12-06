@@ -1188,6 +1188,14 @@ impl Game<'_> {
                     self.mod_swap_hands();
                     continue;
                 }
+                Output::Aim { yaw, pitch } => {
+                    self.mod_aim(yaw, pitch);
+                    continue;
+                }
+                Output::Attack => {
+                    self.mod_attack();
+                    continue;
+                }
                 Output::CloseScreen { owner } => {
                     if self.mods.screen.as_ref().is_some_and(|s| s.owner == owner) {
                         self.close_mod_screen(false);

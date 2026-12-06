@@ -146,6 +146,16 @@ const ARM_PITCH: f32 = 30.0;
 const ARM_ROLL: f32 = 14.0;
 /// The arm size (`render.set-hand-size`) that gives Punchy's proportions.
 const PUNCHY_SIZE: f32 = 0.75;
+
+pub(super) fn shrink(left: bool, size: f32) -> Mat4 {
+    let k = (size / PUNCHY_SIZE).clamp(0.05, 3.0);
+    if (k - 1.0).abs() < 1e-3 {
+        return Mat4::IDENTITY;
+    }
+    let f = if left { -1.0 } else { 1.0 };
+    let anchor = Vec3::new(f * 0.64, -0.6, -0.72);
+    Mat4::from_translation(anchor) * Mat4::from_scale(Vec3::splat(k)) * Mat4::from_translation(-anchor)
+}
 /// The swing strength that gives Punchy's swings.
 const PUNCHY_SWING: f32 = 1.5;
 
@@ -484,6 +494,16 @@ mod tests {
         assert!(small.arm.transform_point3(RIGHT).abs_diff_eq(shoulder, 1e-5));
         let reach = |h: &Held| (fist(h, RIGHT) - shoulder).length();
         assert!((reach(&small) * 2.0 - reach(&normal)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_shrink_keeps_the_corner_and_scales_the_rest() {
+        assert!(shrink(false, 0.75).abs_diff_eq(Mat4::IDENTITY, 1e-6));
+        let m = shrink(true, 0.375);
+        let anchor = Vec3::new(-0.64, -0.6, -0.72);
+        assert!(m.transform_point3(anchor).abs_diff_eq(anchor, 1e-5));
+        let far = anchor + Vec3::new(0.4, 0.2, 0.0);
+        assert!(((m.transform_point3(far) - anchor).length() * 2.0 - 0.4472136).abs() < 1e-4);
     }
 
     #[test]

@@ -11760,6 +11760,8 @@ impl Game<'_> {
                     .swap_animation_scale(&horizon_client::item_render::stack_view(stack))
             });
             let attack = attacks[i];
+            let plain_world = to_world;
+            let to_world = to_world * hand_motion::shrink(self.settings.main_hand_left != (hand == Hand::Off), Self::mod_hand_size());
             let inverse_height =
                 horizon_client::first_person::equip_displacement(heights[i], scale);
             // The main hand on its arm, the off hand on the other one.
@@ -11777,7 +11779,7 @@ impl Game<'_> {
                 });
                 if let Some(s) = style.as_ref().filter(|s| s.arm_holds_items) {
                     let hold = self.punchy_hold(s, left, None, attack, inverse_height);
-                    let m = to_world * hold.arm * hand_motion::held_root(0.0);
+                    let m = plain_world * hold.arm * hand_motion::held_root(0.0);
                     self.posed_arm(left, m, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
                     continue;
                 }
@@ -11906,7 +11908,7 @@ impl Game<'_> {
             let item_view = if let Some(s) = forward {
                 let hold = self.punchy_hold(s, left, Some(&stack.item), attack, inverse_height);
                 if !self.own_invisible() {
-                    let arm = to_world * hold.arm * hand_motion::held_root(0.0);
+                    let arm = plain_world * hold.arm * hand_motion::held_root(0.0);
                     self.posed_arm(left, arm, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
                 }
                 if strapped { hold.arm * hand } else { hold.item }
@@ -11919,7 +11921,7 @@ impl Game<'_> {
                 let arm = self.held_arm_pose(s, left, item_view);
                 self.posed_arm(left, to_world * arm, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
             }
-            let m = to_world * item_view;
+            let m = if forward.is_some() { plain_world * item_view } else { to_world * item_view };
             // Seeded by the player id plus the context ordinal.
             use horizon_assets::item_model::DisplayContext;
             let (context, seed) = match (forward.is_some(), strapped, left) {
@@ -11934,7 +11936,7 @@ impl Game<'_> {
                 let grip = hand_motion::grip_of(&stack.item, state.uses_block_light());
                 let pose = hand_motion::grip_pose(grip, left, hand);
                 let fist = item_view.transform_point3(hand.transform_point3(glam::Vec3::ZERO));
-                to_world * hand_motion::grip_fit(grip, item_view * pose, fist) * item_view * pose
+                plain_world * hand_motion::grip_fit(grip, item_view * pose, fist) * item_view * pose
             } else {
                 m
             };

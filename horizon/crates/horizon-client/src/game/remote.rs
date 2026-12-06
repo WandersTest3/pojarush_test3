@@ -6540,6 +6540,12 @@ impl Game<'_> {
         Ok(())
     }
 
+    pub(super) fn remote_press_attack(&mut self) {
+        if let Some(remote) = self.remote.as_mut() {
+            remote.input.press(horizon_client::interaction_input::Button::Attack);
+        }
+    }
+
     pub(super) fn request_remote_mining_stop(&mut self) {
         if let Some(r) = self.remote.as_mut() {
             r.stop_mining = true;

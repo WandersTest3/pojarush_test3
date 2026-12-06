@@ -516,6 +516,8 @@ A mouse button on the mod's canvas (`ui.open-canvas`), pressed or let go, where 
 | `close-inventory` | `func()` | Closes the player's inventory screen at the end of the tick, as Esc does (`ServerboundContainerClosePacket` for the player's menu). The game skips it while another screen is open. |
 | `poll-pointer` | `func() -> list<pointer-event>` | The mouse buttons on the mod's canvas since the last call, oldest first, at most 256 (API level 20). |
 | `cursor` | `func() -> option<tuple<f32, f32>>` | Where the cursor is in GUI pixels while a screen is open; none while playing (API level 20). |
+| `aim` | `func(yaw: f32, pitch: f32)` | Turns the player's view to `yaw` and `pitch` (degrees, as `game.player` reads them; pitch is limited to -90 to 90) at the end of the tick, as a mouse move does. The game skips it while a screen is open, while the player rides a vehicle that steers by the view or without a player. The last call of a tick wins (API level 22). |
+| `attack` | `func()` | Clicks the attack button once at the end of the tick, as the player's left click does: it hits what the crosshair is on, or digs the block it starts to break, with the item in the main hand and the usual cooldowns. The game skips it while a screen is open, for a spectator or without a player. At most one a tick (API level 22). |
 
 ## `render`
 
@@ -753,7 +755,7 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `set-first-person-body` | `func(on: bool)` | Draws the local player's own body in first person: its head and hat (and anything worn on the head) are left out and the body moves back so it does not cover the camera. Custom entity models (`player.jem`) and the parts hidden with `hide-player-parts` apply to it. |
 | `set-first-person-hand-hidden` | `func(hidden: bool)` | Leaves out the vanilla first-person arm (the held items still draw), for a mod that shows the arms of the body instead. |
 | `set-hand-animations` | `func(animations: hand-animations)` | Animates the first-person hands (API level 18). The game keeps the last call's values; `enabled: false` gives vanilla's hands back. |
-| `set-hand-size` | `func(scale: f32)` | Sizes the first-person arms (API level 19), from 0.25 to 2. With the arm holding items (`set-hand-animations`), 0.75 gives Punchy's proportions. The game keeps the last call's value. |
+| `set-hand-size` | `func(scale: f32)` | Sizes the first-person arms and what they hold (API level 19), from 0.05 to 2; 0.75 leaves them as they are (with the arm holding items it gives Punchy's proportions). It applies to vanilla's hands too. The game keeps the last call's value. |
 | `player-skin-slim` | `func() -> bool` | Whether the local player's skin has slim (3 pixel) arms. |
 | `player-skin` | `func() -> option<list<u8>>` | The local player's skin as drawn: 64x64 RGBA, row by row; none before a world is open. |
 | `set-player-cape` | `func(texture: string) -> result<_, string>` | Gives the local player this cape, a 64x32 PNG in the mod's `models/` (also drawn on its elytra), in place of its account's; empty gives the account's back. |

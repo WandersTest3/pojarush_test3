@@ -305,6 +305,8 @@ fn play(path: &Path, report: &mut Report) -> Result<(), String> {
             Output::CloseInventory => "closed the inventory".to_owned(),
             Output::SelectHotbar { slot } => format!("selected hotbar slot {slot}"),
             Output::SwapHands => "swapped the hands".to_owned(),
+            Output::Aim { yaw, pitch } => format!("aimed at yaw {yaw:.1}, pitch {pitch:.1}"),
+            Output::Attack => "clicked attack".to_owned(),
             Output::Shake { strength, seconds } => {
                 format!("shook the camera: {strength:.2} for {seconds:.1} s")
             }
