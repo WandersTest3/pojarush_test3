@@ -12976,6 +12976,7 @@ impl Game<'_> {
         };
         self.audio
             .set_listener([camera.x, camera.y, camera.z], view_yaw, view_pitch);
+        let (view_yaw, view_pitch) = self.shaken_view(view_yaw, view_pitch);
         let block = [
             camera.x.floor() as i32,
             camera.y.floor() as i32,
@@ -13776,6 +13777,9 @@ impl Game<'_> {
     }
     /// LOD Distance and Far Detail Reduced as the player chose them.
     fn far_terrain_choice(&self) -> (u32, bool) {
+        if let Some(far) = self.mod_far_terrain() {
+            return (far.distance, far.reduced);
+        }
         let g = &self.settings.horizon;
         let reduced = g.far_detail == horizon_client::graphics::FarDetail::Reduced;
         (g.lod_distance, reduced)
@@ -14572,7 +14576,11 @@ impl ApplicationHandler for Game<'_> {
                             }
                             for mapped in self.settings.keys.translate_mouse_all(button) {
                                 match mapped {
-                                    Err(b) => self.play_mouse(b, pressed)?,
+                                    Err(b) => {
+                                        if !self.sandbox_mod_use(b, pressed) {
+                                            self.play_mouse(b, pressed)?;
+                                        }
+                                    }
                                     Ok(k) if pressed => {
                                         self.keys.insert(k);
                                         self.key_pressed(k)?;

@@ -148,9 +148,18 @@ impl Game<'_> {
         };
         Some((m.corner, m.size, view))
     }
-    /// The minimap shown: a native mod's (`native_minimap`).
+    /// The minimap shown: a native mod's (`native_minimap`), or else the
+    /// first running mod's (`render.set-minimap`).
     fn minimap_wanted(&self) -> Option<NativeMinimap> {
-        self.native_minimap_now()
+        self.native_minimap_now().or_else(|| {
+            self.mod_minimap().map(|m| NativeMinimap {
+                corner: m.corner,
+                size: m.size,
+                blocks_per_pixel: m.blocks_per_pixel,
+                rotate: m.rotate,
+                round: m.round,
+            })
+        })
     }
     /// Refresh the minimap's tiles within the frame budget, recompose its
     /// image when the view or a tile changed, and queue the upload.
