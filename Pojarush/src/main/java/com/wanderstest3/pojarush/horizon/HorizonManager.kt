@@ -732,11 +732,13 @@ object HorizonManager {
         ensureFolders()
         removeLegacyBundledMods(context)
         installBundledMods(context)
+        com.wanderstest3.pojarush.controls.HudImages.installBundled(context)
         disableBuiltInCounter()
         privateRoot.mkdirs()
         toggleDir(modsDir, true)
         toggleDir(nativeModsDir, true)
         toggleFile(modsFile, true)
+        runCatching { GameFiles.list(PackKind.MOD) }
         toggleDir(shaderPacksDir, true)
         disableOverlayForFpsMod()
         val args = arrayListOf(

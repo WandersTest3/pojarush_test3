@@ -1,0 +1,23 @@
+id = "pojarush_veinminer"
+name = "PR Vein Miner"
+version = "1.0.0"
+description = "Break a log with an axe and the whole tree comes down; break an ore with a pickaxe and the whole vein goes with it. Up to 63 more blocks at once, with their normal drops. /veinminer turns it off or on for you."
+authors = ["Wanders_Test3"]
+api = "0.3"
+side = "server"
+capabilities = ["players", "storage", "world", "server-commands"]
+minecraft = "26.3"
+license = "Mod Test3 License V1.0"
+
+[contact]
+homepage = "https://github.com/WandersTest3/Pojarush_Test3"
+sources = "https://github.com/WandersTest3/Pojarush_Test3/tree/main/horizon/mods/pojarush-veinminer"
+issues = "https://github.com/WandersTest3/Pojarush_Test3/issues"
+
+[translations.pt_br]
+name = "PR Vein Miner"
+description = "Quebre um tronco com um machado e a árvore inteira cai; quebre um minério com uma picareta e a veia inteira vai junto. Até 63 blocos a mais de uma vez, com os drops normais. /veinminer desliga ou liga para você."
+
+[translations.pt_pt]
+name = "PR Vein Miner"
+description = "Parta um tronco com um machado e a árvore inteira cai; parta um minério com uma picareta e o veio inteiro vai junto. Até 63 blocos a mais de uma vez, com os drops normais. /veinminer desliga ou liga para si."

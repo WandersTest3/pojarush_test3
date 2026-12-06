@@ -429,7 +429,7 @@ impl Loading {
                         super::shader_packs::write_shader_options(&options);
                     }
                 }
-                Event::ModVideoButton => {}
+                Event::ModVideoButton(_) => {}
                 Event::OpenUrl(url) => super::packs::open_uri(&url),
                 Event::OpenShaderPackFolder => {
                     let dir = Game::shader_packs_dir();
@@ -641,7 +641,14 @@ impl Loading {
                 } * self.settings.mouse_wheel_sensitivity;
                 let size = self.menu_size();
                 let batch = HudBatch::new(size);
-                if self.menu.options_open {
+                if self.menu.options_open && super::options::touch_wheel() {
+                    self.menu.options.scroll_at(
+                        &self.settings,
+                        (batch.width, batch.height),
+                        self.menu.cursor,
+                        amount,
+                    );
+                } else if self.menu.options_open {
                     let events = self.menu.options.wheel(
                         &mut self.settings,
                         (batch.width, batch.height),

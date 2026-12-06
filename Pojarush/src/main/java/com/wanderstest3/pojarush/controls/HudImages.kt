@@ -66,9 +66,11 @@ object HudImages {
     /** Copies the launcher's own icon pack once per version, keeping its folders. */
     fun installBundled(context: Context) {
         val prefs = context.getSharedPreferences("pojarush_hud", Context.MODE_PRIVATE)
-        if (prefs.getString("bundled", "") == BUNDLED) return
+        val folder = File(dir(), BUNDLED)
+        val present = folder.walkTopDown().any { it.isFile && isImage(it) }
+        if (prefs.getString("bundled", "") == BUNDLED && present) return
         runCatching {
-            copyAsset(context, "hud_image/$BUNDLED", File(dir(), BUNDLED))
+            copyAsset(context, "hud_image/$BUNDLED", folder)
             prefs.edit().putString("bundled", BUNDLED).apply()
         }
     }

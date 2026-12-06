@@ -421,4 +421,6 @@
     <string name="zoom_hold">Segurar</string>
     <string name="zoom_toggle">Alternar</string>
     <string name="zoom_steady">Câmera mais lenta com zoom</string>
+    <string name="editor_stick_float_area">Área de tolerância</string>
+    <string name="editor_stick_float_area_desc">Tocar até esta distância em volta do joystick faz ele ir para baixo do dedo enquanto você segura; ao soltar, volta ao lugar.</string>
 </resources>

@@ -224,4 +224,6 @@
     <string name="zoom_hold">Halten</string>
     <string name="zoom_toggle">Umschalten</string>
     <string name="zoom_steady">Langsamere Kamera beim Zoomen</string>
+    <string name="editor_stick_float_area">Toleranzbereich</string>
+    <string name="editor_stick_float_area_desc">Eine Berührung bis zu diesem Abstand um den Joystick setzt ihn unter den Finger, solange du hältst; beim Loslassen kehrt er zurück.</string>
 </resources>

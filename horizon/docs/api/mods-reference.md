@@ -409,7 +409,7 @@ A mod the game has, as a mod list shows it: its manifest and whether it runs.
 | `open-shader-packs` | `func()` | Opens Options > Shader Packs. |
 | `reload-shader-pack` | `func()` | Loads the shader pack in use again, from its files. |
 | `set-title-button` | `func(label: string)` | An icon button (the mod's icon, this label as its name) in the title screen's and pause menu's icon rows, as Mod Menu adds; empty takes it away. A click calls `ui-events.select` with id 4294967040 (`0xFFFFFF00`), and a screen the mod opens then shows over the title screen. |
-| `set-video-button` | `func(label: string)` | A full-width button at the top of Options > Video Settings with this label (as Iris's "Shader Packs..."); empty takes it away. A click calls `ui-events.select` with id 4294967041 (`0xFFFFFF01`). |
+| `set-video-button` | `func(label: string)` | A button at the top of Options > Video Settings with this label (as Iris's "Shader Packs..."); empty takes it away. Each mod can have one; two mods' buttons share a row. A click calls `ui-events.select` with id 4294967041 (`0xFFFFFF01`) on the mod whose button it is. |
 | `open-mod-list` | `func()` | Opens the game's Mod Menu screen (API level 11): the installed mods in a list with their icons, the picked one's details, links and settings. |
 | `open-canvas` | `func(title: string)` | Opens a screen that is all the mod's (API level 20), for menus of its own: the game draws nothing on it, the mod draws it with `render.set-hud` and `render.set-hud-always(true)`, and hears the mouse through `input.poll-pointer` and `input.cursor`. Esc leaves it (`ui-events.closed`); `close-screen` closes it. It opens on the title screen too, so a mod can replace the main menu. `title` is read out by narration. |
 

@@ -224,4 +224,6 @@
     <string name="zoom_hold">Tahan</string>
     <string name="zoom_toggle">Alihkan</string>
     <string name="zoom_steady">Kamera lebih lambat saat zoom</string>
+    <string name="editor_stick_float_area">Tolerance area</string>
+    <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
 </resources>

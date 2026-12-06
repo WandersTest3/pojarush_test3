@@ -1094,8 +1094,8 @@ enum Act {
     ShaderCancel,
     OpenUrl(String),
     PickMod(usize),
-    /// A mod's button on the Video Settings page (`ui.set-video-button`).
-    ModVideoButton,
+    /// A mod's button on the Video Settings page (`ui.set-video-button`), by its place.
+    ModVideoButton(usize),
     OpenShaderPackFolder,
     /// Open the picked pack's Shader Options page.
     ShaderOptions,
@@ -1171,8 +1171,8 @@ struct Widget {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     ModSettings(usize),
-    /// The mod button on Video Settings was pressed.
-    ModVideoButton,
+    /// A mod button on Video Settings was pressed, by its place.
+    ModVideoButton(usize),
     /// Open this link in the browser (Mod Menu's Website and Issues).
     OpenUrl(String),
     /// An accepted button press or the release of a slider.
@@ -1235,7 +1235,7 @@ fn slider_unsnapped(opt: Opt, held: bool, moved: Instant) -> bool {
 }
 pub struct OptionsUi {
     /// A mod's button on Video Settings, by its label.
-    pub video_button: Option<String>,
+    pub video_buttons: Vec<String>,
     /// Shift is held: a click on a shader pack's option puts it back at the default.
     pub shift: bool,
     pub stack: Vec<Page>,
@@ -1317,7 +1317,7 @@ impl Default for OptionsUi {
             pad_style: GlyphStyle::Xbox,
             languages: Vec::new(),
             language_choice: None,
-            video_button: None,
+            video_buttons: Vec::new(),
             shift: false,
             shader_choice: None,
             mod_pick: 0,
@@ -1849,11 +1849,15 @@ impl OptionsUi {
                         Act::Push(Page::GraphicsAdvanced),
                     )),
                 )];
-                if let Some(label) = &self.video_button {
-                    rows.push(Row::Buttons(
-                        button(0.0, 0.0, 310.0, Text::literal(label.clone()), Act::ModVideoButton),
-                        None,
-                    ));
+                for pair in self.video_buttons.iter().enumerate().collect::<Vec<_>>().chunks(2) {
+                    let make = |(i, label): &(usize, &String), width: f32| {
+                        button(0.0, 0.0, width, Text::literal((*label).clone()), Act::ModVideoButton(*i))
+                    };
+                    rows.push(match pair {
+                        [a, b] => Row::Buttons(make(a, 150.0), Some(make(b, 150.0))),
+                        [a] => Row::Buttons(make(a, 310.0), None),
+                        _ => continue,
+                    });
                 }
                 rows.push(Row::Header("options.video.display.header"));
                 rows.extend(pairs(&[
@@ -3568,7 +3572,7 @@ impl OptionsUi {
                             }
                         }
                         Act::OpenShaderPackFolder => events.push(Event::OpenShaderPackFolder),
-                        Act::ModVideoButton => events.push(Event::ModVideoButton),
+                        Act::ModVideoButton(i) => events.push(Event::ModVideoButton(i)),
                         Act::OpenUrl(url) => events.push(Event::OpenUrl(url)),
                         Act::PickMod(i) => self.mod_pick = i,
                         Act::ShaderToggle => {

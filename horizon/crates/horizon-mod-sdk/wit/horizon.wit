@@ -386,9 +386,10 @@ interface ui {
     /// with id 4294967040 (`0xFFFFFF00`), and a screen the mod opens then
     /// shows over the title screen.
     set-title-button: func(label: string);
-    /// A full-width button at the top of Options > Video Settings with this
-    /// label (as Iris's "Shader Packs..."); empty takes it away. A click calls
-    /// `ui-events.select` with id 4294967041 (`0xFFFFFF01`).
+    /// A button at the top of Options > Video Settings with this label (as
+    /// Iris's "Shader Packs..."); empty takes it away. Each mod can have one;
+    /// two mods' buttons share a row. A click calls `ui-events.select` with
+    /// id 4294967041 (`0xFFFFFF01`) on the mod whose button it is.
     set-video-button: func(label: string);
     /// Opens the game's Mod Menu screen (API level 11): the installed mods in a
     /// list with their icons, the picked one's details, links and settings.

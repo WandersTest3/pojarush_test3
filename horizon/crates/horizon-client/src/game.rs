@@ -11932,7 +11932,9 @@ impl Game<'_> {
             let state = self.resolve_item(&stack, context, Some(&owner), seed);
             let m = if forward.is_some() && !strapped {
                 let grip = hand_motion::grip_of(&stack.item, state.uses_block_light());
-                m * hand_motion::grip_pose(grip, left, hand)
+                let pose = hand_motion::grip_pose(grip, left, hand);
+                let fist = item_view.transform_point3(hand.transform_point3(glam::Vec3::ZERO));
+                to_world * hand_motion::grip_fit(grip, item_view * pose, fist) * item_view * pose
             } else {
                 m
             };

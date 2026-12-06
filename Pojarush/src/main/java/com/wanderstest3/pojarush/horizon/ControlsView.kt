@@ -79,6 +79,7 @@ class ControlsView(
     private var layerVisibility = mapOf<String, Visibility>()
     private var buttonRects = arrayOf<RectF>()
     private var stickCenters = arrayOf<FloatArray>()
+    private var stickHome = arrayOf<FloatArray>()
     private var pressed = IntArray(0)
     private var toggled = BooleanArray(0)
     private var stickHeld = arrayOf<List<Action>>()
@@ -398,6 +399,7 @@ class ControlsView(
         layerVisibility = next.layers.associate { it.id to it.visibility }
         buttonRects = Array(next.buttons.size) { RectF() }
         stickCenters = Array(next.sticks.size) { floatArrayOf(0f, 0f, 0f) }
+        stickHome = Array(next.sticks.size) { floatArrayOf(0f, 0f) }
         pressed = IntArray(next.buttons.size)
         toggled = BooleanArray(next.buttons.size)
         stickHeld = Array(next.sticks.size) { emptyList() }
@@ -567,6 +569,7 @@ class ControlsView(
             stickHeld[i] = emptyList()
             stickKnob[i][0] = 0f
             stickKnob[i][1] = 0f
+            stickHomeAgain(i)
         }
         toggled.fill(false)
         stickSneak.fill(false)
@@ -656,6 +659,8 @@ class ControlsView(
             stickCenters[i][0] = (w - size) * s.x + size / 2f
             stickCenters[i][1] = (h - size) * s.y + size / 2f
             stickCenters[i][2] = size / 2f
+            stickHome[i][0] = stickCenters[i][0]
+            stickHome[i][1] = stickCenters[i][1]
         }
         val mw = settings.menuSize * density
         val mh = settings.menuSize * density
@@ -830,7 +835,32 @@ class ControlsView(
             val c = stickCenters[i]
             if (shown(s.layer, s.visibility) && hypot(x - c[0], y - c[1]) <= c[2] * 1.15f) return i
         }
-        return -1
+        var best = -1
+        var bestDist = Float.MAX_VALUE
+        for (i in layout.sticks.indices.reversed()) {
+            val s = layout.sticks[i]
+            if (s.floatArea <= 0f || !shown(s.layer, s.visibility)) continue
+            val c = stickCenters[i]
+            val d = hypot(x - c[0], y - c[1])
+            if (d <= c[2] * (1.15f + s.floatArea) && d < bestDist) {
+                best = i
+                bestDist = d
+            }
+        }
+        return best
+    }
+
+    private fun moveStickTo(i: Int, x: Float, y: Float) {
+        val c = stickCenters[i]
+        val r = c[2]
+        c[0] = x.coerceIn(r, (width - r).coerceAtLeast(r))
+        c[1] = y.coerceIn(r, (height - r).coerceAtLeast(r))
+    }
+
+    private fun stickHomeAgain(i: Int) {
+        if (i !in stickHome.indices) return
+        stickCenters[i][0] = stickHome[i][0]
+        stickCenters[i][1] = stickHome[i][1]
     }
 
 
@@ -904,6 +934,9 @@ class ControlsView(
         if (fromMouse(e)) return onMouseButtonEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN && roles.isNotEmpty()) {
+                    roles.keys.toList().forEach { pointerUp(it, e.eventTime, true) }
+                }
                 val index = e.actionIndex
                 if (!pointerDown(e.getPointerId(index), e.getX(index), e.getY(index), e.eventTime)) return false
             }
@@ -1348,6 +1381,8 @@ class ControlsView(
             s.lock.forEach(::up)
             setStickActions(i, emptyList())
         }
+        val c = stickCenters[i]
+        if (s.floatArea > 0f && hypot(x - c[0], y - c[1]) > c[2]) moveStickTo(i, x, y)
         stickMove(i, x, y)
     }
 
@@ -1398,8 +1433,16 @@ class ControlsView(
             setStickActions(i, emptyList())
             stickKnob[i][0] = 0f
             stickKnob[i][1] = 0f
+            stickHomeAgain(i)
         }
         invalidate()
+    }
+
+    private fun drawFloatArea(canvas: Canvas, s: ControlStick, c: FloatArray) {
+        if (s.floatArea <= 0f) return
+        stroke.color = Color.argb(140, 255, 235, 59)
+        stroke.strokeWidth = 1.5f * density
+        canvas.drawCircle(c[0], c[1], c[2] * (1.15f + s.floatArea), stroke)
     }
 
     private fun alpha(color: Int, extra: Float): Int =
@@ -1434,6 +1477,7 @@ class ControlsView(
                     stroke.color = Color.YELLOW
                     stroke.strokeWidth = 2.5f * density
                     canvas.drawCircle(c[0], c[1], c[2] + 3f * density, stroke)
+                    drawFloatArea(canvas, s, c)
                 }
                 return@forEachIndexed
             }
@@ -1448,6 +1492,7 @@ class ControlsView(
                 stroke.color = alpha(Color.YELLOW, opacity)
                 canvas.drawCircle(c[0], c[1], c[2] * 0.5f, stroke)
             }
+            if (editMode && selection == Selection.Stick(i)) drawFloatArea(canvas, s, c)
             if (editMode && selection == Selection.Stick(i)) {
                 stroke.color = Color.YELLOW
                 stroke.strokeWidth = 2.5f * density

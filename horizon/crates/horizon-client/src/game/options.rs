@@ -205,6 +205,10 @@ impl Game<'_> {
             return self.handle_option_events(events);
         }
         let size = self.gui_size();
+        if touch_wheel() {
+            self.ui.options.scroll_at(&self.settings, size, self.cursor, amount);
+            return Ok(());
+        }
         let events =
             self.ui
                 .options
@@ -290,7 +294,7 @@ impl Game<'_> {
                 Event::ShaderPack => self.settings.save(&Self::options_path()),
                 Event::OpenShaderOptions => self.open_shader_options(),
                 Event::ShaderOptions => self.save_shader_options(),
-                Event::ModVideoButton => self.mod_video_button(),
+                Event::ModVideoButton(i) => self.mod_video_button(i),
                 Event::OpenUrl(url) => super::packs::open_uri(&url),
                 Event::OpenShaderPackFolder => {
                     let dir = Self::shader_packs_dir();
@@ -430,4 +434,23 @@ impl Game<'_> {
             }
         }
     }
+}
+
+thread_local! {
+    static TOUCH_WHEEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with the wheel it sends marked as a finger's scroll: a list
+/// scrolls under it and an option under the cursor keeps its value.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(super) fn with_touch_wheel<R>(f: impl FnOnce() -> R) -> R {
+    TOUCH_WHEEL.set(true);
+    let r = f();
+    TOUCH_WHEEL.set(false);
+    r
+}
+
+/// A finger's scroll, not a mouse wheel.
+pub(super) fn touch_wheel() -> bool {
+    TOUCH_WHEEL.get()
 }

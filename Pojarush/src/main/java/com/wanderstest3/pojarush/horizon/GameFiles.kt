@@ -59,7 +59,7 @@ object GameFiles {
                 PackKind.MOD -> {
                     val manifest = readManifest(f)
                     val id = manifest?.first
-                    if (id != null && enabled[id] != true) setModEnabled(id, true)
+                    if (id != null && id !in enabled) setModEnabled(id, true)
                     PackEntry(f, manifest?.second ?: f.nameWithoutExtension, id, null)
                 }
                 PackKind.RESOURCE -> PackEntry(f, f.nameWithoutExtension.ifEmpty { f.name }, packId(f), packId(f) in packs)

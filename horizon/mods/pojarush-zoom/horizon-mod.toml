@@ -1,6 +1,6 @@
 id = "pojarush_zoom"
 name = "PR Zoom"
-version = "2.2.9"
+version = "2.2.10"
 description = "Hold (or toggle) C to zoom. The mouse wheel zooms from a wide 0.25x view up to 50x while zoomed. Settings for distance, speed, wheel step, key mode and camera steadiness."
 
 authors = ["Wanders_Test3"]

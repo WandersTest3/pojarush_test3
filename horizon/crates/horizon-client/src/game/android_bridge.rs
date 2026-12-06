@@ -114,15 +114,17 @@ impl Game<'_> {
                 Input::Wheel(lines) => {
                     if let Some(id) = self.window.as_ref().map(|w| w.id()) {
                         let device_id = DeviceId::dummy();
-                        self.window_event(
-                            event_loop,
-                            id,
-                            WindowEvent::MouseWheel {
-                                device_id,
-                                delta: MouseScrollDelta::LineDelta(0.0, lines),
-                                phase: TouchPhase::Moved,
-                            },
-                        );
+                        super::options::with_touch_wheel(|| {
+                            self.window_event(
+                                event_loop,
+                                id,
+                                WindowEvent::MouseWheel {
+                                    device_id,
+                                    delta: MouseScrollDelta::LineDelta(0.0, lines),
+                                    phase: TouchPhase::Moved,
+                                },
+                            )
+                        });
                     }
                 }
                 Input::Cursor(x, y) => {
@@ -248,7 +250,11 @@ impl Game<'_> {
         }
         POINTER.set(pointer);
         for event in events {
-            self.window_event(event_loop, id, event);
+            if matches!(event, WindowEvent::MouseWheel { .. }) {
+                super::options::with_touch_wheel(|| self.window_event(event_loop, id, event));
+            } else {
+                self.window_event(event_loop, id, event);
+            }
         }
     }
 

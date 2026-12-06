@@ -253,6 +253,7 @@ impl Mod for Zoom {
         };
         zoom.save();
         zoom.page();
+        ui::set_video_button("PR Zoom...");
         Ok((zoom, Registration::new().on_frame()))
     }
 
@@ -294,6 +295,10 @@ impl Mod for Zoom {
     }
 
     fn ui_select(&mut self, id: u32, row: u32) {
+        if id == 0xFFFF_FF01 {
+            ui::open_mod_settings("pojarush_zoom");
+            return;
+        }
         // Shift + click: that setting back at its default.
         if row == u32::MAX {
             match id {

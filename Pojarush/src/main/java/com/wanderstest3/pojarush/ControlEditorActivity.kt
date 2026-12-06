@@ -29,6 +29,7 @@ class ControlEditorActivity : ComponentActivity(), ControlsHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Fullscreen.apply(this)
+        Thread { com.wanderstest3.pojarush.controls.HudImages.installBundled(this) }.start()
         val settings = ControlSettings(this)
         val controls = ControlsView(
             this,

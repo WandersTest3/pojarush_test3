@@ -97,6 +97,7 @@ data class ControlStick(
     val doubleTap: List<Action> = emptyList(),
     val style: Style? = null,
     val autoRun: Boolean = false,
+    val floatArea: Float = 0f,
 )
 
 data class ControlLayer(val id: String, val visible: Boolean, val visibility: Visibility)
@@ -887,7 +888,7 @@ private object PojarushFormat {
         .put("directions", JSONObject().apply { s.directions.forEach { (k, v) -> put(k.toString(), actions(v)) } })
         .put("lock", actions(s.lock)).put("canLock", s.canLock).put("lockThreshold", s.lockThreshold.toDouble())
         .put("deadZone", s.deadZone.toDouble()).put("doubleTap", actions(s.doubleTap))
-        .put("autoRun", s.autoRun)
+        .put("autoRun", s.autoRun).put("floatArea", s.floatArea.toDouble())
         .apply { style(s.style)?.let { put("style", it) } }
 
     private fun visibility(v: String) = runCatching { Visibility.valueOf(v) }.getOrDefault(Visibility.ALWAYS)
@@ -920,6 +921,7 @@ private object PojarushFormat {
                 lockThreshold = s.optDouble("lockThreshold", 0.25).toFloat(), deadZone = s.optDouble("deadZone", 0.15).toFloat(),
                 doubleTap = actions(s.optJSONArray("doubleTap")), style = style(s.optJSONObject("style")),
                 autoRun = s.optBoolean("autoRun", false),
+                floatArea = s.optDouble("floatArea", 0.0).toFloat().coerceIn(0f, 3f),
             )
         },
     )

@@ -19,8 +19,10 @@ pub const NOT_BUILT: &str = "Not part of this build";
 pub struct ModList {
     /// Ids of the mods the player turned on.
     pub enabled: BTreeSet<String>,
-    /// Ids of the native mods the player turned off: they rest
-    /// (`native_on`) until the launcher's next build leaves them out.
+    /// Ids of the mods the player turned off (`mod.<id>:false`): the
+    /// launcher turns a mod with no line on, so a new mod starts on and one
+    /// turned off stays off. Native mods rest (`native_on`) until the
+    /// launcher's next build leaves them out.
     pub disabled: BTreeSet<String>,
     /// The keys the player chose for mods' keys, mod id → key name → key
     /// (`key.<id>.<name>:key.keyboard.x` lines).
@@ -160,7 +162,10 @@ impl ModList {
                 self.enabled.remove(&m.id);
                 self.disabled.insert(m.id.clone());
             }
-        } else if !self.enabled.remove(&m.id) {
+        } else if self.enabled.remove(&m.id) {
+            self.disabled.insert(m.id.clone());
+        } else {
+            self.disabled.remove(&m.id);
             self.enabled.insert(m.id.clone());
         }
     }
@@ -213,6 +218,8 @@ mod tests {
         assert_eq!(list.serialize(), "mod.a:true\n");
         list.toggle(0);
         assert!(!list.is_on(0));
+        assert_eq!(list.serialize(), "mod.a:false\n");
+        list.disabled.clear();
         list.installed.push(Installed {
             has_settings: false,
             native: Some(NativePage::default()),

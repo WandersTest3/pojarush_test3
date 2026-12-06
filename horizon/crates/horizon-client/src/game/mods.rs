@@ -317,7 +317,7 @@ impl Game<'_> {
     pub(super) fn mods_title_button(&self) -> Option<(usize, String)> {
         None
     }
-    pub(super) fn mod_video_button(&mut self) {}
+    pub(super) fn mod_video_button(&mut self, _place: usize) {}
     pub(super) fn close_mod_screen(&mut self, _tell: bool) {}
     pub(super) fn draw_mod_screen(&mut self, _batch: &mut HudBatch) {}
     pub(super) fn mod_screen_click(&mut self, _button: winit::event::MouseButton) {}
@@ -905,9 +905,9 @@ impl Game<'_> {
             }
             title.mod_icon = icon;
         }
-        let video = self.mods.mods.video_button().map(|(_, l)| l);
-        if self.ui.options.video_button != video {
-            self.ui.options.video_button = video;
+        let video: Vec<String> = self.mods.mods.video_buttons().into_iter().map(|(_, l)| l).collect();
+        if self.ui.options.video_buttons != video {
+            self.ui.options.video_buttons = video;
         }
         if self.ui.options.page() == horizon_client::options_ui::Page::ModMenu {
             let native: Vec<(String, PathBuf, String)> = self
@@ -1039,8 +1039,10 @@ impl Game<'_> {
         self.model_texture(&path, &icon)
     }
     /// The Video Settings mod button: its mod hears the click.
-    pub(super) fn mod_video_button(&mut self) {
-        let Some((owner, _)) = self.mods.mods.video_button() else { return };
+    pub(super) fn mod_video_button(&mut self, place: usize) {
+        let Some((owner, _)) = self.mods.mods.video_buttons().into_iter().nth(place) else {
+            return;
+        };
         self.mods.mods.ui_select(owner, horizon_mods::VIDEO_BUTTON, 0);
         self.show_mod_output();
     }

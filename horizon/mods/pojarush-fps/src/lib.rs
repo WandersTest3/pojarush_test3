@@ -384,6 +384,7 @@ impl Mod for Fps {
         fps.scale = fps.scale.max(SCALE_MIN);
         fps.save();
         fps.page();
+        ui::set_video_button("PR FPS...");
         Ok((fps, Registration::new().on_frame()))
     }
 
@@ -394,6 +395,10 @@ impl Mod for Fps {
     }
 
     fn ui_select(&mut self, id: u32, row: u32) {
+        if id == 0xFFFF_FF01 {
+            ui::open_mod_settings("pojarush_fps");
+            return;
+        }
         if row == u32::MAX {
             self.reset(id);
             return;

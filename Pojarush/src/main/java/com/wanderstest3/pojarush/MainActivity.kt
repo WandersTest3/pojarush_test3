@@ -299,8 +299,6 @@ private fun PojarushScreen() {
                                 val settings = remember { ControlSettings(context) }
                                 ResolutionSettings(settings) {}
                                 GraphicsApiSettings(settings)
-                                com.wanderstest3.pojarush.ui.FpsCounterSettings()
-                                com.wanderstest3.pojarush.ui.ZoomSettings()
                                 MemorySettings(settings)
                             }
                             Section.Interface -> {

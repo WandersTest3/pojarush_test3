@@ -333,6 +333,33 @@ pub(super) fn grip_pose(grip: Grip, left: bool, hand: Mat4) -> Mat4 {
     }
 }
 
+/// How wide a held block looks, as its width over its distance from the eye.
+const BLOCK_VIEW: f32 = 0.30;
+/// How wide a held flat item looks, as its width over its distance from the eye.
+const FLAT_VIEW: f32 = 0.36;
+
+/// Shrinks a block or flat item in the fist (`item`, view space) towards the fist (`fist`) so
+/// that it looks no wider than [`BLOCK_VIEW`] or [`FLAT_VIEW`] from the eye, however near the
+/// arm brings it; tools and strapped items stay as they are.
+pub(super) fn grip_fit(grip: Grip, item: Mat4, fist: Vec3) -> Mat4 {
+    let target = match grip {
+        Grip::Block => BLOCK_VIEW,
+        Grip::Flat => FLAT_VIEW,
+        Grip::Tool | Grip::Strapped => return Mat4::IDENTITY,
+    };
+    let scale = item.transform_vector3(Vec3::X).length();
+    let centre = item.transform_point3(Vec3::ZERO);
+    if scale <= f32::EPSILON || centre.length() <= f32::EPSILON {
+        return Mat4::IDENTITY;
+    }
+    let mut k = 1.0_f32;
+    for _ in 0..4 {
+        let distance = (fist + (centre - fist) * k).length();
+        k = (target * distance / scale).min(1.0);
+    }
+    Mat4::from_translation(fist) * Mat4::from_scale(Vec3::splat(k)) * Mat4::from_translation(-fist)
+}
+
 /// How far below the shoulders the forward arms are drawn, in blocks.
 const HELD_DROP: f32 = 0.10;
 /// The forward arm's pitch: the player model's arm raised level with the view.
@@ -368,6 +395,25 @@ pub(super) fn arm_under_item(arm: Mat4, fist: Vec3, item: Mat4) -> Mat4 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_held_block_or_item_looks_no_wider_than_its_limit() {
+        use super::*;
+        let fist = Vec3::new(0.30, -0.25, -0.40);
+        for (grip, limit) in [(Grip::Block, BLOCK_VIEW), (Grip::Flat, FLAT_VIEW)] {
+            let item = Mat4::from_translation(Vec3::new(0.30, -0.20, -0.40)) * Mat4::from_scale(Vec3::splat(0.42));
+            let fitted = grip_fit(grip, item, fist) * item;
+            let w = fitted.transform_vector3(Vec3::X).length();
+            let d = fitted.transform_point3(Vec3::ZERO).length();
+            assert!(w / d <= limit * 1.01, "{grip:?}: {}", w / d);
+            assert!(w / d >= limit * 0.95, "{grip:?}: {}", w / d);
+            assert!((fitted.transform_point3(Vec3::ZERO) - fist).length() < (item.transform_point3(Vec3::ZERO) - fist).length());
+        }
+        let far = Mat4::from_translation(Vec3::new(0.0, 0.0, -5.0)) * Mat4::from_scale(Vec3::splat(0.42));
+        assert_eq!(grip_fit(Grip::Block, far, Vec3::new(0.0, 0.0, -5.0)), Mat4::IDENTITY);
+        let item = Mat4::from_scale(Vec3::splat(0.42));
+        assert_eq!(grip_fit(Grip::Tool, item, fist), Mat4::IDENTITY);
+    }
+
     use super::*;
 
     #[test]

@@ -1794,9 +1794,15 @@ impl Mods {
     }
     /// The Video Settings button a running mod asked for: its index and label.
     pub fn video_button(&self) -> Option<(usize, String)> {
-        self.entries.iter().enumerate().find_map(|(i, e)| {
-            Some((i, e.run.as_ref()?.store.data().video_button.clone()?))
-        })
+        self.video_buttons().into_iter().next()
+    }
+    /// Every running mod's Video Settings button, in load order: its index and label.
+    pub fn video_buttons(&self) -> Vec<(usize, String)> {
+        self.entries
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| Some((i, e.run.as_ref()?.store.data().video_button.clone()?)))
+            .collect()
     }
     /// The title-screen button a running mod asked for: its index and label.
     pub fn title_button(&self) -> Option<(usize, String)> {
