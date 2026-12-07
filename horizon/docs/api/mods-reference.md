@@ -756,6 +756,7 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `set-first-person-hand-hidden` | `func(hidden: bool)` | Leaves out the vanilla first-person arm (the held items still draw), for a mod that shows the arms of the body instead. |
 | `set-hand-animations` | `func(animations: hand-animations)` | Animates the first-person hands (API level 18). The game keeps the last call's values; `enabled: false` gives vanilla's hands back. |
 | `set-hand-size` | `func(scale: f32)` | Sizes the first-person arms and what they hold (API level 19), from 0.05 to 2; 0.75 leaves them as they are (with the arm holding items it gives Punchy's proportions). It applies to vanilla's hands too. The game keeps the last call's value. |
+| `set-hand-offset` | `func(x: f32, y: f32, z: f32)` | Moves the first-person arms and what they hold by `x` (outwards), `y` (up) and `z` (backwards), in blocks from -1 to 1, the right arm's way; the left arm mirrors it. It applies to vanilla's hands too. The game keeps the last call's value (API level 23). |
 | `player-skin-slim` | `func() -> bool` | Whether the local player's skin has slim (3 pixel) arms. |
 | `player-skin` | `func() -> option<list<u8>>` | The local player's skin as drawn: 64x64 RGBA, row by row; none before a world is open. |
 | `set-player-cape` | `func(texture: string) -> result<_, string>` | Gives the local player this cape, a 64x32 PNG in the mod's `models/` (also drawn on its elytra), in place of its account's; empty gives the account's back. |

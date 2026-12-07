@@ -24,13 +24,17 @@ struct Slider {
 
 const EQUIP: f32 = 2.0;
 
-const SLIDERS: [Slider; 5] = [
+const SLIDERS: [Slider; 8] = [
     Slider { key: "sway", label: ["Turn sway", "Balanço ao virar", "Balanço ao rodar"], default: 0.5, min: 0.0, max: 1.0 },
     Slider { key: "bob", label: ["Walk bob", "Balanço ao andar", "Balanço ao andar"], default: 0.75, min: 0.0, max: 1.0 },
     Slider { key: "breathe", label: ["Breathing", "Respiração", "Respiração"], default: 1.0, min: 0.0, max: 2.0 },
     Slider { key: "swing", label: ["Swings", "Golpes", "Golpes"], default: 1.5, min: 0.0, max: 2.0 },
     Slider { key: "size", label: ["Arm size", "Tamanho dos braços", "Tamanho dos braços"], default: 0.75, min: 0.10, max: 1.5 },
+    Slider { key: "x", label: ["Arms sideways", "Braços para os lados", "Braços para os lados"], default: 0.0, min: -0.5, max: 0.5 },
+    Slider { key: "y", label: ["Arms height", "Altura dos braços", "Altura dos braços"], default: 0.0, min: -0.5, max: 0.5 },
+    Slider { key: "z", label: ["Arms depth", "Profundidade dos braços", "Profundidade dos braços"], default: 0.0, min: -0.5, max: 0.5 },
 ];
+const OFFSETS: usize = 5;
 
 const TEXT: [[&str; 5]; 3] = [
     ["Animations", "Arm holds items", "Reset to defaults", "On", "Off"],
@@ -50,7 +54,7 @@ fn lang() -> usize {
 struct Punchy {
     enabled: bool,
     arm: bool,
-    values: [f32; 5],
+    values: [f32; 8],
 }
 
 impl Punchy {
@@ -83,8 +87,9 @@ impl Punchy {
     }
 
     fn apply(&self) {
-        let [sway, bob, breathe, swing, size] = self.values;
+        let [sway, bob, breathe, swing, size, x, y, z] = self.values;
         render::set_hand_size(size);
+        render::set_hand_offset(x, y, z);
         render::set_hand_animations(HandAnimations {
             enabled: self.enabled,
             arm_holds_items: self.arm,
@@ -97,6 +102,9 @@ impl Punchy {
     }
 
     fn slider_label(&self, i: usize) -> String {
+        if i >= OFFSETS {
+            return format!("{}: {:+.2}", SLIDERS[i].label[lang()], self.values[i]);
+        }
         format!("{}: {}%", SLIDERS[i].label[lang()], (self.values[i] * 100.0).round() as u32)
     }
 

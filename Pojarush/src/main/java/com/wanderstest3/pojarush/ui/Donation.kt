@@ -128,13 +128,21 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
         }
     }
 
-    val version = "v" + com.wanderstest3.pojarush.BuildConfig.VERSION_NAME.substringBefore('-')
+    var info by remember { mutableStateOf(false) }
+    if (info) InfoDialog { info = false }
+    if (!busy) BirthdayHost {
+        Donation.showButton(context)
+        buttonVisible = true
+        automatic = false
+        step = DonationStep.Methods
+    }
+    val infoLabel = stringResource(R.string.info_short)
     Row(
         modifier = buttonModifier.padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(version, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.Transparent)
+        InfoChip(infoLabel, visible = false) {}
         Box(Modifier.size(36.dp)) {
             if (buttonVisible && step == null) {
                 val hop = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -161,7 +169,7 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
                 }
             }
         }
-        Text(version, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
+        InfoChip(infoLabel, visible = true) { info = true }
     }
 
     val current = step ?: return
@@ -252,5 +260,17 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
             confirmButton = {},
             dismissButton = { TextButton(onClick = { step = DonationStep.Methods }) { Text(stringResource(R.string.donation_back)) } },
         )
+    }
+}
+
+@Composable
+private fun InfoChip(label: String, visible: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = if (visible) Modifier.liquidGlass(shape).clip(shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp)
+        else Modifier.graphicsLayer { alpha = 0f }.padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("ⓘ $label", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
     }
 }

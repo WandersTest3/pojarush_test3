@@ -226,4 +226,19 @@
     <string name="zoom_steady">กล้องช้าลงขณะซูม</string>
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
+    <string name="info_short">ข้อมูล</string>
+    <string name="info_title">เกี่ยวกับ Pojarush</string>
+    <string name="info_author">สร้างและดูแลโดย Wanders_Test3 สงวนลิขสิทธิ์</string>
+    <string name="info_website">เว็บไซต์</string>
+    <string name="info_credits">เครดิตและสัญญาอนุญาต</string>
+    <string name="info_minecraft">Minecraft เป็นเครื่องหมายการค้าของ Mojang Synergies AB โดย Pojarush ไม่มีส่วนเกี่ยวข้องกับ Mojang หรือ Microsoft</string>
+    <string name="birthday_soon">วันเกิดของ Wanders_Test3 ใกล้มาถึงแล้ว 👀</string>
+    <string name="birthday_ok">ตกลง</string>
+    <string name="birthday_today_title">วันนี้เป็นวันเกิดของ Wanders_Test3! 🎉</string>
+    <string name="birthday_today_text">มอบของขวัญให้เขาในรูปแบบการบริจาคไหม? 🎁</string>
+    <string name="birthday_yes">ใช่</string>
+    <string name="birthday_no">ไม่</string>
+    <string name="birthday_late">วันเกิดของ Wanders_Test3 คือวันที่ 23 แต่ยังไม่สายที่จะมอบของขวัญ 🎁</string>
+    <string name="birthday_give">มอบของขวัญ</string>
+    <string name="birthday_no_thanks">ไม่ ขอบคุณ</string>
 </resources>

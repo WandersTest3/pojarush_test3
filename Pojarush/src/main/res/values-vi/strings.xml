@@ -226,4 +226,19 @@
     <string name="zoom_steady">Camera chậm hơn khi phóng to</string>
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
+    <string name="info_short">Thông tin</string>
+    <string name="info_title">Giới thiệu Pojarush</string>
+    <string name="info_author">Tạo và duy trì bởi Wanders_Test3. Bảo lưu mọi quyền.</string>
+    <string name="info_website">Trang web</string>
+    <string name="info_credits">Ghi công và giấy phép</string>
+    <string name="info_minecraft">Minecraft là nhãn hiệu của Mojang Synergies AB. Pojarush không liên kết với Mojang hay Microsoft.</string>
+    <string name="birthday_soon">Sắp đến sinh nhật của Wanders_Test3 👀</string>
+    <string name="birthday_ok">OK</string>
+    <string name="birthday_today_title">Hôm nay là sinh nhật của Wanders_Test3! 🎉</string>
+    <string name="birthday_today_text">Bạn có muốn tặng anh ấy một món quà bằng cách quyên góp không? 🎁</string>
+    <string name="birthday_yes">Có</string>
+    <string name="birthday_no">Không</string>
+    <string name="birthday_late">Sinh nhật của Wanders_Test3 là ngày 23, nhưng vẫn chưa muộn để tặng quà 🎁</string>
+    <string name="birthday_give">Tặng quà</string>
+    <string name="birthday_no_thanks">Không, cảm ơn</string>
 </resources>

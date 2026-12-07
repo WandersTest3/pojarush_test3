@@ -108,7 +108,7 @@
             android:process=":horizon"
             android:launchMode="standard"
             android:exported="false"
-            android:theme="@style/Theme.AppCompat.NoActionBar"
+            android:theme="@style/Theme.Pojarush.Game"
             android:windowSoftInputMode="adjustNothing|stateHidden"
             android:screenOrientation="sensorLandscape">
             <meta-data

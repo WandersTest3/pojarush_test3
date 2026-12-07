@@ -11760,8 +11760,9 @@ impl Game<'_> {
                     .swap_animation_scale(&horizon_client::item_render::stack_view(stack))
             });
             let attack = attacks[i];
-            let plain_world = to_world;
-            let to_world = to_world * hand_motion::shrink(self.settings.main_hand_left != (hand == Hand::Off), Self::mod_hand_size());
+            let left_arm = self.settings.main_hand_left != (hand == Hand::Off);
+            let plain_world = to_world * hand_motion::offset(left_arm, Self::mod_hand_offset());
+            let to_world = plain_world * hand_motion::shrink(self.settings.main_hand_left != (hand == Hand::Off), Self::mod_hand_size());
             let inverse_height =
                 horizon_client::first_person::equip_displacement(heights[i], scale);
             // The main hand on its arm, the off hand on the other one.

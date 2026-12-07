@@ -433,6 +433,7 @@ impl Game<'_> {
                 // crossbow's `charged_projectiles` included.
                 mob.extra
                     .main_hand_stack()
+                    .filter(|_| !off_hand)
                     .cloned()
                     .unwrap_or_else(|| ItemStack::new(item, 1))
             };

@@ -609,8 +609,11 @@ object HorizonManager {
 
     private fun keyOf(intent: Intent) = intent.getStringArrayListExtra(HorizonActivity.EXTRA_ARGS).orEmpty().joinToString("\u001f")
 
+    @Volatile
+    var exiting = false
+
     fun prewarm(context: Context, profile: Profile?, force: Boolean = false) {
-        if (!isSupported() || !isPrepared()) return
+        if (exiting || !isSupported() || !isPrepared()) return
         if (nativeBuildReady(context)) return
         val now = android.os.SystemClock.uptimeMillis()
         if (!force && now - lastPrewarm < 700) return
@@ -633,6 +636,7 @@ object HorizonManager {
         restartTask?.let(restartHandler::removeCallbacks)
         val task = Runnable {
             Thread {
+                if (exiting) return@Thread
                 if (isGameRunning(app)) stopRunningGame(app)
                 lastPrewarm = 0L
                 restartHandler.post { prewarm(app, profile, force = true) }

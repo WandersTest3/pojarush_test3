@@ -226,4 +226,19 @@
     <string name="zoom_steady">Yakınlaştırmada yavaş kamera</string>
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
+    <string name="info_short">Bilgi</string>
+    <string name="info_title">Pojarush hakkında</string>
+    <string name="info_author">Wanders_Test3 tarafından oluşturuldu ve sürdürülüyor. Tüm hakları saklıdır.</string>
+    <string name="info_website">Web sitesi</string>
+    <string name="info_credits">Emeği geçenler ve lisanslar</string>
+    <string name="info_minecraft">Minecraft, Mojang Synergies AB\'nin ticari markasıdır. Pojarush, Mojang veya Microsoft ile bağlantılı değildir.</string>
+    <string name="birthday_soon">Wanders_Test3\'ün doğum günü yaklaşıyor 👀</string>
+    <string name="birthday_ok">Tamam</string>
+    <string name="birthday_today_title">Bugün Wanders_Test3\'ün doğum günü! 🎉</string>
+    <string name="birthday_today_text">Ona bağış şeklinde bir hediye vermeye ne dersin? 🎁</string>
+    <string name="birthday_yes">Evet</string>
+    <string name="birthday_no">Hayır</string>
+    <string name="birthday_late">Wanders_Test3\'ün doğum günü 23\'ündeydi ama hediye vermek için hâlâ geç değil 🎁</string>
+    <string name="birthday_give">Hediye ver</string>
+    <string name="birthday_no_thanks">Hayır, teşekkürler</string>
 </resources>

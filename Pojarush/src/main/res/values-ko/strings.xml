@@ -226,4 +226,19 @@
     <string name="zoom_steady">확대 중 카메라 감속</string>
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
+    <string name="info_short">정보</string>
+    <string name="info_title">Pojarush 정보</string>
+    <string name="info_author">Wanders_Test3가 만들고 관리합니다. All rights reserved.</string>
+    <string name="info_website">웹사이트</string>
+    <string name="info_credits">크레딧 및 라이선스</string>
+    <string name="info_minecraft">Minecraft는 Mojang Synergies AB의 상표입니다. Pojarush는 Mojang 및 Microsoft와 관련이 없습니다.</string>
+    <string name="birthday_soon">Wanders_Test3의 생일이 다가오고 있어요 👀</string>
+    <string name="birthday_ok">확인</string>
+    <string name="birthday_today_title">오늘은 Wanders_Test3의 생일이에요! 🎉</string>
+    <string name="birthday_today_text">후원으로 선물을 주는 건 어떨까요? 🎁</string>
+    <string name="birthday_yes">예</string>
+    <string name="birthday_no">아니요</string>
+    <string name="birthday_late">Wanders_Test3의 생일은 23일이었지만 아직 선물하기에 늦지 않았어요 🎁</string>
+    <string name="birthday_give">선물하기</string>
+    <string name="birthday_no_thanks">괜찮아요</string>
 </resources>

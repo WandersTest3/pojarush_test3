@@ -226,4 +226,19 @@
     <string name="zoom_steady">Kamera lebih lambat saat zoom</string>
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
+    <string name="info_short">Info</string>
+    <string name="info_title">Tentang Pojarush</string>
+    <string name="info_author">Dibuat dan dikelola oleh Wanders_Test3. Hak cipta dilindungi.</string>
+    <string name="info_website">Situs web</string>
+    <string name="info_credits">Kredit dan lisensi</string>
+    <string name="info_minecraft">Minecraft adalah merek dagang Mojang Synergies AB. Pojarush tidak berafiliasi dengan Mojang atau Microsoft.</string>
+    <string name="birthday_soon">Ulang tahun Wanders_Test3 sudah dekat 👀</string>
+    <string name="birthday_ok">OK</string>
+    <string name="birthday_today_title">Hari ini ulang tahun Wanders_Test3! 🎉</string>
+    <string name="birthday_today_text">Bagaimana kalau memberinya hadiah berupa donasi? 🎁</string>
+    <string name="birthday_yes">Ya</string>
+    <string name="birthday_no">Tidak</string>
+    <string name="birthday_late">Ulang tahun Wanders_Test3 tanggal 23, tapi belum terlambat untuk memberinya hadiah 🎁</string>
+    <string name="birthday_give">Beri hadiah</string>
+    <string name="birthday_no_thanks">Tidak, terima kasih</string>
 </resources>

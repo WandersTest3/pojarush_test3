@@ -226,4 +226,19 @@
     <string name="zoom_steady">Cámara más lenta con zoom</string>
     <string name="editor_stick_float_area">Área de tolerancia</string>
     <string name="editor_stick_float_area_desc">Tocar hasta esta distancia alrededor del joystick lo mueve bajo tu dedo mientras lo mantienes; al soltar, vuelve a su lugar.</string>
+    <string name="info_short">Info</string>
+    <string name="info_title">Acerca de Pojarush</string>
+    <string name="info_author">Creado y mantenido por Wanders_Test3. Todos los derechos reservados.</string>
+    <string name="info_website">Sitio web</string>
+    <string name="info_credits">Créditos y licencias</string>
+    <string name="info_minecraft">Minecraft es una marca registrada de Mojang Synergies AB. Pojarush no está afiliado a Mojang ni a Microsoft.</string>
+    <string name="birthday_soon">Se acerca el cumpleaños de Wanders_Test3 👀</string>
+    <string name="birthday_ok">OK</string>
+    <string name="birthday_today_title">¡Hoy es el cumpleaños de Wanders_Test3! 🎉</string>
+    <string name="birthday_today_text">¿Qué tal hacerle un regalo en forma de donación? 🎁</string>
+    <string name="birthday_yes">Sí</string>
+    <string name="birthday_no">No</string>
+    <string name="birthday_late">El cumpleaños de Wanders_Test3 fue el día 23, pero aún no es tarde para hacerle un regalo 🎁</string>
+    <string name="birthday_give">Hacer un regalo</string>
+    <string name="birthday_no_thanks">No, gracias</string>
 </resources>

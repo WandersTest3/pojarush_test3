@@ -40,7 +40,7 @@ const SPECS: [Spec; 17] = [
     Spec { key: "noise", label: ["Aim noise", "Ruído da mira", "Ruído da mira"], unit: "°", min: 0.0, max: 1.0, step: 0.05, default: 0.20, decimals: 2 },
     Spec { key: "margin", label: ["Margin past the hitbox", "Margem além da hitbox", "Margem além da hitbox"], unit: "°", min: 0.0, max: 1.0, step: 0.05, default: 0.10, decimals: 2 },
     Spec { key: "max_up", label: ["Max camera rise", "Subida máxima da câmera", "Subida máxima da câmara"], unit: "°", min: 1.0, max: 60.0, step: 1.0, default: 25.0, decimals: 0 },
-    Spec { key: "reach", label: ["Max reach", "Alcance máximo", "Alcance máximo"], unit: "", min: 2.0, max: 6.0, step: 0.1, default: 4.5, decimals: 1 },
+    Spec { key: "reach", label: ["Max reach", "Alcance máximo", "Alcance máximo"], unit: "", min: 2.0, max: 6.0, step: 0.1, default: 3.0, decimals: 1 },
     Spec { key: "cps", label: ["Max hits per second", "Máx. golpes por segundo", "Máx. golpes por segundo"], unit: "", min: 1.0, max: 20.0, step: 1.0, default: 8.0, decimals: 0 },
     Spec { key: "skip", label: ["Skip chance", "Chance de pular", "Probabilidade de saltar"], unit: "%", min: 0.0, max: 30.0, step: 1.0, default: 0.0, decimals: 0 },
     Spec { key: "tolerance", label: ["Camera-move tolerance", "Tolerância ao mover a câmera", "Tolerância ao mover a câmara"], unit: "°", min: 0.2, max: 5.0, step: 0.1, default: MOVED_TOLERANCE, decimals: 1 },
@@ -274,7 +274,7 @@ impl AutoCrystal {
             .unwrap_or(Vec3 { x: p.x, y: p.y + 1.62, z: p.z })
     }
 
-    fn solve(&self, eye: Vec3, yaw: f32, home_pitch: f32, block: [i32; 3], crystal: &game::Entity) -> Option<f32> {
+    fn reaches(&self, eye: Vec3, yaw: f32, pitch: f32, block: [i32; 3], crystal: &game::Entity) -> bool {
         let hit = Aabb {
             min: Vec3 { x: crystal.min_x, y: crystal.min_y, z: crystal.min_z },
             max: Vec3 { x: crystal.max_x, y: crystal.max_y, z: crystal.max_z },
@@ -283,17 +283,18 @@ impl AutoCrystal {
             min: Vec3 { x: block[0] as f64, y: block[1] as f64, z: block[2] as f64 },
             max: Vec3 { x: block[0] as f64 + 1.0, y: block[1] as f64 + 1.0, z: block[2] as f64 + 1.0 },
         };
-        let reach = self.v(REACH) as f64;
+        let dir = direction(yaw, pitch);
+        entry(eye, dir, hit).is_some_and(|t| t <= self.v(REACH) as f64 && entry(eye, dir, solid).is_none_or(|b| t + 1e-3 < b))
+    }
+
+    fn solve(&self, eye: Vec3, yaw: f32, home_pitch: f32, block: [i32; 3], crystal: &game::Entity) -> Option<f32> {
         let max_up = self.v(MAX_UP);
         let mut up = 0.0;
         while up <= max_up {
             let pitch = (home_pitch - up).max(-90.0);
-            let dir = direction(yaw, pitch);
-            if let Some(t) = entry(eye, dir, hit)
-                && t <= reach
-                && entry(eye, dir, solid).is_none_or(|b| t + 1e-3 < b)
-            {
-                return Some((pitch - self.v(MARGIN)).max(-90.0));
+            if self.reaches(eye, yaw, pitch, block, crystal) {
+                let aimed = (pitch - self.v(MARGIN)).max(-90.0);
+                return Some(if self.reaches(eye, yaw, aimed, block, crystal) { aimed } else { pitch });
             }
             up += SEARCH_STEP;
         }
@@ -410,7 +411,7 @@ impl AutoCrystal {
                 let progress = ((home.1 - pitch).abs() / total).clamp(0.0, 1.0);
                 let yaw_noise = sign * self.v(NOISE) * (progress * std::f32::consts::PI).sin();
                 self.send(home.0 + yaw_noise, pitch);
-                if crystal.targeted && (pitch - target).abs() < 0.5 {
+                if (pitch - target).abs() < 0.05 && (crystal.targeted || self.reaches(eye, home.0 + yaw_noise, pitch, block, crystal)) {
                     self.phase = Phase::Hit(self.delay(HIT_MIN, HIT_MAX));
                 } else if waited > TARGET_TIMEOUT_MS {
                     self.phase = Phase::Back(self.delay(BACK_MIN, BACK_MAX));
@@ -423,6 +424,7 @@ impl AutoCrystal {
                     return;
                 };
                 let (block, home) = (cycle.block, cycle.home);
+                let eye = Self::eye(&entities, &p);
                 let Some(crystal) = Self::crystal_at(&entities, block) else {
                     self.phase = Phase::Back(self.delay(BACK_MIN, BACK_MAX));
                     return;
@@ -431,7 +433,7 @@ impl AutoCrystal {
                     self.phase = Phase::Hit(left);
                     return;
                 }
-                if !crystal.targeted {
+                if !crystal.targeted && !self.reaches(eye, p.yaw, p.pitch, block, crystal) {
                     self.phase = Phase::Rise;
                     return;
                 }
@@ -443,6 +445,7 @@ impl AutoCrystal {
                 input::attack();
                 self.last_hit = self.clock;
                 let _ = home;
+                self.cycle.as_mut().map(|c| c.waited = 0.0);
                 self.phase = if self.flags[F_WAIT] { Phase::Broken(0.0) } else { Phase::Back(self.delay(BACK_MIN, BACK_MAX)) };
             }
             Phase::Broken(waited) => {

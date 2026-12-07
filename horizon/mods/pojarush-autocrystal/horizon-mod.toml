@@ -1,6 +1,6 @@
 id = "pojarush_autocrystal"
 name = "PR Auto Crystal"
-version = "1.0.0"
+version = "1.0.1"
 description = "Hold use on obsidian or bedrock with an End Crystal in hand: the game places it, the camera rises only as far as the crystal's hitbox, hits it and comes back to the block, again and again. Smooth camera, random delays, speed, noise, reach, hits per second and more in Mod Menu. Needs Horizon API level 22."
 authors = ["Wanders_Test3"]
 api = "0.1"

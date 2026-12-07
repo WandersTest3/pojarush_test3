@@ -121,6 +121,7 @@ class HorizonActivity : GameActivity() {
         if (intent.getBooleanExtra(EXTRA_PREWARM, false)) {
             HorizonBridge.setMuted(true)
             prewarmed = true
+            hide(true)
             window.decorView.postDelayed({
                 startActivity(
                     android.content.Intent(this, com.wanderstest3.pojarush.MainActivity::class.java)
@@ -134,13 +135,9 @@ class HorizonActivity : GameActivity() {
             view,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
-        if (!HorizonBridge.isReady()) {
-            val cover = LoadingCover(this)
-            addContentView(
-                cover,
-                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            )
-            cover.start {}
+        if (!prewarmed) {
+            makeOpaque()
+            coverIfLoading()
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -174,7 +171,30 @@ class HorizonActivity : GameActivity() {
     private fun revealIfAsked() {
         if (!prewarmed || !HorizonManager.consumeReveal()) return
         prewarmed = false
+        hide(false)
+        makeOpaque()
+        coverIfLoading()
         HorizonBridge.setMuted(false)
+    }
+
+    private fun hide(hidden: Boolean) {
+        val flags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        if (hidden) window.addFlags(flags) else window.clearFlags(flags)
+        window.attributes = window.attributes.apply { alpha = if (hidden) 0f else 1f }
+    }
+
+    private fun makeOpaque() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) runCatching { setTranslucent(false) }
+    }
+
+    private fun coverIfLoading() {
+        if (HorizonBridge.isReady()) return
+        val cover = LoadingCover(this)
+        addContentView(
+            cover,
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        cover.start {}
     }
 
     fun applyResolution() {

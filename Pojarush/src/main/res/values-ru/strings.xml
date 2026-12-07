@@ -226,4 +226,19 @@
     <string name="zoom_steady">Медленная камера при зуме</string>
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
+    <string name="info_short">Инфо</string>
+    <string name="info_title">О Pojarush</string>
+    <string name="info_author">Создан и поддерживается Wanders_Test3. Все права защищены.</string>
+    <string name="info_website">Сайт</string>
+    <string name="info_credits">Благодарности и лицензии</string>
+    <string name="info_minecraft">Minecraft — товарный знак Mojang Synergies AB. Pojarush не связан с Mojang и Microsoft.</string>
+    <string name="birthday_soon">Скоро день рождения Wanders_Test3 👀</string>
+    <string name="birthday_ok">OK</string>
+    <string name="birthday_today_title">Сегодня день рождения Wanders_Test3! 🎉</string>
+    <string name="birthday_today_text">Может, подарите ему подарок в виде пожертвования? 🎁</string>
+    <string name="birthday_yes">Да</string>
+    <string name="birthday_no">Нет</string>
+    <string name="birthday_late">День рождения Wanders_Test3 был 23-го, но подарить подарок ещё не поздно 🎁</string>
+    <string name="birthday_give">Подарить</string>
+    <string name="birthday_no_thanks">Нет, спасибо</string>
 </resources>

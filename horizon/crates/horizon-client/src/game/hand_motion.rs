@@ -153,8 +153,15 @@ pub(super) fn shrink(left: bool, size: f32) -> Mat4 {
         return Mat4::IDENTITY;
     }
     let f = if left { -1.0 } else { 1.0 };
-    let anchor = Vec3::new(f * 0.64, -0.6, -0.72);
+    let anchor = Vec3::new(f * 0.56, -0.52, -0.72);
     Mat4::from_translation(anchor) * Mat4::from_scale(Vec3::splat(k)) * Mat4::from_translation(-anchor)
+}
+/// From the shoulder to the fist of the forward arm: a smaller or bigger arm keeps its fist here.
+const FOREARM: Vec3 = Vec3::new(0.0, 0.0, -10.0 / 16.0);
+/// Moves the hands by `offset` (blocks, the right hand's; the left one mirrors it).
+pub(super) fn offset(left: bool, offset: [f32; 3]) -> Mat4 {
+    let f = if left { -1.0 } else { 1.0 };
+    Mat4::from_translation(Vec3::new(f * offset[0], offset[1], offset[2]))
 }
 /// The swing strength that gives Punchy's swings.
 const PUNCHY_SWING: f32 = 1.5;
@@ -258,9 +265,11 @@ pub(super) fn punchy(
         * Mat4::from_translation(Vec3::new(0.0, 0.0, -pose.reach))
         * Mat4::from_rotation_y((f * pose.yaw).to_radians())
         * Mat4::from_rotation_x(pose.pitch.to_radians())
+        * Mat4::from_translation(FOREARM)
         * Mat4::from_scale(Vec3::splat(size / PUNCHY_SIZE))
+        * Mat4::from_translation(-FOREARM)
         * Mat4::from_translation(-shoulder);
-    let fist = shoulder + Vec3::new(0.0, 0.0, -10.0 / 16.0);
+    let fist = shoulder + FOREARM;
     let wrist = Mat4::from_translation(fist)
         * Mat4::from_rotation_x((-ARM_PITCH - pose.wrist).to_radians())
         * Mat4::from_rotation_z((f * pose.roll).to_radians())
@@ -487,23 +496,41 @@ mod tests {
     }
 
     #[test]
-    fn the_arm_size_scales_about_the_shoulder() {
+    fn the_arm_size_scales_about_the_fist() {
         let normal = punchy(&style(), false, None, 0.0, 0.0, 0.75, RIGHT);
         let small = punchy(&style(), false, None, 0.0, 0.0, 0.375, RIGHT);
-        let shoulder = normal.arm.transform_point3(RIGHT);
-        assert!(small.arm.transform_point3(RIGHT).abs_diff_eq(shoulder, 1e-5));
-        let reach = |h: &Held| (fist(h, RIGHT) - shoulder).length();
+        assert!(fist(&small, RIGHT).abs_diff_eq(fist(&normal, RIGHT), 1e-5));
+        let reach = |h: &Held| (fist(h, RIGHT) - h.arm.transform_point3(RIGHT)).length();
         assert!((reach(&small) * 2.0 - reach(&normal)).abs() < 1e-4);
     }
 
     #[test]
-    fn the_shrink_keeps_the_corner_and_scales_the_rest() {
+    fn the_shrink_keeps_the_hand_and_scales_the_rest() {
         assert!(shrink(false, 0.75).abs_diff_eq(Mat4::IDENTITY, 1e-6));
         let m = shrink(true, 0.375);
-        let anchor = Vec3::new(-0.64, -0.6, -0.72);
+        let anchor = Vec3::new(-0.56, -0.52, -0.72);
         assert!(m.transform_point3(anchor).abs_diff_eq(anchor, 1e-5));
         let far = anchor + Vec3::new(0.4, 0.2, 0.0);
         assert!(((m.transform_point3(far) - anchor).length() * 2.0 - 0.4472136).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_smaller_arm_keeps_its_fist_in_place() {
+        let fist = RIGHT + FOREARM;
+        let big = punchy(&style(), false, None, 0.0, 0.0, 0.75, RIGHT).arm.transform_point3(fist);
+        let small = punchy(&style(), false, None, 0.0, 0.0, 0.30, RIGHT).arm.transform_point3(fist);
+        assert!(big.abs_diff_eq(small, 1e-5), "{big} {small}");
+        let elbow = punchy(&style(), false, None, 0.0, 0.0, 0.30, RIGHT).arm.transform_point3(RIGHT);
+        let rest = punchy(&style(), false, None, 0.0, 0.0, 0.75, RIGHT).arm.transform_point3(RIGHT);
+        assert!((elbow - small).length() < (rest - big).length() * 0.5);
+    }
+
+    #[test]
+    fn the_left_offset_mirrors_the_right_one() {
+        let r = offset(false, [0.1, 0.2, -0.3]).transform_point3(Vec3::ZERO);
+        let l = offset(true, [0.1, 0.2, -0.3]).transform_point3(Vec3::ZERO);
+        assert_eq!(r, Vec3::new(0.1, 0.2, -0.3));
+        assert_eq!(l, Vec3::new(-0.1, 0.2, -0.3));
     }
 
     #[test]

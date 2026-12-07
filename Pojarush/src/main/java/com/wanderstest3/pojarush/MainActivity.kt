@@ -325,13 +325,17 @@ private fun PojarushScreen() {
 }
 
 private fun exitEverything(activity: android.app.Activity) {
+    HorizonManager.exiting = true
     Thread {
         runCatching { HorizonManager.stopRunningGame(activity) }
         KeepAliveService.stop(activity, GameKeepAliveService::class.java)
         KeepAliveService.stop(activity, PrepareKeepAliveService::class.java)
         activity.runOnUiThread {
             activity.finishAndRemoveTask()
-            android.os.Process.killProcess(android.os.Process.myPid())
+            Thread {
+                runCatching { HorizonManager.stopRunningGame(activity) }
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }.start()
         }
     }.start()
 }
