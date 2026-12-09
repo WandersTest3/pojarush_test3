@@ -6540,6 +6540,20 @@ impl Game<'_> {
         Ok(())
     }
 
+    pub(super) fn remote_press_use(&mut self) {
+        if let Some(remote) = self.remote.as_mut() {
+            remote.input.press(horizon_client::interaction_input::Button::Use);
+        }
+    }
+
+    /// The player list as (name, UUID, ping, game mode), in the list's order.
+    pub(super) fn remote_tab_entries(&self) -> Vec<(String, u128, i32, i32)> {
+        let Some(r) = self.remote.as_ref() else { return Vec::new() };
+        let mut players: Vec<_> = r.listed.iter().filter_map(|u| r.tab_players.get(u)).collect();
+        players.sort_by(|a, b| a.list_order.cmp(&b.list_order).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+        players.into_iter().map(|p| (p.name.clone(), p.uuid, p.latency, p.game_mode)).collect()
+    }
+
     pub(super) fn remote_press_attack(&mut self) {
         if let Some(remote) = self.remote.as_mut() {
             remote.input.press(horizon_client::interaction_input::Button::Attack);

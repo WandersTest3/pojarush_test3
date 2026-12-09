@@ -1,5 +1,6 @@
 package com.wanderstest3.pojarush.ui
 
+import androidx.compose.ui.graphics.toArgb
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -131,6 +132,18 @@ fun ControlsSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
         SettingSlider(stringResource(R.string.controls_long_press), settings.longPressMs.toFloat(), 0f..800f, 50f, { "${it.toInt()} ms" }, default = 350f) { settings.longPressMs = it.toInt(); onChange(Change.CONTROLS) }
         SettingSwitch(stringResource(R.string.controls_tap_use), settings.tapToUse) { settings.tapToUse = it; onChange(Change.CONTROLS) }
         SettingSwitch(stringResource(R.string.controls_vibrate), settings.vibrate) { settings.vibrate = it; onChange(Change.CONTROLS) }
+        var border by remember { mutableStateOf(settings.borderCustom) }
+        SettingSwitch(stringResource(R.string.controls_border_custom), border, stringResource(R.string.controls_border_custom_desc)) {
+            settings.borderCustom = it
+            border = it
+            onChange(Change.CONTROLS)
+        }
+        if (border) {
+            ColorPanel(androidx.compose.ui.graphics.Color(settings.borderColor)) { c ->
+                settings.borderColor = c.toArgb()
+                onChange(Change.CONTROLS)
+            }
+        }
         SettingSwitch(stringResource(R.string.controls_hidden), settings.controlsHidden, stringResource(R.string.controls_hidden_desc)) { settings.controlsHidden = it; onChange(Change.CONTROLS) }
         SettingSwitch(stringResource(R.string.controls_hotbar_swap), settings.hotbarSwap, stringResource(R.string.controls_hotbar_swap_desc)) { settings.hotbarSwap = it; onChange(Change.CONTROLS) }
         SettingSwitch(stringResource(R.string.controls_text_actions), settings.textActions, stringResource(R.string.controls_text_actions_desc)) { settings.textActions = it; onChange(Change.CONTROLS) }

@@ -180,6 +180,98 @@ A status effect on the player (API level 20).
 | `ambient` | `bool` | From a beacon or a conduit. |
 | `visible` | `bool` | Shows its particles. |
 
+### record `stack`
+
+A stack of the player's inventory with its wear (API level 24).
+
+| Field | Type | |
+| --- | --- | --- |
+| `slot` | `u32` | 0 to 8 the hotbar, 9 to 35 the rest, 36 to 39 the armour (feet, legs, chest, head), 40 the off hand. |
+| `id` | `string` | `minecraft:diamond_chestplate`. |
+| `count` | `u32` |  |
+| `damage` | `u32` | Durability used up: 0 is as new. |
+| `max-damage` | `u32` | The durability it has when new; 0 for an item that does not wear. |
+| `name` | `option<string>` | The name given at an anvil or by a command, as plain text. |
+| `enchanted` | `bool` | It carries enchantments. |
+
+### enum `game-mode`
+
+| Case | |
+| --- | --- |
+| `survival` |  |
+| `creative` |  |
+| `adventure` |  |
+| `spectator` |  |
+
+### record `player-status`
+
+What the player's own bars and movement show (API level 24).
+
+| Field | Type | |
+| --- | --- | --- |
+| `health` | `f32` |  |
+| `max-health` | `f32` |  |
+| `absorption` | `f32` | The golden hearts. |
+| `food` | `u32` | 0 to 20. |
+| `saturation` | `f32` |  |
+| `air` | `s32` | Ticks of breath left, and the most (300 for a player). |
+| `max-air` | `s32` |  |
+| `armor` | `u32` | The armour bar's points, 0 to 30. |
+| `xp-level` | `u32` |  |
+| `xp-progress` | `f32` | 0 to 1 towards the next level. |
+| `mode` | `game-mode` |  |
+| `on-ground` | `bool` |  |
+| `sneaking` | `bool` |  |
+| `sprinting` | `bool` |  |
+| `swimming` | `bool` |  |
+| `flying` | `bool` |  |
+| `gliding` | `bool` | Gliding with an elytra. |
+| `in-water` | `bool` |  |
+| `in-lava` | `bool` |  |
+| `on-fire` | `bool` |  |
+| `sleeping` | `bool` |  |
+| `velocity-x` | `f64` | Blocks per tick. |
+| `velocity-y` | `f64` |  |
+| `velocity-z` | `f64` |  |
+| `fall-distance` | `f32` |  |
+
+### enum `perspective`
+
+| Case | |
+| --- | --- |
+| `first-person` |  |
+| `third-person-back` | Behind the player (F5 once). |
+| `third-person-front` | In front of the player, looking at them (F5 twice). |
+
+### record `camera-view`
+
+| Field | Type | |
+| --- | --- | --- |
+| `perspective` | `perspective` |  |
+| `fov` | `f32` | The Field of View option, in degrees. |
+
+### record `world-state`
+
+| Field | Type | |
+| --- | --- | --- |
+| `dimension` | `string` | `minecraft:overworld`, ... |
+| `raining` | `bool` |  |
+| `thundering` | `bool` |  |
+| `hardcore` | `bool` |  |
+| `multiplayer` | `bool` | A server or another player's world, not the player's own. |
+| `server` | `option<string>` | The address of the server joined, as typed. |
+
+### record `tab-entry`
+
+A player on the player list (Tab).
+
+| Field | Type | |
+| --- | --- | --- |
+| `name` | `string` |  |
+| `uuid` | `string` | `0f3c1a9e-...`. |
+| `ping` | `s32` | Milliseconds, as the server says. |
+| `mode` | `game-mode` |  |
+
 | Function | Signature | What it does |
 | --- | --- | --- |
 | `get-player` | `func() -> option<player>` | None on the title screen. |
@@ -188,16 +280,24 @@ A status effect on the player (API level 20).
 | `entities` | `func(distance: f32) -> list<entity>` | The entities whose position lies within `distance` blocks (at most 256) of the player, nearest first, as of this frame; empty on the title screen. The game gathers them only while a mod calls this. |
 | `hitboxes-shown` | `func() -> bool` | The hitboxes are shown (F3+B). |
 | `effects` | `func() -> list<effect>` | The player's status effects as of this tick (API level 20); empty on the title screen. |
+| `stacks` | `func() -> list<stack>` | The player's stacks as of this tick, with their wear (API level 24); empty slots are left out, as `input.inventory`. |
+| `selected-slot` | `func() -> u32` | The selected hotbar slot, 0 to 8 (API level 24). |
+| `status` | `func() -> option<player-status>` | None on the title screen (API level 24). |
+| `camera` | `func() -> camera-view` | How the player looks at the world (API level 24). |
+| `world-info` | `func() -> option<world-state>` | None on the title screen (API level 24). |
+| `block` | `func(x: s32, y: s32, z: s32) -> option<string>` | The block at a position in the player's dimension as the client has it, `minecraft:oak_log[axis=y]`, during the mod's calls; none where no chunk is loaded, and on the title screen (API level 24). |
+| `tab-list` | `func() -> list<tab-entry>` | The player list as of this tick, in its order (API level 24). |
 
 ## `chat`
 
 Access: capability `chat`.
 
-Capability `chat`: messages only the local player sees.
+Capability `chat`: messages only the local player sees, and what the player says.
 
 | Function | Signature | What it does |
 | --- | --- | --- |
 | `show` | `func(text: string)` | Shown in chat after the mod's name, like a system message. |
+| `send` | `func(text: string)` | Says `text` as the player typing it in chat does, at the end of the tick: a message, or a command with `/`. Up to 256 characters, one a tick (the last wins), and only what the Chat option allows (API level 24). |
 
 ## `hud`
 
@@ -518,6 +618,12 @@ A mouse button on the mod's canvas (`ui.open-canvas`), pressed or let go, where 
 | `cursor` | `func() -> option<tuple<f32, f32>>` | Where the cursor is in GUI pixels while a screen is open; none while playing (API level 20). |
 | `aim` | `func(yaw: f32, pitch: f32)` | Turns the player's view to `yaw` and `pitch` (degrees, as `game.player` reads them; pitch is limited to -90 to 90) at the end of the tick, as a mouse move does. The game skips it while a screen is open, while the player rides a vehicle that steers by the view or without a player. The last call of a tick wins (API level 22). |
 | `attack` | `func()` | Clicks the attack button once at the end of the tick, as the player's left click does: it hits what the crosshair is on, or digs the block it starts to break, with the item in the main hand and the usual cooldowns. The game skips it while a screen is open, for a spectator or without a player. At most one a tick (API level 22). |
+| `press` | `func(mapping: string, down: bool) -> result<_, string>` | Holds a movement mapping down (`down` true) or lets it go, as its key does: `key.forward`, `key.left`, `key.back`, `key.right`, `key.jump`, `key.sneak` or `key.sprint`. It stays held until the mod lets it go or stops; a screen stops it as it stops keys. Unknown names are an error (API level 24). |
+| `use-item` | `func()` | Clicks the use button once at the end of the tick, as the right click does: places, eats, opens or uses what the main hand holds. Skipped while a screen is open or without a player. At most one a tick (API level 24). |
+| `drop-item` | `func(all: bool)` | Drops the selected stack's item (`all` false) or the whole stack, as Q and Ctrl+Q do, at the end of the tick (API level 24). |
+| `clipboard` | `func() -> string` | The text the game would paste (API level 24). |
+| `set-clipboard` | `func(text: string)` | Copies `text` (up to 4096 characters), as the game's own copy does (API level 24). |
+| `screenshot` | `func()` | Takes a screenshot into `screenshots/` at the end of the frame, as F2 does (API level 24). |
 
 ## `render`
 

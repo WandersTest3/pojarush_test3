@@ -438,4 +438,6 @@
     <string name="birthday_late">O aniversário do Wanders_Test3 foi no dia 23, mas ainda não é tarde para lhe dar um presente 🎁</string>
     <string name="birthday_give">Dar presente</string>
     <string name="birthday_no_thanks">Não, obrigado(a)</string>
+    <string name="controls_border_custom">Cor do contorno personalizada</string>
+    <string name="controls_border_custom_desc">Uma cor para o contorno de todos os controlos, em vez da cor de cada um.</string>
 </resources>

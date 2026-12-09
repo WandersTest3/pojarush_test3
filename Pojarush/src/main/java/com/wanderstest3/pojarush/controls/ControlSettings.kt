@@ -119,6 +119,12 @@ class ControlSettings(context: Context) {
     var menuBlur: Float
         get() = prefs.getFloat("menu_blur", 8f).coerceIn(0f, 10f)
         set(v) = prefs.edit().putFloat("menu_blur", v.coerceIn(0f, 10f)).apply()
+    var borderCustom: Boolean
+        get() = prefs.getBoolean("border_custom", false)
+        set(v) = prefs.edit().putBoolean("border_custom", v).apply()
+    var borderColor: Int
+        get() = prefs.getInt("border_color", 0xFF57197F.toInt())
+        set(v) = prefs.edit().putInt("border_color", v or 0xFF000000.toInt()).apply()
     var accentColor: Int
         get() = prefs.getInt("accent_color", 0xFF8F09E6.toInt())
         set(v) = prefs.edit().putInt("accent_color", v or 0xFF000000.toInt()).apply()

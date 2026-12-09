@@ -1,0 +1,23 @@
+id = "crosshair_indicator"
+name = "Crosshair Indicator (PR Port)"
+version = "1.0.3"
+description = "Port of SwimmingDog1 and MGC8's Crosshair Indicator to Horizon. Your crosshair shows four corners while it is on a player's hitbox you can swing at. Needs Horizon API level 24."
+authors = ["SwimmingDog1", "MGC8", "Wanders_Test3 (Horizon port)"]
+api = "0.1"
+side = "client"
+capabilities = ["game-read", "render"]
+experimental = ["render"]
+minecraft = "26.3"
+license = "CC0-1.0"
+icon = "assets/crosshair_indicator/icon.png"
+
+[contact]
+homepage = "https://github.com/WandersTest3/Pojarush_Test3"
+sources = "https://github.com/WandersTest3/Pojarush_Test3/tree/main/horizon/mods/crosshair-indicator"
+issues = "https://github.com/WandersTest3/Pojarush_Test3/issues"
+
+[translations.pt_br]
+description = "Porte do Crosshair Indicator, de SwimmingDog1 e MGC8, para o Horizon. A mira mostra quatro cantos enquanto está na hitbox de um jogador que você pode acertar. Requer a API nível 24 do Horizon."
+
+[translations.pt_pt]
+description = "Port do Crosshair Indicator, de SwimmingDog1 e MGC8, para o Horizon. A mira mostra quatro cantos enquanto está na hitbox de um jogador que podes acertar. Requer a API nível 24 do Horizon."

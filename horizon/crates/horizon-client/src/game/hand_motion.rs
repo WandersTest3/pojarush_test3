@@ -319,64 +319,23 @@ pub(super) fn grip_of(item: &str, block_lit: bool) -> Grip {
     }
 }
 
-/// The item's pose in the fist under [`Held::item`], for an item drawn with no display transform
-/// (its model centred on the origin): `hand` is the item's place on the forward arm
-/// ([`held_root`] at rest times the held-hand offset).
-pub(super) fn grip_pose(grip: Grip, left: bool, hand: Mat4) -> Mat4 {
+/// The item as vanilla's first person holds it at rest (`vanilla`, its first-person pose), moved
+/// onto Punchy's fist (`fist`, view space) and made smaller about it: a tool's handle in the
+/// fist, a flat item standing on it, a block a little ahead and to the side of it.
+pub(super) fn in_fist(grip: Grip, left: bool, fist: Vec3, vanilla: Mat4) -> Mat4 {
     let f = if left { -1.0 } else { 1.0 };
-    let at = Mat4::from_translation(hand.transform_point3(Vec3::ZERO));
-    match grip {
-        Grip::Block => {
-            at * Mat4::from_translation(Vec3::new(0.0, 0.0, -0.10))
-                * Mat4::from_rotation_x(22.0_f32.to_radians())
-                * Mat4::from_rotation_y((f * -28.0_f32).to_radians())
-                * Mat4::from_scale(Vec3::splat(0.42))
-        }
-        Grip::Tool => {
-            let handle = Vec3::new(2.5 / 16.0 - 0.5, 2.5 / 16.0 - 0.5, 0.0);
-            let turn = f * -15.0 + if left { 180.0 } else { 0.0 };
-            at * Mat4::from_translation(Vec3::new(0.0, -0.04, 0.0))
-                * Mat4::from_rotation_z((f * -22.0_f32).to_radians())
-                * Mat4::from_rotation_y(turn.to_radians())
-                * Mat4::from_rotation_x((-5.0_f32).to_radians())
-                * Mat4::from_rotation_z(45.0_f32.to_radians())
-                * Mat4::from_scale(Vec3::splat(0.48))
-                * Mat4::from_translation(-handle)
-        }
-        Grip::Flat => {
-            at * Mat4::from_translation(Vec3::new(0.0, 0.17, -0.02))
-                * Mat4::from_rotation_y((f * -20.0_f32).to_radians())
-                * Mat4::from_scale(Vec3::splat(0.42))
-        }
-        Grip::Strapped => hand,
-    }
-}
-
-/// How wide a held block looks, as its width over its distance from the eye.
-const BLOCK_VIEW: f32 = 0.30;
-/// How wide a held flat item looks, as its width over its distance from the eye.
-const FLAT_VIEW: f32 = 0.36;
-
-/// Shrinks a block or flat item in the fist (`item`, view space) towards the fist (`fist`) so
-/// that it looks no wider than [`BLOCK_VIEW`] or [`FLAT_VIEW`] from the eye, however near the
-/// arm brings it; tools and strapped items stay as they are.
-pub(super) fn grip_fit(grip: Grip, item: Mat4, fist: Vec3) -> Mat4 {
-    let target = match grip {
-        Grip::Block => BLOCK_VIEW,
-        Grip::Flat => FLAT_VIEW,
-        Grip::Tool | Grip::Strapped => return Mat4::IDENTITY,
+    let (k, shift) = match grip {
+        Grip::Tool => (0.62, Vec3::ZERO),
+        Grip::Flat => (0.55, Vec3::new(0.0, -0.05, 0.0)),
+        Grip::Block => (0.80, Vec3::new(f * 0.12, 0.02, -0.15)),
+        Grip::Strapped => (1.0, Vec3::ZERO),
     };
-    let scale = item.transform_vector3(Vec3::X).length();
-    let centre = item.transform_point3(Vec3::ZERO);
-    if scale <= f32::EPSILON || centre.length() <= f32::EPSILON {
-        return Mat4::IDENTITY;
-    }
-    let mut k = 1.0_f32;
-    for _ in 0..4 {
-        let distance = (fist + (centre - fist) * k).length();
-        k = (target * distance / scale).min(1.0);
-    }
-    Mat4::from_translation(fist) * Mat4::from_scale(Vec3::splat(k)) * Mat4::from_translation(-fist)
+    let anchor = vanilla.transform_point3(Vec3::ZERO);
+    Mat4::from_translation(fist)
+        * Mat4::from_scale(Vec3::splat(k))
+        * Mat4::from_translation(-fist)
+        * Mat4::from_translation(fist + shift - anchor)
+        * vanilla
 }
 
 /// How far below the shoulders the forward arms are drawn, in blocks.
@@ -414,25 +373,6 @@ pub(super) fn arm_under_item(arm: Mat4, fist: Vec3, item: Mat4) -> Mat4 {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn a_held_block_or_item_looks_no_wider_than_its_limit() {
-        use super::*;
-        let fist = Vec3::new(0.30, -0.25, -0.40);
-        for (grip, limit) in [(Grip::Block, BLOCK_VIEW), (Grip::Flat, FLAT_VIEW)] {
-            let item = Mat4::from_translation(Vec3::new(0.30, -0.20, -0.40)) * Mat4::from_scale(Vec3::splat(0.42));
-            let fitted = grip_fit(grip, item, fist) * item;
-            let w = fitted.transform_vector3(Vec3::X).length();
-            let d = fitted.transform_point3(Vec3::ZERO).length();
-            assert!(w / d <= limit * 1.01, "{grip:?}: {}", w / d);
-            assert!(w / d >= limit * 0.95, "{grip:?}: {}", w / d);
-            assert!((fitted.transform_point3(Vec3::ZERO) - fist).length() < (item.transform_point3(Vec3::ZERO) - fist).length());
-        }
-        let far = Mat4::from_translation(Vec3::new(0.0, 0.0, -5.0)) * Mat4::from_scale(Vec3::splat(0.42));
-        assert_eq!(grip_fit(Grip::Block, far, Vec3::new(0.0, 0.0, -5.0)), Mat4::IDENTITY);
-        let item = Mat4::from_scale(Vec3::splat(0.42));
-        assert_eq!(grip_fit(Grip::Tool, item, fist), Mat4::IDENTITY);
-    }
-
     use super::*;
 
     #[test]
@@ -515,6 +455,44 @@ mod tests {
     }
 
     #[test]
+    #[ignore]
+    fn dump_punchy_scene() {
+        let out = std::env::var("HORIZON_HAND_DUMP").unwrap_or_else(|_| "/tmp/hand.json".into());
+        let size: f32 = std::env::var("HORIZON_HAND_SIZE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.75);
+        let pivot = Vec3::new(-5.0, 2.0, 0.0);
+        let shoulder = held_root(0.0).transform_point3(pivot / 16.0);
+        let mut text = String::from("{");
+        let pt = |v: Vec3| format!("[{:.4},{:.4},{:.4}]", v.x, v.y, v.z);
+        for (name, item) in [("empty", None), ("apple", Some("minecraft:apple")), ("axe", Some("minecraft:diamond_axe")), ("spear", Some("minecraft:netherite_spear")), ("bed", Some("minecraft:white_bed"))] {
+            let held = punchy(&style(), false, item, 0.0, 0.0, size, shoulder);
+            let arm = held.arm * held_root(0.0) * Mat4::from_translation(pivot / 16.0) * Mat4::from_rotation_x(HELD_ARM_PITCH);
+            let mut corners = Vec::new();
+            for x in [-3.0, 1.0] {
+                for y in [-2.0, 10.0] {
+                    for z in [-2.0, 2.0] {
+                        corners.push(pt(arm.transform_point3(Vec3::new(x, y, z) / 16.0)));
+                    }
+                }
+            }
+            text.push_str(&format!("\"{name}\":{{\"arm\":[{}]", corners.join(",")));
+            if let Some(id) = item {
+                let grip = grip_of(id, id.ends_with("_bed"));
+                let hand = held_root(0.0) * held_hand(false, pivot);
+                let fist = held.item.transform_point3(hand.transform_point3(Vec3::ZERO));
+                let m = in_fist(grip, false, fist, Mat4::from_translation(Vec3::new(0.56, -0.52, -0.72)));
+                let quad: Vec<String> = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].iter().map(|c| pt(m.transform_point3(Vec3::new(c[0], c[1], 0.0)))).collect();
+                let cube: Vec<String> = [-0.5f32, 0.5].iter().flat_map(|&x| [-0.5f32, 0.5].map(move |y| (x, y))).flat_map(|(x, y)| [-0.5f32, 0.5].map(move |z| Vec3::new(x, y, z))).map(|v| pt(m.transform_point3(v))).collect();
+                let handle = pt(m.transform_point3(Vec3::new(2.5 / 16.0 - 0.5, 2.5 / 16.0 - 0.5, 0.0)));
+                text.push_str(&format!(",\"grip\":\"{grip:?}\",\"quad\":[{}],\"cube\":[{}],\"handle\":{handle},\"fist\":{}", quad.join(","), cube.join(","), pt(fist)));
+            }
+            text.push_str("},");
+        }
+        text.pop();
+        text.push('}');
+        std::fs::write(out, text).unwrap();
+    }
+
+    #[test]
     fn a_smaller_arm_keeps_its_fist_in_place() {
         let fist = RIGHT + FOREARM;
         let big = punchy(&style(), false, None, 0.0, 0.0, 0.75, RIGHT).arm.transform_point3(fist);
@@ -554,6 +532,19 @@ mod tests {
         assert!(fist(&punch, RIGHT).z < fist(&rest, RIGHT).z - 0.15);
         let calm = HandStyle { swing: 0.0, ..style() };
         assert_eq!(punchy(&calm, false, None, 0.5, 0.0, 0.75, RIGHT), punchy(&calm, false, None, 0.0, 0.0, 0.75, RIGHT));
+    }
+
+    #[test]
+    fn a_held_item_sits_on_the_fist() {
+        let vanilla = Mat4::from_translation(Vec3::new(0.56, -0.52, -0.72)) * Mat4::from_rotation_y(-0.5);
+        let fist = Vec3::new(0.59, -0.22, -0.94);
+        let tool = in_fist(Grip::Tool, false, fist, vanilla);
+        assert!(tool.transform_point3(Vec3::ZERO).abs_diff_eq(fist, 1e-5));
+        assert!((tool.transform_vector3(Vec3::X).length() - 0.62).abs() < 1e-5);
+        let block = in_fist(Grip::Block, false, fist, vanilla).transform_point3(Vec3::ZERO);
+        assert!(block.z < fist.z && block.x > fist.x);
+        let left = in_fist(Grip::Block, true, fist * Vec3::new(-1.0, 1.0, 1.0), vanilla).transform_point3(Vec3::ZERO);
+        assert!(left.x < -fist.x);
     }
 
     #[test]

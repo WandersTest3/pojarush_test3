@@ -439,4 +439,6 @@
     <string name="birthday_late">Wanders_Test3\'s birthday was on the 23rd, but it\'s not too late to give him a present 🎁</string>
     <string name="birthday_give">Give a present</string>
     <string name="birthday_no_thanks">No, thanks</string>
+    <string name="controls_border_custom">Custom border colour</string>
+    <string name="controls_border_custom_desc">One colour for the border of every control, instead of each control\'s own.</string>
 </resources>

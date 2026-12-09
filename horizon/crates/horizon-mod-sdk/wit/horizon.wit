@@ -122,12 +122,125 @@ interface game {
     /// The player's status effects as of this tick (API level 20); empty on
     /// the title screen.
     effects: func() -> list<effect>;
+    /// A stack of the player's inventory with its wear (API level 24).
+    record stack {
+        /// 0 to 8 the hotbar, 9 to 35 the rest, 36 to 39 the armour (feet,
+        /// legs, chest, head), 40 the off hand.
+        slot: u32,
+        /// `minecraft:diamond_chestplate`.
+        id: string,
+        count: u32,
+        /// Durability used up: 0 is as new.
+        damage: u32,
+        /// The durability it has when new; 0 for an item that does not wear.
+        max-damage: u32,
+        /// The name given at an anvil or by a command, as plain text.
+        name: option<string>,
+        /// It carries enchantments.
+        enchanted: bool,
+    }
+    /// The player's stacks as of this tick, with their wear (API level 24);
+    /// empty slots are left out, as `input.inventory`.
+    stacks: func() -> list<stack>;
+    /// The selected hotbar slot, 0 to 8 (API level 24).
+    selected-slot: func() -> u32;
+    enum game-mode {
+        survival,
+        creative,
+        adventure,
+        spectator,
+    }
+    /// What the player's own bars and movement show (API level 24).
+    record player-status {
+        health: f32,
+        max-health: f32,
+        /// The golden hearts.
+        absorption: f32,
+        /// 0 to 20.
+        food: u32,
+        saturation: f32,
+        /// Ticks of breath left, and the most (300 for a player).
+        air: s32,
+        max-air: s32,
+        /// The armour bar's points, 0 to 30.
+        armor: u32,
+        xp-level: u32,
+        /// 0 to 1 towards the next level.
+        xp-progress: f32,
+        mode: game-mode,
+        on-ground: bool,
+        sneaking: bool,
+        sprinting: bool,
+        swimming: bool,
+        flying: bool,
+        /// Gliding with an elytra.
+        gliding: bool,
+        in-water: bool,
+        in-lava: bool,
+        on-fire: bool,
+        sleeping: bool,
+        /// Blocks per tick.
+        velocity-x: f64,
+        velocity-y: f64,
+        velocity-z: f64,
+        fall-distance: f32,
+    }
+    /// None on the title screen (API level 24).
+    status: func() -> option<player-status>;
+    enum perspective {
+        first-person,
+        /// Behind the player (F5 once).
+        third-person-back,
+        /// In front of the player, looking at them (F5 twice).
+        third-person-front,
+    }
+    record camera-view {
+        perspective: perspective,
+        /// The Field of View option, in degrees.
+        fov: f32,
+    }
+    /// How the player looks at the world (API level 24).
+    camera: func() -> camera-view;
+    record world-state {
+        /// `minecraft:overworld`, ...
+        dimension: string,
+        raining: bool,
+        thundering: bool,
+        hardcore: bool,
+        /// A server or another player's world, not the player's own.
+        multiplayer: bool,
+        /// The address of the server joined, as typed.
+        server: option<string>,
+    }
+    /// None on the title screen (API level 24).
+    world-info: func() -> option<world-state>;
+    /// The block at a position in the player's dimension as the client has
+    /// it, `minecraft:oak_log[axis=y]`, during the mod's calls; none where no
+    /// chunk is loaded, and on the title screen (API level 24).
+    block: func(x: s32, y: s32, z: s32) -> option<string>;
+    /// A player on the player list (Tab).
+    record tab-entry {
+        name: string,
+        /// `0f3c1a9e-...`.
+        uuid: string,
+        /// Milliseconds, as the server says.
+        ping: s32,
+        mode: game-mode,
+    }
+    /// The player list as of this tick, in its order (API level 24).
+    tab-list: func() -> list<tab-entry>;
 }
 
-/// Capability `chat`: messages only the local player sees.
+/// Capability `chat`: messages only the local player sees, and what the
+/// player says.
 interface chat {
     /// Shown in chat after the mod's name, like a system message.
     show: func(text: string);
+    /// Says `text` as the player typing it in chat does, at the end of the
+    /// tick: a message, or a command with `/`. Up to 256 characters, one a
+    /// tick (the last wins), and only what the Chat option allows
+    /// (API level 24).
+    send: func(text: string);
 }
 
 /// Capability `hud`: one panel of text lines per mod, drawn by the game
@@ -556,6 +669,28 @@ interface input {
     /// cooldowns. The game skips it while a screen is open, for a spectator
     /// or without a player. At most one a tick (API level 22).
     attack: func();
+    /// Holds a movement mapping down (`down` true) or lets it go, as its key
+    /// does: `key.forward`, `key.left`, `key.back`, `key.right`,
+    /// `key.jump`, `key.sneak` or `key.sprint`. It stays held until the mod
+    /// lets it go or stops; a screen stops it as it stops keys. Unknown
+    /// names are an error (API level 24).
+    press: func(mapping: string, down: bool) -> result<_, string>;
+    /// Clicks the use button once at the end of the tick, as the right click
+    /// does: places, eats, opens or uses what the main hand holds. Skipped
+    /// while a screen is open or without a player. At most one a tick
+    /// (API level 24).
+    use-item: func();
+    /// Drops the selected stack's item (`all` false) or the whole stack, as
+    /// Q and Ctrl+Q do, at the end of the tick (API level 24).
+    drop-item: func(all: bool);
+    /// The text the game would paste (API level 24).
+    clipboard: func() -> string;
+    /// Copies `text` (up to 4096 characters), as the game's own copy does
+    /// (API level 24).
+    set-clipboard: func(text: string);
+    /// Takes a screenshot into `screenshots/` at the end of the frame, as
+    /// F2 does (API level 24).
+    screenshot: func();
 }
 
 /// Capability `render` (experimental: the manifest needs

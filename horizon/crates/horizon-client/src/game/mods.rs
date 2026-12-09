@@ -48,6 +48,10 @@ pub(super) struct ModsState {
     pub(super) shake: super::mod_render::Shake,
     /// `--dev-mod PATH`: always on, reloaded when rebuilt.
     pub(super) dev: Vec<PathBuf>,
+    /// The mods turned on when the mods last started: an options change restarts them only
+    /// when this changes.
+    #[cfg(feature = "mods")]
+    started_for: Option<Vec<String>>,
     /// The options page a mod's settings page was opened from, to go back to.
     pub(super) settings_from: Option<horizon_client::options_ui::Page>,
     /// A mod's draggable HUD area held with the mouse: the mod and the
@@ -63,6 +67,9 @@ pub(super) struct ModsState {
     /// A server mod runs here: what players do is queued for it.
     #[cfg(feature = "mods")]
     pub(super) server: bool,
+    /// The keys `input.press` holds down.
+    #[cfg(feature = "mods")]
+    pub(super) held_keys: Vec<winit::keyboard::KeyCode>,
     /// The players server mods saw last tick, for joins and leaves.
     #[cfg(feature = "mods")]
     pub(super) players: Vec<ServerPlayer>,
@@ -353,6 +360,7 @@ const BUILD_INFO: &str = "native-mods.json";
 impl Game<'_> {
     /// Reads `horizon-mods/` and the dev mods, and starts the ones turned on.
     pub(super) fn start_mods(&mut self) {
+        self.release_mod_keys();
         self.start_wasm_mods();
         let dir = Self::options_path().with_file_name(mod_list::DIR);
         let dev = &self.mods.dev;
@@ -397,6 +405,7 @@ impl Game<'_> {
         // Content mods may have changed the items: remade on the next read.
         self.mods.recipes = None;
         self.list_mods();
+        self.mods.started_for = Some(self.wanted_mods());
         self.sync_mod_commands();
         self.show_mod_output();
     }
@@ -516,29 +525,24 @@ impl Game<'_> {
     pub(super) fn sync_mods(&mut self) {
         let chosen = &self.settings.mods;
         self.mods.mods.set_bindings(|id| chosen.keys_of(id));
-        let running: Vec<&str> = self
-            .mods
-            .mods
-            .entries()
-            .iter()
-            .filter(|e| e.status != Status::Off)
-            .filter(|e| {
-                !matches!(&e.status, Status::Failed(r) if r.contains(horizon_mods::manifest::UPSTREAM_WASM))
-            })
-            .filter_map(|e| Some(e.manifest.as_ref()?.id.as_str()))
-            .collect();
-        let wanted: Vec<&str> = self
+        if self.mods.started_for.as_ref() != Some(&self.wanted_mods()) {
+            self.start_mods();
+        }
+    }
+    /// The player's mods turned on in the options, sorted: what `start_mods` starts besides
+    /// the launcher's own and the dev ones.
+    fn wanted_mods(&self) -> Vec<String> {
+        let mut wanted: Vec<String> = self
             .settings
             .mods
             .installed
             .iter()
             .enumerate()
             .filter(|&(i, m)| m.native.is_none() && !m.id.is_empty() && self.settings.mods.is_on(i))
-            .map(|(_, m)| m.id.as_str())
+            .map(|(_, m)| m.id.clone())
             .collect();
-        if running != wanted {
-            self.start_mods();
-        }
+        wanted.sort();
+        wanted
     }
     /// What mods read this tick (or frame, for mods with a `frame` hook): the
     /// server's players as they were at the last tick's end.
@@ -607,6 +611,25 @@ impl Game<'_> {
             creative: self.creative,
             screen: self.mod_screen_kind(),
             effects: self.mod_effects(),
+            stacks: self.mod_stacks(),
+            selected: self.selected as u32,
+            status: self.mod_status(),
+            camera: Some(horizon_mods::ModCamera {
+                perspective: match self.camera_type {
+                    super::perspective::CameraType::FirstPerson => horizon_mods::ModPerspective::FirstPerson,
+                    super::perspective::CameraType::ThirdPersonBack => horizon_mods::ModPerspective::ThirdPersonBack,
+                    super::perspective::CameraType::ThirdPersonFront => horizon_mods::ModPerspective::ThirdPersonFront,
+                },
+                fov: self.settings.fov as f32,
+            }),
+            world: self.mod_world_info(),
+            tab_list: self.mod_tab_list(),
+            clipboard: if self.mods.mods.wants_clipboard() {
+                use horizon_client::clipboard::Clipboard as _;
+                std::sync::Arc::from(self.clipboard.get())
+            } else {
+                std::sync::Arc::from("")
+            },
             options: self.mod_options(),
             cursor: (self.screen != Screen::Playing || self.title.is_some()).then_some(self.cursor),
             mobs: self.mod_mobs(),
@@ -844,7 +867,12 @@ impl Game<'_> {
         self.tick_sandbox_mod_use();
         let snapshot = self.mod_snapshot();
         self.mods.mods.set_snapshot(snapshot);
+        if self.screen != Screen::Playing {
+            self.release_mod_keys();
+        }
+        self.lend_mod_chunks();
         self.mods.mods.tick(self.ticks);
+        self.return_mod_chunks();
         self.show_mod_output();
     }
     /// Restarts the dev mods rebuilt since the last check, once a second.
@@ -881,7 +909,9 @@ impl Game<'_> {
             let snapshot = self.mod_snapshot();
             self.mods.mods.set_snapshot(snapshot);
         }
+        self.lend_mod_chunks();
         self.mods.mods.frame(elapsed.as_secs_f32());
+        self.return_mod_chunks();
         self.show_mod_output();
         self.mod_ui_requests();
     }
@@ -1194,6 +1224,31 @@ impl Game<'_> {
                 }
                 Output::Attack => {
                     self.mod_attack();
+                    continue;
+                }
+                Output::Say(text) => {
+                    self.mod_say(&text);
+                    continue;
+                }
+                Output::Press { mapping, down } => {
+                    self.mod_press(mapping, down);
+                    continue;
+                }
+                Output::UseItem => {
+                    self.mod_use_item();
+                    continue;
+                }
+                Output::DropItem { all } => {
+                    self.mod_drop_item(all);
+                    continue;
+                }
+                Output::Copy(text) => {
+                    use horizon_client::clipboard::Clipboard as _;
+                    self.clipboard.set(&text);
+                    continue;
+                }
+                Output::Screenshot => {
+                    self.take_screenshot();
                     continue;
                 }
                 Output::CloseScreen { owner } => {

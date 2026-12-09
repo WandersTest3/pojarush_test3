@@ -305,6 +305,12 @@ class ControlsView(
         return images.getOrPut(ref) { runCatching { com.wanderstest3.pojarush.controls.HudImages.decode(ref) }.getOrNull() }
     }
 
+    private fun borderOf(st: com.wanderstest3.pojarush.controls.Style): Int {
+        if (!settings.borderCustom) return st.stroke
+        val a = Color.alpha(st.stroke).takeIf { it > 0 } ?: 255
+        return (settings.borderColor and 0x00FFFFFF) or (a shl 24)
+    }
+
     private fun drawImage(canvas: Canvas, bitmap: Bitmap, left: Float, top: Float, right: Float, bottom: Float, opacity: Float) {
         imagePaint.alpha = (opacity * 255).toInt().coerceIn(0, 255)
         dstRect.set(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
@@ -1483,7 +1489,7 @@ class ControlsView(
             }
             fill.color = alpha(if (stickArmed[i] || stickLocked[i]) st.fillPressed else st.fill, opacity)
             canvas.drawCircle(c[0], c[1], c[2], fill)
-            stroke.color = alpha(st.stroke, opacity)
+            stroke.color = alpha(borderOf(st), opacity)
             stroke.strokeWidth = (st.strokeDp * density).coerceAtLeast(1f)
             canvas.drawCircle(c[0], c[1], c[2], stroke)
             fill.color = alpha(if (active) st.fillPressed else st.stroke, opacity)
@@ -1570,9 +1576,10 @@ class ControlsView(
         val rad = min(radius, min(r.width(), r.height()) / 2f)
         fill.color = alpha(if (active) st.fillPressed else st.fill, opacity)
         canvas.drawRoundRect(r, rad, rad, fill)
-        if (st.strokeDp > 0f) {
-            stroke.color = alpha(st.stroke, opacity)
-            stroke.strokeWidth = st.strokeDp * density
+        val borderDp = if (settings.borderCustom && st.strokeDp <= 0f) 1.5f else st.strokeDp
+        if (borderDp > 0f) {
+            stroke.color = alpha(borderOf(st), opacity)
+            stroke.strokeWidth = borderDp * density
             canvas.drawRoundRect(r, rad, rad, stroke)
         }
         if (tinted) {

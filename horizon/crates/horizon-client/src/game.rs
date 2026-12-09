@@ -157,6 +157,8 @@ mod mob_gear;
 mod mob_sounds;
 mod mod_input;
 #[cfg(feature = "mods")]
+mod mod_player;
+#[cfg(feature = "mods")]
 mod mod_panel;
 mod mod_models;
 mod mod_render;
@@ -11906,40 +11908,41 @@ impl Game<'_> {
             let forward = holds.filter(|_| matches!(pose, ItemPose::Swing));
             let hand = hand_motion::held_root(0.0) * self.held_hand(left);
             let strapped = matches!(hand_motion::grip_of(&stack.item, false), hand_motion::Grip::Strapped);
-            let item_view = if let Some(s) = forward {
-                let hold = self.punchy_hold(s, left, Some(&stack.item), attack, inverse_height);
-                if !self.own_invisible() {
-                    let arm = plain_world * hold.arm * hand_motion::held_root(0.0);
-                    self.posed_arm(left, arm, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
-                }
-                if strapped { hold.arm * hand } else { hold.item }
-            } else {
-                own * horizon_client::first_person::item_pose(left, inverse_height, attack, pose)
-            };
+            let hold = forward.map(|s| (s, self.punchy_hold(s, left, Some(&stack.item), attack, inverse_height)));
+            if let Some((_, hold)) = &hold
+                && !self.own_invisible()
+            {
+                let arm = plain_world * hold.arm * hand_motion::held_root(0.0);
+                self.posed_arm(left, arm, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
+            }
+            let vanilla = own * horizon_client::first_person::item_pose(left, inverse_height, attack, pose);
             if let Some(s) = holds.filter(|_| forward.is_none())
                 && !self.own_invisible()
             {
-                let arm = self.held_arm_pose(s, left, item_view);
+                let arm = self.held_arm_pose(s, left, vanilla);
                 self.posed_arm(left, to_world * arm, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
             }
-            let m = if forward.is_some() { plain_world * item_view } else { to_world * item_view };
             // Seeded by the player id plus the context ordinal.
             use horizon_assets::item_model::DisplayContext;
-            let (context, seed) = match (forward.is_some(), strapped, left) {
-                (true, true, true) => (DisplayContext::ThirdPersonLeftHand, 1),
-                (true, true, false) => (DisplayContext::ThirdPersonRightHand, 2),
-                (true, false, _) => (DisplayContext::None, 0),
-                (false, _, true) => (DisplayContext::FirstPersonLeftHand, 3),
-                (false, _, false) => (DisplayContext::FirstPersonRightHand, 4),
+            let (context, seed) = match (hold.is_some() && strapped, left) {
+                (true, true) => (DisplayContext::ThirdPersonLeftHand, 1),
+                (true, false) => (DisplayContext::ThirdPersonRightHand, 2),
+                (false, true) => (DisplayContext::FirstPersonLeftHand, 3),
+                (false, false) => (DisplayContext::FirstPersonRightHand, 4),
             };
             let state = self.resolve_item(&stack, context, Some(&owner), seed);
-            let m = if forward.is_some() && !strapped {
-                let grip = hand_motion::grip_of(&stack.item, state.uses_block_light());
-                let pose = hand_motion::grip_pose(grip, left, hand);
-                let fist = item_view.transform_point3(hand.transform_point3(glam::Vec3::ZERO));
-                plain_world * hand_motion::grip_fit(grip, item_view * pose, fist) * item_view * pose
-            } else {
-                m
+            // Punchy's fist holds the item as vanilla's first person shows it, moved onto the
+            // fist and following the arm's swing.
+            let m = match hold {
+                Some((_, hold)) if strapped => plain_world * hold.arm * hand,
+                Some((s, hold)) => {
+                    let rest = self.punchy_hold(s, left, Some(&stack.item), 0.0, 0.0);
+                    let fist = rest.item.transform_point3(hand.transform_point3(glam::Vec3::ZERO));
+                    let grip = hand_motion::grip_of(&stack.item, state.uses_block_light());
+                    let at = horizon_client::first_person::item_pose(left, 0.0, 0.0, ItemPose::Swing);
+                    plain_world * hold.item * rest.item.inverse() * hand_motion::in_fist(grip, left, fist, at)
+                }
+                None => to_world * vanilla,
             };
             let light = self.world.light(
                 eye[0].floor() as i32,

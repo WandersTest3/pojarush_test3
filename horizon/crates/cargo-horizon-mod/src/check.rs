@@ -307,6 +307,12 @@ fn play(path: &Path, report: &mut Report) -> Result<(), String> {
             Output::SwapHands => "swapped the hands".to_owned(),
             Output::Aim { yaw, pitch } => format!("aimed at yaw {yaw:.1}, pitch {pitch:.1}"),
             Output::Attack => "clicked attack".to_owned(),
+            Output::Say(text) => format!("said in chat: {text}"),
+            Output::Press { mapping, down } => format!("{} {mapping}", if down { "held" } else { "let go of" }),
+            Output::UseItem => "clicked use".to_owned(),
+            Output::DropItem { all } => if all { "dropped the stack" } else { "dropped an item" }.to_owned(),
+            Output::Copy(text) => format!("copied {} characters", text.chars().count()),
+            Output::Screenshot => "took a screenshot".to_owned(),
             Output::Shake { strength, seconds } => {
                 format!("shook the camera: {strength:.2} for {seconds:.1} s")
             }

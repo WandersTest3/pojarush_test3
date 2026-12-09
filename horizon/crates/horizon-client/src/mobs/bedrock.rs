@@ -57,7 +57,7 @@ pub fn geometry(json: &Value) -> Result<Part, String> {
             let rotated = c["rotation"].is_array();
             let base = if rotated { java_point(v3(&c["pivot"], 0.0)) } else { pivot };
             let from = [min[0] - base[0], min[1] - base[1], min[2] - base[2]];
-            let polygons = super::cem::cube_polygons(offset, from, size, [inflate; 3], mirror, tex, &faces);
+            let polygons = super::cem::box_polygons(offset, from, size, [inflate; 3], mirror, tex, &faces);
             if rotated {
                 let r = java_rotation(v3(&c["rotation"], 0.0));
                 part.children.push(Part {

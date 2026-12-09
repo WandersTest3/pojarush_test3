@@ -17,7 +17,7 @@ use std::{
 /// A jem read keeping the order of every animation block's entries (a block is evaluated top to
 /// bottom, and serde_json's maps sort their keys): each block becomes an array of `[key, value]`.
 pub fn parse_jem(bytes: &[u8]) -> Option<Value> {
-    use serde::de::{Deserialize, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
+    use serde::de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
     struct Tree;
     struct Blocks;
     struct Block;
@@ -800,6 +800,23 @@ pub fn cube_polygons(
     tex: [f32; 2],
     faces: &[Option<[f32; 4]>; 6],
 ) -> Vec<Polygon> {
+    if faces.iter().any(Option::is_some) {
+        return face_polygons(from, size, grow, tex, faces);
+    }
+    box_polygons(uv, from, size, grow, mirror, tex, faces)
+}
+
+/// Like [`cube_polygons`], with the faces' own rectangles laid on the faces vanilla's box layout
+/// gives them (Bedrock geometry).
+pub fn box_polygons(
+    uv: [f32; 2],
+    from: [f32; 3],
+    size: [f32; 3],
+    grow: [f32; 3],
+    mirror: bool,
+    tex: [f32; 2],
+    faces: &[Option<[f32; 4]>; 6],
+) -> Vec<Polygon> {
     let [w, h, d] = size;
     let (mut x0, y0, z0) = (from[0] - grow[0], from[1] - grow[1], from[2] - grow[2]);
     let (mut x1, y1, z1) = (from[0] + w + grow[0], from[1] + h + grow[1], from[2] + d + grow[2]);
@@ -835,8 +852,8 @@ pub fn cube_polygons(
         ([4, 5, 6, 7], [ue, vb, uf, vc], [0.0, 0.0, 1.0]),
     ];
     let mut out = Vec::with_capacity(6);
+    let explicit = faces.iter().any(Option::is_some);
     for (i, (idx, rect, normal)) in boxed.iter().enumerate() {
-        let explicit = faces.iter().any(Option::is_some);
         let [u1, v1, u2, v2] = match faces[i] {
             Some(r) => r,
             None if explicit => continue,
@@ -852,6 +869,45 @@ pub fn cube_polygons(
             vertices.reverse();
             normal[0] = -normal[0];
         }
+        out.push(Polygon { normal, vertices });
+    }
+    out
+}
+
+/// A box with its faces' own rectangles (`uvUp`, `uvNorth`...), as EMF's `EMFCube` lays them:
+/// `uvUp` on the face at the lowest y (the top, y pointing down), `uvDown` on the highest,
+/// `uvWest` on the highest x and `uvEast` on the lowest, never mirrored. `faces` is in
+/// [`cube_polygons`]' order: down, up, west, north, east, south.
+fn face_polygons(from: [f32; 3], size: [f32; 3], grow: [f32; 3], tex: [f32; 2], faces: &[Option<[f32; 4]>; 6]) -> Vec<Polygon> {
+    let [w, h, d] = size;
+    let (x0, y0, z0) = (from[0] - grow[0], from[1] - grow[1], from[2] - grow[2]);
+    let (x1, y1, z1) = (from[0] + w + grow[0], from[1] + h + grow[1], from[2] + d + grow[2]);
+    let p = [
+        [x0, y0, z0],
+        [x1, y0, z0],
+        [x1, y1, z0],
+        [x0, y1, z0],
+        [x0, y0, z1],
+        [x1, y0, z1],
+        [x1, y1, z1],
+        [x0, y1, z1],
+    ];
+    let layout: [([usize; 4], [f32; 3]); 6] = [
+        ([7, 6, 2, 3], [0.0, 1.0, 0.0]),
+        ([0, 1, 5, 4], [0.0, -1.0, 0.0]),
+        ([5, 1, 2, 6], [1.0, 0.0, 0.0]),
+        ([1, 0, 3, 2], [0.0, 0.0, -1.0]),
+        ([0, 4, 7, 3], [-1.0, 0.0, 0.0]),
+        ([4, 5, 6, 7], [0.0, 0.0, 1.0]),
+    ];
+    let mut out = Vec::with_capacity(6);
+    for (face, (idx, normal)) in faces.iter().zip(layout) {
+        let Some([u1, v1, u2, v2]) = *face else { continue };
+        let corners = [[u2, v1], [u1, v1], [u1, v2], [u2, v2]];
+        let vertices: [[f32; 5]; 4] = std::array::from_fn(|k| {
+            let q = p[idx[k]];
+            [q[0], q[1], q[2], corners[k][0] / tex[0], corners[k][1] / tex[1]]
+        });
         out.push(Polygon { normal, vertices });
     }
     out
@@ -2120,6 +2176,20 @@ mod tests {
                 println!("{label} f{frame}\n  {}\n  {}\n  {}\n  {}\n  {}", show("head"), show("body"), show("right_arm"), show("right_leg"), show("root"));
             }
         }
+    }
+
+    #[test]
+    fn a_faces_up_rectangle_goes_on_the_top_as_emf_lays_it() {
+        let mut faces = [None; 6];
+        faces[1] = Some([8.0, 0.0, 16.0, 8.0]);
+        faces[0] = Some([16.0, 0.0, 24.0, 8.0]);
+        let polys = cube_polygons([0.0; 2], [-4.0, -8.0, -4.0], [8.0, 8.0, 8.0], [0.0; 3], false, [64.0, 64.0], &faces);
+        assert_eq!(polys.len(), 2);
+        let top = polys.iter().find(|p| p.vertices.iter().all(|v| v[1] == -8.0)).unwrap();
+        assert!(top.vertices.iter().all(|v| v[3] >= 8.0 / 64.0 && v[3] <= 16.0 / 64.0));
+        assert_eq!(&top.vertices[0][..5], &[-4.0, -8.0, -4.0, 16.0 / 64.0, 0.0]);
+        let bottom = polys.iter().find(|p| p.vertices.iter().all(|v| v[1] == 0.0)).unwrap();
+        assert!(bottom.vertices.iter().all(|v| v[3] >= 16.0 / 64.0));
     }
 
     #[test]

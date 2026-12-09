@@ -55,7 +55,11 @@ mod ui_bindings {
     });
 }
 pub use bindings::horizon::mods::{
-    game::{Clock, Effect as ModEffect, Entity as ModEntity, Hit, Player},
+    game::{
+        CameraView as ModCamera, Clock, Effect as ModEffect, Entity as ModEntity, GameMode as ModGameMode,
+        Hit, Perspective as ModPerspective, Player, Stack as ModStack, PlayerStatus as ModStatus,
+        TabEntry as ModTabEntry, WorldState as ModWorldInfo,
+    },
     hud::{Corner, Line},
 };
 use bindings::{
@@ -416,6 +420,22 @@ pub struct Snapshot {
     pub screen: u8,
     /// The player's status effects (`game.effects`).
     pub effects: Arc<[ModEffect]>,
+    /// The player's stacks with their wear (`game.stacks`).
+    pub stacks: Arc<[ModStack]>,
+    /// The selected hotbar slot (`game.selected-slot`).
+    pub selected: u32,
+    /// The player's bars and movement (`game.status`).
+    pub status: Option<ModStatus>,
+    /// The camera (`game.camera`).
+    pub camera: Option<ModCamera>,
+    /// The world (`game.world-info`).
+    pub world: Option<ModWorldInfo>,
+    /// The player list (`game.tab-list`); filled only while a running mod
+    /// calls it ([`Mods::wants_tab_list`]).
+    pub tab_list: Arc<[ModTabEntry]>,
+    /// What the game would paste (`input.clipboard`); read only while a
+    /// running mod calls it ([`Mods::wants_clipboard`]).
+    pub clipboard: Arc<str>,
     /// The game's options as `options.txt` writes them (`settings`); the game
     /// fills them only while a running mod has capability `settings`
     /// ([`Mods::wants_settings`]).
@@ -576,7 +596,30 @@ pub enum Output {
     Aim { yaw: f32, pitch: f32 },
     /// `input.attack`: one click of the attack button.
     Attack,
+    /// `chat.send`: what the player says, as typed.
+    Say(String),
+    /// `input.press`: a movement mapping held or let go.
+    Press { mapping: &'static str, down: bool },
+    /// `input.use-item`: one click of the use button.
+    UseItem,
+    /// `input.drop-item`: Q, or Ctrl+Q with `all`.
+    DropItem { all: bool },
+    /// `input.set-clipboard`.
+    Copy(String),
+    /// `input.screenshot`: F2.
+    Screenshot,
 }
+
+/// The movement mappings `input.press` holds.
+pub const PRESSABLE: [&str; 7] = [
+    "key.forward",
+    "key.left",
+    "key.back",
+    "key.right",
+    "key.jump",
+    "key.sneak",
+    "key.sprint",
+];
 
 /// The game's world as capability `world` reads it during a call: the
 /// game lends one with [`Mods::lend_world`] and takes it back after.
@@ -650,6 +693,12 @@ struct Running {
     raycasts: bool,
     /// It imports `game.entities`.
     entities: bool,
+    /// It imports `game.tab-list`.
+    tab_list: bool,
+    /// It imports `input.clipboard`.
+    clipboard: bool,
+    /// It imports `game.block`.
+    blocks: bool,
     /// It imports capability `recipes`.
     reads_recipes: bool,
     /// It imports `entities.nearby`.
@@ -1076,6 +1125,9 @@ impl Mods {
             items: mods_items,
             raycasts: functions.iter().any(|f| f == "game.raycast"),
             entities: functions.iter().any(|f| f == "game.entities"),
+            tab_list: functions.iter().any(|f| f == "game.tab-list"),
+            clipboard: functions.iter().any(|f| f == "input.clipboard"),
+            blocks: functions.iter().any(|f| f == "game.block"),
             reads_recipes: functions.iter().any(|f| f.starts_with("recipes.")),
         }))
     }
@@ -1389,6 +1441,21 @@ impl Mods {
         self.entries
             .iter()
             .any(|e| e.run.as_ref().is_some_and(|r| r.raycasts))
+    }
+    /// Some running mod calls `game.tab-list`: the snapshot needs
+    /// [`Snapshot::tab_list`].
+    pub fn wants_tab_list(&self) -> bool {
+        self.entries.iter().any(|e| e.run.as_ref().is_some_and(|r| r.tab_list))
+    }
+    /// Some running mod calls `input.clipboard`: the snapshot needs
+    /// [`Snapshot::clipboard`].
+    pub fn wants_clipboard(&self) -> bool {
+        self.entries.iter().any(|e| e.run.as_ref().is_some_and(|r| r.clipboard))
+    }
+    /// Some running mod calls `game.block`: its calls need the client's
+    /// chunks lent ([`Mods::lend_world`]).
+    pub fn wants_blocks(&self) -> bool {
+        self.entries.iter().any(|e| e.run.as_ref().is_some_and(|r| r.blocks))
     }
     /// Some running mod calls `game.entities`: the snapshot needs
     /// [`Snapshot::entities`].
@@ -2087,6 +2154,32 @@ impl game::Host for State {
     fn effects(&mut self) -> Vec<ModEffect> {
         self.snapshot.effects.to_vec()
     }
+    fn stacks(&mut self) -> Vec<ModStack> {
+        self.snapshot.stacks.to_vec()
+    }
+    fn selected_slot(&mut self) -> u32 {
+        self.snapshot.selected
+    }
+    fn status(&mut self) -> Option<ModStatus> {
+        self.snapshot.status
+    }
+    fn camera(&mut self) -> ModCamera {
+        self.snapshot.camera.unwrap_or(ModCamera {
+            perspective: ModPerspective::FirstPerson,
+            fov: 70.0,
+        })
+    }
+    fn world_info(&mut self) -> Option<ModWorldInfo> {
+        self.snapshot.world.clone()
+    }
+    fn block(&mut self, x: i32, y: i32, z: i32) -> Option<String> {
+        let dimension = self.snapshot.player.as_ref()?.dimension.clone();
+        let view = self.world.lock().ok()?;
+        view.as_ref()?.block(&dimension, x, y, z)
+    }
+    fn tab_list(&mut self) -> Vec<ModTabEntry> {
+        self.snapshot.tab_list.to_vec()
+    }
     fn hitboxes_shown(&mut self) -> bool {
         self.snapshot.hitboxes_shown
     }
@@ -2236,6 +2329,15 @@ impl chat::Host for State {
             name,
             text: clip(text),
         });
+    }
+    fn send(&mut self, text: String) {
+        let text: String = text.chars().filter(|c| !c.is_control()).take(256).collect();
+        let text = text.trim().to_owned();
+        if text.is_empty() {
+            return;
+        }
+        self.out.retain(|o| !matches!(o, Output::Say(_)));
+        self.out.push(Output::Say(text));
     }
 }
 impl mod_world::Host for State {
@@ -2712,6 +2814,37 @@ impl input::Host for State {
     fn attack(&mut self) {
         if !self.out.iter().any(|o| matches!(o, Output::Attack)) {
             self.out.push(Output::Attack);
+        }
+    }
+    fn press(&mut self, mapping: String, down: bool) -> Result<(), String> {
+        let Some(&mapping) = PRESSABLE.iter().find(|m| **m == mapping) else {
+            return Err(format!("{mapping} is not one of {}", PRESSABLE.join(", ")));
+        };
+        self.out.retain(|o| !matches!(o, Output::Press { mapping: m, .. } if *m == mapping));
+        self.out.push(Output::Press { mapping, down });
+        Ok(())
+    }
+    fn use_item(&mut self) {
+        if !self.out.iter().any(|o| matches!(o, Output::UseItem)) {
+            self.out.push(Output::UseItem);
+        }
+    }
+    fn drop_item(&mut self, all: bool) {
+        if !self.out.iter().any(|o| matches!(o, Output::DropItem { .. })) {
+            self.out.push(Output::DropItem { all });
+        }
+    }
+    fn clipboard(&mut self) -> String {
+        self.snapshot.clipboard.to_string()
+    }
+    fn set_clipboard(&mut self, text: String) {
+        let text: String = text.chars().take(4096).collect();
+        self.out.retain(|o| !matches!(o, Output::Copy(_)));
+        self.out.push(Output::Copy(text));
+    }
+    fn screenshot(&mut self) {
+        if !self.out.iter().any(|o| matches!(o, Output::Screenshot)) {
+            self.out.push(Output::Screenshot);
         }
     }
 }
