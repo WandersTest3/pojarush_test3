@@ -432,6 +432,8 @@ impl Game<'_> {
         let off = self.offhand.as_ref().map(|s| s.item.clone());
         let armor = self.armor.clone();
         let riding = self.riding.is_some();
+        let vehicle = self.riding.and_then(|id| self.vehicle_kind(id));
+        horizon_client::mobs::cem::set_vehicle(0, vehicle.as_deref());
         let hurt = p.health.hurt_animation_time;
         let avatar = self.avatar;
         let previous_position = self.previous_position;
@@ -809,6 +811,7 @@ impl Game<'_> {
         let atlas = &self.gui.atlas;
         let lookup = |name: &str| atlas.sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]);
         let mut verts = Vec::new();
+        let _screen = horizon_client::mobs::cem::enter(horizon_client::mobs::cem::Context::Gui);
         // The same render state as in the world: an invisible body is not drawn.
         let render = if self.own_body_visible() {
             horizon_client::mobs::render::render_with

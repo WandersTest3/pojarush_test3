@@ -1689,6 +1689,60 @@ fn etf_blink(m: &Mob, age: f32, texture: &str, atlas: &impl Fn(&str) -> Option<[
 }
 
 /// The parameters CEM animations read for `m` this frame.
+/// The player's `left` or right arm for the first-person view through the custom (EMF) player
+/// model, whose animations run with `is_first_person_hand`: the arm starts turned by `pitch` and
+/// `roll` (vanilla's pose for it) and is drawn as they leave it, at `base`. False when no custom
+/// model animates the player, which leaves the vanilla arm to the caller.
+#[allow(clippy::too_many_arguments)]
+pub fn first_person_arm(
+    m: &Mob,
+    alpha: f32,
+    left: bool,
+    base: glam::Mat4,
+    pitch: f32,
+    roll: f32,
+    atlas: Atlas,
+    light: u32,
+    out: &mut Vec<Vertex>,
+) -> bool {
+    let (model_key, mut texture) = body(m);
+    let layered = m.kind.layer(&model_key).cloned();
+    let custom = match &layered {
+        None => super::cem::get(&m.kind.id, &m.kind.model),
+        Some(l) => super::cem::layer_id(&m.kind.id, &model_key).and_then(|id| super::cem::get(&id, l)),
+    };
+    let Some((model, cem)) = custom else { return false };
+    let name = if left { "left_arm" } else { "right_arm" };
+    let Some(arm) = find_part(&model, name) else { return false };
+    if let Some(t) = &cem.texture {
+        texture.clone_from(t);
+    }
+    let Some(uv) = atlas(&texture).or_else(|| atlas(&m.kind.texture)) else { return false };
+    let s = anim::state(m, alpha);
+    let mut poses = Poses::new(&model);
+    let pose = poses.get(name);
+    pose[3] = pitch;
+    pose[4] = 0.0;
+    pose[5] = roll;
+    for (bit, part) in [(2, "left_sleeve"), (3, "right_sleeve")] {
+        poses.visible(part, m.extra.hidden_model_parts & (1 << bit) == 0);
+    }
+    let rule_index = super::cem::rule_index(
+        &m.kind.id,
+        m.id,
+        m.position.y.floor() as i32,
+        m.is_baby(),
+        m.custom_name.as_deref(),
+    );
+    let inputs = cem_inputs(m, &s, rule_index);
+    {
+        let _hand = super::cem::enter(super::cem::Context::FirstPersonHand);
+        cem.animate(&inputs, &mut poses);
+    }
+    draw(arm, base, &poses, uv, 0xFFFF_FFFF, light, 0, out);
+    true
+}
+
 fn cem_inputs(m: &Mob, s: &anim::State, rule_index: usize) -> super::cem::Inputs {
     use super::cem::Param as P;
     let mut i = super::cem::Inputs::new(m.id);
@@ -1702,11 +1756,15 @@ fn cem_inputs(m: &Mob, s: &anim::State, rule_index: usize) -> super::cem::Inputs
     i.set(P::HurtTime, m.hurt_time as f32);
     i.set(P::DeathTime, m.death_time as f32);
     i.set(P::SwingProgress, s.swing);
-    i.set(P::PosX, m.position.x as f32);
-    i.set(P::PosY, m.position.y as f32);
-    i.set(P::PosZ, m.position.z as f32);
-    i.set(P::RotX, m.head_pitch);
-    i.set(P::RotY, m.body_yaw);
+    let alpha = f64::from(s.partial);
+    i.set(P::PosX, (m.previous.x + (m.position.x - m.previous.x) * alpha) as f32);
+    i.set(P::PosY, (m.previous.y + (m.position.y - m.previous.y) * alpha) as f32);
+    i.set(P::PosZ, (m.previous.z + (m.position.z - m.previous.z) * alpha) as f32);
+    i.set(P::RotX, s.x_rot.to_radians());
+    i.set(P::RotY, anim::body_yaw(m, s.partial).to_radians());
+    let [forward, strafe] = super::cem::movement([m.velocity.x as f32, m.velocity.z as f32], m.yaw);
+    i.set(P::MoveForward, forward);
+    i.set(P::MoveStrafing, strafe);
     i.set(P::Id, m.id as f32);
     i.set(P::RuleIndex, rule_index as f32);
     i.flag(P::IsChild, s.baby);
@@ -1743,9 +1801,14 @@ fn cem_inputs(m: &Mob, s: &anim::State, rule_index: usize) -> super::cem::Inputs
     let holds = |item: &Option<std::sync::Arc<str>>| item.as_deref().is_some_and(|i| i != "minecraft:air");
     i.flag(P::IsHoldingItemRight, holds(right_item));
     i.flag(P::IsHoldingItemLeft, holds(left_item));
-    let swinging = s.swing > 0.0;
-    i.flag(P::IsSwingingRightArm, swinging && m.extra.swing_right_arm.unwrap_or(!left));
-    i.flag(P::IsSwingingLeftArm, swinging && !m.extra.swing_right_arm.unwrap_or(!left));
+    let (right_arm, left_arm) = super::cem::swinging_arms(
+        s.swing != 0.0,
+        m.extra.using_item > 0,
+        !left,
+        m.extra.using_off_hand,
+    );
+    i.flag(P::IsSwingingRightArm, right_arm);
+    i.flag(P::IsSwingingLeftArm, left_arm);
     i.set(P::FluidDepth, m.fluids.water.max(m.fluids.lava) as f32);
     i.main_hand = super::cem::item_key(m.extra.main_hand.as_deref());
     i.off_hand = super::cem::item_key(m.extra.off_hand.as_deref());

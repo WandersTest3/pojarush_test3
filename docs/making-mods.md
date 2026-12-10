@@ -277,8 +277,15 @@ charged creeper), as in OptiFine; `global_var.*` and `global_varb.*` are shared 
 `frame_counter`, `day_time`, `day_count`, `dimension`, `player_pos_*`, `player_rot_*` and `rule_index` (the Random
 Entities rule that matched) come from the real frame. Entity Model Features' variables work too: `is_climbing`, `is_crawling`, `is_gliding`,
 `is_swimming`, `is_jumping`, `is_blocking`, `is_using_item`, `is_right_handed`, `is_holding_item_right`/`left`,
-`is_swinging_right_arm`/`left_arm`, `is_player_first_person`, `is_player_third_person(_reversed)`, `distance`,
-`fluid_depth` and `frame_count`; and its functions: `wrapdeg`, `wraprad`, `degdiff`, `raddiff`, `randomb`,
+`is_swinging_right_arm`/`left_arm` (the arm of the hand in use, as EMF reads it), `is_player_first_person`,
+`is_player_third_person(_reversed)`, `distance`, `move_forward`, `move_strafing`, `is_paused`, `is_in_gui`,
+`is_first_person_hand`, `is_in_hand`, `fluid_depth`, `fluid_depth_up`, `fluid_depth_down`, `height_above_ground`
+(measured only for mobs whose model reads them) and `frame_count`; `rot_x` and `rot_y` are radians, and `pos_x`,
+`pos_y` and `pos_z` follow the frame, as in EMF. `nbt()` reads the held items, `Inventory` (the off-hand slot),
+`RootVehicle.Entity.id` (a boat, a minecart or a mob ridden), sleeping and `abilities.flying`. The inventory's
+player and the first-person hand keep variables of their own, starting as a copy of the world's, and the hand is
+drawn through the player model's arm, so Fresh Animations' first-person animations (`fp_*`) play and Detailed
+Animations keeps the vanilla arm, as in EMF. Its functions: `wrapdeg`, `wraprad`, `degdiff`, `raddiff`, `randomb`,
 `catmullrom`, `hermite`, `quadbezier`, `cubicbezier`, `keyframe`, `keyframeloop` and the easings
 (`easein<curve>`, `easeout<curve>`, `easeinout<curve>` with `quad`, `cubic`, `quart`, `quint`, `sine`, `expo`,
 `circ`, `back`, `elastic`, `bounce`; called as `easeinoutcubic(t, from, to)`). Layer models take OptiFine's names (`creeper_charge`,

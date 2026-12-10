@@ -530,6 +530,7 @@ impl Game<'_> {
         let atlas = &self.gui.atlas;
         let lookup = |name: &str| atlas.sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]);
         let mut verts = Vec::new();
+        let _screen = horizon_client::mobs::cem::enter(horizon_client::mobs::cem::Context::Gui);
         horizon_client::mobs::render::render_with(
             &m,
             1.0,
@@ -540,6 +541,7 @@ impl Game<'_> {
             &[],
             &mut verts,
         );
+        drop(_screen);
         let height = m.kind.height as f32;
         let gui = glam::Mat4::from_translation(glam::Vec3::new(cx, cy, 0.0))
             * glam::Mat4::from_scale(glam::Vec3::new(size, size, -size))

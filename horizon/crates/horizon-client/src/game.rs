@@ -11658,13 +11658,21 @@ impl Game<'_> {
         let shift = if slim { if left { -0.5 } else { 0.5 } } else { 0.0 };
         hand_motion::held_hand(left, glam::Vec3::new(pivot[0] + shift, pivot[1], pivot[2]))
     }
-    fn first_person_arm(&self, left: bool, m: glam::Mat4, light: u32, out: &mut Vec<Vertex>) {
-        self.posed_arm(left, m, 0.0, if left { -0.1 } else { 0.1 }, light, out);
+    fn first_person_arm(&self, left: bool, m: glam::Mat4, alpha: f32, light: u32, out: &mut Vec<Vertex>) {
+        self.posed_arm(left, m, 0.0, if left { -0.1 } else { 0.1 }, alpha, light, out);
     }
     /// The player's own arm at `m` with its part turned by `x_rot` and `z_rot` (radians).
-    fn posed_arm(&self, left: bool, m: glam::Mat4, x_rot: f32, z_rot: f32, light: u32, out: &mut Vec<Vertex>) {
+    #[allow(clippy::too_many_arguments)]
+    fn posed_arm(&self, left: bool, m: glam::Mat4, x_rot: f32, z_rot: f32, alpha: f32, light: u32, out: &mut Vec<Vertex>) {
         if self.first_person_hand_hidden() {
             return;
+        }
+        if let Some(player) = self.player_model.as_ref() {
+            let sprites = &self.gui.atlas.sprites;
+            let lookup = |name: &str| sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]);
+            if horizon_client::mobs::render::first_person_arm(player, alpha, left, m, x_rot, z_rot, &lookup, light, out) {
+                return;
+            }
         }
         let slim = self.player_model.as_ref().is_some_and(|m| m.slim);
         let Some(arm) = self.res.player_arm(slim, left).as_ref() else {
@@ -11783,13 +11791,13 @@ impl Game<'_> {
                 if let Some(s) = style.as_ref().filter(|s| s.arm_holds_items) {
                     let hold = self.punchy_hold(s, left, None, attack, inverse_height);
                     let m = plain_world * hold.arm * hand_motion::held_root(0.0);
-                    self.posed_arm(left, m, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
+                    self.posed_arm(left, m, hand_motion::HELD_ARM_PITCH, 0.0, a, packed, &mut out);
                     continue;
                 }
                 let m = to_world
                     * own
                     * horizon_client::first_person::player_arm_pose(left, inverse_height, attack);
-                self.first_person_arm(left, m, packed, &mut out);
+                self.first_person_arm(left, m, a, packed, &mut out);
                 continue;
             };
             if let Some(id) = maps::map_id(&stack) {
@@ -11800,7 +11808,7 @@ impl Game<'_> {
                 if !self.own_invisible() {
                     for (arm, pose) in map_arm_poses(hold, left, self.pitch, inverse_height, attack)
                     {
-                        self.first_person_arm(arm, to_world * pose, packed, &mut out);
+                        self.first_person_arm(arm, to_world * pose, a, packed, &mut out);
                     }
                 }
                 match hold {
@@ -11913,14 +11921,14 @@ impl Game<'_> {
                 && !self.own_invisible()
             {
                 let arm = plain_world * hold.arm * hand_motion::held_root(0.0);
-                self.posed_arm(left, arm, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
+                self.posed_arm(left, arm, hand_motion::HELD_ARM_PITCH, 0.0, a, packed, &mut out);
             }
             let vanilla = own * horizon_client::first_person::item_pose(left, inverse_height, attack, pose);
             if let Some(s) = holds.filter(|_| forward.is_none())
                 && !self.own_invisible()
             {
                 let arm = self.held_arm_pose(s, left, vanilla);
-                self.posed_arm(left, to_world * arm, hand_motion::HELD_ARM_PITCH, 0.0, packed, &mut out);
+                self.posed_arm(left, to_world * arm, hand_motion::HELD_ARM_PITCH, 0.0, a, packed, &mut out);
             }
             // Seeded by the player id plus the context ordinal.
             use horizon_assets::item_model::DisplayContext;

@@ -5071,6 +5071,38 @@ impl Game<'_> {
             }
         }
     }
+    /// The entity kind (`minecraft:oak_boat`, `minecraft:minecart`...) of the vehicle `id`.
+    pub(super) fn vehicle_kind(&self, id: u32) -> Option<Arc<str>> {
+        if let Some(b) = self.boats.iter().find(|b| b.id == id) {
+            let kind = if &*b.wood == "bamboo" { "raft" } else { "boat" };
+            let chest = if b.chest { "chest_" } else { "" };
+            return Some(Arc::from(format!("minecraft:{}_{chest}{kind}", b.wood)));
+        }
+        if self.carts.iter().any(|c| c.id == id) {
+            return Some(Arc::from("minecraft:minecart"));
+        }
+        self.mobs.iter().find(|m| m.id == id).map(|m| Arc::from(m.kind.id.as_str()))
+    }
+    /// The fluid column at a mob's feet and its height above the ground, which the animations
+    /// of a custom model read (`fluid_depth`, `height_above_ground`).
+    pub(super) fn mob_surroundings(&self, mob: &Mob, alpha: f64) -> horizon_client::mobs::cem::Surroundings {
+        let (x, z) = (mob.position.x.floor() as i32, mob.position.z.floor() as i32);
+        let feet = mob.position.y.floor() as i32;
+        let (min_y, max_y) = (self.world.shape.min_y, self.world.shape.max_y() - 1);
+        let facts = self.res.facts();
+        let [fluid_depth, fluid_down, fluid_up] = horizon_client::mobs::cem::fluid_depths(
+            |y| facts.get(self.world.block(x, y, z)).fluid != Fluid::None,
+            feet,
+            min_y,
+            max_y,
+        );
+        let y = mob.previous.y + (mob.position.y - mob.previous.y) * alpha;
+        let ground = horizon_client::mobs::cem::height_above_ground(y as f32, feet, min_y, |y| {
+            let f = facts.get(self.world.block(x, y, z));
+            f.full_collision || f.sturdy_full & 0b10 != 0
+        });
+        horizon_client::mobs::cem::Surroundings { fluid_depth, fluid_down, fluid_up, ground }
+    }
     /// Mob models and projectiles for the entity pass.
     pub(super) fn mob_geometry(&self, camera: glam::DVec3, alpha: f64, out: &mut Vec<Vertex>) {
         // The clock and the player the custom entity models' animations read (`frame_time`,
@@ -5093,6 +5125,7 @@ impl Game<'_> {
                 super::perspective::CameraType::ThirdPersonBack => 1,
                 super::perspective::CameraType::ThirdPersonFront => 2,
             },
+            paused: self.pauses_game(),
         });
         let (rain, thunder) = self.world.weather.levels(alpha as f32);
         horizon_client::random_entities::set_environment(horizon_client::random_entities::Environment {
@@ -5111,6 +5144,11 @@ impl Game<'_> {
         let lookup = |name: &str| atlas.sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]);
         let scale = self.view_scale();
         for mob in &self.mobs {
+            let vehicle = mob.extra.mount.and_then(|id| self.vehicle_kind(id));
+            horizon_client::mobs::cem::set_vehicle(mob.id, vehicle.as_deref());
+            if horizon_client::mobs::cem::type_wants_surroundings(&mob.kind.id) {
+                horizon_client::mobs::cem::set_surroundings(mob.id, self.mob_surroundings(mob, alpha));
+            }
             horizon_client::mobs::cem::set_ground(mob.id, mob.supporting.map(|p| self.block_name(p)));
             if biomes {
                 horizon_client::mobs::cem::set_biome(

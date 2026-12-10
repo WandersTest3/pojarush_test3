@@ -138,6 +138,9 @@ pub struct Cem {
     /// index: each one's slot in the process-wide table (`intern`), where the mob's models share
     /// it, as OptiFine's entity variables are.
     vars: Vec<usize>,
+    /// Whether an expression reads `fluid_depth*` or `height_above_ground`, which the game
+    /// measures only for mobs whose model needs them.
+    pub reads_surroundings: bool,
 }
 
 /// Each mob type's custom model and animations, with the address of the vanilla model they
@@ -155,7 +158,7 @@ static TYPES: RwLock<Option<HashMap<String, Vec<Entry>>>> = RwLock::new(None);
 struct Store {
     names: HashMap<String, usize>,
     global: Vec<bool>,
-    mobs: HashMap<u32, Mob>,
+    mobs: HashMap<(u32, Context), Mob>,
     shared: Vec<f32>,
 }
 
@@ -188,6 +191,172 @@ fn intern(key: &str) -> usize {
     i
 }
 
+/// Where an entity is drawn: in the world, in a screen (the inventory's player) or as the arm
+/// of the first-person view. EMF keeps one set of variables for each, the other two starting
+/// as a copy of the world's, so an animation running in the inventory does not disturb the one
+/// in the world.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Context {
+    #[default]
+    World,
+    Gui,
+    FirstPersonHand,
+}
+
+thread_local! {
+    static CONTEXT: std::cell::Cell<Context> = const { std::cell::Cell::new(Context::World) };
+}
+
+/// Restores the context that was drawn in before [`enter`].
+pub struct ContextGuard(Context);
+
+impl Drop for ContextGuard {
+    fn drop(&mut self) {
+        CONTEXT.with(|c| c.set(self.0));
+    }
+}
+
+/// Draws in `context` until the guard is dropped.
+pub fn enter(context: Context) -> ContextGuard {
+    ContextGuard(CONTEXT.with(|c| c.replace(context)))
+}
+
+fn context() -> Context {
+    CONTEXT.with(std::cell::Cell::get)
+}
+
+/// What the game measured around one mob: the fluid column at its feet and the height above
+/// the ground, as EMF reads them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Surroundings {
+    pub fluid_depth: f32,
+    pub fluid_down: f32,
+    pub fluid_up: f32,
+    pub ground: f32,
+}
+
+static SURROUNDINGS: Mutex<Option<HashMap<u32, Surroundings>>> = Mutex::new(None);
+static WANTS_SURROUNDINGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_surroundings(mob: u32, value: Surroundings) {
+    if let Ok(mut m) = SURROUNDINGS.lock() {
+        let m = m.get_or_insert_with(HashMap::new);
+        if m.len() > 4096 {
+            m.clear();
+        }
+        m.insert(mob, value);
+    }
+}
+
+pub fn surroundings(mob: u32) -> Surroundings {
+    SURROUNDINGS
+        .lock()
+        .ok()
+        .and_then(|m| m.as_ref().and_then(|m| m.get(&mob).copied()))
+        .unwrap_or_default()
+}
+
+/// Whether a loaded model reads the surroundings: the game measures them only then.
+pub fn wants_surroundings() -> bool {
+    WANTS_SURROUNDINGS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static VEHICLES: Mutex<Option<HashMap<u32, u32>>> = Mutex::new(None);
+static VEHICLES_USED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The kind of entity (`minecraft:oak_boat`) mob `mob` rides, or none, for `nbt(RootVehicle.Entity.id)`.
+pub fn set_vehicle(mob: u32, vehicle: Option<&str>) {
+    let key = item_key(vehicle);
+    if key == 0 && !VEHICLES_USED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    if let Ok(mut v) = VEHICLES.lock() {
+        let v = v.get_or_insert_with(HashMap::new);
+        if key == 0 {
+            v.remove(&mob);
+        } else {
+            VEHICLES_USED.store(true, std::sync::atomic::Ordering::Relaxed);
+            v.insert(mob, key);
+        }
+    }
+}
+
+fn vehicle_of(mob: u32) -> u32 {
+    if !VEHICLES_USED.load(std::sync::atomic::Ordering::Relaxed) {
+        return 0;
+    }
+    VEHICLES.lock().ok().and_then(|v| v.as_ref().and_then(|v| v.get(&mob).copied())).unwrap_or(0)
+}
+
+/// Whether a model of mob type `id` reads the surroundings.
+pub fn type_wants_surroundings(id: &str) -> bool {
+    wants_surroundings()
+        && TYPES
+            .read()
+            .ok()
+            .and_then(|t| t.as_ref().map(|t| t.get(id).is_some_and(|e| e.iter().any(|(_, _, cem)| cem.reads_surroundings))))
+            .unwrap_or(false)
+}
+
+/// EMF's `move_forward` and `move_strafing` for a mob moving by `velocity` (x, z) while facing
+/// `yaw` degrees: the unit direction of the movement along and across the look direction, 0
+/// when still.
+pub fn movement(velocity: [f32; 2], yaw: f32) -> [f32; 2] {
+    let [vx, vz] = velocity.map(f64::from);
+    let len = (vx * vx + vz * vz).sqrt();
+    if len == 0.0 {
+        return [0.0, 0.0];
+    }
+    let a = (90.0 - f64::from(yaw)).to_radians();
+    [(-(vx * a.cos() - vz * a.sin()) / len) as f32, (-(vx * a.sin() + vz * a.cos()) / len) as f32]
+}
+
+/// EMF's `is_swinging_right_arm` and `is_swinging_left_arm`: while the mob swings or uses an
+/// item, the arm of the hand in use, the main hand's being the right one for a right-handed mob.
+pub fn swinging_arms(swinging: bool, using_item: bool, right_handed: bool, using_off_hand: bool) -> (bool, bool) {
+    if !swinging && !using_item {
+        return (false, false);
+    }
+    let main_hand_in_use = !(using_item && using_off_hand);
+    (right_handed == main_hand_in_use, right_handed != main_hand_in_use)
+}
+
+/// EMF's `fluid_depth`, `fluid_depth_down` and `fluid_depth_up` for the block at `feet_y`: the
+/// fluid blocks counted down and up from it (itself included) until a block without fluid or the
+/// world's limit, and their sum without the block counted twice. 0 where there is no fluid.
+pub fn fluid_depths(has_fluid: impl Fn(i32) -> bool, feet_y: i32, min_y: i32, max_y: i32) -> [f32; 3] {
+    if !has_fluid(feet_y) {
+        return [0.0; 3];
+    }
+    let mut y = feet_y;
+    while has_fluid(y) && y > min_y {
+        y -= 1;
+    }
+    let down = feet_y - y;
+    let mut y = feet_y;
+    while has_fluid(y) && y < max_y {
+        y += 1;
+    }
+    let up = y - feet_y;
+    [(down + up - 1) as f32, down as f32, up as f32]
+}
+
+/// EMF's `height_above_ground`: the mob's height over the first block under its feet (the one
+/// at `feet_y` included) that it can stand on, or over the world's bottom.
+pub fn height_above_ground(entity_y: f32, feet_y: i32, min_y: i32, can_stand_on: impl Fn(i32) -> bool) -> f32 {
+    let mut y = feet_y;
+    while !can_stand_on(y) && y > min_y {
+        y -= 1;
+    }
+    entity_y - y as f32
+}
+
+/// EMF's `frame_time`: the seconds since the last frame, a billionth of one while the game is
+/// paused so that the animations hold still.
+pub fn frame_seconds(paused: bool, seconds: f32) -> f32 {
+    if paused { 1.0e-9 } else { seconds.clamp(0.0, 1.0) }
+}
+
 fn forget_variables() {
     if let Ok(mut v) = VARS.lock()
         && let Some(s) = v.as_mut()
@@ -216,6 +385,8 @@ pub struct Frame {
     pub player_rot: [f32; 2],
     /// The camera: 0 first person, 1 third person behind, 2 third person in front.
     pub camera: u8,
+    /// A single-player game paused by a screen.
+    pub paused: bool,
 }
 
 impl Frame {
@@ -229,6 +400,7 @@ impl Frame {
         player_pos: [0.0; 3],
         player_rot: [0.0; 2],
         camera: 0,
+        paused: false,
     };
 }
 
@@ -251,7 +423,7 @@ pub fn begin_frame(mut frame: Frame) {
         let dt = c.last.map_or(1.0 / 60.0, |t| now.duration_since(t).as_secs_f32());
         c.last = Some(now);
         c.frames += 1;
-        frame.frame_time = dt.clamp(0.0, 1.0);
+        frame.frame_time = frame_seconds(frame.paused, dt);
         frame.frame_counter = (c.frames % 27720) as f32;
         frame.time = frame.time.rem_euclid(27720.0);
         c.frame = frame;
@@ -1001,7 +1173,24 @@ fn build(root: &Path, dir: &Path, jem: &Value, model: &mut Part, entity: &str) -
         }
     }
     let vars = vars.iter().map(|v| intern(v)).collect();
-    (Cem { texture, animations, vars }, applied)
+    let reads_surroundings = animations.iter().any(|(_, e)| reads(e, &|p| {
+        matches!(p, Param::FluidDepth | Param::FluidDepthUp | Param::FluidDepthDown | Param::HeightAboveGround)
+    }));
+    if reads_surroundings {
+        WANTS_SURROUNDINGS.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    (Cem { texture, animations, vars, reads_surroundings }, applied)
+}
+
+/// Whether `e` reads a parameter `wanted` accepts.
+fn reads(e: &Expr, wanted: &dyn Fn(Param) -> bool) -> bool {
+    match e {
+        Expr::Param(p) => wanted(*p),
+        Expr::Neg(x) | Expr::Not(x) => reads(x, wanted),
+        Expr::Bin(_, l, r) => reads(l, wanted) || reads(r, wanted),
+        Expr::Call(_, a) => a.iter().any(|x| reads(x, wanted)),
+        Expr::Num(_) | Expr::Read(..) | Expr::Var(_) | Expr::Nbt(_) => false,
+    }
 }
 
 /// `var.x`, `varb.x` (a mob's own), `global_var.x` and `global_varb.x` (every mob's).
@@ -1163,8 +1352,9 @@ params! {
     "is_swinging_right_arm" => IsSwingingRightArm, "is_swinging_left_arm" => IsSwingingLeftArm,
     "is_player_first_person" => IsPlayerFirstPerson, "is_player_third_person" => IsPlayerThirdPerson,
     "is_player_third_person_reversed" => IsPlayerThirdPersonReversed,
-    "is_first_person_hand" => IsFirstPersonHand,
-    "distance" => Distance, "fluid_depth" => FluidDepth,
+    "is_first_person_hand" => IsFirstPersonHand, "is_paused" => IsPaused, "is_hovered" => IsHovered,
+    "distance" => Distance, "fluid_depth" => FluidDepth, "fluid_depth_up" => FluidDepthUp,
+    "fluid_depth_down" => FluidDepthDown, "height_above_ground" => HeightAboveGround,
 }
 
 fn func(name: &str) -> Option<Func> {
@@ -1363,6 +1553,8 @@ pub struct Nbt {
 enum NbtSource {
     MainHand { id: bool },
     OffHand { id: bool },
+    Inventory,
+    Vehicle,
     Sleeping,
     Flying,
     Missing,
@@ -1382,6 +1574,8 @@ impl Nbt {
             "SelectedItem.id" | "equipment.mainhand.id" => NbtSource::MainHand { id: true },
             "equipment.offhand" => NbtSource::OffHand { id: false },
             "equipment.offhand.id" => NbtSource::OffHand { id: true },
+            "Inventory" => NbtSource::Inventory,
+            "RootVehicle.Entity.id" => NbtSource::Vehicle,
             "sleeping_pos" | "SleepingX" | "SleepingY" | "SleepingZ" => NbtSource::Sleeping,
             "abilities.flying" => NbtSource::Flying,
             _ => NbtSource::Missing,
@@ -1407,6 +1601,12 @@ impl Nbt {
         let (value, number) = match self.source {
             NbtSource::MainHand { id } => (item(inp.main_hand, id), None),
             NbtSource::OffHand { id } => (item(inp.off_hand, id), None),
+            NbtSource::Inventory => {
+                let slot = |key: u32, slot: &str| item_name(key).map(|n| format!("{{Slot:{slot},count:1,id:\"{n}\"}}"));
+                let stacks: Vec<String> = [slot(inp.main_hand, "0b"), slot(inp.off_hand, "-106b")].into_iter().flatten().collect();
+                ((!stacks.is_empty()).then(|| format!("[{}]", stacks.join(","))), None)
+            }
+            NbtSource::Vehicle => (item_name(inp.vehicle).map(|n| n.to_string()), None),
             NbtSource::Sleeping => (inp.sleeping.then(|| "0".to_owned()), None),
             NbtSource::Flying => (Some(u8::from(inp.flying).to_string()), Some(f32::from(u8::from(inp.flying)))),
             NbtSource::Missing => (None, None),
@@ -1677,13 +1877,15 @@ pub struct Inputs {
     /// [`item_key`]s of the held items, for `nbt()`.
     pub main_hand: u32,
     pub off_hand: u32,
+    /// The [`item_key`] of the entity ridden, for `RootVehicle.Entity.id`.
+    pub vehicle: u32,
     pub sleeping: bool,
     pub flying: bool,
 }
 
 impl Inputs {
     pub fn new(id: u32) -> Self {
-        Self { values: [0.0; PARAM_COUNT], id, main_hand: 0, off_hand: 0, sleeping: false, flying: false }
+        Self { values: [0.0; PARAM_COUNT], id, main_hand: 0, off_hand: 0, vehicle: 0, sleeping: false, flying: false }
     }
 
     pub fn set(&mut self, p: Param, v: f32) {
@@ -1706,8 +1908,13 @@ impl Cem {
             return;
         }
         let (frame, frames) = frame();
+        let context = context();
         let mut inputs = *inputs;
+        if inputs.vehicle == 0 {
+            inputs.vehicle = vehicle_of(inputs.id);
+        }
         inputs.set(Param::FrameTime, frame.frame_time);
+        inputs.flag(Param::IsPaused, frame.paused);
         inputs.set(Param::FrameCounter, frame.frame_counter);
         inputs.set(Param::Time, frame.time);
         inputs.set(Param::DayTime, frame.day_time);
@@ -1727,12 +1934,38 @@ impl Cem {
             inputs.values[Param::PosZ as usize] - frame.player_pos[2],
         ];
         inputs.set(Param::Distance, (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt());
+        if self.reads_surroundings
+            && let Some(around) = SURROUNDINGS.lock().ok().and_then(|m| m.as_ref().and_then(|m| m.get(&inputs.id).copied()))
+        {
+            inputs.set(Param::FluidDepth, around.fluid_depth);
+            inputs.set(Param::FluidDepthDown, around.fluid_down);
+            inputs.set(Param::FluidDepthUp, around.fluid_up);
+            inputs.set(Param::HeightAboveGround, around.ground);
+        }
+        match context {
+            Context::World => {}
+            Context::Gui => {
+                inputs.flag(Param::IsInGui, true);
+                inputs.set(Param::SwingProgress, 0.0);
+                inputs.set(Param::MoveForward, 0.0);
+                inputs.set(Param::MoveStrafing, 0.0);
+            }
+            Context::FirstPersonHand => {
+                inputs.flag(Param::IsFirstPersonHand, true);
+                inputs.flag(Param::IsInHand, true);
+            }
+        }
         let mut vars = vec![0.0; self.vars.len()];
         if !self.vars.is_empty()
             && let Ok(mut v) = VARS.lock()
         {
             let s = store(&mut v);
-            let mob = s.mobs.get(&inputs.id);
+            let key = (inputs.id, context);
+            if context != Context::World && !s.mobs.contains_key(&key) {
+                let world = s.mobs.get(&(inputs.id, Context::World)).map(|m| m.vars.clone()).unwrap_or_default();
+                s.mobs.insert(key, Mob { vars: world, seen: frames });
+            }
+            let mob = s.mobs.get(&key);
             for (local, slot) in self.vars.iter().enumerate() {
                 let own = mob.and_then(|m| m.vars.get(*slot));
                 let shared = s.shared.get(*slot);
@@ -1765,7 +1998,7 @@ impl Cem {
         {
             let s = store(&mut v);
             let Store { global, mobs, shared, .. } = s;
-            let mob = mobs.entry(inputs.id).or_insert_with(|| Mob { vars: Vec::new(), seen: frames });
+            let mob = mobs.entry((inputs.id, context)).or_insert_with(|| Mob { vars: Vec::new(), seen: frames });
             mob.seen = frames;
             for (local, slot) in self.vars.iter().enumerate() {
                 let to = if global.get(*slot).copied().unwrap_or(false) {
@@ -1841,12 +2074,18 @@ fn eval(e: &Expr, inp: &Inputs, poses: &mut Poses, vars: &[f32]) -> f32 {
                 Func::Todeg => g(0).to_degrees(),
                 Func::Min => v.iter().copied().fold(f32::INFINITY, f32::min),
                 Func::Max => v.iter().copied().fold(f32::NEG_INFINITY, f32::max),
-                Func::Clamp => g(0).clamp(g(1).min(g(2)), g(2).max(g(1))),
+                Func::Clamp => {
+                    if g(0) < g(1) {
+                        g(1)
+                    } else {
+                        g(0).min(g(2))
+                    }
+                }
                 Func::Abs => g(0).abs(),
                 Func::Floor => g(0).floor(),
                 Func::Ceil => g(0).ceil(),
                 Func::Exp => g(0).exp(),
-                Func::Frac => g(0).fract(),
+                Func::Frac => g(0) - g(0).floor(),
                 Func::Log => g(0).ln(),
                 Func::Pow => g(0).powf(g(1)),
                 Func::Random => {
@@ -1854,7 +2093,7 @@ fn eval(e: &Expr, inp: &Inputs, poses: &mut Poses, vars: &[f32]) -> f32 {
                     let x = (seed * 12.989_8 + inp.id as f32 * 78.233).sin() * 43_758.547;
                     x - x.floor()
                 }
-                Func::Round => g(0).round(),
+                Func::Round => (g(0) + 0.5).floor(),
                 Func::Signum => g(0).signum() * b(g(0) != 0.0),
                 Func::Sqrt => g(0).sqrt(),
                 Func::Fmod => g(0) - g(1) * (g(0) / g(1)).floor(),
@@ -2168,7 +2407,7 @@ mod tests {
                     format!("{n}: t=({:.1},{:.1},{:.1}) r=({:.0},{:.0},{:.0}) s=({:.2},{:.2},{:.2})", p[0], p[1], p[2], p[3].to_degrees(), p[4].to_degrees(), p[5].to_degrees(), p[6], p[7], p[8])
                 };
                 if let Ok(v) = VARS.lock() && let Some(st) = v.as_ref() {
-                    let get = |n: &str| st.names.get(n).and_then(|slot| st.mobs.get(&7).and_then(|m| m.vars.get(*slot))).copied().unwrap_or(f32::NAN);
+                    let get = |n: &str| st.names.get(n).and_then(|slot| st.mobs.get(&(7, Context::World)).and_then(|m| m.vars.get(*slot))).copied().unwrap_or(f32::NAN);
                     let names = std::env::var("HORIZON_CEM_VARS").unwrap_or_default();
                     let out: Vec<String> = names.split(',').filter(|n| !n.is_empty()).map(|n| format!("{n}={:.3}", get(n))).collect();
                     println!("VARS {label} f{frame}: {}", out.join(" "));
@@ -2233,6 +2472,56 @@ mod tests {
             }
         }
         std::fs::write(out_path, text).unwrap();
+    }
+
+    #[test]
+    #[ignore]
+    fn real_player_pack_contexts() {
+        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
+        let root = PathBuf::from(root);
+        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
+        let jem: Value = parse_jem(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
+        let mut model = humanoid();
+        let (cem, _) = build(&root, &dir, &jem, &mut model, "player");
+        let show = |label: &str, poses: &mut Poses| {
+            for arm in ["right_arm", "left_arm"] {
+                let p = *poses.get(arm);
+                eprintln!(
+                    "{label:>6} {arm:>9} t=({:.3},{:.3},{:.3}) r=({:.3},{:.3},{:.3}) visible={}",
+                    p[0], p[1], p[2], p[3], p[4], p[5], !poses.hidden(arm)
+                );
+            }
+        };
+        for frame in 0..90u32 {
+            begin_frame(Frame { time: frame as f32 * 0.05, frame_time: 0.05, frame_counter: frame as f32, ..Frame::START });
+            let mut inputs = Inputs::new(11);
+            inputs.set(Param::Age, frame as f32 * 0.5);
+            inputs.set(Param::LimbSwing, frame as f32 * 0.3);
+            inputs.set(Param::LimbSpeed, 0.6);
+            inputs.set(Param::MoveForward, 1.0);
+            inputs.flag(Param::IsOnGround, true);
+            inputs.flag(Param::IsAlive, true);
+            let mut world = Poses::new(&model);
+            cem.animate(&inputs, &mut world);
+            let mut hand = Poses::new(&model);
+            hand.get("right_arm")[3] = 0.0;
+            hand.get("right_arm")[5] = 0.1;
+            hand.get("left_arm")[5] = -0.1;
+            {
+                let _hand = enter(Context::FirstPersonHand);
+                cem.animate(&inputs, &mut hand);
+            }
+            let mut gui = Poses::new(&model);
+            {
+                let _gui = enter(Context::Gui);
+                cem.animate(&inputs, &mut gui);
+            }
+            if frame == 89 {
+                show("world", &mut world);
+                show("hand", &mut hand);
+                show("gui", &mut gui);
+            }
+        }
     }
 
     fn head() -> Part {
@@ -2403,5 +2692,250 @@ mod nbt_tests {
         assert!(t("abilities.flying", "0", &i));
         assert!(!t("abilities.flying", "1", &i));
         assert!(!t("RootVehicle.Entity.id", "raw:iregex:.*boat", &i));
+    }
+}
+
+#[cfg(test)]
+mod emf_compat_tests {
+    use super::*;
+
+    fn root() -> Part {
+        Part { name: "root".into(), pose: [0.0; 9], polygons: Vec::new(), children: Vec::new() }
+    }
+
+    fn head() -> Part {
+        Part {
+            name: "root".into(),
+            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            polygons: Vec::new(),
+            children: vec![Part {
+                name: "head".into(),
+                pose: [0.0, 6.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                polygons: cube_polygons([0.0, 0.0], [-4.0, -8.0, -4.0], [8.0; 3], [0.0; 3], false, [64.0, 32.0], &[None; 6]),
+                children: Vec::new(),
+            }],
+        }
+    }
+
+    fn run(text: &str, inp: &Inputs) -> f32 {
+        let model = root();
+        let mut vars = Vec::new();
+        let mut scope = Scope { this: "root", part: "root", model: &model, ids: &[], vars: &mut vars, entity: "", jem_parts: &[] };
+        let e = parse(text, &mut scope).unwrap();
+        let mut poses = Poses::new(&model);
+        eval(&e, inp, &mut poses, &[])
+    }
+
+    fn near(a: f32, b: f32) -> bool {
+        (a - b).abs() < 1e-5
+    }
+
+    #[test]
+    fn movement_is_read_against_the_look_direction() {
+        let [f, s] = movement([0.0, 0.2], 0.0);
+        assert!(near(f, 1.0) && near(s, 0.0));
+        let [f, s] = movement([0.0, -0.2], 0.0);
+        assert!(near(f, -1.0) && near(s, 0.0));
+        let [f, s] = movement([-0.2, 0.0], 0.0);
+        assert!(near(f, 0.0) && near(s, 1.0));
+        let [f, s] = movement([0.2, 0.0], 0.0);
+        assert!(near(f, 0.0) && near(s, -1.0));
+        let [f, s] = movement([-0.2, 0.0], 90.0);
+        assert!(near(f, 1.0) && near(s, 0.0));
+        let [f, s] = movement([0.1, 0.1], 0.0);
+        assert!(near(f, 0.707_106_8) && near(s, -0.707_106_8));
+        assert_eq!(movement([0.0, 0.0], 33.0), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn the_swinging_arm_follows_the_hand_in_use_as_emf_does() {
+        assert_eq!(swinging_arms(false, false, true, false), (false, false));
+        assert_eq!(swinging_arms(true, false, true, false), (true, false));
+        assert_eq!(swinging_arms(true, false, false, false), (false, true));
+        assert_eq!(swinging_arms(false, true, true, false), (true, false));
+        assert_eq!(swinging_arms(false, true, true, true), (false, true));
+        assert_eq!(swinging_arms(false, true, false, false), (false, true));
+        assert_eq!(swinging_arms(false, true, false, true), (true, false));
+        assert_eq!(swinging_arms(true, false, true, true), (true, false));
+    }
+
+    #[test]
+    fn fluid_depths_count_the_blocks_of_the_column() {
+        let water = |y: i32| (60..=63).contains(&y);
+        assert_eq!(fluid_depths(water, 61, -64, 320), [4.0, 2.0, 3.0]);
+        assert_eq!(fluid_depths(water, 63, -64, 320), [4.0, 4.0, 1.0]);
+        assert_eq!(fluid_depths(water, 70, -64, 320), [0.0, 0.0, 0.0]);
+        assert_eq!(fluid_depths(|_| true, 0, -3, 5), [7.0, 3.0, 5.0]);
+    }
+
+    #[test]
+    fn height_above_ground_counts_from_the_feet_block() {
+        let floor = |y: i32| y <= 63;
+        assert!(near(height_above_ground(64.0, 64, -64, floor), 1.0));
+        assert!(near(height_above_ground(65.3, 65, -64, floor), 2.3));
+        assert!(near(height_above_ground(10.0, 10, 0, |_| false), 10.0));
+    }
+
+    #[test]
+    fn the_new_parameters_are_known_and_readable() {
+        assert_eq!(param("is_paused"), Some(Param::IsPaused));
+        assert_eq!(param("is_hovered"), Some(Param::IsHovered));
+        assert_eq!(param("height_above_ground"), Some(Param::HeightAboveGround));
+        assert_eq!(param("fluid_depth_up"), Some(Param::FluidDepthUp));
+        assert_eq!(param("fluid_depth_down"), Some(Param::FluidDepthDown));
+        let mut i = Inputs::new(1);
+        i.set(Param::FluidDepthUp, 3.0);
+        i.set(Param::MoveForward, -1.0);
+        i.flag(Param::IsPaused, true);
+        assert_eq!(run("fluid_depth_up * 2 + move_forward + is_paused", &i), 6.0);
+    }
+
+    #[test]
+    fn emf_math_rounds_half_up_keeps_frac_positive_and_clamps_as_emf_does() {
+        let i = Inputs::new(1);
+        assert_eq!(run("round(2.5)", &i), 3.0);
+        assert_eq!(run("round(-2.5)", &i), -2.0);
+        assert_eq!(run("round(-2.6)", &i), -3.0);
+        assert!(near(run("frac(-0.25)", &i), 0.75));
+        assert!(near(run("frac(1.25)", &i), 0.25));
+        assert_eq!(run("clamp(0.5, 1, 0)", &i), 1.0);
+        assert_eq!(run("clamp(5, 0, 2)", &i), 2.0);
+        assert_eq!(run("clamp(-1, 0, 2)", &i), 0.0);
+    }
+
+    #[test]
+    fn the_frame_time_of_a_paused_game_is_nearly_zero() {
+        assert_eq!(frame_seconds(true, 0.016), 1.0e-9);
+        assert_eq!(frame_seconds(false, 0.016), 0.016);
+        assert_eq!(frame_seconds(false, 3.0), 1.0);
+    }
+
+    #[test]
+    fn nbt_reads_the_off_hand_through_the_inventory_and_the_vehicle() {
+        let t = |path: &str, test: &str, i: &Inputs| Nbt::parse(path, test).eval(i);
+        let shield = "raw:iregex:.*Slot:-106b.*shield.*";
+        let map = "raw:iregex:.*Slot:-106b.*filled_map.*";
+        let mut i = Inputs::new(1);
+        i.main_hand = item_key(Some("minecraft:diamond_sword"));
+        i.off_hand = item_key(Some("minecraft:shield"));
+        assert!(t("Inventory", shield, &i));
+        assert!(!t("Inventory", map, &i));
+        i.off_hand = item_key(Some("minecraft:filled_map"));
+        assert!(!t("Inventory", shield, &i));
+        assert!(t("Inventory", map, &i));
+        i.main_hand = item_key(Some("minecraft:shield"));
+        i.off_hand = 0;
+        assert!(!t("Inventory", shield, &i));
+        i.vehicle = item_key(Some("minecraft:oak_boat"));
+        assert!(t("RootVehicle.Entity.id", "raw:iregex:.*\\_boat", &i));
+        assert!(t("RootVehicle.Entity.id", "raw:minecraft:oak_boat", &i));
+        i.vehicle = item_key(Some("minecraft:minecart"));
+        assert!(!t("RootVehicle.Entity.id", "raw:iregex:.*\\_boat", &i));
+        i.vehicle = 0;
+        assert!(!t("RootVehicle.Entity.id", "raw:iregex:.*\\_boat", &i));
+    }
+
+    #[test]
+    fn a_mob_riding_a_boat_is_seen_by_the_vehicle_nbt() {
+        let jem = parse_jem(
+            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
+               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
+               "animations":[{"head.ry":"if(nbt(RootVehicle.Entity.id,raw:iregex:.*\\_boat), 1, 0)"}]}]}"#
+                .as_bytes(),
+        )
+        .unwrap();
+        let mut model = head();
+        let (cem, _) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
+        let ry = |id: u32| {
+            let mut poses = Poses::new(&model);
+            cem.animate(&Inputs::new(id), &mut poses);
+            poses.get("head")[4]
+        };
+        assert_eq!(ry(515_151), 0.0);
+        set_vehicle(515_151, Some("minecraft:oak_boat"));
+        assert_eq!(ry(515_151), 1.0);
+        assert_eq!(ry(515_152), 0.0);
+        set_vehicle(515_151, Some("minecraft:minecart"));
+        assert_eq!(ry(515_151), 0.0);
+        set_vehicle(515_151, None);
+        assert_eq!(ry(515_151), 0.0);
+    }
+
+    #[test]
+    fn the_inventory_and_the_first_person_hand_keep_variables_of_their_own() {
+        let jem = parse_jem(
+            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
+               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
+               "animations":[{"var.n":"var.n + 1","head.rx":"var.n","head.ry":"if(is_in_gui, 1, 0) + if(is_first_person_hand, 2, 0) + if(is_in_hand, 4, 0)"}]}]}"#
+                .as_bytes(),
+        )
+        .unwrap();
+        let mut model = head();
+        let (cem, ok) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
+        assert!(ok);
+        let inputs = Inputs::new(424_242);
+        let read = |context: Option<Context>| {
+            let mut poses = Poses::new(&model);
+            let _scope = context.map(enter);
+            cem.animate(&inputs, &mut poses);
+            (poses.get("head")[3], poses.get("head")[4])
+        };
+        assert_eq!(read(None), (1.0, 0.0));
+        assert_eq!(read(None), (2.0, 0.0));
+        assert_eq!(read(None), (3.0, 0.0));
+        assert_eq!(read(Some(Context::Gui)), (4.0, 1.0));
+        assert_eq!(read(Some(Context::Gui)), (5.0, 1.0));
+        assert_eq!(read(None), (4.0, 0.0));
+        assert_eq!(read(Some(Context::FirstPersonHand)), (5.0, 6.0));
+        assert_eq!(read(Some(Context::FirstPersonHand)), (6.0, 6.0));
+        assert_eq!(read(None), (5.0, 0.0));
+    }
+
+    #[test]
+    fn the_gui_shows_no_swing_and_no_movement() {
+        let jem: Value = serde_json::from_str(
+            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
+               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
+               "animations":[{"head.rx":"swing_progress","head.ry":"move_forward + move_strafing"}]}]}"#,
+        )
+        .unwrap();
+        let mut model = head();
+        let (cem, _) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
+        let mut inputs = Inputs::new(424_243);
+        inputs.set(Param::SwingProgress, 0.5);
+        inputs.set(Param::MoveForward, 1.0);
+        inputs.set(Param::MoveStrafing, 1.0);
+        let mut poses = Poses::new(&model);
+        cem.animate(&inputs, &mut poses);
+        assert_eq!((poses.get("head")[3], poses.get("head")[4]), (0.5, 2.0));
+        let mut poses = Poses::new(&model);
+        let _gui = enter(Context::Gui);
+        cem.animate(&inputs, &mut poses);
+        assert_eq!((poses.get("head")[3], poses.get("head")[4]), (0.0, 0.0));
+    }
+
+    #[test]
+    fn the_surroundings_are_kept_per_mob_and_wanted_only_when_read() {
+        set_surroundings(31_337, Surroundings { fluid_depth: 4.0, fluid_down: 2.0, fluid_up: 3.0, ground: 1.5 });
+        assert_eq!(surroundings(31_337).fluid_up, 3.0);
+        assert_eq!(surroundings(31_338).fluid_up, 0.0);
+        let jem: Value = serde_json::from_str(
+            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
+               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
+               "animations":[{"head.rx":"fluid_depth_up + height_above_ground"}]}]}"#,
+        )
+        .unwrap();
+        let mut model = head();
+        let (cem, _) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
+        assert!(cem.reads_surroundings);
+        let plain: Value = serde_json::from_str(
+            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
+               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
+               "animations":[{"head.rx":"limb_speed"}]}]}"#,
+        )
+        .unwrap();
+        let mut model = head();
+        let (cem, _) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &plain, &mut model, "");
+        assert!(!cem.reads_surroundings);
     }
 }

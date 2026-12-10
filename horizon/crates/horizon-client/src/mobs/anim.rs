@@ -189,8 +189,12 @@ pub struct State {
     pub baby: bool,
     pub partial: f32,
 }
+/// The body yaw of the frame, in degrees (`Mth.rotLerp`).
+pub fn body_yaw(m: &Mob, alpha: f32) -> f32 {
+    m.previous_body_yaw + wrap(m.body_yaw - m.previous_body_yaw) * alpha
+}
 pub fn state(m: &Mob, alpha: f32) -> State {
-    let body = m.previous_body_yaw + wrap(m.body_yaw - m.previous_body_yaw) * alpha;
+    let body = body_yaw(m, alpha);
     let head = m.previous_head_yaw + wrap(m.head_yaw - m.previous_head_yaw) * alpha;
     let mut swing = m.anim.attack_anim - m.anim.attack_anim_o;
     if swing < 0.0 {
