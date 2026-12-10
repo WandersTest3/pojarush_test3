@@ -87,6 +87,11 @@ class HorizonActivity : GameActivity() {
         ControlSettings(this).graphicsApi.takeIf { it != "auto" }?.let { Os.setenv("HORIZON_GRAPHICS_API", it, true) }
         Os.setenv("HOME", home, true)
         Os.setenv("TMPDIR", cacheDir.absolutePath, true)
+        runCatching {
+            @Suppress("DEPRECATION")
+            val hz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display?.refreshRate else windowManager.defaultDisplay.refreshRate
+            if (hz != null && hz >= 20f) Os.setenv("POJARUSH_REFRESH_RATE", hz.toString(), true)
+        }
         File(home, "exit-code").delete()
         if (com.wanderstest3.pojarush.BuildConfig.STARLING) {
             runCatching { Os.setenv("STARLING_APK", packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString(), true) }

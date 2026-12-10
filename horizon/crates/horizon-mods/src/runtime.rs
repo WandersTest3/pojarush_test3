@@ -229,8 +229,8 @@ pub use render_bindings::horizon::mods::input::{
 pub use render_bindings::horizon::mods::render::{
     Corner as RenderCorner, FarTerrain as ModFarTerrain, FillShape, FrameRate, ItemShape,
     Minimap as ModMinimap, Point as RenderPoint, QuadShape, Rect as RenderRect, Shape, SpriteShape,
-    HudDrag, ModelPlace, TextShape, WorldBox, WorldLine, WorldPoint, WorldPos, WorldShape,
-    Zoom as ModZoom,
+    HudDrag, ModelPlace, TextShape, Upscaler as ModUpscaler, WorldBox, WorldLine, WorldPoint,
+    WorldPos, WorldShape, Zoom as ModZoom,
 };
 use render_bindings::horizon::mods::render::HandAnimations as HandAnimationsWit;
 /// Shapes in the world one mod may draw per list (`render.set-world-shapes`).
@@ -818,6 +818,8 @@ struct State {
     minimap: Option<ModMinimap>,
     /// Capability `render`'s far terrain, when the mod draws one.
     far_terrain: Option<ModFarTerrain>,
+    /// Capability `render`'s upscaler, when the mod runs one.
+    upscaler: Option<ModUpscaler>,
     input: InputState,
     browser: BrowserState,
     /// Capability `storage`'s folder; made on first `set`.
@@ -1048,6 +1050,7 @@ impl Mods {
             zoom: None,
             minimap: None,
             far_terrain: None,
+            upscaler: None,
             input: InputState::default(),
             browser: BrowserState::default(),
             data_dir,
@@ -1811,6 +1814,12 @@ impl Mods {
         self.entries
             .iter()
             .find_map(|e| e.run.as_ref()?.store.data().far_terrain)
+    }
+    /// The upscaler the first running mod asks for (capability `render`).
+    pub fn upscaler(&self) -> Option<ModUpscaler> {
+        self.entries
+            .iter()
+            .find_map(|e| e.run.as_ref()?.store.data().upscaler)
     }
     fn inputs(&self) -> impl Iterator<Item = &InputState> {
         self.entries
@@ -2861,6 +2870,9 @@ const TURN_MIN: f32 = 0.05;
 /// `set-minimap`'s side in GUI pixels and its blocks per map pixel.
 const MINIMAP_SIZE: (f32, f32) = (16.0, 256.0);
 const MINIMAP_SCALE: (f32, f32) = (0.5, 4.0);
+/// `set-upscaler`'s render scale in percent and its most pictures per frame.
+const UPSCALER_SCALE: (u32, u32) = (25, 100);
+const UPSCALER_FRAMES: u32 = 4;
 /// `set-far-terrain`'s distance in chunks, as the LOD Distance setting's.
 const FAR_TERRAIN_DISTANCE: (u32, u32) = (64, 1024);
 
@@ -3103,6 +3115,14 @@ impl render::Host for State {
             size: finite(m.size, MINIMAP_SIZE.0, MINIMAP_SIZE.1),
             blocks_per_pixel: finite(m.blocks_per_pixel, MINIMAP_SCALE.0, MINIMAP_SCALE.1),
             ..m
+        });
+    }
+    fn set_upscaler(&mut self, upscaler: Option<ModUpscaler>) {
+        self.upscaler = upscaler.map(|u| ModUpscaler {
+            render_scale: u.render_scale.clamp(UPSCALER_SCALE.0, UPSCALER_SCALE.1),
+            temporal: u.temporal,
+            sharpness: if u.sharpness.is_finite() { u.sharpness.clamp(0.0, 1.0) } else { 0.0 },
+            frame_generation: u.frame_generation.min(UPSCALER_FRAMES),
         });
     }
     fn set_far_terrain(&mut self, far_terrain: Option<ModFarTerrain>) {

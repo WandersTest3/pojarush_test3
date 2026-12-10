@@ -135,6 +135,8 @@ mod cull;
 mod end_sky;
 mod flat;
 mod frame_gen;
+mod frame_interp;
+pub use frame_interp::MAX_FRAMES as MAX_GENERATED_FRAMES;
 mod hdr;
 pub mod lightning;
 mod lod;
@@ -642,6 +644,9 @@ pub struct Renderer {
     layout: crate::chunk::ColumnLayout,
     /// Resolution scale, FXAA and TAA (Horizon settings).
     world_post: world_post::Post,
+    /// PR GGTU's frame generation, and when the last real frame began.
+    frame_gen: frame_interp::FrameGen,
+    frame_gen_last: Option<Instant>,
     /// HDR output (Horizon setting): `Some` while the swapchain is HDR.
     hdr: Option<hdr::Hdr>,
     /// The HDR output the window's surface can present.
@@ -2796,6 +2801,7 @@ impl Renderer {
             });
         let depth = Self::depth(&device, &config, cull.as_ref());
         let world_post = world_post::Post::new(&device, config.format.remove_srgb_suffix());
+        let frame_gen = frame_interp::FrameGen::new(config.format.remove_srgb_suffix());
         let uploads = upload::Uploads::new(&device);
         let section_uploads = upload::Uploads::with_chunk(&device, SECTION_UPLOAD_CHUNK);
         let stars = stars::Stars::new(&device, config.format.remove_srgb_suffix());
@@ -2954,6 +2960,8 @@ impl Renderer {
             block_entity_revision: next_block_entity_revision(),
             occlusion: occlusion::Occlusion::new(crate::chunk::MIN_Y, crate::chunk::HEIGHT / 16),
             layout: crate::chunk::ColumnLayout::VANILLA,
+            frame_gen,
+            frame_gen_last: None,
             world_post,
             hdr: None,
             hdr_output,
@@ -3660,6 +3668,22 @@ impl Renderer {
         self.world_post.taa = taa;
         self.world_post.upscale = if taa { upscale.clamp(1.0, 4.0) } else { 1.0 };
     }
+    /// Sharpens the world after it is scaled to the screen, 0 to 1 (0: off).
+    pub fn set_sharpness(&mut self, amount: f32) {
+        self.world_post.set_sharpness(&self.device, amount);
+    }
+    /// Pictures shown per real frame: 0 automatic, 1 off (frame generation), 2 to 4.
+    /// `refresh_hz`: the display's refresh rate, for automatic mode.
+    pub fn set_frame_generation(&mut self, frames: u32, refresh_hz: f32) {
+        self.frame_gen.set_mode(frame_interp::Mode::from_frames(frames));
+        if refresh_hz.is_finite() && refresh_hz >= 20.0 {
+            self.frame_gen.refresh_hz = refresh_hz;
+        }
+    }
+    /// Pictures each real frame gives the display now (1 without frame generation).
+    pub fn frame_generation_frames(&self) -> u32 {
+        self.frame_gen.frames()
+    }
     /// Runs `post` over the world from now on (`None`: no pack), for the dimension `dimension`;
     /// `block_ids` gives each block sprite layer's `mc_Entity` (id, fluid) pair.
     /// Returns the programs that run and the notes of loading them.
@@ -4112,15 +4136,28 @@ impl Renderer {
             self.acquire_validation_failures = 0;
         }
         let size = [self.config.width, self.config.height];
-        let target_texture = match (&surface_frame, &mut self.hdr) {
-            (Some(_), Some(hdr)) => hdr.frame(&self.device, size),
-            // A screenshot of a swapchain without COPY_SRC (OpenGL) draws
-            // into a texture that has it, then onto the swapchain.
-            (Some(f), None) => self
-                .readback
-                .target(&self.device, &f.texture, self.screenshot.is_some())
-                .unwrap_or_else(|| f.texture.clone()),
-            (None, _) => self.offscreen.clone().ok_or("no offscreen target")?,
+        // Frame generation draws the real frame aside and shows it after the generated ones.
+        let real_frame = (self.frame_gen.active()
+            && !frame.title
+            && self.hdr.is_none()
+            && surface_frame.is_some())
+        .then(|| self.frame_gen.real_target(&self.device, size))
+        .flatten();
+        let generating = real_frame.is_some();
+        let frame_started = Instant::now();
+        let target_texture = if let Some(real) = real_frame {
+            real
+        } else {
+            match (&surface_frame, &mut self.hdr) {
+                (Some(_), Some(hdr)) => hdr.frame(&self.device, size),
+                // A screenshot of a swapchain without COPY_SRC (OpenGL) draws
+                // into a texture that has it, then onto the swapchain.
+                (Some(f), None) => self
+                    .readback
+                    .target(&self.device, &f.texture, self.screenshot.is_some())
+                    .unwrap_or_else(|| f.texture.clone()),
+                (None, _) => self.offscreen.clone().ok_or("no offscreen target")?,
+            }
         };
         // One command buffer for the frame, after the section copies staged
         // since the last one: Metal commits every command buffer wgpu-core
@@ -5056,7 +5093,7 @@ impl Renderer {
         }
         let pack_reads_world = pack_post || native_post;
         // Phase 2 of occlusion culling draws over the depth, and a shader pack or TAA reads it.
-        let keep_depth = pack_reads_world || (taa && self.world_post.taa);
+        let keep_depth = pack_reads_world || (taa && self.world_post.taa) || generating;
         // The pack's program reads the vertices this frame's draws bind.
         let pack_draws_terrain = pack_terrain && flat_frame == self.pack_terrain_flat;
         // The shadow camera's lists, drawn by the pack's shadow programs.
@@ -5100,7 +5137,7 @@ impl Renderer {
         let scaled = self.world_post.prepare(
             &self.device,
             [self.config.width, self.config.height],
-            pack_reads_world,
+            pack_reads_world || generating,
         );
         let (world_view, world_depth) = match &scaled {
             Some((color, depth)) => (color, depth),
@@ -5691,6 +5728,9 @@ impl Renderer {
         if let Some(hdr) = &self.hdr {
             hdr.keep_world(&mut encoder);
         }
+        if generating && scaled.is_some() {
+            self.frame_gen.keep_world(&mut encoder);
+        }
         if hand_quads > 0 && !pack_draws_hand {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
                 view: &view_target,
@@ -5855,9 +5895,45 @@ impl Renderer {
             self.section_copy_bytes = 0;
             self.section_uploads.finish(&encoder);
         }
+        let fg_camera = frame_interp::Camera {
+            projection: views.primary().projection,
+            view: pose * views.primary().view,
+            position: frame.camera,
+        };
+        let fg_depth = scaled.as_ref().map(|(_, depth)| depth);
+        let fg_generated = match fg_depth {
+            Some(_) if generating => self.frame_gen.generated(&fg_camera),
+            _ => 0,
+        };
+        let surface_view = |t: &wgpu::Texture| {
+            t.create_view(&wgpu::TextureViewDescriptor {
+                format: Some(t.format().remove_srgb_suffix()),
+                ..Default::default()
+            })
+        };
         if let Some(f) = &surface_frame {
-            self.readback
-                .present(&self.device, &mut encoder, &f.texture);
+            if generating {
+                let target = surface_view(&f.texture);
+                if fg_generated > 0
+                    && let Some(depth) = fg_depth
+                {
+                    self.frame_gen.draw(
+                        &self.device,
+                        &self.queue,
+                        &mut encoder,
+                        &target,
+                        depth,
+                        &fg_camera,
+                        1,
+                        fg_generated + 1,
+                    );
+                } else {
+                    self.frame_gen.show_real(&self.device, &mut encoder, &target);
+                }
+            } else {
+                self.readback
+                    .present(&self.device, &mut encoder, &f.texture);
+            }
         }
         if let (Some(hdr), Some(f)) = (&self.hdr, &surface_frame) {
             hdr.present(&self.queue, &mut encoder, &f.texture, !frame.title);
@@ -5933,11 +6009,68 @@ impl Renderer {
                 );
             }
         }
+        self.in_flight.push_back(submission);
+        // The generated frames after the first, then the real frame: each waits for its
+        // own image of the swapchain, which with VSync is what spaces them out.
+        let mut fg_submissions = 0;
+        if generating {
+            let mut waited = self.last_wait;
+            if fg_generated > 0 && surface_frame_presented {
+                for index in 2..=fg_generated + 1 {
+                    let acquire = Instant::now();
+                    let Some(surface) = &self.surface else { break };
+                    let image = match surface.get_current_texture() {
+                        wgpu::CurrentSurfaceTexture::Success(f)
+                        | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+                        _ => {
+                            self.frame_gen.note_missed();
+                            break;
+                        }
+                    };
+                    waited += acquire.elapsed();
+                    let target = surface_view(&image.texture);
+                    let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("Frame generation"),
+                    });
+                    if index <= fg_generated
+                        && let Some(depth) = fg_depth
+                    {
+                        self.frame_gen.draw(
+                            &self.device,
+                            &self.queue,
+                            &mut encoder,
+                            &target,
+                            depth,
+                            &fg_camera,
+                            index,
+                            fg_generated + 1,
+                        );
+                    } else {
+                        self.frame_gen.show_real(&self.device, &mut encoder, &target);
+                    }
+                    let submission = self.queue.submit([encoder.finish()]);
+                    if self.config.present_mode == wgpu::PresentMode::Fifo {
+                        self.window.pre_present_notify();
+                    }
+                    self.queue.present(image);
+                    self.in_flight.push_back(submission);
+                    fg_submissions += 1;
+                }
+            }
+            self.frame_gen.note_generated(fg_generated);
+            if let Some(last) = self.frame_gen_last {
+                self.frame_gen.note_timing(frame_started - last, waited);
+            }
+            self.frame_gen_last = Some(frame_started);
+            self.frame_gen.end_frame(Some(fg_camera));
+        } else {
+            self.frame_gen_last = None;
+            self.frame_gen.end_frame(None);
+        }
         // Offscreen frames have no swapchain to pace them: two on the GPU at most. On screen
         // the frame before this one has finished before the next reads the mouse and the
         // touch camera, so a slow GPU delays the view by one frame, not by the whole queue.
-        self.in_flight.push_back(submission);
-        let kept = if surface_frame_presented { 1 } else { 2 };
+        let kept = if surface_frame_presented { 1 + fg_submissions } else { 2 };
         while self.in_flight.len() > kept {
             let index = self.in_flight.pop_front();
             let _ = self.device.poll(wgpu::PollType::Wait {

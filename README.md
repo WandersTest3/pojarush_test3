@@ -72,3 +72,5 @@ from the **Packs** page of the launcher. Fabric, Forge and NeoForge `.jar` mods 
 - [Horizon](https://github.com/horizon-rust/horizon) (MIT), in `horizon/`.
 - Horizon's wasm mod runtime (LGPL-3.0-or-later), in `horizon/vendor/horizon-wasm-mods`.
 - The Java runtime used to prepare the game comes from Zalith Launcher 2.
+- PR GGTU (`horizon/mods/pojarush-ggtu`) is inspired by [NeoGGTU](https://github.com/Lakussik/GGTU); it was written from
+  scratch and uses none of NeoGGTU's code.

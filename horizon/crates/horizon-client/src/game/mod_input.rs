@@ -38,6 +38,9 @@ impl Game<'_> {
     pub(super) fn mod_far_terrain(&self) -> Option<ModFarTerrain> {
         None
     }
+    pub(super) fn mod_upscaler(&self) -> Option<ModUpscaler> {
+        None
+    }
 }
 
 /// A mod's zoom (`render.set-zoom`), clamped by the runtime.
@@ -56,6 +59,15 @@ pub(super) struct ModMinimap {
     pub(super) blocks_per_pixel: f32,
     pub(super) rotate: bool,
     pub(super) round: bool,
+}
+
+/// A mod's upscaler (`render.set-upscaler`), clamped by the runtime.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct ModUpscaler {
+    pub(super) render_scale: u32,
+    pub(super) temporal: bool,
+    pub(super) sharpness: f32,
+    pub(super) frame_generation: u32,
 }
 
 /// A mod's far terrain (`render.set-far-terrain`), clamped by the runtime.
@@ -360,6 +372,16 @@ impl Game<'_> {
             blocks_per_pixel: m.blocks_per_pixel,
             rotate: m.rotate,
             round: m.round,
+        })
+    }
+    /// The upscaler the first mod running one asks for.
+    pub(super) fn mod_upscaler(&self) -> Option<ModUpscaler> {
+        let u = self.mods.mods.upscaler()?;
+        Some(ModUpscaler {
+            render_scale: u.render_scale,
+            temporal: u.temporal,
+            sharpness: u.sharpness,
+            frame_generation: u.frame_generation,
         })
     }
     /// The far terrain the first mod drawing one asks for.

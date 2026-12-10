@@ -57,8 +57,10 @@ fn post_pipeline(
     layout: &wgpu::PipelineLayout,
     format: wgpu::TextureFormat,
     steps: u32,
+    sharp: Option<f32>,
 ) -> wgpu::RenderPipeline {
-    let constants = [("STEPS", f64::from(steps))];
+    let with_sharp = [("STEPS", f64::from(steps)), ("SHARP", f64::from(sharp.unwrap_or(0.0)))];
+    let constants: &[(&str, f64)] = if sharp.is_some() { &with_sharp } else { &with_sharp[..1] };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("Horizon post"),
         layout: Some(layout),
@@ -75,7 +77,7 @@ fn post_pipeline(
             module: shader,
             entry_point: Some(entry),
             compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &constants,
+                constants,
                 ..Default::default()
             },
             targets: &[Some(wgpu::ColorTargetState {
@@ -98,6 +100,8 @@ pub struct Post {
     pipeline_layout: wgpu::PipelineLayout,
     /// Colour levels per channel the pipelines quantize to (0: off).
     steps: u32,
+    /// How much the copy onto the screen sharpens, 0 to 1 (0: off).
+    sharp: f32,
     format: wgpu::TextureFormat,
     /// World resolution relative to the window (0.5..=2.0).
     pub scale: f32,
@@ -160,8 +164,8 @@ impl Post {
             bind_group_layouts: &[Some(&layout)],
             ..Default::default()
         });
-        let pipeline = |entry: &str, layout: &wgpu::PipelineLayout, format| {
-            post_pipeline(device, &shader, entry, layout, format, 0)
+        let pipeline = |entry: &str, layout: &wgpu::PipelineLayout, format, sharp| {
+            post_pipeline(device, &shader, entry, layout, format, 0, sharp)
         };
         // The OpenGL backend's GLSL translator does not support textureLoad
         // from depth textures: on devices running through OpenGL (such as older
@@ -252,11 +256,12 @@ impl Post {
             ..Default::default()
         });
         Self {
-            copy: pipeline("fs_copy", &pipeline_layout, format),
-            fxaa: pipeline("fs_fxaa", &pipeline_layout, format),
+            copy: pipeline("fs_copy", &pipeline_layout, format, Some(0.0)),
+            fxaa: pipeline("fs_fxaa", &pipeline_layout, format, None),
             shader: shader.clone(),
             pipeline_layout: pipeline_layout.clone(),
             steps: 0,
+            sharp: 0.0,
             layout,
             sampler,
             format,
@@ -281,8 +286,29 @@ impl Post {
             return;
         }
         self.steps = steps;
-        self.copy = post_pipeline(device, &self.shader, "fs_copy", &self.pipeline_layout, self.format, steps);
-        self.fxaa = post_pipeline(device, &self.shader, "fs_fxaa", &self.pipeline_layout, self.format, steps);
+        self.rebuild(device);
+    }
+
+    /// Sharpens the copy onto the screen by `amount` (0 to 1; 0: off), building the copy
+    /// pipeline again when the value changes by at least a hundredth.
+    pub fn set_sharpness(&mut self, device: &wgpu::Device, amount: f32) {
+        let amount = if amount.is_finite() { (amount.clamp(0.0, 1.0) * 100.0).round() / 100.0 } else { 0.0 };
+        if amount == self.sharp {
+            return;
+        }
+        self.sharp = amount;
+        self.rebuild(device);
+    }
+
+    /// Whether the world goes through its own target for sharpening alone.
+    fn sharpens(&self) -> bool {
+        self.sharp > 0.0
+    }
+
+    fn rebuild(&mut self, device: &wgpu::Device) {
+        let (steps, sharp) = (self.steps, Some(self.sharp));
+        self.copy = post_pipeline(device, &self.shader, "fs_copy", &self.pipeline_layout, self.format, steps, sharp);
+        self.fxaa = post_pipeline(device, &self.shader, "fs_fxaa", &self.pipeline_layout, self.format, steps, None);
     }
 
     /// Whether TAA is supported on this GPU/backend.
@@ -342,7 +368,7 @@ impl Post {
         window: [u32; 2],
         always: bool,
     ) -> Option<(wgpu::TextureView, wgpu::TextureView)> {
-        if self.scale == 1.0 && !self.antialias && !self.taa_on && self.steps == 0 && !always {
+        if self.scale == 1.0 && !self.antialias && !self.taa_on && self.steps == 0 && !self.sharpens() && !always {
             self.target = None;
             return None;
         }

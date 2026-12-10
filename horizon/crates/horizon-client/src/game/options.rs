@@ -322,20 +322,43 @@ impl Game<'_> {
     }
     /// Settings that Horizon applies beyond render distance, volume and GUI scale.
     pub(super) fn apply_ui_settings(&mut self) {
+        let upscaler = self.extras.upscaler;
+        let refresh_hz = self.refresh_hz();
         let s = &self.settings;
         if let Some(r) = self.renderer.as_mut() {
             r.gamma = s.gamma;
             r.fullbright = s.extras.fullbright;
-            r.set_present_mode(s.vsync, s.horizon.present_mode);
+            // Generated frames are spaced by the display: VSync stays on for them.
+            if upscaler.is_some_and(|u| u.frame_generation != 1) {
+                r.set_present_mode(true, horizon_client::graphics::PresentMode::Fifo);
+            } else {
+                r.set_present_mode(s.vsync, s.horizon.present_mode);
+            }
             r.animated_textures = s.horizon.animated_textures;
             r.set_mipmap_levels(s.mipmap_levels.max(0) as u32);
-            r.set_world_post(
-                s.horizon.resolution_scale as f32 / 100.0,
-                s.horizon.fxaa,
-                s.horizon.taa,
-                s.horizon.upscaling.ratio(),
-                s.horizon.posterize,
-            );
+            match upscaler {
+                Some(u) => {
+                    let scale = u.render_scale as f32 / 100.0;
+                    if u.temporal {
+                        r.set_world_post(1.0, false, true, 1.0 / scale, s.horizon.posterize);
+                    } else {
+                        r.set_world_post(scale, false, false, 1.0, s.horizon.posterize);
+                    }
+                    r.set_sharpness(u.sharpness);
+                    r.set_frame_generation(u.frame_generation, refresh_hz);
+                }
+                None => {
+                    r.set_world_post(
+                        s.horizon.resolution_scale as f32 / 100.0,
+                        s.horizon.fxaa,
+                        s.horizon.taa,
+                        s.horizon.upscaling.ratio(),
+                        s.horizon.posterize,
+                    );
+                    r.set_sharpness(0.0);
+                    r.set_frame_generation(1, refresh_hz);
+                }
+            }
             r.set_hdr(
                 s.horizon.hdr,
                 s.horizon.paper_white_nits() as f32,

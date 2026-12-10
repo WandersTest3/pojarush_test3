@@ -1000,6 +1000,29 @@ interface render {
     /// Leaves out the game's own hitboxes (F3+B) while true, for a mod that
     /// draws its own with `set-world-shapes`.
     hide-hitboxes: func(hide: bool);
+    record upscaler {
+        /// The world's drawn size against the screen's, in percent: 25 to 100.
+        render-scale: u32,
+        /// Rebuilds the full picture from several frames drawn a fraction of
+        /// a pixel apart (true), or stretches the one frame (false).
+        temporal: bool,
+        /// Sharpening once the picture has the screen's size: 0 (off) to 1.
+        sharpness: f32,
+        /// Pictures shown per drawn frame: 0 picks them from the frame time
+        /// and the display's refresh rate, 1 is off, 2 to 4 that many. The
+        /// pictures between two drawn frames move the camera between them;
+        /// VSync stays on while it is not 1.
+        frame-generation: u32,
+    }
+    /// Draws the world smaller and rebuilds it at the screen's size, sharpens
+    /// it and shows generated pictures between the drawn frames, in place of
+    /// the player's Resolution Scale, FXAA, TAA and Upscaling settings, until
+    /// the next call (none gives them back). Under a shader pack the pack's
+    /// own anti-aliasing replaces the temporal rebuild and the sharpening:
+    /// `temporal` then draws at the screen's size, and the frame generation
+    /// still applies. One upscaler runs at a time: the first loaded mod's
+    /// (API level 25).
+    set-upscaler: func(upscaler: option<upscaler>);
 }
 
 /// What the game calls. Only the hooks `init` asks for are ever called.

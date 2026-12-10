@@ -26,6 +26,8 @@ pub(super) struct ExtrasState {
     minimap_dim: Option<Dim>,
     /// Auto-reconnect's attempts at the current server.
     reconnect: Tracker,
+    /// The mod upscaler the renderer was last set up with (`render.set-upscaler`).
+    pub(super) upscaler: Option<super::mod_input::ModUpscaler>,
 }
 /// CPU time the minimap's tiles may take per frame.
 const MINIMAP_BUDGET: Duration = Duration::from_micros(300);
@@ -64,6 +66,27 @@ impl Game<'_> {
         self.extras.fps.record(now, elapsed.as_secs_f32() * 1000.0);
         self.native_frame(elapsed);
         self.wasm_frame(elapsed);
+        let upscaler = self.mod_upscaler();
+        if upscaler != self.extras.upscaler {
+            self.extras.upscaler = upscaler;
+            self.apply_ui_settings();
+        }
+    }
+    /// The display's refresh rate: the launcher's (`POJARUSH_REFRESH_RATE`, where the
+    /// window system doesn't tell), the monitor's, or 60.
+    pub(super) fn refresh_hz(&self) -> f32 {
+        std::env::var("POJARUSH_REFRESH_RATE")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|hz| hz.is_finite() && *hz >= 20.0)
+            .or_else(|| {
+                self.window
+                    .as_ref()
+                    .and_then(|w| w.current_monitor())
+                    .and_then(|m| m.refresh_rate_millihertz())
+                    .map(|mhz| mhz as f32 / 1000.0)
+            })
+            .unwrap_or(60.0)
     }
     /// The frame counter for mods: fps, min, 1% low.
     pub(super) fn frame_reading(&self) -> (u32, u32, u32) {
