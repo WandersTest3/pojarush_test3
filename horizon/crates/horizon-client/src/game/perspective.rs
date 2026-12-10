@@ -506,6 +506,9 @@ impl Game<'_> {
         m.extra.avatar_pose = pose;
         m.extra.passenger = riding;
         m.velocity = velocity;
+        m.on_ground = p.ground.on_ground;
+        m.extra.sprinting = p.sprinting;
+        m.fluids.in_water = in_water;
         m.extra.fall_flying = fall_flying;
         m.extra.fall_fly_ticks = fly_ticks;
         m.extra.auto_spin_attack = spinning;

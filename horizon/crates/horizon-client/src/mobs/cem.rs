@@ -2476,6 +2476,38 @@ mod tests {
 
     #[test]
     #[ignore]
+    fn real_player_pack_walk_renders() {
+        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
+        let root = PathBuf::from(root);
+        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
+        let jem: Value = parse_jem(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
+        let mut model = humanoid();
+        let (cem, _) = build(&root, &dir, &jem, &mut model, "player");
+        for (name, forward, strafe) in [("walk_forward", 1.0, 0.0), ("walk_left", 0.0, 1.0)] {
+            begin_frame(Frame { time: 20.0 * 0.05, frame_time: 0.05, frame_counter: 20.0, ..Frame::START });
+            let mut inputs = Inputs::new(21);
+            inputs.set(Param::Age, 10.0);
+            inputs.set(Param::LimbSwing, 4.0);
+            inputs.set(Param::LimbSpeed, 0.6);
+            inputs.set(Param::MoveForward, forward);
+            inputs.set(Param::MoveStrafing, strafe);
+            inputs.flag(Param::IsOnGround, true);
+            inputs.flag(Param::IsAlive, true);
+            let mut poses = Poses::new(&model);
+            cem.animate(&inputs, &mut poses);
+            let mut verts = Vec::new();
+            crate::mobs::render::draw(&model, glam::Mat4::IDENTITY, &poses, [0.0, 0.0, 1.0, 1.0], 0xFFFF_FFFF, 0, 0, &mut verts);
+            let mut text = String::new();
+            for q in verts.chunks(4).filter(|q| q.len() == 4) {
+                let v: Vec<String> = q.iter().map(|v| format!("{:.4},{:.4},{:.4}", v.pos[0], v.pos[1], v.pos[2])).collect();
+                text.push_str(&format!("Q {}\n", v.join(" ")));
+            }
+            std::fs::write(format!("/tmp/cmp/{name}.txt"), text).unwrap();
+        }
+    }
+
+    #[test]
+    #[ignore]
     fn real_player_pack_contexts() {
         let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
         let root = PathBuf::from(root);
