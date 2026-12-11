@@ -27,3 +27,23 @@ Thumbs.db
 target/
 horizon/target/
 Pojarush/src/starling/jniLibs/
+
+# Private game/profiling artifacts (tools/check_public_tree.py): Mojang-derived
+# Java sources, compiled classes and recovered game jars must stay out of Git.
+Pojarush/src/main/assets/horizon/
+Pojarush/src/starling/java/
+horizon/mods/horizon/src/bench/java/
+horizon/mods/horizon/src/neoforge-bench/java/
+horizon/mods/horizon/src/neoforge-oracle/java/
+horizon/mods/horizon/src/test/
+horizon/tests/java/
+horizon/tools/JfrSummary.java
+horizon-starling/mods/horizon/src/bench/java/
+horizon-starling/mods/horizon/src/neoforge-bench/java/
+horizon-starling/mods/horizon/src/neoforge-oracle/java/
+horizon-starling/mods/horizon/src/test/
+horizon-starling/tests/java/
+horizon-starling/tools/JfrSummary.java
+horizon-starling/tools/fixtures/paper-trace-plugin/PaperTrace.java
+horizon-starling/tools/refactors/api-pr3/JsonNbtOracle.java
+horizon-starling/packaging/android/java/
