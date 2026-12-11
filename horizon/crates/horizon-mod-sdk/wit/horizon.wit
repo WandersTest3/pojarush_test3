@@ -1009,9 +1009,8 @@ interface render {
         /// Sharpening once the picture has the screen's size: 0 (off) to 1.
         sharpness: f32,
         /// Pictures shown per drawn frame: 0 picks them from the frame time
-        /// and the display's refresh rate, 1 is off, 2 to 4 that many. The
-        /// pictures between two drawn frames move the camera between them;
-        /// VSync stays on while it is not 1.
+        /// and the display's refresh rate, 1 is off, 2 to 6 that many. The
+        /// pictures between two drawn frames move the camera between them.
         frame-generation: u32,
     }
     /// Draws the world smaller and rebuilds it at the screen's size, sharpens

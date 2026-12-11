@@ -17,7 +17,7 @@ use glam::{DMat4, DVec3, Mat4};
 use std::time::Duration;
 
 /// The most pictures shown per real frame.
-pub const MAX_FRAMES: u32 = 4;
+pub const MAX_FRAMES: u32 = 6;
 /// Generated frames' uniform slots: one per generated frame.
 const SLOTS: usize = (MAX_FRAMES - 1) as usize;
 /// Past this much camera travel or turn between two real frames, the two are not
@@ -31,12 +31,12 @@ pub enum Mode {
     Off,
     /// As many as keep the display busy: the frame time over the refresh time.
     Auto,
-    /// This many, 2 to 4.
+    /// This many, 2 to 6.
     Fixed(u32),
 }
 
 impl Mode {
-    /// `0` is automatic, `1` off, 2 to 4 a fixed count.
+    /// `0` is automatic, `1` off, 2 to 6 a fixed count.
     pub fn from_frames(frames: u32) -> Self {
         match frames {
             0 => Self::Auto,
@@ -591,10 +591,11 @@ mod tests {
         assert_eq!(auto_frames(3, 1.95), 3);
         assert_eq!(auto_frames(3, 1.7), 2);
         assert_eq!(auto_frames(2, 0.7), 1);
-        assert_eq!(auto_frames(4, 9.0), 4);
+        assert_eq!(auto_frames(4, 9.0), 6);
         assert_eq!(Mode::from_frames(0), Mode::Auto);
         assert_eq!(Mode::from_frames(1), Mode::Off);
-        assert_eq!(Mode::from_frames(7), Mode::Fixed(4));
+        assert_eq!(Mode::from_frames(6), Mode::Fixed(6));
+        assert_eq!(Mode::from_frames(7), Mode::Fixed(6));
     }
 
     fn test_device() -> Option<(wgpu::Device, wgpu::Queue)> {

@@ -842,7 +842,7 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `render-scale` | `u32` | The world's drawn size against the screen's, in percent: 25 to 100. |
 | `temporal` | `bool` | Rebuilds the full picture from several frames drawn a fraction of a pixel apart (true), or stretches the one frame (false). |
 | `sharpness` | `f32` | Sharpening once the picture has the screen's size: 0 (off) to 1. |
-| `frame-generation` | `u32` | Pictures shown per drawn frame: 0 picks them from the frame time and the display's refresh rate, 1 is off, 2 to 4 that many. The pictures between two drawn frames move the camera between them; VSync stays on while it is not 1. |
+| `frame-generation` | `u32` | Pictures shown per drawn frame: 0 picks them from the frame time and the display's refresh rate, 1 is off, 2 to 6 that many. The pictures between two drawn frames move the camera between them; |
 
 | Function | Signature | What it does |
 | --- | --- | --- |

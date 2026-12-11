@@ -1,6 +1,6 @@
 use horizon_mod_sdk::{
     Mod, Registration,
-    render::{self, Upscaler},
+    render::{self, Point, Shape, TextShape, Upscaler},
     storage,
     ui::{self, ButtonWidget, SliderWidget, WidgetV2 as Widget},
 };
@@ -8,81 +8,67 @@ use horizon_mod_sdk::{
 const FILE: &str = "pojarush_ggtu.txt";
 
 const ENABLE: u32 = 1;
-const PRESET: u32 = 2;
 const MODE: u32 = 3;
 const FRAMES: u32 = 4;
 const RESET: u32 = 5;
+const COUNTER: u32 = 6;
 const S_SCALE: u32 = 20;
 const S_SHARP: u32 = 21;
 const VIDEO: u32 = 0xFFFF_FF01;
 
 const SCALE_MIN: u32 = 25;
 const SCALE_MAX: u32 = 100;
-const CUSTOM: u32 = 5;
-const PRESETS: [u32; 5] = [100, 67, 59, 50, 33];
-const FRAME_CYCLE: [u32; 5] = [1, 0, 2, 3, 4];
+const FRAME_CYCLE: [u32; 7] = [1, 0, 2, 3, 4, 5, 6];
 
-const LANGS: [(&str, [&str; 17]); 3] = [
+const LANGS: [(&str, [&str; 13]); 3] = [
     ("en", [
         "PR GGTU",
-        "Preset",
         "Render scale",
         "Rebuild",
         "From several frames",
-        "Stretched",
+        "Pixelated",
         "Sharpness",
         "Frame generation",
         "Off",
         "Auto",
         "On",
         "Reset to defaults",
-        "Native",
-        "Quality",
-        "Balanced",
-        "Performance",
-        "Ultra performance",
+        "Total FPS",
+        "FPS counter",
     ]),
     ("pt_br", [
         "PR GGTU",
-        "Predefinição",
         "Escala de renderização",
         "Reconstrução",
         "De vários quadros",
-        "Esticada",
+        "Pixelado",
         "Nitidez",
         "Geração de quadros",
         "Desligada",
         "Auto",
         "Ligado",
         "Restaurar padrões",
-        "Nativa",
-        "Qualidade",
-        "Equilibrada",
-        "Desempenho",
-        "Desempenho máximo",
+        "FPS total",
+        "Contador de FPS",
     ]),
     ("pt_pt", [
         "PR GGTU",
-        "Predefinição",
         "Escala de renderização",
         "Reconstrução",
         "De vários fotogramas",
-        "Esticada",
+        "Pixelado",
         "Nitidez",
         "Geração de fotogramas",
         "Desligada",
         "Auto",
         "Ligado",
         "Repor predefinições",
-        "Nativa",
-        "Qualidade",
-        "Equilibrada",
-        "Desempenho",
-        "Desempenho máximo",
+        "FPS total",
+        "Contador de FPS",
     ]),
 ];
 
-fn strings() -> &'static [&'static str; 17] {
+fn strings() -> &'static [&'static str; 13] {
     let code = ui::language().to_lowercase();
     let find = |c: &str| LANGS.iter().find(|(l, _)| *l == c).map(|(_, s)| s);
     find(&code)
@@ -91,13 +77,6 @@ fn strings() -> &'static [&'static str; 17] {
             _ => None,
         })
         .unwrap_or(&LANGS[0].1)
-}
-
-fn custom_label() -> &'static str {
-    match ui::language().to_lowercase().as_str() {
-        "pt_br" | "pt_pt" => "Personalizada",
-        _ => "Custom",
-    }
 }
 
 fn button(id: u32, label: String) -> Widget {
@@ -111,22 +90,21 @@ fn slider(id: u32, label: String, steps: u32, position: u32) -> Widget {
 #[derive(Clone, Copy, PartialEq)]
 struct Settings {
     enabled: bool,
-    /// 0 to 4 one of `PRESETS`, `CUSTOM` the slider's `scale`.
-    preset: u32,
     scale: u32,
     temporal: bool,
     sharpness: u32,
-    /// 0 automatic, 1 off, 2 to 4.
+    /// 0 automatic, 1 off, 2 to 6.
     frames: u32,
+    counter: bool,
 }
 
 const DEFAULTS: Settings = Settings {
     enabled: true,
-    preset: 1,
-    scale: 67,
-    temporal: true,
-    sharpness: 50,
-    frames: 1,
+    scale: 50,
+    temporal: false,
+    sharpness: 100,
+    frames: 2,
+    counter: true,
 };
 
 impl Settings {
@@ -144,11 +122,11 @@ impl Settings {
             let Ok(v) = v.trim().parse::<u32>() else { continue };
             match k.trim() {
                 "enabled" => s.enabled = v != 0,
-                "preset" => s.preset = v.min(CUSTOM),
                 "scale" => s.scale = v.clamp(SCALE_MIN, SCALE_MAX),
                 "temporal" => s.temporal = v != 0,
                 "sharpness" => s.sharpness = v.min(100),
-                "frames" => s.frames = v.min(4),
+                "frames" => s.frames = v.min(6),
+                "counter" => s.counter = v != 0,
                 _ => {}
             }
         }
@@ -157,34 +135,26 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "enabled={}\npreset={}\nscale={}\ntemporal={}\nsharpness={}\nframes={}\n",
+            "enabled={}\nscale={}\ntemporal={}\nsharpness={}\nframes={}\ncounter={}\n",
             u32::from(self.enabled),
-            self.preset,
             self.scale,
             u32::from(self.temporal),
             self.sharpness,
             self.frames,
+            u32::from(self.counter),
         )
     }
 
-    /// The render scale in percent, the preset's or the slider's.
+    /// The render scale in percent.
     fn render_scale(&self) -> u32 {
-        PRESETS.get(self.preset as usize).copied().unwrap_or(self.scale)
-    }
-
-    fn preset_label(&self) -> &'static str {
-        if self.preset == CUSTOM {
-            custom_label()
-        } else {
-            strings()[12 + self.preset as usize]
-        }
+        self.scale
     }
 
     fn frames_label(&self) -> String {
         let t = strings();
         match self.frames {
-            1 => t[8].into(),
-            0 => t[9].into(),
+            1 => t[7].into(),
+            0 => t[8].into(),
             n => format!("x{n}"),
         }
     }
@@ -192,12 +162,11 @@ impl Settings {
 
 struct Ggtu {
     settings: Settings,
-    /// Whether a shader pack is on: its own anti-aliasing then replaces the rebuild.
     pack: bool,
-    /// What was last asked of the game, and the file's text last seen.
     sent: Option<Option<(u32, bool, u32, u32)>>,
     seen: String,
     wait: f32,
+    shown: Option<String>,
 }
 
 impl Ggtu {
@@ -231,9 +200,9 @@ impl Ggtu {
         match id {
             S_SCALE => {
                 let scale = s.render_scale();
-                (format!("{}: {scale}%", t[2]), SCALE_MAX - SCALE_MIN, scale - SCALE_MIN)
+                (format!("{}: {scale}%", t[1]), SCALE_MAX - SCALE_MIN, scale - SCALE_MIN)
             }
-            _ => (format!("{}: {}%", t[6], s.sharpness), 100, s.sharpness),
+            _ => (format!("{}: {}%", t[5], s.sharpness), 100, s.sharpness),
         }
     }
 
@@ -246,32 +215,55 @@ impl Ggtu {
         let t = strings();
         let s = &self.settings;
         ui::set_settings_v2(&[
-            button(ENABLE, format!("{}: {}", t[0], if s.enabled { t[10] } else { t[8] })),
-            button(PRESET, format!("{}: {}", t[1], s.preset_label())),
+            button(ENABLE, format!("{}: {}", t[0], if s.enabled { t[9] } else { t[7] })),
             self.slider_widget(S_SCALE),
-            button(MODE, format!("{}: {}", t[3], if s.temporal { t[4] } else { t[5] })),
+            button(MODE, format!("{}: {}", t[2], if s.temporal { t[3] } else { t[4] })),
             self.slider_widget(S_SHARP),
-            button(FRAMES, format!("{}: {}", t[7], s.frames_label())),
-            button(RESET, t[11].into()),
+            button(FRAMES, format!("{}: {}", t[6], s.frames_label())),
+            button(COUNTER, format!("{}: {}", t[12], if s.counter { t[9] } else { t[7] })),
+            button(RESET, t[10].into()),
         ]);
-        ui::set_resets(&[ENABLE, PRESET, S_SCALE, MODE, S_SHARP, FRAMES]);
+        ui::set_resets(&[ENABLE, S_SCALE, MODE, S_SHARP, FRAMES, COUNTER]);
     }
 
-    /// Shift + click: one setting back at its default.
     fn reset(&mut self, id: u32) {
         let s = &mut self.settings;
         match id {
             ENABLE => s.enabled = DEFAULTS.enabled,
-            PRESET | S_SCALE => {
-                s.preset = DEFAULTS.preset;
-                s.scale = DEFAULTS.scale;
-            }
+            S_SCALE => s.scale = DEFAULTS.scale,
             MODE => s.temporal = DEFAULTS.temporal,
             S_SHARP => s.sharpness = DEFAULTS.sharpness,
             FRAMES => s.frames = DEFAULTS.frames,
+            COUNTER => s.counter = DEFAULTS.counter,
             _ => return,
         }
         self.changed(true);
+    }
+
+    fn hud(&mut self) {
+        let text = (self.settings.counter && self.settings.enabled).then(|| {
+            let fps = render::frame_stats().fps;
+            let t = strings();
+            match self.settings.frames {
+                0 => format!("{}: {fps}+", t[11]),
+                n => format!("{}: {}", t[11], fps * n),
+            }
+        });
+        if text == self.shown {
+            return;
+        }
+        match &text {
+            Some(line) => render::set_hud(&[Shape::Text(TextShape {
+                text: line.clone(),
+                at: Point { x: 4.0, y: 4.0 },
+                color: 0xFFFFFF,
+                centered: false,
+                shadow: true,
+            })]),
+            None => render::set_hud(&[]),
+        }
+        render::set_hud_always(true);
+        self.shown = text;
     }
 
     fn changed(&mut self, page: bool) {
@@ -310,6 +302,7 @@ impl Mod for Ggtu {
             sent: None,
             seen: String::new(),
             wait: 0.0,
+            shown: None,
         };
         ggtu.save();
         ggtu.send();
@@ -320,6 +313,7 @@ impl Mod for Ggtu {
 
     fn frame(&mut self, seconds: f32) {
         self.reread(seconds);
+        self.hud();
     }
 
     fn ui_select(&mut self, id: u32, row: u32) {
@@ -336,7 +330,6 @@ impl Mod for Ggtu {
             S_SCALE => {
                 let scale = (SCALE_MIN + row).min(SCALE_MAX);
                 s.scale = scale;
-                s.preset = PRESETS.iter().position(|&p| p == scale).map_or(CUSTOM, |i| i as u32);
                 let (label, _, position) = self.slider_label(id);
                 ui::set_slider(id, position, &label);
                 self.save();
@@ -352,11 +345,8 @@ impl Mod for Ggtu {
                 return;
             }
             ENABLE => s.enabled = !s.enabled,
-            PRESET => {
-                s.preset = (s.preset + 1) % PRESETS.len() as u32;
-                s.scale = PRESETS[s.preset as usize];
-            }
             MODE => s.temporal = !s.temporal,
+            COUNTER => s.counter = !s.counter,
             FRAMES => {
                 let at = FRAME_CYCLE.iter().position(|&f| f == s.frames).unwrap_or(0);
                 s.frames = FRAME_CYCLE[(at + 1) % FRAME_CYCLE.len()];

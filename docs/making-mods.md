@@ -295,9 +295,9 @@ Upscaling (level 25, capability `render`): `render::set_upscaler(Some(Upscaler {
 frame_generation }))` draws the world at `render_scale` percent (25 to 100) of the screen and rebuilds it at the
 screen's size, from several frames drawn a fraction of a pixel apart (`temporal`) or stretched, then sharpens it
 (`sharpness`, 0 to 1). `frame_generation` is the number of pictures shown per drawn frame: 0 automatic (from the frame
-time and the display's refresh rate), 1 off, 2 to 4. The pictures in between move the camera from the previous drawn
+time and the display's refresh rate), 1 off, 2 to 6. The pictures in between move the camera from the previous drawn
 frame to the new one through the world's depth; the hand and the HUD stay as drawn, mobs keep their place until the
-next drawn frame, and each generated picture adds one refresh of latency. VSync stays on while it is not 1. `None`
+next drawn frame, and each generated picture adds one refresh of latency. `None`
 gives the player's Resolution Scale, FXAA, TAA and Upscaling settings back. Under a shader pack, the pack's
 anti-aliasing replaces the temporal rebuild and the sharpening.
 

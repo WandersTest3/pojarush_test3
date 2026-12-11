@@ -3672,7 +3672,7 @@ impl Renderer {
     pub fn set_sharpness(&mut self, amount: f32) {
         self.world_post.set_sharpness(&self.device, amount);
     }
-    /// Pictures shown per real frame: 0 automatic, 1 off (frame generation), 2 to 4.
+    /// Pictures shown per real frame: 0 automatic, 1 off (frame generation), 2 to 6.
     /// `refresh_hz`: the display's refresh rate, for automatic mode.
     pub fn set_frame_generation(&mut self, frames: u32, refresh_hz: f32) {
         self.frame_gen.set_mode(frame_interp::Mode::from_frames(frames));

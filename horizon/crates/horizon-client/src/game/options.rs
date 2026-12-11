@@ -328,12 +328,7 @@ impl Game<'_> {
         if let Some(r) = self.renderer.as_mut() {
             r.gamma = s.gamma;
             r.fullbright = s.extras.fullbright;
-            // Generated frames are spaced by the display: VSync stays on for them.
-            if upscaler.is_some_and(|u| u.frame_generation != 1) {
-                r.set_present_mode(true, horizon_client::graphics::PresentMode::Fifo);
-            } else {
-                r.set_present_mode(s.vsync, s.horizon.present_mode);
-            }
+            r.set_present_mode(s.vsync, s.horizon.present_mode);
             r.animated_textures = s.horizon.animated_textures;
             r.set_mipmap_levels(s.mipmap_levels.max(0) as u32);
             match upscaler {

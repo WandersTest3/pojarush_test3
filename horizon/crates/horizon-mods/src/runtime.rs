@@ -2872,7 +2872,7 @@ const MINIMAP_SIZE: (f32, f32) = (16.0, 256.0);
 const MINIMAP_SCALE: (f32, f32) = (0.5, 4.0);
 /// `set-upscaler`'s render scale in percent and its most pictures per frame.
 const UPSCALER_SCALE: (u32, u32) = (25, 100);
-const UPSCALER_FRAMES: u32 = 4;
+const UPSCALER_FRAMES: u32 = 6;
 /// `set-far-terrain`'s distance in chunks, as the LOD Distance setting's.
 const FAR_TERRAIN_DISTANCE: (u32, u32) = (64, 1024);
 

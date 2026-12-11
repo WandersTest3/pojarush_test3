@@ -692,6 +692,8 @@ pub struct PackPost {
     /// Shows colortex0 when the pack has no `final` (OQ-5).
     copy: (wgpu::RenderPipeline, wgpu::BindGroupLayout),
     uniforms: FrameUniforms,
+    screen: wgpu::TextureFormat,
+    final_target: Option<(wgpu::TextureView, [u32; 2])>,
 }
 
 /// The wgpu format of a pack format (6.7), the nearest one wgpu can render to.
@@ -881,6 +883,25 @@ fn checked<T>(device: &wgpu::Device, create: impl FnOnce() -> T) -> Result<T, St
         }
         None => value.map_err(|panic| format!("the shader compiler failed: {panic}")),
     }
+}
+
+fn final_view(device: &wgpu::Device, format: wgpu::TextureFormat, size: [u32; 2]) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("Shader pack final"),
+            size: wgpu::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&Default::default())
 }
 
 /// A full-screen helper pipeline of ours (`pack_post.wgsl`).
@@ -2714,6 +2735,8 @@ impl PackPost {
             nearest_repeat: sampler(device, wgpu::FilterMode::Nearest, wgpu::AddressMode::Repeat),
             blit,
             copy,
+            screen,
+            final_target: None,
             uniforms: {
                 let mut u = FrameUniforms::default();
                 u.atlas = world.atlas.map_or([0; 2], |a| a.1);
@@ -4210,6 +4233,13 @@ impl PackPost {
         // The world and the clears just rewrote the buffers' first levels.
         self.mips_valid = 0;
         let mut passes = std::mem::take(&mut self.passes);
+        let final_target = (size != window && passes.iter().any(|p| p.group == Group::Final))
+            .then(|| {
+                self.final_target
+                    .take()
+                    .filter(|(_, s)| *s == size)
+                    .unwrap_or_else(|| (final_view(device, self.screen, size), size))
+            });
         let mut seen = (false, false);
         let mut shown = false;
         let mut terrain_drawn = self.terrain.is_none()
@@ -4258,7 +4288,7 @@ impl PackPost {
             let final_pass = pass.group == Group::Final;
             // A pass writing buffers of a size of their own draws at that size (they share it).
             let out = match pass.writes.first() {
-                _ if final_pass => window,
+                _ if final_pass => size,
                 Some(&(_, b)) => self.targets.as_ref().map_or(size, |t| t.sizes[b]),
                 None => size,
             };
@@ -4271,7 +4301,8 @@ impl PackPost {
             };
             let mut attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = Vec::new();
             if final_pass {
-                attachments.push(attach(screen, overwrite));
+                let dst = final_target.as_ref().map_or(screen, |(v, _)| v);
+                attachments.push(attach(dst, overwrite));
                 shown = true;
             } else if pass.sink {
                 attachments.push(attach(&targets.sink, overwrite));
@@ -4317,6 +4348,31 @@ impl PackPost {
                 .as_ref()
                 .map(|t| &t[main(m, i) ^ usize::from(alt)])
         };
+        if let Some((view, _)) = &final_target {
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Shader pack final scale"),
+                layout: &self.copy.1,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&self.linear),
+                    },
+                ],
+            });
+            let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Shader pack final scale"),
+                color_attachments: &[attach(screen, overwrite)],
+                ..Default::default()
+            });
+            rp.set_pipeline(&self.copy.0);
+            rp.set_bind_group(0, &group, &[]);
+            rp.draw(0..3, 0..1);
+        }
+        self.final_target = final_target;
         if !shown {
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("Shader pack colortex0"),
