@@ -386,6 +386,9 @@ pub struct Snapshot {
     pub inventory: Arc<[(u32, String, u32)]>,
     /// The game's frame counter: fps, min, 1% low (`render.frame-stats`).
     pub frame: (u32, u32, u32),
+    /// Pictures shown per drawn frame by frame generation, 0 when off
+    /// (`render.frame-generation-pictures`).
+    pub pictures: u32,
     /// The movement and click mappings `input.mapping` answers for:
     /// (mapping, the bound key's label, held).
     pub mappings: Vec<(&'static str, String, bool)>,
@@ -3132,6 +3135,9 @@ impl render::Host for State {
                 .clamp(FAR_TERRAIN_DISTANCE.0, FAR_TERRAIN_DISTANCE.1),
             ..f
         });
+    }
+    fn frame_generation_pictures(&mut self) -> u32 {
+        self.snapshot.pictures.max(1)
     }
     fn frame_stats(&mut self) -> FrameRate {
         let (fps, min, low) = self.snapshot.frame;

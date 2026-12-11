@@ -1,6 +1,6 @@
 id = "pojarush_ggtu"
 name = "PR GGTU"
-version = "1.0.2"
+version = "1.0.3"
 description = "More FPS without losing sharpness: the world is drawn smaller and rebuilt at the screen's size from several frames (or pixelated), then sharpened. Frame generation (Auto or x2 to x6) shows pictures between the drawn frames. Inspired by NeoGGTU, written from scratch for Pojarush."
 
 authors = ["Wanders_Test3"]

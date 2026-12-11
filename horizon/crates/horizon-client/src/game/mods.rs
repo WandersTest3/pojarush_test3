@@ -598,6 +598,7 @@ impl Game<'_> {
             held: self.mod_held(),
             inventory: self.mod_inventory(),
             frame: self.frame_reading(),
+            pictures: self.renderer.as_ref().map_or(1, |r| r.frame_generation_pictures()),
             mappings,
             cps,
             font_widths: self.mods.font_widths.clone(),

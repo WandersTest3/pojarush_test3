@@ -244,10 +244,7 @@ impl Ggtu {
         let text = (self.settings.counter && self.settings.enabled).then(|| {
             let fps = render::frame_stats().fps;
             let t = strings();
-            match self.settings.frames {
-                0 => format!("{}: {fps}+", t[11]),
-                n => format!("{}: {}", t[11], fps * n),
-            }
+            format!("{}: {}", t[11], fps * render::frame_generation_pictures())
         });
         if text == self.shown {
             return;

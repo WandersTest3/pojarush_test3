@@ -842,7 +842,7 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `render-scale` | `u32` | The world's drawn size against the screen's, in percent: 25 to 100. |
 | `temporal` | `bool` | Rebuilds the full picture from several frames drawn a fraction of a pixel apart (true), or stretches the one frame (false). |
 | `sharpness` | `f32` | Sharpening once the picture has the screen's size: 0 (off) to 1. |
-| `frame-generation` | `u32` | Pictures shown per drawn frame: 0 picks them from the frame time and the display's refresh rate, 1 is off, 2 to 6 that many. The pictures between two drawn frames move the camera between them; |
+| `frame-generation` | `u32` | Pictures shown per drawn frame: 0 picks them from the frame time and the display's refresh rate, 1 is off, 2 to 6 that many. The pictures between two drawn frames move the camera between them. |
 
 | Function | Signature | What it does |
 | --- | --- | --- |
@@ -880,6 +880,7 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `set-world-shapes` | `func(shapes: list<world-shape>, on-top: list<world-shape>)` | Draws lines in the world every frame until the next call: `shapes` hidden by the blocks in front of them, `on-top` over everything. At most 8192 of each; the rest are dropped. Empty lists clear them. |
 | `hide-hitboxes` | `func(hide: bool)` | Leaves out the game's own hitboxes (F3+B) while true, for a mod that draws its own with `set-world-shapes`. |
 | `set-upscaler` | `func(upscaler: option<upscaler>)` | Draws the world smaller and rebuilds it at the screen's size, sharpens it and shows generated pictures between the drawn frames, in place of the player's Resolution Scale, FXAA, TAA and Upscaling settings, until the next call (none gives them back). Under a shader pack the pack's own anti-aliasing replaces the temporal rebuild and the sharpening: `temporal` then draws at the screen's size, and the frame generation still applies. One upscaler runs at a time: the first loaded mod's (API level 25). |
+| `frame-generation-pictures` | `func() -> u32` | How many pictures the screen shows per drawn frame right now: 1 without frame generation, at most the count asked for, and fewer when the display cannot show that many (API level 26). |
 
 ## `events`
 

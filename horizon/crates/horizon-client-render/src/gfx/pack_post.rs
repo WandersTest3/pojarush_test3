@@ -693,6 +693,7 @@ pub struct PackPost {
     copy: (wgpu::RenderPipeline, wgpu::BindGroupLayout),
     uniforms: FrameUniforms,
     screen: wgpu::TextureFormat,
+    scale: (wgpu::RenderPipeline, wgpu::BindGroupLayout),
     final_target: Option<(wgpu::TextureView, [u32; 2])>,
 }
 
@@ -2560,6 +2561,20 @@ impl PackPost {
             &[target(screen)],
             None,
         );
+        let scale = helper(
+            device,
+            "vs_uv",
+            "fs_scale",
+            &[
+                texture_entry(0, float),
+                entry(
+                    2,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                ),
+            ],
+            &[target(screen)],
+            None,
+        );
         let filterable = |b: usize| {
             formats[b].sample_type(None, Some(device.features()))
                 == Some(wgpu::TextureSampleType::Float { filterable: true })
@@ -2736,6 +2751,7 @@ impl PackPost {
             blit,
             copy,
             screen,
+            scale,
             final_target: None,
             uniforms: {
                 let mut u = FrameUniforms::default();
@@ -4351,7 +4367,7 @@ impl PackPost {
         if let Some((view, _)) = &final_target {
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("Shader pack final scale"),
-                layout: &self.copy.1,
+                layout: &self.scale.1,
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
@@ -4368,7 +4384,7 @@ impl PackPost {
                 color_attachments: &[attach(screen, overwrite)],
                 ..Default::default()
             });
-            rp.set_pipeline(&self.copy.0);
+            rp.set_pipeline(&self.scale.0);
             rp.set_bind_group(0, &group, &[]);
             rp.draw(0..3, 0..1);
         }

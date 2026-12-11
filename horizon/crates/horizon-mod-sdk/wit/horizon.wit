@@ -1022,6 +1022,10 @@ interface render {
     /// still applies. One upscaler runs at a time: the first loaded mod's
     /// (API level 25).
     set-upscaler: func(upscaler: option<upscaler>);
+    /// How many pictures the screen shows per drawn frame right now: 1 without
+    /// frame generation, at most the count asked for, and fewer when the
+    /// display cannot show that many (API level 26).
+    frame-generation-pictures: func() -> u32;
 }
 
 /// What the game calls. Only the hooks `init` asks for are ever called.

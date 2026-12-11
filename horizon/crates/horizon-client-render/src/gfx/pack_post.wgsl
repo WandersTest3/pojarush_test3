@@ -54,6 +54,11 @@ fn fs_copy(v: Full) -> @location(0) vec4<f32> {
     return textureSample(source, linear, v.uv);
 }
 
+@fragment
+fn fs_scale(v: Full) -> @location(0) vec4<f32> {
+    return textureSample(source, linear, vec2<f32>(v.uv.x, 1.0 - v.uv.y));
+}
+
 // One level of a buffer's mip chain from the level above (6.1.7): the average of the 2×2
 // texels under each destination texel, by one bilinear sample at their shared corner.
 @fragment

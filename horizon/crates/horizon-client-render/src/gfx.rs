@@ -3681,6 +3681,10 @@ impl Renderer {
         }
     }
     /// Pictures each real frame gives the display now (1 without frame generation).
+    pub fn frame_generation_pictures(&self) -> u32 {
+        if self.frame_gen.active() { self.frame_gen.frames() } else { 1 }
+    }
+
     pub fn frame_generation_frames(&self) -> u32 {
         self.frame_gen.frames()
     }
