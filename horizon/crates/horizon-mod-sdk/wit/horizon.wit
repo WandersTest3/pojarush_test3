@@ -1026,6 +1026,9 @@ interface render {
     /// frame generation, at most the count asked for, and fewer when the
     /// display cannot show that many (API level 26).
     frame-generation-pictures: func() -> u32;
+    /// Blurs the frames that frame generation makes along their motion, 0 to 1
+    /// (0: off; API level 27). The drawn frames stay sharp.
+    set-motion-blur: func(amount: f32);
 }
 
 /// What the game calls. Only the hooks `init` asks for are ever called.

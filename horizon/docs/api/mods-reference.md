@@ -881,6 +881,7 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `hide-hitboxes` | `func(hide: bool)` | Leaves out the game's own hitboxes (F3+B) while true, for a mod that draws its own with `set-world-shapes`. |
 | `set-upscaler` | `func(upscaler: option<upscaler>)` | Draws the world smaller and rebuilds it at the screen's size, sharpens it and shows generated pictures between the drawn frames, in place of the player's Resolution Scale, FXAA, TAA and Upscaling settings, until the next call (none gives them back). Under a shader pack the pack's own anti-aliasing replaces the temporal rebuild and the sharpening: `temporal` then draws at the screen's size, and the frame generation still applies. One upscaler runs at a time: the first loaded mod's (API level 25). |
 | `frame-generation-pictures` | `func() -> u32` | How many pictures the screen shows per drawn frame right now: 1 without frame generation, at most the count asked for, and fewer when the display cannot show that many (API level 26). |
+| `set-motion-blur` | `func(amount: f32)` | Blurs the frames that frame generation makes along their motion, 0 to 1 (0: off; API level 27). The drawn frames stay sharp. |
 
 ## `events`
 

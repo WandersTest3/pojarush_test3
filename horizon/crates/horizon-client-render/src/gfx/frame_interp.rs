@@ -114,16 +114,28 @@ struct Uniform {
 
 impl Uniform {
     /// The `index`th of `frames - 1` generated frames between `previous` and `current`.
-    fn new(previous: &Camera, current: &Camera, index: u32, frames: u32) -> Self {
+    fn new(previous: &Camera, current: &Camera, index: u32, frames: u32, blur: f32) -> Self {
+        let depth = |distance: f32| {
+            let c = current.projection * glam::Vec4::new(0.0, 0.0, -distance, 1.0);
+            c.z / c.w
+        };
+        let (near, far) = (depth(ARM_DISTANCE), depth(1000.0));
         let mid = previous.between(current, index as f32 / frames as f32);
         Uniform {
             to_mid: reprojection(&mid, current).as_mat4().to_cols_array_2d(),
             to_prev: reprojection(previous, current).as_mat4().to_cols_array_2d(),
-            blend: [index as f32 / frames as f32, 0.0, 0.0, 0.0],
+            blend: [
+                index as f32 / frames as f32,
+                near,
+                if near < far { 1.0 } else { -1.0 },
+                blur,
+            ],
         }
     }
 }
 
+/// Closer than this to the camera, in blocks, is the arms or a held item: kept as drawn.
+const ARM_DISTANCE: f32 = 1.0;
 /// Pixels per block of the motion texture.
 const BLOCK: u32 = 8;
 const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -162,7 +174,10 @@ pub struct FrameGen {
     /// Automatic mode's count, and the frame time it follows (its own work, without
     /// the waits for the display), smoothed.
     auto: u32,
-    work: f32,
+    smooth: f32,
+    calm: u32,
+    /// Blur along the motion of the generated frames, 0 to 1.
+    pub blur: f32,
     /// The display's refresh rate.
     pub refresh_hz: f32,
     /// The count last reported in the log, and the swapchain images it could not get.
@@ -181,7 +196,9 @@ impl FrameGen {
             kept: false,
             previous: None,
             auto: 1,
-            work: 0.0,
+            smooth: 0.0,
+            calm: 0,
+            blur: 0.0,
             refresh_hz: 60.0,
             logged: None,
             missed: 0,
@@ -226,28 +243,29 @@ impl FrameGen {
         match self.mode {
             Mode::Off => 1,
             Mode::Auto => self.auto,
-            Mode::Fixed(n) => {
-                let cap = if self.work > 0.0 {
-                    (self.work * self.refresh_hz.max(1.0) - 0.05).ceil().max(1.0) as u32
-                } else {
-                    MAX_FRAMES
-                };
-                n.clamp(1, MAX_FRAMES).min(cap)
-            }
+            Mode::Fixed(n) => n.clamp(1, MAX_FRAMES).min(self.auto),
         }
     }
 
-    /// A real frame took `interval` since the last one, of which `waiting` waited for the
-    /// display: automatic mode picks the fewest pictures that keep every refresh new.
-    pub fn note_timing(&mut self, interval: Duration, waiting: Duration) {
-        let work = interval.saturating_sub(waiting).as_secs_f32().min(0.25);
-        self.work = if self.work == 0.0 {
-            work
+    /// A real frame took `interval` since the last one while it showed `pictures`. A
+    /// frame that outlasts its pictures' refreshes is slow by its own work, so more
+    /// pictures are due; one that does not may be held to the display's pace, so the
+    /// count is lowered now and then to find out.
+    pub fn note_timing(&mut self, interval: Duration, pictures: u32) {
+        let t = interval.as_secs_f32().min(0.25);
+        self.smooth = if self.smooth == 0.0 { t } else { self.smooth + (t - self.smooth) * 0.25 };
+        let hz = self.refresh_hz.max(1.0);
+        if self.smooth > pictures as f32 / hz * 1.15 {
+            self.calm = 0;
+            self.auto = ((self.smooth * hz - 0.15).ceil().max(1.0) as u32).min(MAX_FRAMES);
         } else {
-            self.work + (work - self.work) * 0.1
-        };
-        let refresh = 1.0 / self.refresh_hz.max(1.0);
-        self.auto = auto_frames(self.auto, self.work / refresh);
+            self.calm += 1;
+            if self.calm >= 60 && pictures >= self.auto && self.auto > 1 {
+                self.calm = 0;
+                self.auto -= 1;
+                self.smooth = 0.0;
+            }
+        }
     }
 
     fn pipelines(&mut self, device: &wgpu::Device) -> Option<&Pipelines> {
@@ -357,7 +375,7 @@ impl FrameGen {
             return;
         };
         let slot = (index as usize - 1).min(SLOTS - 1);
-        let uniform = Uniform::new(&previous, camera, index, frames);
+        let uniform = Uniform::new(&previous, camera, index, frames, self.blur);
         queue.write_buffer(&p.uniforms[slot], 0, bytemuck::bytes_of(&uniform));
         let view = |v| wgpu::BindingResource::TextureView(v);
         if index == 1 {
@@ -481,18 +499,6 @@ impl FrameGen {
         }
         self.kept = false;
     }
-}
-
-/// Automatic mode: from `frames` now and the frame's work in refreshes, the next count.
-/// It rises as soon as the work outgrows the count and falls back only with a margin,
-/// so that it does not flip back and forth around a boundary.
-fn auto_frames(frames: u32, refreshes: f32) -> u32 {
-    let wanted = (refreshes - 0.05).ceil().clamp(1.0, MAX_FRAMES as f32) as u32;
-    if wanted > frames {
-        return wanted;
-    }
-    let lower = (refreshes + 0.15).ceil().clamp(1.0, MAX_FRAMES as f32) as u32;
-    lower.min(frames)
 }
 
 fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Option<Pipelines> {
@@ -710,14 +716,26 @@ mod tests {
 
     #[test]
     fn automatic_frames_follow_the_frame_time() {
-        assert_eq!(auto_frames(1, 0.9), 1);
-        assert_eq!(auto_frames(1, 1.3), 2);
-        assert_eq!(auto_frames(2, 1.9), 2);
-        assert_eq!(auto_frames(2, 2.4), 3);
-        assert_eq!(auto_frames(3, 1.95), 3);
-        assert_eq!(auto_frames(3, 1.7), 2);
-        assert_eq!(auto_frames(2, 0.7), 1);
-        assert_eq!(auto_frames(4, 9.0), 6);
+        let mut fg = FrameGen::new(wgpu::TextureFormat::Rgba8Unorm);
+        fg.refresh_hz = 120.0;
+        fg.set_mode(Mode::Auto);
+        for _ in 0..30 {
+            fg.note_timing(Duration::from_millis(33), fg.frames());
+        }
+        assert_eq!(fg.frames(), 4);
+        for _ in 0..30 {
+            fg.note_timing(Duration::from_millis(4), fg.frames());
+        }
+        assert_eq!(fg.frames(), 4);
+        for _ in 0..400 {
+            fg.note_timing(Duration::from_secs_f32(fg.frames() as f32 / 120.0), fg.frames());
+        }
+        assert_eq!(fg.frames(), 1);
+        fg.set_mode(Mode::Fixed(6));
+        for _ in 0..30 {
+            fg.note_timing(Duration::from_millis(100), fg.frames());
+        }
+        assert_eq!(fg.frames(), 6);
         assert_eq!(Mode::from_frames(0), Mode::Auto);
         assert_eq!(Mode::from_frames(1), Mode::Off);
         assert_eq!(Mode::from_frames(6), Mode::Fixed(6));

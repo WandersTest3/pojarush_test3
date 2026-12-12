@@ -4,6 +4,7 @@
 // where the newest frame does not reach, the previous one's view of the point.
 // What moves by itself (mobs, clouds, glass, particles) is found by matching blocks of
 // the newest frame in the previous one, once the camera's own move is taken out.
+// Whatever is held close to the camera (the arms) stays as the real frame drew it.
 // Pixels the hand, the HUD or a screen effect covered stay as the real frame drew them.
 struct Interp {
     // The newest real frame's clip space to the generated frame's.
@@ -52,6 +53,10 @@ fn to_uv(clip: vec4<f32>) -> vec2<f32> {
     return vec2(n.x * 0.5 + 0.5, 0.5 - n.y * 0.5);
 }
 
+fn is_near(d: f32) -> bool {
+    return (d - interp.blend.y) * interp.blend.z < 0.0;
+}
+
 fn inside(uv: vec2<f32>) -> bool {
     return all(uv == clamp(uv, vec2(0.0), vec2(1.0)));
 }
@@ -64,6 +69,9 @@ fn inside(uv: vec2<f32>) -> bool {
     if any(drawn.rgb != textureLoad(current, q, 0).rgb) {
         return drawn;
     }
+    if is_near(depth_at(in.uv)) {
+        return textureLoad(current, q, 0);
+    }
     // The point of the real frame whose move lands on this pixel: start here and
     // step by what is still missing.
     var s = in.uv;
@@ -73,12 +81,28 @@ fn inside(uv: vec2<f32>) -> bool {
     }
     let z = depth_at(s);
     if inside(s) {
+        if is_near(z) {
+            return textureSampleLevel(previous, smp, in.uv, 0.0);
+        }
         let cells = vec2<f32>(textureDimensions(motion));
         let size = vec2<f32>(textureDimensions(current));
         let m = textureSampleLevel(motion, smp, s * size / (BLOCK * cells), 0.0).xy;
         let step = (m * f32(2 * RANGE) - f32(RANGE)) * STEP / size;
         let at = clamp(s - step * (1.0 - interp.blend.x), vec2(0.0), vec2(1.0));
-        return textureSampleLevel(current, smp, at, 0.0);
+        if interp.blend.w <= 0.0 {
+            return textureSampleLevel(current, smp, at, 0.0);
+        }
+        var vel = step;
+        let back = interp.to_prev * vec4(to_ndc(s), z, 1.0);
+        if back.w > 0.0 {
+            vel += to_uv(back) - s;
+        }
+        var sum = vec4(0.0);
+        for (var k = 0; k < 5; k++) {
+            let o = (f32(k) - 2.0) * 0.25;
+            sum += textureSampleLevel(current, smp, clamp(at + vel * interp.blend.w * o, vec2(0.0), vec2(1.0)), 0.0);
+        }
+        return sum / 5.0;
     }
     let before = interp.to_prev * vec4(to_ndc(s), z, 1.0);
     let t = to_uv(before);
@@ -96,33 +120,33 @@ fn luma(c: vec3<f32>) -> f32 {
     let size = vec2<f32>(textureDimensions(current));
     let block = floor(in.clip.xy);
     let center = (block * BLOCK + BLOCK * 0.5) / size;
-    let before = interp.to_prev * vec4(to_ndc(center), depth_at(center), 1.0);
-    var base = vec2(0.0);
-    if before.w > 0.0 {
-        base = to_uv(before) - center;
-    }
     var now: array<f32, 16>;
+    var back: array<vec2<f32>, 16>;
     for (var k = 0; k < 16; k++) {
         let o = vec2(f32(k % 4) * 2.0 - 3.0, f32(k / 4) * 2.0 - 3.0);
-        now[k] = luma(textureSampleLevel(current, smp, center + o / size, 0.0).rgb);
+        let at = center + o / size;
+        now[k] = luma(textureSampleLevel(current, smp, at, 0.0).rgb);
+        let before = interp.to_prev * vec4(to_ndc(at), depth_at(at), 1.0);
+        back[k] = at;
+        if before.w > 0.0 {
+            back[k] = to_uv(before);
+        }
     }
     var cost0 = 0.0;
     for (var k = 0; k < 16; k++) {
-        let o = vec2(f32(k % 4) * 2.0 - 3.0, f32(k / 4) * 2.0 - 3.0);
-        cost0 += abs(now[k] - luma(textureSampleLevel(previous, smp, center + base + o / size, 0.0).rgb));
+        cost0 += abs(now[k] - luma(textureSampleLevel(previous, smp, back[k], 0.0).rgb));
     }
-    var best = cost0 * 0.7 - 0.08;
+    var best = cost0 * 0.5 - 0.12;
     var found = vec2(0, 0);
     for (var dy = -RANGE; dy <= RANGE; dy++) {
         for (var dx = -RANGE; dx <= RANGE; dx++) {
             if dx == 0 && dy == 0 {
                 continue;
             }
-            let shift = vec2(f32(dx), f32(dy)) * STEP;
+            let shift = vec2(f32(dx), f32(dy)) * STEP / size;
             var cost = 0.0;
             for (var k = 0; k < 16; k++) {
-                let o = vec2(f32(k % 4) * 2.0 - 3.0, f32(k / 4) * 2.0 - 3.0) + shift;
-                cost += abs(now[k] - luma(textureSampleLevel(previous, smp, center + base + o / size, 0.0).rgb));
+                cost += abs(now[k] - luma(textureSampleLevel(previous, smp, back[k] + shift, 0.0).rgb));
             }
             if cost < best {
                 best = cost;

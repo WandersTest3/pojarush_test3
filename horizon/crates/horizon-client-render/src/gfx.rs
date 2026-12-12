@@ -3680,6 +3680,10 @@ impl Renderer {
             self.frame_gen.refresh_hz = refresh_hz;
         }
     }
+    /// Blur along the motion of the generated frames, 0 to 1.
+    pub fn set_motion_blur(&mut self, amount: f32) {
+        self.frame_gen.blur = amount.clamp(0.0, 1.0);
+    }
     /// Pictures each real frame gives the display now (1 without frame generation).
     pub fn frame_generation_pictures(&self) -> u32 {
         if self.frame_gen.active() { self.frame_gen.frames() } else { 1 }
@@ -6018,10 +6022,8 @@ impl Renderer {
         // own image of the swapchain, which with VSync is what spaces them out.
         let mut fg_submissions = 0;
         if generating {
-            let mut waited = self.last_wait;
             if fg_generated > 0 && surface_frame_presented {
                 for index in 2..=fg_generated + 1 {
-                    let acquire = Instant::now();
                     let Some(surface) = &self.surface else { break };
                     let image = match surface.get_current_texture() {
                         wgpu::CurrentSurfaceTexture::Success(f)
@@ -6031,7 +6033,6 @@ impl Renderer {
                             break;
                         }
                     };
-                    waited += acquire.elapsed();
                     let target = surface_view(&image.texture);
                     let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                         label: Some("Frame generation"),
@@ -6063,7 +6064,7 @@ impl Renderer {
             }
             self.frame_gen.note_generated(fg_generated);
             if let Some(last) = self.frame_gen_last {
-                self.frame_gen.note_timing(frame_started - last, waited);
+                self.frame_gen.note_timing(frame_started - last, fg_generated + 1);
             }
             self.frame_gen_last = Some(frame_started);
             self.frame_gen.end_frame(Some(fg_camera));

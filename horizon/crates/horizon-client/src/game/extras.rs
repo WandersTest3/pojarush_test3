@@ -28,6 +28,7 @@ pub(super) struct ExtrasState {
     reconnect: Tracker,
     /// The mod upscaler the renderer was last set up with (`render.set-upscaler`).
     pub(super) upscaler: Option<super::mod_input::ModUpscaler>,
+    pub(super) motion_blur: f32,
 }
 /// CPU time the minimap's tiles may take per frame.
 const MINIMAP_BUDGET: Duration = Duration::from_micros(300);
@@ -67,8 +68,10 @@ impl Game<'_> {
         self.native_frame(elapsed);
         self.wasm_frame(elapsed);
         let upscaler = self.mod_upscaler();
-        if upscaler != self.extras.upscaler {
+        let blur = self.mod_motion_blur();
+        if upscaler != self.extras.upscaler || blur != self.extras.motion_blur {
             self.extras.upscaler = upscaler;
+            self.extras.motion_blur = blur;
             self.apply_ui_settings();
         }
     }

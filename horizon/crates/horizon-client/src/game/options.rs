@@ -323,6 +323,7 @@ impl Game<'_> {
     /// Settings that Horizon applies beyond render distance, volume and GUI scale.
     pub(super) fn apply_ui_settings(&mut self) {
         let upscaler = self.extras.upscaler;
+        let blur = self.extras.motion_blur;
         let refresh_hz = self.refresh_hz();
         let s = &self.settings;
         if let Some(r) = self.renderer.as_mut() {
@@ -341,6 +342,7 @@ impl Game<'_> {
                     }
                     r.set_sharpness(u.sharpness);
                     r.set_frame_generation(u.frame_generation, refresh_hz);
+                    r.set_motion_blur(blur);
                 }
                 None => {
                     r.set_world_post(

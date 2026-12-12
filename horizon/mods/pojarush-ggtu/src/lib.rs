@@ -14,13 +14,14 @@ const RESET: u32 = 5;
 const COUNTER: u32 = 6;
 const S_SCALE: u32 = 20;
 const S_SHARP: u32 = 21;
+const S_BLUR: u32 = 22;
 const VIDEO: u32 = 0xFFFF_FF01;
 
 const SCALE_MIN: u32 = 25;
 const SCALE_MAX: u32 = 100;
 const FRAME_CYCLE: [u32; 7] = [1, 0, 2, 3, 4, 5, 6];
 
-const LANGS: [(&str, [&str; 13]); 3] = [
+const LANGS: [(&str, [&str; 14]); 3] = [
     ("en", [
         "PR GGTU",
         "Render scale",
@@ -35,6 +36,7 @@ const LANGS: [(&str, [&str; 13]); 3] = [
         "Reset to defaults",
         "Total FPS",
         "FPS counter",
+        "Motion blur",
     ]),
     ("pt_br", [
         "PR GGTU",
@@ -50,6 +52,7 @@ const LANGS: [(&str, [&str; 13]); 3] = [
         "Restaurar padrões",
         "FPS total",
         "Contador de FPS",
+        "Desfoque de movimento",
     ]),
     ("pt_pt", [
         "PR GGTU",
@@ -65,10 +68,11 @@ const LANGS: [(&str, [&str; 13]); 3] = [
         "Repor predefinições",
         "FPS total",
         "Contador de FPS",
+        "Desfocagem de movimento",
     ]),
 ];
 
-fn strings() -> &'static [&'static str; 13] {
+fn strings() -> &'static [&'static str; 14] {
     let code = ui::language().to_lowercase();
     let find = |c: &str| LANGS.iter().find(|(l, _)| *l == c).map(|(_, s)| s);
     find(&code)
@@ -96,6 +100,7 @@ struct Settings {
     /// 0 automatic, 1 off, 2 to 6.
     frames: u32,
     counter: bool,
+    blur: u32,
 }
 
 const DEFAULTS: Settings = Settings {
@@ -105,6 +110,7 @@ const DEFAULTS: Settings = Settings {
     sharpness: 100,
     frames: 2,
     counter: true,
+    blur: 0,
 };
 
 impl Settings {
@@ -127,6 +133,7 @@ impl Settings {
                 "sharpness" => s.sharpness = v.min(100),
                 "frames" => s.frames = v.min(6),
                 "counter" => s.counter = v != 0,
+                "blur" => s.blur = v.min(100),
                 _ => {}
             }
         }
@@ -135,13 +142,14 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "enabled={}\nscale={}\ntemporal={}\nsharpness={}\nframes={}\ncounter={}\n",
+            "enabled={}\nscale={}\ntemporal={}\nsharpness={}\nframes={}\ncounter={}\nblur={}\n",
             u32::from(self.enabled),
             self.scale,
             u32::from(self.temporal),
             self.sharpness,
             self.frames,
             u32::from(self.counter),
+            self.blur,
         )
     }
 
@@ -163,7 +171,7 @@ impl Settings {
 struct Ggtu {
     settings: Settings,
     pack: bool,
-    sent: Option<Option<(u32, bool, u32, u32)>>,
+    sent: Option<Option<(u32, bool, u32, u32, u32)>>,
     seen: String,
     wait: f32,
     shown: Option<String>,
@@ -174,13 +182,14 @@ impl Ggtu {
         let s = &self.settings;
         let wanted = s.enabled.then(|| {
             let temporal = s.temporal && !self.pack;
-            (s.render_scale(), temporal, s.sharpness, s.frames)
+            (s.render_scale(), temporal, s.sharpness, s.frames, s.blur)
         });
         if self.sent == Some(wanted) {
             return;
         }
         self.sent = Some(wanted);
-        render::set_upscaler(wanted.map(|(scale, temporal, sharpness, frames)| Upscaler {
+        render::set_motion_blur(wanted.map_or(0.0, |w| w.4 as f32 / 100.0));
+        render::set_upscaler(wanted.map(|(scale, temporal, sharpness, frames, _)| Upscaler {
             render_scale: scale,
             temporal,
             sharpness: sharpness as f32 / 100.0,
@@ -202,6 +211,8 @@ impl Ggtu {
                 let scale = s.render_scale();
                 (format!("{}: {scale}%", t[1]), SCALE_MAX - SCALE_MIN, scale - SCALE_MIN)
             }
+            S_BLUR if s.blur == 0 => (format!("{}: {}", t[13], t[7]), 100, 0),
+            S_BLUR => (format!("{}: {}%", t[13], s.blur), 100, s.blur),
             _ => (format!("{}: {}%", t[5], s.sharpness), 100, s.sharpness),
         }
     }
@@ -220,10 +231,11 @@ impl Ggtu {
             button(MODE, format!("{}: {}", t[2], if s.temporal { t[3] } else { t[4] })),
             self.slider_widget(S_SHARP),
             button(FRAMES, format!("{}: {}", t[6], s.frames_label())),
+            self.slider_widget(S_BLUR),
             button(COUNTER, format!("{}: {}", t[12], if s.counter { t[9] } else { t[7] })),
             button(RESET, t[10].into()),
         ]);
-        ui::set_resets(&[ENABLE, S_SCALE, MODE, S_SHARP, FRAMES, COUNTER]);
+        ui::set_resets(&[ENABLE, S_SCALE, MODE, S_SHARP, FRAMES, S_BLUR, COUNTER]);
     }
 
     fn reset(&mut self, id: u32) {
@@ -235,6 +247,7 @@ impl Ggtu {
             S_SHARP => s.sharpness = DEFAULTS.sharpness,
             FRAMES => s.frames = DEFAULTS.frames,
             COUNTER => s.counter = DEFAULTS.counter,
+            S_BLUR => s.blur = DEFAULTS.blur,
             _ => return,
         }
         self.changed(true);
@@ -332,6 +345,13 @@ impl Mod for Ggtu {
                 self.save();
                 self.send();
                 self.page();
+                return;
+            }
+            S_BLUR => {
+                s.blur = row.min(100);
+                let (label, _, position) = self.slider_label(id);
+                ui::set_slider(id, position, &label);
+                self.changed(false);
                 return;
             }
             S_SHARP => {
