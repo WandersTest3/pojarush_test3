@@ -727,6 +727,17 @@ impl HudAtlas {
             images.extend(more);
             animated.extend(more_animated);
         }
+        if full {
+            for (name, bytes) in horizon_voice_chat::textures::ALL {
+                let name = format!("voice_chat:gui/{name}");
+                if images.iter().any(|i| i.0 == name) {
+                    continue;
+                }
+                if let Ok((w, h, pixels)) = decode_bytes(bytes) {
+                    images.push((name, w, h, pixels));
+                }
+            }
+        }
         // The title screen's "JAVA EDITION" banner reads "RUST EDITION".
         if let Some(edition) = images
             .iter_mut()

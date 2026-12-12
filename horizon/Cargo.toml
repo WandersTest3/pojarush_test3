@@ -26,6 +26,7 @@ members = [
     "crates/horizon-friends",
     "crates/horizon-relay",
     "crates/horizon-mods",
+    "crates/horizon-voice-chat",
     "crates/pojarush-wasm-mods",
     "crates/cargo-horizon-mod",
     "crates/horizon-port-pack",

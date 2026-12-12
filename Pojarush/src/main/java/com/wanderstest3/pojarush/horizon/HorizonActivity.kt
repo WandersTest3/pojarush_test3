@@ -45,6 +45,20 @@ class HorizonActivity : GameActivity() {
 
     private var imeHeight = 0
 
+    private val micHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val micFlag by lazy { File(intent.getStringExtra(EXTRA_HOME).orEmpty(), "voice-chat-mic") }
+    private val micPoll = object : Runnable {
+        override fun run() {
+            if (micFlag.exists()) {
+                micFlag.delete()
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 8)
+                }
+            }
+            micHandler.postDelayed(this, 2000)
+        }
+    }
+
     var fieldBottom = 1f
         set(v) {
             if (field != v) {
@@ -124,6 +138,7 @@ class HorizonActivity : GameActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         super.onCreate(savedInstanceState)
+        micHandler.postDelayed(micPoll, 2000)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById<View>(android.R.id.content)) { _, insets ->
             imeHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             updateShift()
@@ -301,6 +316,7 @@ class HorizonActivity : GameActivity() {
     }
 
     override fun onDestroy() {
+        micHandler.removeCallbacks(micPoll)
         KeepAliveService.stop(this, GameKeepAliveService::class.java)
         music.release()
         super.onDestroy()

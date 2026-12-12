@@ -110,6 +110,7 @@ mod fishing;
 mod fov;
 mod frames;
 mod friends;
+mod voice_chat;
 mod functions;
 mod game_mode;
 mod gamemode_switcher;
@@ -691,6 +692,8 @@ enum Screen {
     /// WinScreen: the end poem and the credits (game/win.rs).
     Win,
     Mod,
+    /// The Voice Chat menu (game/voice_chat.rs).
+    Voice,
 }
 struct Mining {
     pos: [i32; 3],
@@ -2208,6 +2211,7 @@ struct Game<'a> {
     serving: Option<integrated::Serving>,
     /// The open world is shared behind an invite code (game/friends.rs).
     friends: Option<friends::Sharing>,
+    voice_chat: voice_chat::VoiceChat,
     world_options: Option<lan_screen::WorldOptions>,
     /// Chat Settings opened from RestrictionsScreen: Done returns to World Options.
     options_to_world_options: bool,
@@ -6529,6 +6533,7 @@ impl Game<'_> {
                     | Screen::DialogWarning
                     | Screen::CommandBlock
                     | Screen::Mod
+                    | Screen::Voice
             ) || self.book.is_some()
                 || self.win_screen_pauses())
     }
@@ -7136,6 +7141,7 @@ impl Game<'_> {
             Screen::Advancements => self.draw_advancements(&mut batch),
             Screen::WorldOptions => self.draw_world_options(&mut batch),
             Screen::Friends => self.draw_friends_screen(&mut batch),
+            Screen::Voice => self.draw_voice_screen(&mut batch),
             Screen::ServerLinks => self.draw_server_links(&mut batch),
             Screen::ConfirmLink => self.draw_confirm_link(&mut batch),
             Screen::DialogWarning => self.draw_dialog_warning(&mut batch),
@@ -13589,6 +13595,7 @@ impl Game<'_> {
                 Screen::Advancements => self.close_advancements(),
                 Screen::WorldOptions => self.world_options_escape(),
                 Screen::CommandBlock => self.close_command_block(),
+                Screen::Voice => self.close_voice_menu(),
                 Screen::Chat => self.close_chat(),
                 Screen::Win => self.close_win_screen()?,
                 Screen::Mod => self.close_mod_screen(true),
@@ -14324,6 +14331,9 @@ impl ApplicationHandler for Game<'_> {
                         if self.screen == Screen::Mod {
                             self.mod_screen_drag();
                         }
+                        if self.screen == Screen::Voice {
+                            self.voice_screen_drag();
+                        }
                         if self.screen == Screen::WorldOptions {
                             self.world_options_drag();
                         }
@@ -14416,6 +14426,9 @@ impl ApplicationHandler for Game<'_> {
                     }
                     if self.screen == Screen::CommandBlock && d != 0.0 {
                         self.command_block_scroll(d);
+                    }
+                    if self.screen == Screen::Voice && d != 0.0 {
+                        self.voice_screen_scroll(d);
                     }
                     if self.screen == Screen::Options && d != 0.0 {
                         self.options_scroll(d)?;
@@ -14669,6 +14682,12 @@ impl ApplicationHandler for Game<'_> {
                         Screen::Friends if pressed && button == MouseButton::Left => {
                             self.friends_screen_click()
                         }
+                        Screen::Voice if pressed && button == MouseButton::Left => {
+                            self.voice_screen_click()
+                        }
+                        Screen::Voice if button == MouseButton::Left => {
+                            self.voice_screen_release()
+                        }
                         Screen::CommandBlock if pressed && button == MouseButton::Left => {
                             self.command_block_click()
                         }
@@ -14831,6 +14850,9 @@ impl ApplicationHandler for Game<'_> {
                 }
                 WindowEvent::KeyboardInput { event, .. } if self.screen == Screen::CommandBlock => {
                     self.command_block_key(&event)
+                }
+                WindowEvent::KeyboardInput { event, .. } if self.screen == Screen::Voice => {
+                    self.voice_screen_key(&event)
                 }
                 // Options consumes presses; releases still reach the bound
                 // gameplay mapping below, including sneak/sprint toggles.
@@ -15647,6 +15669,7 @@ impl<'a> Game<'a> {
             options_to_world_options: false,
             command_block_screen: None,
             friends: None,
+            voice_chat: Default::default(),
             debug_keys: Default::default(),
             debug_charts: Default::default(),
             show_hitboxes: false,

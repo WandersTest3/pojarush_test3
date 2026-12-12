@@ -31,6 +31,8 @@ horizon-anticheat = { path = "../horizon-anticheat" }
 horizon-shaders = { path = "../horizon-shaders" }
 horizon-shader-api = { path = "../horizon-shader-api" }
 horizon-friends = { path = "../horizon-friends" }
+# Voice Chat (a Simple Voice Chat client by JKearnsl, MIT; see crates/horizon-voice-chat/LICENSE).
+horizon-voice-chat = { path = "../horizon-voice-chat", default-features = false }
 horizon-mods = { path = "../horizon-mods", default-features = false, features = ["index"] }
 pojarush-wasm-mods = { path = "../pojarush-wasm-mods", optional = true }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "gles", "wgsl", "naga-ir"] }

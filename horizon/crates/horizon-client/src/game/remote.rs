@@ -2167,6 +2167,7 @@ impl Game<'_> {
             // ClientCommonPacketListenerImpl.handlePing runs on the game
             // thread, after all preceding packets (especially teleports).
             C::Ping(p) => self.send(S::Pong(p)),
+            C::CustomPayload(p) => self.voice_chat_payload(&p.channel, &p.data),
             // PingDebugMonitor.onPongReceived.
             C::PongResponse(p) => {
                 let delay = self.debug_millis() - p.time;
@@ -7992,6 +7993,13 @@ impl Remote {
             .iter()
             .find(|(_, u)| **u == uuid)
             .map(|(id, _)| *id as u32)
+    }
+    pub(super) fn is_joined(&self) -> bool {
+        self.joined
+    }
+    /// The players in the level: entity id and profile UUID.
+    pub(super) fn level_player_ids(&self) -> impl Iterator<Item = (i32, u128)> + '_ {
+        self.level_players.iter().map(|(id, uuid)| (*id, *uuid))
     }
     /// The kind and last sent position of a tracked server entity.
     pub(super) fn tracked(&self, id: i32) -> Option<(&str, [f64; 3])> {

@@ -37,6 +37,18 @@ fn resolve_with(
     addresses(host, port)
 }
 
+/// Where the game connects for `host` and `port`: the SRV target on the default port, else the same.
+pub fn server_redirect(host: &str, port: u16) -> (String, u16) {
+    if port == 25565
+        && host.parse::<IpAddr>().is_err()
+        && host != "localhost"
+        && let Some(found) = srv_redirect(&format!("_minecraft._tcp.{}.", host.trim_end_matches('.')))
+    {
+        return found;
+    }
+    (host.to_owned(), port)
+}
+
 fn srv_redirect(name: &str) -> Option<(String, u16)> {
     dns::query_srv(name, &dns::system_name_servers(), dns::SERVER_TIMEOUT)
 }

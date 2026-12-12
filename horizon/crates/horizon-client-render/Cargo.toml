@@ -22,6 +22,7 @@ horizon-shaders = { path = "../horizon-shaders" }
 horizon-telemetry = { path = "../horizon-telemetry", default-features = false, features = ["live"] }
 horizon-theme = { path = "../horizon-theme" }
 horizon-threads = { path = "../horizon-threads" }
+horizon-voice-chat = { path = "../horizon-voice-chat", default-features = false }
 horizon-world = { path = "../horizon-world" }
 ab_glyph = "0.2.32"
 base64 = "0.22"

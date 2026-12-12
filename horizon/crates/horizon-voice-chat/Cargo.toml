@@ -1,0 +1,17 @@
+[package]
+name = "horizon-voice-chat"
+version = "1.0.3"
+edition.workspace = true
+license = "MIT"
+publish = false
+description = "Voice Chat client engine (Simple Voice Chat protocol) by JKearnsl, built into Pojarush"
+
+[dependencies]
+aes-gcm = "0.10"
+cpal = { version = "0.16", optional = true }
+opus-rs = { path = "opus-rs" }
+
+
+[features]
+default = ["sound-card"]
+sound-card = ["dep:cpal"]
