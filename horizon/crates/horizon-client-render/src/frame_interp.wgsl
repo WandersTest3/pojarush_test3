@@ -21,9 +21,8 @@ struct Interp {
 @group(0) @binding(5) var<uniform> interp: Interp;
 @group(0) @binding(6) var motion: texture_2d<f32>;
 
-const BLOCK: f32 = 8.0;
-const RANGE: i32 = 6;
-const STEP: f32 = 2.0;
+const BLOCK: f32 = 16.0;
+const STILL: f32 = 0.4;
 
 struct InterpOut {
     @builtin(position) clip: vec4<f32>,
@@ -53,6 +52,10 @@ fn to_uv(clip: vec4<f32>) -> vec2<f32> {
     return vec2(n.x * 0.5 + 0.5, 0.5 - n.y * 0.5);
 }
 
+fn size_of_screen() -> vec2<f32> {
+    return vec2<f32>(textureDimensions(current));
+}
+
 fn is_near(d: f32) -> bool {
     return (d - interp.blend.y) * interp.blend.z < 0.0;
 }
@@ -75,11 +78,15 @@ fn inside(uv: vec2<f32>) -> bool {
     // The point of the real frame whose move lands on this pixel: start here and
     // step by what is still missing.
     var s = in.uv;
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 3; i++) {
         let moved = to_uv(interp.to_mid * vec4(to_ndc(s), depth_at(s), 1.0));
         s += in.uv - moved;
     }
     let z = depth_at(s);
+    let residual = to_uv(interp.to_mid * vec4(to_ndc(s), z, 1.0)) - in.uv;
+    if any(abs(residual) * size_of_screen() > vec2(2.0)) {
+        return textureSampleLevel(current, smp, in.uv, 0.0);
+    }
     if inside(s) {
         if is_near(z) {
             return textureSampleLevel(previous, smp, in.uv, 0.0);
@@ -87,7 +94,7 @@ fn inside(uv: vec2<f32>) -> bool {
         let cells = vec2<f32>(textureDimensions(motion));
         let size = vec2<f32>(textureDimensions(current));
         let m = textureSampleLevel(motion, smp, s * size / (BLOCK * cells), 0.0).xy;
-        let step = (m * f32(2 * RANGE) - f32(RANGE)) * STEP / size;
+        let step = (m * 20.0 - 10.0) * 2.0 / size;
         let at = clamp(s - step * (1.0 - interp.blend.x), vec2(0.0), vec2(1.0));
         if interp.blend.w <= 0.0 {
             return textureSampleLevel(current, smp, at, 0.0);
@@ -122,8 +129,9 @@ fn luma(c: vec3<f32>) -> f32 {
     let center = (block * BLOCK + BLOCK * 0.5) / size;
     var now: array<f32, 16>;
     var back: array<vec2<f32>, 16>;
+    var cost0 = 0.0;
     for (var k = 0; k < 16; k++) {
-        let o = vec2(f32(k % 4) * 2.0 - 3.0, f32(k / 4) * 2.0 - 3.0);
+        let o = vec2(f32(k % 4) * 4.0 - 6.0, f32(k / 4) * 4.0 - 6.0);
         let at = center + o / size;
         now[k] = luma(textureSampleLevel(current, smp, at, 0.0).rgb);
         let before = interp.to_prev * vec4(to_ndc(at), depth_at(at), 1.0);
@@ -131,28 +139,49 @@ fn luma(c: vec3<f32>) -> f32 {
         if before.w > 0.0 {
             back[k] = to_uv(before);
         }
-    }
-    var cost0 = 0.0;
-    for (var k = 0; k < 16; k++) {
         cost0 += abs(now[k] - luma(textureSampleLevel(previous, smp, back[k], 0.0).rgb));
     }
-    var best = cost0 * 0.5 - 0.12;
     var found = vec2(0, 0);
-    for (var dy = -RANGE; dy <= RANGE; dy++) {
-        for (var dx = -RANGE; dx <= RANGE; dx++) {
-            if dx == 0 && dy == 0 {
-                continue;
-            }
-            let shift = vec2(f32(dx), f32(dy)) * STEP / size;
-            var cost = 0.0;
-            for (var k = 0; k < 16; k++) {
-                cost += abs(now[k] - luma(textureSampleLevel(previous, smp, back[k] + shift, 0.0).rgb));
-            }
-            if cost < best {
-                best = cost;
-                found = vec2(dx, dy);
+    if cost0 > STILL {
+        var best = cost0 * 0.4;
+        var coarse = vec2(0.0);
+        for (var dy = -3; dy <= 3; dy++) {
+            for (var dx = -3; dx <= 3; dx++) {
+                if dx == 0 && dy == 0 {
+                    continue;
+                }
+                let shift = vec2(f32(dx), f32(dy)) * 6.0 / size;
+                var cost = 0.0;
+                for (var k = 0; k < 16; k++) {
+                    cost += abs(now[k] - luma(textureSampleLevel(previous, smp, back[k] + shift, 0.0).rgb));
+                }
+                if cost < best {
+                    best = cost;
+                    coarse = vec2(f32(dx), f32(dy)) * 6.0;
+                    found = vec2(dx, dy) * 3;
+                }
             }
         }
+        if any(found != vec2(0, 0)) {
+            var fine = vec2(0, 0);
+            for (var dy = -1; dy <= 1; dy++) {
+                for (var dx = -1; dx <= 1; dx++) {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let shift = (coarse + vec2(f32(dx), f32(dy)) * 2.0) / size;
+                    var cost = 0.0;
+                    for (var k = 0; k < 16; k++) {
+                        cost += abs(now[k] - luma(textureSampleLevel(previous, smp, back[k] + shift, 0.0).rgb));
+                    }
+                    if cost < best {
+                        best = cost;
+                        fine = vec2(dx, dy);
+                    }
+                }
+            }
+            found += fine;
+        }
     }
-    return vec4((vec2<f32>(found) + f32(RANGE)) / f32(2 * RANGE), 0.0, 1.0);
+    return vec4((vec2<f32>(found) + 10.0) / 20.0, 0.0, 1.0);
 }

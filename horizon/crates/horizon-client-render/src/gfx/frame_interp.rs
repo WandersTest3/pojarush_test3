@@ -10,7 +10,7 @@
 //! real frame drew it. Then the real frame is shown: each real frame costs one frame of
 //! the display per generated frame in latency.
 //!
-//! What moves by itself (mobs, clouds, glass, particles) is found by matching 8-pixel
+//! What moves by itself (mobs, clouds, glass, particles) is found by matching 16-pixel
 //! blocks of this frame's world in the previous one, with the camera's move taken out
 //! (`fs_motion`), and carried along to the generated frame's time.
 
@@ -137,7 +137,7 @@ impl Uniform {
 /// Closer than this to the camera, in blocks, is the arms or a held item: kept as drawn.
 const ARM_DISTANCE: f32 = 1.0;
 /// Pixels per block of the motion texture.
-const BLOCK: u32 = 8;
+const BLOCK: u32 = 16;
 const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 struct Pipelines {

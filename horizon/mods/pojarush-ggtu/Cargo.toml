@@ -1,6 +1,6 @@
 [package]
 name = "pojarush_ggtu"
-version = "1.0.4"
+version = "1.0.5"
 edition = "2024"
 license-file = "LICENSE.txt"
 publish = false
