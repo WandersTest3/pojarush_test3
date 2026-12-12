@@ -24,7 +24,7 @@ const FRAME_CYCLE: [u32; 7] = [1, 0, 2, 3, 4, 5, 6];
 
 const LANGS: [(&str, [&str; 14]); 3] = [
     ("en", [
-        "PR GGTU",
+        "PR GGTU v1.1",
         "Render scale",
         "Rebuild",
         "From several frames",
@@ -40,7 +40,7 @@ const LANGS: [(&str, [&str; 14]); 3] = [
         "Motion blur",
     ]),
     ("pt_br", [
-        "PR GGTU",
+        "PR GGTU v1.1",
         "Escala de renderização",
         "Reconstrução",
         "De vários quadros",
@@ -56,7 +56,7 @@ const LANGS: [(&str, [&str; 14]); 3] = [
         "Desfoque de movimento",
     ]),
     ("pt_pt", [
-        "PR GGTU",
+        "PR GGTU v1.1",
         "Escala de renderização",
         "Reconstrução",
         "De vários fotogramas",
