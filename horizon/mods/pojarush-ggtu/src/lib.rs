@@ -1,6 +1,6 @@
 use horizon_mod_sdk::{
     Mod, Registration,
-    render::{self, Point, Shape, TextShape, Upscaler},
+    render::{self, Upscaler},
     storage,
     ui::{self, ButtonWidget, SliderWidget, WidgetV2 as Widget},
 };
@@ -11,7 +11,6 @@ const ENABLE: u32 = 1;
 const MODE: u32 = 3;
 const FRAMES: u32 = 4;
 const RESET: u32 = 5;
-const COUNTER: u32 = 6;
 const S_SCALE: u32 = 20;
 const S_SHARP: u32 = 21;
 const VIDEO: u32 = 0xFFFF_FF01;
@@ -20,7 +19,7 @@ const SCALE_MIN: u32 = 25;
 const SCALE_MAX: u32 = 100;
 const FRAME_CYCLE: [u32; 7] = [1, 0, 2, 3, 4, 5, 6];
 
-const LANGS: [(&str, [&str; 13]); 3] = [
+const LANGS: [(&str, [&str; 11]); 3] = [
     ("en", [
         "PR GGTU",
         "Render scale",
@@ -33,8 +32,6 @@ const LANGS: [(&str, [&str; 13]); 3] = [
         "Auto",
         "On",
         "Reset to defaults",
-        "Total FPS",
-        "FPS counter",
     ]),
     ("pt_br", [
         "PR GGTU",
@@ -48,8 +45,6 @@ const LANGS: [(&str, [&str; 13]); 3] = [
         "Auto",
         "Ligado",
         "Restaurar padrões",
-        "FPS total",
-        "Contador de FPS",
     ]),
     ("pt_pt", [
         "PR GGTU",
@@ -63,12 +58,10 @@ const LANGS: [(&str, [&str; 13]); 3] = [
         "Auto",
         "Ligado",
         "Repor predefinições",
-        "FPS total",
-        "Contador de FPS",
     ]),
 ];
 
-fn strings() -> &'static [&'static str; 13] {
+fn strings() -> &'static [&'static str; 11] {
     let code = ui::language().to_lowercase();
     let find = |c: &str| LANGS.iter().find(|(l, _)| *l == c).map(|(_, s)| s);
     find(&code)
@@ -95,7 +88,6 @@ struct Settings {
     sharpness: u32,
     /// 0 automatic, 1 off, 2 to 6.
     frames: u32,
-    counter: bool,
 }
 
 const DEFAULTS: Settings = Settings {
@@ -104,7 +96,6 @@ const DEFAULTS: Settings = Settings {
     temporal: false,
     sharpness: 100,
     frames: 2,
-    counter: true,
 };
 
 impl Settings {
@@ -126,7 +117,6 @@ impl Settings {
                 "temporal" => s.temporal = v != 0,
                 "sharpness" => s.sharpness = v.min(100),
                 "frames" => s.frames = v.min(6),
-                "counter" => s.counter = v != 0,
                 _ => {}
             }
         }
@@ -135,13 +125,12 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "enabled={}\nscale={}\ntemporal={}\nsharpness={}\nframes={}\ncounter={}\n",
+            "enabled={}\nscale={}\ntemporal={}\nsharpness={}\nframes={}\n",
             u32::from(self.enabled),
             self.scale,
             u32::from(self.temporal),
             self.sharpness,
             self.frames,
-            u32::from(self.counter),
         )
     }
 
@@ -166,7 +155,6 @@ struct Ggtu {
     sent: Option<Option<(u32, bool, u32, u32)>>,
     seen: String,
     wait: f32,
-    shown: Option<String>,
 }
 
 impl Ggtu {
@@ -220,10 +208,9 @@ impl Ggtu {
             button(MODE, format!("{}: {}", t[2], if s.temporal { t[3] } else { t[4] })),
             self.slider_widget(S_SHARP),
             button(FRAMES, format!("{}: {}", t[6], s.frames_label())),
-            button(COUNTER, format!("{}: {}", t[12], if s.counter { t[9] } else { t[7] })),
             button(RESET, t[10].into()),
         ]);
-        ui::set_resets(&[ENABLE, S_SCALE, MODE, S_SHARP, FRAMES, COUNTER]);
+        ui::set_resets(&[ENABLE, S_SCALE, MODE, S_SHARP, FRAMES]);
     }
 
     fn reset(&mut self, id: u32) {
@@ -234,33 +221,9 @@ impl Ggtu {
             MODE => s.temporal = DEFAULTS.temporal,
             S_SHARP => s.sharpness = DEFAULTS.sharpness,
             FRAMES => s.frames = DEFAULTS.frames,
-            COUNTER => s.counter = DEFAULTS.counter,
             _ => return,
         }
         self.changed(true);
-    }
-
-    fn hud(&mut self) {
-        let text = (self.settings.counter && self.settings.enabled).then(|| {
-            let fps = render::frame_stats().fps;
-            let t = strings();
-            format!("{}: {}", t[11], fps * render::frame_generation_pictures())
-        });
-        if text == self.shown {
-            return;
-        }
-        match &text {
-            Some(line) => render::set_hud(&[Shape::Text(TextShape {
-                text: line.clone(),
-                at: Point { x: 4.0, y: 4.0 },
-                color: 0xFFFFFF,
-                centered: false,
-                shadow: true,
-            })]),
-            None => render::set_hud(&[]),
-        }
-        render::set_hud_always(true);
-        self.shown = text;
     }
 
     fn changed(&mut self, page: bool) {
@@ -299,7 +262,6 @@ impl Mod for Ggtu {
             sent: None,
             seen: String::new(),
             wait: 0.0,
-            shown: None,
         };
         ggtu.save();
         ggtu.send();
@@ -310,7 +272,6 @@ impl Mod for Ggtu {
 
     fn frame(&mut self, seconds: f32) {
         self.reread(seconds);
-        self.hud();
     }
 
     fn ui_select(&mut self, id: u32, row: u32) {
@@ -343,7 +304,6 @@ impl Mod for Ggtu {
             }
             ENABLE => s.enabled = !s.enabled,
             MODE => s.temporal = !s.temporal,
-            COUNTER => s.counter = !s.counter,
             FRAMES => {
                 let at = FRAME_CYCLE.iter().position(|&f| f == s.frames).unwrap_or(0);
                 s.frames = FRAME_CYCLE[(at + 1) % FRAME_CYCLE.len()];

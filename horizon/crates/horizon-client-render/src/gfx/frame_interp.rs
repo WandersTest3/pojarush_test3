@@ -174,6 +174,7 @@ struct Pacer {
     limit: Option<(u32, Instant, f32)>,
     probe_at: Option<Instant>,
     probe_wait: Duration,
+    hold: bool,
 }
 
 impl Pacer {
@@ -189,6 +190,7 @@ impl Pacer {
             limit: None,
             probe_at: None,
             probe_wait: PROBE_FIRST,
+            hold: false,
         }
     }
 
@@ -237,6 +239,15 @@ impl Pacer {
             self.interval += (t - self.interval) * 0.25;
         }
         let most = most.max(1);
+        if self.hold {
+            self.count = most;
+            self.trial = None;
+            self.limit = None;
+            if most > 1 {
+                self.generated_at = Some(now);
+            }
+            return;
+        }
         if let Some(mut trial) = self.trial.take() {
             trial.frames += 1;
             if trial.frames > SETTLE {
@@ -420,6 +431,10 @@ impl FrameGen {
             self.mode = mode;
             self.previous = None;
             self.pacer.reset();
+        }
+        self.pacer.hold = matches!(mode, Mode::Fixed(_));
+        if let Mode::Fixed(n) = mode {
+            self.pacer.count = n.clamp(1, MAX_FRAMES);
         }
     }
 
@@ -1082,6 +1097,32 @@ mod tests {
         let frames = play(&mut p, &light, 300, MAX_FRAMES, &mut now);
         assert_eq!(p.count, 1);
         assert!(mean(&frames[100..]) < 0.0125);
+    }
+
+    #[test]
+    fn a_fixed_count_is_kept_whatever_the_pictures_cost() {
+        let mut now = Instant::now();
+        let mut p = pacer(60.0);
+        p.hold = true;
+        p.count = 3;
+        let screen = Screen {
+            hz: 60.0,
+            work: 0.055,
+            overhead: 0.004,
+            picture: 0.012,
+            held_back_seen: false,
+        };
+        let frames = play(&mut p, &screen, 600, 3, &mut now);
+        assert!(frames.iter().all(|f| f.0 == 3));
+        assert_eq!(p.count, 3);
+        p.note_interval(now, Duration::from_millis(250), 3);
+        assert_eq!(p.count, 3);
+        let quick = Screen {
+            work: 0.004,
+            ..screen
+        };
+        let frames = play(&mut p, &quick, 300, 3, &mut now);
+        assert!(frames.iter().all(|f| f.0 == 3));
     }
 
     #[test]

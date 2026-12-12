@@ -1023,11 +1023,17 @@ impl Mods {
         if let Some(why) = crate::api_level::too_new(level, function) {
             return Err(why);
         }
-        // A launcher's own mod (`horizon-mods/.builtin/`) keeps its data with the others.
+        // A launcher's own mod (in a folder named `.builtin`) keeps its data with the others:
+        // in `POJARUSH_MODS_DIR` when the launcher says where, else beside that folder.
         let folder = path.parent().unwrap_or(Path::new("."));
-        let folder = match folder.file_name() {
-            Some(n) if n == ".builtin" => folder.parent().unwrap_or(folder),
-            _ => folder,
+        let folder: PathBuf = match folder.file_name() {
+            Some(n) if n == ".builtin" => std::env::var_os("POJARUSH_MODS_DIR")
+                .filter(|v| !v.is_empty())
+                .map_or_else(
+                    || folder.parent().unwrap_or(folder).to_path_buf(),
+                    PathBuf::from,
+                ),
+            _ => folder.to_path_buf(),
         };
         let data_dir = folder.join(crate::manifest::STORAGE_DIR).join(&m.id);
         let state = State {
@@ -1847,8 +1853,20 @@ impl Mods {
     }
     /// Each running mod's HUD: (scale, shapes, drawn over everything).
     pub fn hud_layers_always(&self) -> impl Iterator<Item = (f32, &[Shape], bool)> {
+        self.hud_layers_without(&[])
+    }
+    /// [`Mods::hud_layers_always`] without the mods whose id is in `hidden`.
+    pub fn hud_layers_without<'a>(
+        &'a self,
+        hidden: &'a [&str],
+    ) -> impl Iterator<Item = (f32, &'a [Shape], bool)> + 'a {
         self.entries
             .iter()
+            .filter(move |e| {
+                e.manifest
+                    .as_ref()
+                    .is_none_or(|m| !hidden.contains(&m.id.as_str()))
+            })
             .filter_map(|e| e.run.as_ref())
             .map(|r| {
                 let d = r.store.data();

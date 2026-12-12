@@ -103,6 +103,8 @@ class HorizonActivity : GameActivity() {
             }
             hz?.takeIf { it >= 20f }?.let { Os.setenv("POJARUSH_REFRESH_RATE", it.toString(), true) }
         }
+        Os.setenv("POJARUSH_BUILTIN_MODS", HorizonManager.builtinModsDir.absolutePath, true)
+        Os.setenv("POJARUSH_MODS_DIR", HorizonManager.modsDir.absolutePath, true)
         File(home, "exit-code").delete()
         if (com.wanderstest3.pojarush.BuildConfig.STARLING) {
             runCatching { Os.setenv("STARLING_APK", packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString(), true) }

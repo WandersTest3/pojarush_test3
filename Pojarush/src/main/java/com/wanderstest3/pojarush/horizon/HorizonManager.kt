@@ -679,7 +679,8 @@ object HorizonManager {
         }
     }.getOrNull()
 
-    val builtinModsDir: File get() = File(modsDir, ".builtin")
+    val builtinModsDir: File get() = File(privateRoot, ".builtin")
+    private val publicBuiltinModsDir: File get() = File(modsDir, ".builtin")
 
     fun installBundledMods(context: Context) {
         runCatching {
@@ -687,6 +688,7 @@ object HorizonManager {
             val bundled = names.associateWith { name -> context.assets.open("pojarush-mods/$name").use { it.readBytes() } }
             val ids = bundled.mapNotNull { (name, bytes) -> modId(bytes)?.let { it to name } }.toMap()
             builtinModsDir.mkdirs()
+            runCatching { publicBuiltinModsDir.deleteRecursively() }
             modsDir.listFiles { f -> f.isFile && f.extension.equals("hmod", true) }.orEmpty().forEach { f ->
                 val id = runCatching { modId(f.readBytes()) }.getOrNull()
                 if (id != null && id in ids) runCatching { f.delete() }

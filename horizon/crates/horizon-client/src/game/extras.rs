@@ -63,7 +63,11 @@ impl Game<'_> {
         self.update_minimap();
         // For mods (`render.frame-stats`, `native_frame_rate`).
         let now = self.extras_now();
-        self.extras.fps.record(now, elapsed.as_secs_f32() * 1000.0);
+        let pictures = self.frame_pictures();
+        let each = elapsed.as_secs_f32() * 1000.0 / pictures as f32;
+        for _ in 0..pictures {
+            self.extras.fps.record(now, each);
+        }
         self.native_frame(elapsed);
         self.wasm_frame(elapsed);
         let upscaler = self.mod_upscaler();
@@ -87,6 +91,14 @@ impl Game<'_> {
                     .map(|mhz| mhz as f32 / 1000.0)
             })
             .unwrap_or(60.0)
+    }
+    /// The pictures the last frame gave the display: one, plus what frame generation added.
+    /// The game counts them all as frames.
+    pub(super) fn frame_pictures(&self) -> u32 {
+        self.renderer
+            .as_ref()
+            .map_or(1, |r| r.frame_generation_pictures())
+            .max(1)
     }
     /// The frame counter for mods: fps, min, 1% low.
     pub(super) fn frame_reading(&self) -> (u32, u32, u32) {

@@ -345,7 +345,16 @@ impl Game<'_> {
 #[cfg(feature = "mods")]
 const BUILTIN_DIR: &str = ".builtin";
 
-/// A mod of the launcher's own (`horizon-mods/.builtin/`).
+/// Where the launcher keeps the mods that are part of it: the folder `POJARUSH_BUILTIN_MODS`
+/// names (the launcher's private storage on Android), else `.builtin` in `horizon-mods/`.
+#[cfg(feature = "mods")]
+fn builtin_dir(mods_dir: &std::path::Path) -> std::path::PathBuf {
+    std::env::var_os("POJARUSH_BUILTIN_MODS")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| mods_dir.join(BUILTIN_DIR), std::path::PathBuf::from)
+}
+
+/// A mod of the launcher's own (a folder named `.builtin`).
 #[cfg(feature = "mods")]
 fn is_builtin(path: &std::path::Path) -> bool {
     path.parent()
@@ -369,7 +378,7 @@ impl Game<'_> {
         paths.extend(dev.iter().cloned());
         // The launcher's own mods: always on, after the player's (whose copies of them stay
         // off), and left out of the Mods page.
-        let builtin = horizon_mods::find(&dir.join(BUILTIN_DIR));
+        let builtin = horizon_mods::find(&builtin_dir(&dir));
         let builtin_ids: Vec<String> = builtin
             .iter()
             .filter_map(|p| horizon_mods::Package::read(p).ok())
