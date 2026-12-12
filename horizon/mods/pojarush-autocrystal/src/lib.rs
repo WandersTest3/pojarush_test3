@@ -14,6 +14,9 @@ const MOVED_TOLERANCE: f32 = 0.6;
 const BREAK_TIMEOUT_MS: f32 = 700.0;
 const TARGET_TIMEOUT_MS: f32 = 900.0;
 const MIN_SPEED: f32 = 20.0;
+const RETRY_MS: f32 = 120.0;
+const RETRY_COOLDOWN_MS: f32 = 150.0;
+const MAX_ATTEMPTS: u8 = 4;
 
 struct Spec {
     key: &'static str,
@@ -27,21 +30,21 @@ struct Spec {
 }
 
 const SPECS: [Spec; 17] = [
-    Spec { key: "start_min", label: ["Start delay (min)", "Atraso inicial (mín.)", "Atraso inicial (mín.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 50.0, decimals: 0 },
-    Spec { key: "start_max", label: ["Start delay (max)", "Atraso inicial (máx.)", "Atraso inicial (máx.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 120.0, decimals: 0 },
-    Spec { key: "hit_min", label: ["Hit delay (min)", "Atraso do golpe (mín.)", "Atraso do golpe (mín.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 30.0, decimals: 0 },
-    Spec { key: "hit_max", label: ["Hit delay (max)", "Atraso do golpe (máx.)", "Atraso do golpe (máx.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 90.0, decimals: 0 },
-    Spec { key: "back_min", label: ["Return delay (min)", "Atraso da volta (mín.)", "Atraso do regresso (mín.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 40.0, decimals: 0 },
-    Spec { key: "back_max", label: ["Return delay (max)", "Atraso da volta (máx.)", "Atraso do regresso (máx.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 120.0, decimals: 0 },
-    Spec { key: "up_speed", label: ["Camera speed up", "Velocidade da câmera ao subir", "Velocidade da câmara ao subir"], unit: "°/s", min: 40.0, max: 1440.0, step: 20.0, default: 360.0, decimals: 0 },
-    Spec { key: "back_speed", label: ["Camera speed back", "Velocidade da câmera ao voltar", "Velocidade da câmara ao regressar"], unit: "°/s", min: 40.0, max: 1440.0, step: 20.0, default: 300.0, decimals: 0 },
-    Spec { key: "smooth", label: ["Smoothing", "Suavização", "Suavização"], unit: "%", min: 0.0, max: 100.0, step: 5.0, default: 60.0, decimals: 0 },
+    Spec { key: "start_min", label: ["Start delay (min)", "Atraso inicial (mín.)", "Atraso inicial (mín.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 0.0, decimals: 0 },
+    Spec { key: "start_max", label: ["Start delay (max)", "Atraso inicial (máx.)", "Atraso inicial (máx.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 20.0, decimals: 0 },
+    Spec { key: "hit_min", label: ["Hit delay (min)", "Atraso do golpe (mín.)", "Atraso do golpe (mín.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 0.0, decimals: 0 },
+    Spec { key: "hit_max", label: ["Hit delay (max)", "Atraso do golpe (máx.)", "Atraso do golpe (máx.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 20.0, decimals: 0 },
+    Spec { key: "back_min", label: ["Return delay (min)", "Atraso da volta (mín.)", "Atraso do regresso (mín.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 0.0, decimals: 0 },
+    Spec { key: "back_max", label: ["Return delay (max)", "Atraso da volta (máx.)", "Atraso do regresso (máx.)"], unit: "ms", min: 0.0, max: 500.0, step: 10.0, default: 20.0, decimals: 0 },
+    Spec { key: "up_speed", label: ["Camera speed up", "Velocidade da câmera ao subir", "Velocidade da câmara ao subir"], unit: "°/s", min: 40.0, max: 7200.0, step: 40.0, default: 2880.0, decimals: 0 },
+    Spec { key: "back_speed", label: ["Camera speed back", "Velocidade da câmera ao voltar", "Velocidade da câmara ao regressar"], unit: "°/s", min: 40.0, max: 7200.0, step: 40.0, default: 2880.0, decimals: 0 },
+    Spec { key: "smooth", label: ["Smoothing", "Suavização", "Suavização"], unit: "%", min: 0.0, max: 100.0, step: 5.0, default: 20.0, decimals: 0 },
     Spec { key: "variation", label: ["Speed variation", "Variação de velocidade", "Variação de velocidade"], unit: "%", min: 0.0, max: 50.0, step: 5.0, default: 15.0, decimals: 0 },
     Spec { key: "noise", label: ["Aim noise", "Ruído da mira", "Ruído da mira"], unit: "°", min: 0.0, max: 1.0, step: 0.05, default: 0.20, decimals: 2 },
     Spec { key: "margin", label: ["Margin past the hitbox", "Margem além da hitbox", "Margem além da hitbox"], unit: "°", min: 0.0, max: 1.0, step: 0.05, default: 0.10, decimals: 2 },
     Spec { key: "max_up", label: ["Max camera rise", "Subida máxima da câmera", "Subida máxima da câmara"], unit: "°", min: 1.0, max: 60.0, step: 1.0, default: 25.0, decimals: 0 },
     Spec { key: "reach", label: ["Max reach", "Alcance máximo", "Alcance máximo"], unit: "", min: 2.0, max: 6.0, step: 0.1, default: 3.0, decimals: 1 },
-    Spec { key: "cps", label: ["Max hits per second", "Máx. golpes por segundo", "Máx. golpes por segundo"], unit: "", min: 1.0, max: 20.0, step: 1.0, default: 8.0, decimals: 0 },
+    Spec { key: "cps", label: ["Max hits per second", "Máx. golpes por segundo", "Máx. golpes por segundo"], unit: "", min: 1.0, max: 20.0, step: 1.0, default: 20.0, decimals: 0 },
     Spec { key: "skip", label: ["Skip chance", "Chance de pular", "Probabilidade de saltar"], unit: "%", min: 0.0, max: 30.0, step: 1.0, default: 0.0, decimals: 0 },
     Spec { key: "tolerance", label: ["Camera-move tolerance", "Tolerância ao mover a câmera", "Tolerância ao mover a câmara"], unit: "°", min: 0.2, max: 5.0, step: 0.1, default: MOVED_TOLERANCE, decimals: 1 },
 ];
@@ -64,18 +67,20 @@ const CPS: usize = 14;
 const SKIP: usize = 15;
 const TOLERANCE: usize = 16;
 
-const FLAGS: [(&str, [&str; 3], bool); 5] = [
+const FLAGS: [(&str, [&str; 3], bool); 6] = [
     ("enabled", ["Auto Crystal", "Auto Crystal", "Auto Crystal"], true),
     ("return", ["Return camera to the block", "Voltar a câmera para o bloco", "Regressar a câmara ao bloco"], true),
-    ("wait_break", ["Wait for the crystal to break", "Esperar o cristal quebrar", "Esperar que o cristal parta"], true),
+    ("wait_break", ["Wait for the crystal to break", "Esperar o cristal quebrar", "Esperar que o cristal parta"], false),
     ("stop_on_move", ["Stop when you move the camera", "Parar ao mexer a câmera", "Parar ao mexer a câmara"], true),
     ("notify", ["Toggle message in chat", "Mensagem no chat ao ligar/desligar", "Mensagem no chat ao ligar/desligar"], true),
+    ("fast_place", ["Place crystals every tick", "Colocar cristais a cada tick", "Colocar cristais a cada tick"], true),
 ];
 const F_ENABLED: usize = 0;
 const F_RETURN: usize = 1;
 const F_WAIT: usize = 2;
 const F_STOP: usize = 3;
 const F_NOTIFY: usize = 4;
+const F_FAST: usize = 5;
 
 const SLIDER_BASE: u32 = 100;
 const RESET_ALL: u32 = 99;
@@ -159,11 +164,12 @@ struct Cycle {
     speed: f32,
     noise_sign: f32,
     waited: f32,
+    attempts: u8,
 }
 
 struct AutoCrystal {
     values: [f32; 17],
-    flags: [bool; 5],
+    flags: [bool; 6],
     phase: Phase,
     cycle: Option<Cycle>,
     last_set: Option<(f32, f32)>,
@@ -171,6 +177,11 @@ struct AutoCrystal {
     last_hit: f32,
     rng: Rng,
     blocked_until_release: bool,
+    tick_now: u64,
+    aim_tick: u64,
+    attack_tick: u64,
+    use_tick: u64,
+    retry_at: f32,
 }
 
 impl AutoCrystal {
@@ -179,12 +190,12 @@ impl AutoCrystal {
         for (v, s) in values.iter_mut().zip(SPECS.iter()) {
             *v = s.default;
         }
-        let mut flags = [false; 5];
+        let mut flags = [false; 6];
         for (f, s) in flags.iter_mut().zip(FLAGS.iter()) {
             *f = s.2;
         }
         flags[F_ENABLED] = false;
-        Self { values, flags, phase: Phase::Idle, cycle: None, last_set: None, clock: 0.0, last_hit: -10_000.0, rng: Rng(0x9E37_79B9), blocked_until_release: false }
+        Self { values, flags, phase: Phase::Idle, cycle: None, last_set: None, clock: 0.0, last_hit: -10_000.0, rng: Rng(0x9E37_79B9), blocked_until_release: false, tick_now: 0, aim_tick: 0, attack_tick: 0, use_tick: 0, retry_at: 0.0 }
     }
 
     fn load() -> Self {
@@ -266,6 +277,10 @@ impl AutoCrystal {
         entities.iter().find(|e| e.kind == CRYSTAL && (e.x - cx).abs() < 0.6 && (e.z - cz).abs() < 0.6 && (e.min_y - top).abs() < 0.7)
     }
 
+    fn block_of(crystal: &game::Entity) -> [i32; 3] {
+        [crystal.x.floor() as i32, (crystal.min_y + 0.25).floor() as i32 - 1, crystal.z.floor() as i32]
+    }
+
     fn eye(entities: &[game::Entity], p: &game::Player) -> Vec3 {
         entities
             .iter()
@@ -313,6 +328,7 @@ impl AutoCrystal {
     fn send(&mut self, yaw: f32, pitch: f32) {
         input::aim(yaw, pitch);
         self.last_set = Some((yaw, pitch));
+        self.aim_tick = self.tick_now;
     }
 
     fn abort(&mut self) {
@@ -343,6 +359,7 @@ impl AutoCrystal {
 
         if let (Some((ly, lp)), Some(_)) = (self.last_set, self.cycle.as_ref())
             && self.flags[F_STOP]
+            && self.tick_now > self.aim_tick
             && ((p.yaw - ly).abs() > self.v(TOLERANCE) || (p.pitch - lp).abs() > self.v(TOLERANCE))
         {
             self.abort();
@@ -350,19 +367,42 @@ impl AutoCrystal {
         }
 
         let entities = game::entities(8.0);
+        let mut ms = ms;
+        for _ in 0..3 {
+            let before = self.phase;
+            self.step(seconds, ms, ready, &p, &entities);
+            ms = 0.0;
+            if self.phase == before || self.phase == Phase::Idle {
+                break;
+            }
+        }
+    }
+
+    fn step(&mut self, seconds: f32, ms: f32, ready: bool, p: &game::Player, entities: &[game::Entity]) {
+        let view = self.last_set.unwrap_or((p.yaw, p.pitch));
         match self.phase {
             Phase::Idle => {
-                if !ready {
+                if !ready || self.clock < self.retry_at {
                     return;
                 }
-                let Some(hit) = game::raycast(6.0) else { return };
-                if !BASES.contains(&hit.block.as_str()) {
+                let aimed = game::raycast(6.0).filter(|h| BASES.contains(&h.block.as_str())).map(|h| [h.block_x, h.block_y, h.block_z]);
+                let reach = self.v(REACH) as f64;
+                let eye = Self::eye(entities, p);
+                let near = |e: &game::Entity| {
+                    let (dx, dy, dz) = (e.x - eye.x, (e.min_y + 1.0) - eye.y, e.z - eye.z);
+                    (dx * dx + dy * dy + dz * dz).sqrt() <= reach + 1.5
+                };
+                let block = match aimed {
+                    Some(b) if Self::crystal_at(entities, b).is_some() => Some(b),
+                    _ => entities.iter().find(|e| e.kind == CRYSTAL && e.targeted && near(e)).map(Self::block_of),
+                };
+                let Some(block) = block else {
+                    if aimed.is_some() && self.flags[F_FAST] && self.tick_now != self.use_tick {
+                        input::use_item();
+                        self.use_tick = self.tick_now;
+                    }
                     return;
-                }
-                let block = [hit.block_x, hit.block_y, hit.block_z];
-                if Self::crystal_at(&entities, block).is_none() {
-                    return;
-                }
+                };
                 if self.rng.next() * 100.0 < self.v(SKIP) {
                     self.blocked_until_release = true;
                     return;
@@ -370,7 +410,7 @@ impl AutoCrystal {
                 let variation = self.v(VARIATION) / 100.0;
                 let speed = self.v(UP_SPEED) * (1.0 + self.rng.between(-variation, variation));
                 let sign = if self.rng.next() < 0.5 { -1.0 } else { 1.0 };
-                self.cycle = Some(Cycle { block, home: (p.yaw, p.pitch), speed, noise_sign: sign, waited: 0.0 });
+                self.cycle = Some(Cycle { block, home: (p.yaw, p.pitch), speed, noise_sign: sign, waited: 0.0, attempts: 0 });
                 self.phase = Phase::Start(self.delay(START_MIN, START_MAX));
             }
             Phase::Start(left) => {
@@ -392,7 +432,7 @@ impl AutoCrystal {
                 let speed = cycle.speed;
                 let sign = cycle.noise_sign;
                 let waited = cycle.waited;
-                let Some(crystal) = Self::crystal_at(&entities, block) else {
+                let Some(crystal) = Self::crystal_at(entities, block) else {
                     self.phase = Phase::Back(self.delay(BACK_MIN, BACK_MAX));
                     return;
                 };
@@ -400,32 +440,33 @@ impl AutoCrystal {
                     self.abort();
                     return;
                 }
-                let eye = Self::eye(&entities, &p);
+                let eye = Self::eye(entities, p);
                 let Some(target) = self.solve(eye, home.0, home.1, block, crystal) else {
+                    self.retry_at = self.clock + RETRY_COOLDOWN_MS;
                     self.phase = Phase::Back(self.delay(BACK_MIN, BACK_MAX));
                     return;
                 };
                 let zone = self.v(SMOOTH) * 0.3;
-                let pitch = self.step_toward(p.pitch, target, speed, seconds, zone);
+                let pitch = self.step_toward(view.1, target, speed, seconds, zone);
                 let total = (home.1 - target).abs().max(0.01);
                 let progress = ((home.1 - pitch).abs() / total).clamp(0.0, 1.0);
                 let yaw_noise = sign * self.v(NOISE) * (progress * std::f32::consts::PI).sin();
                 self.send(home.0 + yaw_noise, pitch);
-                if (pitch - target).abs() < 0.05 && (crystal.targeted || self.reaches(eye, home.0 + yaw_noise, pitch, block, crystal)) {
+                if (pitch - target).abs() < 0.05 {
                     self.phase = Phase::Hit(self.delay(HIT_MIN, HIT_MAX));
                 } else if waited > TARGET_TIMEOUT_MS {
+                    self.retry_at = self.clock + RETRY_COOLDOWN_MS;
                     self.phase = Phase::Back(self.delay(BACK_MIN, BACK_MAX));
                 }
             }
             Phase::Hit(left) => {
                 let left = left - ms;
-                let Some(cycle) = self.cycle.as_ref() else {
+                if self.cycle.is_none() {
                     self.abort();
                     return;
-                };
-                let (block, home) = (cycle.block, cycle.home);
-                let eye = Self::eye(&entities, &p);
-                let Some(crystal) = Self::crystal_at(&entities, block) else {
+                }
+                let block = self.cycle.as_ref().map_or([0; 3], |c| c.block);
+                let Some(crystal) = Self::crystal_at(entities, block) else {
                     self.phase = Phase::Back(self.delay(BACK_MIN, BACK_MAX));
                     return;
                 };
@@ -433,29 +474,49 @@ impl AutoCrystal {
                     self.phase = Phase::Hit(left);
                     return;
                 }
-                if !crystal.targeted && !self.reaches(eye, p.yaw, p.pitch, block, crystal) {
-                    self.phase = Phase::Rise;
+                let settled = self.tick_now > self.aim_tick;
+                if !settled {
+                    self.phase = Phase::Hit(0.0);
+                    return;
+                }
+                if !crystal.targeted {
+                    if self.tick_now > self.aim_tick + 2 {
+                        self.phase = Phase::Rise;
+                    } else {
+                        self.phase = Phase::Hit(0.0);
+                    }
                     return;
                 }
                 let interval = 1000.0 / self.v(CPS).max(1.0);
-                if self.clock - self.last_hit < interval {
+                if self.clock - self.last_hit < interval || self.tick_now == self.attack_tick {
                     self.phase = Phase::Hit(0.0);
                     return;
                 }
                 input::attack();
                 self.last_hit = self.clock;
-                let _ = home;
-                self.cycle.as_mut().map(|c| c.waited = 0.0);
-                self.phase = if self.flags[F_WAIT] { Phase::Broken(0.0) } else { Phase::Back(self.delay(BACK_MIN, BACK_MAX)) };
+                self.attack_tick = self.tick_now;
+                if let Some(c) = self.cycle.as_mut() {
+                    c.waited = 0.0;
+                    c.attempts += 1;
+                }
+                self.phase = Phase::Broken(0.0);
             }
             Phase::Broken(waited) => {
                 let Some(cycle) = self.cycle.as_ref() else {
                     self.abort();
                     return;
                 };
-                let gone = Self::crystal_at(&entities, cycle.block).is_none();
+                let attempts = cycle.attempts;
+                let gone = Self::crystal_at(entities, cycle.block).is_none();
                 let waited = waited + ms;
-                self.phase = if gone || waited > BREAK_TIMEOUT_MS { Phase::Back(self.delay(BACK_MIN, BACK_MAX)) } else { Phase::Broken(waited) };
+                let executed = self.tick_now > self.attack_tick;
+                self.phase = if gone || (executed && !self.flags[F_WAIT]) || waited > BREAK_TIMEOUT_MS {
+                    Phase::Back(self.delay(BACK_MIN, BACK_MAX))
+                } else if executed && waited > RETRY_MS && attempts < MAX_ATTEMPTS {
+                    Phase::Hit(0.0)
+                } else {
+                    Phase::Broken(waited)
+                };
             }
             Phase::Back(left) => {
                 let Some(cycle) = self.cycle.as_ref() else {
@@ -476,8 +537,8 @@ impl AutoCrystal {
                 let variation = self.v(VARIATION) / 100.0;
                 let speed = self.v(BACK_SPEED) * (1.0 + self.rng.between(-variation, variation));
                 let zone = self.v(SMOOTH) * 0.3;
-                let pitch = self.step_toward(p.pitch, home.1, speed, seconds, zone);
-                let yaw = self.step_toward(p.yaw, home.0, speed, seconds, zone);
+                let pitch = self.step_toward(view.1, home.1, speed, seconds, zone);
+                let yaw = self.step_toward(view.0, home.0, speed, seconds, zone);
                 self.send(yaw, pitch);
                 if (pitch - home.1).abs() < 0.02 && (yaw - home.0).abs() < 0.02 {
                     self.send(home.0, home.1);
@@ -496,7 +557,8 @@ impl Mod for AutoCrystal {
         Ok((m, Registration::new().on_tick().on_frame()))
     }
 
-    fn tick(&mut self, _tick: u64) {
+    fn tick(&mut self, tick: u64) {
+        self.tick_now = tick;
         for event in input::poll() {
             if let Event::KeyDown(k) = &event
                 && k == KEY
