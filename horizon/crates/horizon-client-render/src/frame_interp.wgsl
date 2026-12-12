@@ -1,17 +1,19 @@
-// PR GGTU's frame generation (gfx/frame_interp.rs): a frame shown between two
-// real ones. Each of its pixels finds the point of the newest real frame's world
-// that lands there seen from the in-between camera, through that frame's depth;
-// where the newest frame does not reach, the previous one's view of the point.
+// PR GGTU's frame generation (gfx/frame_interp.rs): a picture shown between two
+// real frames. Each of its pixels finds, through the newest real frame's depth, the
+// point of that frame's world that lands there seen from the in-between camera; where
+// the newest frame does not see it (it was off screen, or behind the arms), the point
+// of the previous frame's world, through that frame's own depth.
 // What moves by itself (mobs, clouds, glass, particles) is found by matching blocks of
 // the newest frame in the previous one, once the camera's own move is taken out.
-// Whatever is held close to the camera (the arms) stays as the real frame drew it.
-// Pixels the hand, the HUD or a screen effect covered stay as the real frame drew them.
+// Pixels the HUD covered, and whatever is held close to the camera (the arms), stay
+// as the real frame drew them.
 struct Interp {
     // The newest real frame's clip space to the generated frame's.
     to_mid: mat4x4<f32>,
+    prev_to_mid: mat4x4<f32>,
     // The newest real frame's clip space to the previous real frame's.
     to_prev: mat4x4<f32>,
-    blend: vec4<f32>,
+    params: vec4<f32>,
 };
 @group(0) @binding(0) var current: texture_2d<f32>;
 @group(0) @binding(1) var previous: texture_2d<f32>;
@@ -20,6 +22,9 @@ struct Interp {
 @group(0) @binding(4) var smp: sampler;
 @group(0) @binding(5) var<uniform> interp: Interp;
 @group(0) @binding(6) var motion: texture_2d<f32>;
+@group(0) @binding(7) var depth_prev: texture_2d<f32>;
+@group(0) @binding(8) var source_depth: texture_2d<f32>;
+@group(0) @binding(9) var pack_depth: texture_2d<f32>;
 
 const BLOCK: f32 = 16.0;
 const STILL: f32 = 0.4;
@@ -37,10 +42,10 @@ struct InterpOut {
     return out;
 }
 
-fn depth_at(uv: vec2<f32>) -> f32 {
-    let size = vec2<i32>(textureDimensions(depth));
+fn depth_in(tex: texture_2d<f32>, uv: vec2<f32>) -> f32 {
+    let size = vec2<i32>(textureDimensions(tex));
     let p = clamp(vec2<i32>(floor(uv * vec2<f32>(size))), vec2(0), size - 1);
-    return textureLoad(depth, p, 0).x;
+    return textureLoad(tex, p, 0).x;
 }
 
 fn to_ndc(uv: vec2<f32>) -> vec2<f32> {
@@ -48,20 +53,36 @@ fn to_ndc(uv: vec2<f32>) -> vec2<f32> {
 }
 
 fn to_uv(clip: vec4<f32>) -> vec2<f32> {
+    if clip.w <= 0.0 {
+        return vec2(-4.0);
+    }
     let n = clip.xy / clip.w;
     return vec2(n.x * 0.5 + 0.5, 0.5 - n.y * 0.5);
 }
 
-fn size_of_screen() -> vec2<f32> {
-    return vec2<f32>(textureDimensions(current));
-}
-
 fn is_near(d: f32) -> bool {
-    return (d - interp.blend.y) * interp.blend.z < 0.0;
+    return (d - interp.params.y) * interp.params.z < 0.0;
 }
 
 fn inside(uv: vec2<f32>) -> bool {
-    return all(uv == clamp(uv, vec2(0.0), vec2(1.0)));
+    return all(uv >= vec2(0.0)) && all(uv <= vec2(1.0));
+}
+
+fn object_motion(s: vec2<f32>) -> vec2<f32> {
+    let cells = vec2<f32>(textureDimensions(motion));
+    let size = vec2<f32>(textureDimensions(current));
+    let m = textureSampleLevel(motion, smp, s * size / (BLOCK * cells), 0.0).xy;
+    return (m * 20.0 - 10.0) * 2.0 / size;
+}
+
+// Where the newest frame's point at `s`, `z` deep, is in the picture.
+fn landing(s: vec2<f32>, z: f32) -> vec2<f32> {
+    let camera = to_uv(interp.to_mid * vec4(to_ndc(s), z, 1.0));
+    return camera + object_motion(s) * (1.0 - interp.params.x);
+}
+
+fn landing_prev(p: vec2<f32>, z: f32) -> vec2<f32> {
+    return to_uv(interp.prev_to_mid * vec4(to_ndc(p), z, 1.0));
 }
 
 @fragment fn fs_interp(in: InterpOut) -> @location(0) vec4<f32> {
@@ -69,54 +90,42 @@ fn inside(uv: vec2<f32>) -> bool {
     // Colour alone: passes over the world may rewrite the alpha (the emissive mark)
     // without drawing anything.
     let drawn = textureLoad(shown, q, 0);
-    if any(drawn.rgb != textureLoad(current, q, 0).rgb) {
+    let here = textureLoad(current, q, 0);
+    if any(drawn.rgb != here.rgb) {
         return drawn;
     }
-    if is_near(depth_at(in.uv)) {
-        return textureLoad(current, q, 0);
+    var z = depth_in(depth, in.uv);
+    if is_near(z) {
+        return here;
     }
-    // The point of the real frame whose move lands on this pixel: start here and
+    let size = vec2<f32>(textureDimensions(current));
+    // The point of the newest frame whose move lands on this pixel: start here and
     // step by what is still missing.
     var s = in.uv;
-    for (var i = 0; i < 3; i++) {
-        let moved = to_uv(interp.to_mid * vec4(to_ndc(s), depth_at(s), 1.0));
-        s += in.uv - moved;
+    var miss = landing(s, z) - in.uv;
+    for (var i = 0; i < 3 && any(abs(miss) * size >= vec2(0.25)); i++) {
+        s -= miss;
+        z = depth_in(depth, s);
+        miss = landing(s, z) - in.uv;
     }
-    let z = depth_at(s);
-    let residual = to_uv(interp.to_mid * vec4(to_ndc(s), z, 1.0)) - in.uv;
-    if any(abs(residual) * size_of_screen() > vec2(2.0)) {
-        return textureSampleLevel(current, smp, in.uv, 0.0);
+    if inside(s) && all(abs(miss) * size < vec2(1.5)) && !is_near(z) {
+        return textureSampleLevel(current, smp, s, 0.0);
     }
-    if inside(s) {
-        if is_near(z) {
-            return textureSampleLevel(previous, smp, in.uv, 0.0);
-        }
-        let cells = vec2<f32>(textureDimensions(motion));
-        let size = vec2<f32>(textureDimensions(current));
-        let m = textureSampleLevel(motion, smp, s * size / (BLOCK * cells), 0.0).xy;
-        let step = (m * 20.0 - 10.0) * 2.0 / size;
-        let at = clamp(s - step * (1.0 - interp.blend.x), vec2(0.0), vec2(1.0));
-        if interp.blend.w <= 0.0 {
-            return textureSampleLevel(current, smp, at, 0.0);
-        }
-        var vel = step;
-        let back = interp.to_prev * vec4(to_ndc(s), z, 1.0);
-        if back.w > 0.0 {
-            vel += to_uv(back) - s;
-        }
-        var sum = vec4(0.0);
-        for (var k = 0; k < 5; k++) {
-            let o = (f32(k) - 2.0) * 0.25;
-            sum += textureSampleLevel(current, smp, clamp(at + vel * interp.blend.w * o, vec2(0.0), vec2(1.0)), 0.0);
-        }
-        return sum / 5.0;
+    var p = in.uv;
+    var zp = depth_in(depth_prev, p);
+    var missp = landing_prev(p, zp) - in.uv;
+    for (var i = 0; i < 3 && any(abs(missp) * size >= vec2(0.25)); i++) {
+        p -= missp;
+        zp = depth_in(depth_prev, p);
+        missp = landing_prev(p, zp) - in.uv;
     }
-    let before = interp.to_prev * vec4(to_ndc(s), z, 1.0);
-    let t = to_uv(before);
-    if before.w > 0.0 && inside(t) {
-        return textureSampleLevel(previous, smp, t, 0.0);
+    if inside(p) && all(abs(missp) * size < vec2(1.5)) && !is_near(zp) {
+        return textureSampleLevel(previous, smp, p, 0.0);
     }
-    return textureSampleLevel(current, smp, clamp(s, vec2(0.0), vec2(1.0)), 0.0);
+    if inside(s) && !is_near(z) {
+        return textureSampleLevel(current, smp, s, 0.0);
+    }
+    return here;
 }
 
 fn luma(c: vec3<f32>) -> f32 {
@@ -130,19 +139,20 @@ fn luma(c: vec3<f32>) -> f32 {
     var now: array<f32, 16>;
     var back: array<vec2<f32>, 16>;
     var cost0 = 0.0;
+    var held = 0;
     for (var k = 0; k < 16; k++) {
         let o = vec2(f32(k % 4) * 4.0 - 6.0, f32(k / 4) * 4.0 - 6.0);
         let at = center + o / size;
         now[k] = luma(textureSampleLevel(current, smp, at, 0.0).rgb);
-        let before = interp.to_prev * vec4(to_ndc(at), depth_at(at), 1.0);
-        back[k] = at;
-        if before.w > 0.0 {
-            back[k] = to_uv(before);
+        let z = depth_in(depth, at);
+        if is_near(z) {
+            held += 1;
         }
+        back[k] = to_uv(interp.to_prev * vec4(to_ndc(at), z, 1.0));
         cost0 += abs(now[k] - luma(textureSampleLevel(previous, smp, back[k], 0.0).rgb));
     }
     var found = vec2(0, 0);
-    if cost0 > STILL {
+    if cost0 > STILL && held < 8 {
         var best = cost0 * 0.4;
         var coarse = vec2(0.0);
         for (var dy = -3; dy <= 3; dy++) {
@@ -184,4 +194,22 @@ fn luma(c: vec3<f32>) -> f32 {
         }
     }
     return vec4((vec2<f32>(found) + 10.0) / 20.0, 0.0, 1.0);
+}
+
+@fragment fn fs_depth(in: InterpOut) -> @location(0) vec4<f32> {
+    let size = vec2<i32>(textureDimensions(source_depth));
+    let at = min(vec2<i32>(floor(in.clip.xy)), size - 1);
+    return vec4(textureLoad(source_depth, at, 0).x, 0.0, 0.0, 0.0);
+}
+
+@fragment fn fs_depth_pack(in: InterpOut) -> @location(0) vec4<f32> {
+    let size = vec2<i32>(textureDimensions(source_depth));
+    let at = min(vec2<i32>(floor(in.clip.xy)), size - 1);
+    let own = textureLoad(source_depth, at, 0).x;
+    let psize = vec2<i32>(textureDimensions(pack_depth));
+    let uv = (vec2<f32>(at) + 0.5) / vec2<f32>(size);
+    let row = psize.y - 1 - i32(uv.y * f32(psize.y));
+    let pp = clamp(vec2<i32>(i32(uv.x * f32(psize.x)), row), vec2(0), psize - 1);
+    let pack = 1.0 - textureLoad(pack_depth, pp, 0).x;
+    return vec4(max(own, pack), 0.0, 0.0, 0.0);
 }

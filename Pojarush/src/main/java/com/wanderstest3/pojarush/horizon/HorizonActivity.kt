@@ -89,8 +89,19 @@ class HorizonActivity : GameActivity() {
         Os.setenv("TMPDIR", cacheDir.absolutePath, true)
         runCatching {
             @Suppress("DEPRECATION")
-            val hz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display?.refreshRate else windowManager.defaultDisplay.refreshRate
-            if (hz != null && hz >= 20f) Os.setenv("POJARUSH_REFRESH_RATE", hz.toString(), true)
+            val screen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
+            var hz = screen?.refreshRate
+            if (screen != null) {
+                val now = screen.mode
+                screen.supportedModes
+                    .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+                    .maxByOrNull { it.refreshRate }
+                    ?.let { best ->
+                        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+                        hz = best.refreshRate
+                    }
+            }
+            hz?.takeIf { it >= 20f }?.let { Os.setenv("POJARUSH_REFRESH_RATE", it.toString(), true) }
         }
         File(home, "exit-code").delete()
         if (com.wanderstest3.pojarush.BuildConfig.STARLING) {

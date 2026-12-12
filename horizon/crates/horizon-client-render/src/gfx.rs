@@ -647,6 +647,8 @@ pub struct Renderer {
     /// PR GGTU's frame generation, and when the last real frame began.
     frame_gen: frame_interp::FrameGen,
     frame_gen_last: Option<Instant>,
+    fg_swapchain: Option<u32>,
+    fg_shown: u32,
     /// HDR output (Horizon setting): `Some` while the swapchain is HDR.
     hdr: Option<hdr::Hdr>,
     /// The HDR output the window's surface can present.
@@ -2962,6 +2964,8 @@ impl Renderer {
             layout: crate::chunk::ColumnLayout::VANILLA,
             frame_gen,
             frame_gen_last: None,
+            fg_swapchain: None,
+            fg_shown: 1,
             world_post,
             hdr: None,
             hdr_output,
@@ -3569,6 +3573,10 @@ impl Renderer {
     /// HDR10 or scRGB while HDR output is on.
     fn surface_config(&self) -> wgpu::SurfaceConfiguration {
         let mut config = self.config.clone();
+        if let Some(latency) = self.fg_swapchain {
+            config.present_mode = wgpu::PresentMode::Fifo;
+            config.desired_maximum_frame_latency = latency;
+        }
         if let Some(hdr) = &self.hdr {
             config.format = hdr.output.format();
             config.view_formats = vec![hdr.output.format()];
@@ -3676,17 +3684,75 @@ impl Renderer {
     /// `refresh_hz`: the display's refresh rate, for automatic mode.
     pub fn set_frame_generation(&mut self, frames: u32, refresh_hz: f32) {
         self.frame_gen.set_mode(frame_interp::Mode::from_frames(frames));
-        if refresh_hz.is_finite() && refresh_hz >= 20.0 {
-            self.frame_gen.refresh_hz = refresh_hz;
-        }
+        self.frame_gen.set_refresh(refresh_hz);
     }
-    /// Blur along the motion of the generated frames, 0 to 1.
-    pub fn set_motion_blur(&mut self, amount: f32) {
-        self.frame_gen.blur = amount.clamp(0.0, 1.0);
+    fn present_pictures(&mut self, camera: &frame_interp::Camera, generated: u32) -> Result<u32> {
+        let mut submissions = 0;
+        let mut held_until: Option<Instant> = None;
+        for index in 1..=generated + 1 {
+            let Some(surface) = &self.surface else { break };
+            let asked = Instant::now();
+            let acquired = surface.get_current_texture();
+            let got = Instant::now();
+            if got - asked >= std::time::Duration::from_millis(1) {
+                if let Some(before) = held_until {
+                    self.frame_gen.note_gap(got, got - before);
+                }
+                held_until = Some(got);
+            } else {
+                held_until = None;
+            }
+            let (image, suboptimal) = match acquired {
+                wgpu::CurrentSurfaceTexture::Success(f) => (f, false),
+                wgpu::CurrentSurfaceTexture::Suboptimal(f) => (f, true),
+                wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Validation => {
+                    self.configure_surface();
+                    break;
+                }
+                wgpu::CurrentSurfaceTexture::Lost => {
+                    self.recreate_surface()?;
+                    break;
+                }
+                _ => {
+                    self.frame_gen.note_missed();
+                    break;
+                }
+            };
+            let target = image.texture.create_view(&wgpu::TextureViewDescriptor {
+                format: Some(image.texture.format().remove_srgb_suffix()),
+                ..Default::default()
+            });
+            let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Frame generation"),
+            });
+            if index <= generated {
+                self.frame_gen.draw(
+                    &self.device,
+                    &self.queue,
+                    &mut encoder,
+                    &target,
+                    camera,
+                    index,
+                    generated + 1,
+                );
+            } else {
+                self.frame_gen.show_real(&self.device, &mut encoder, &target);
+            }
+            let submission = self.queue.submit([encoder.finish()]);
+            self.window.pre_present_notify();
+            self.queue.present(image);
+            self.in_flight.push_back(submission);
+            submissions += 1;
+            if suboptimal {
+                self.configure_surface();
+                break;
+            }
+        }
+        Ok(submissions)
     }
     /// Pictures each real frame gives the display now (1 without frame generation).
     pub fn frame_generation_pictures(&self) -> u32 {
-        if self.frame_gen.active() { self.frame_gen.frames() } else { 1 }
+        self.fg_shown
     }
 
     pub fn frame_generation_frames(&self) -> u32 {
@@ -4091,8 +4157,28 @@ impl Renderer {
             startup_step(format_args!("acquiring the first frame"));
             self.first_frame = FirstFrame::Submit;
         }
+        let fg_swapchain = (self.frame_gen.active()
+            && !frame.title
+            && self.hdr.is_none()
+            && self.surface.is_some())
+        .then(|| self.frame_gen.swapchain_latency(started))
+        .flatten();
+        if fg_swapchain != self.fg_swapchain {
+            self.fg_swapchain = fg_swapchain;
+            self.configure_surface();
+        }
+        let size = [self.config.width, self.config.height];
+        // Frame generation draws the real frame aside and shows it after the generated ones.
+        let real_frame = (self.fg_swapchain.is_some() && self.frame_gen.frames() > 1)
+            .then(|| self.frame_gen.real_target(&self.device, size))
+            .flatten();
+        let generating = real_frame.is_some();
         let acquire = Instant::now();
-        let acquired = self.surface.as_ref().map(|s| s.get_current_texture());
+        let acquired = if generating {
+            None
+        } else {
+            self.surface.as_ref().map(|s| s.get_current_texture())
+        };
         self.last_wait = acquire.elapsed();
         let (surface_frame, reconfigure) = match acquired {
             None => (None, false),
@@ -4143,15 +4229,6 @@ impl Renderer {
         if surface_frame.is_some() {
             self.acquire_validation_failures = 0;
         }
-        let size = [self.config.width, self.config.height];
-        // Frame generation draws the real frame aside and shows it after the generated ones.
-        let real_frame = (self.frame_gen.active()
-            && !frame.title
-            && self.hdr.is_none()
-            && surface_frame.is_some())
-        .then(|| self.frame_gen.real_target(&self.device, size))
-        .flatten();
-        let generating = real_frame.is_some();
         let frame_started = Instant::now();
         let target_texture = if let Some(real) = real_frame {
             real
@@ -5736,8 +5813,28 @@ impl Renderer {
         if let Some(hdr) = &self.hdr {
             hdr.keep_world(&mut encoder);
         }
-        if generating && scaled.is_some() {
+        let fg_camera = frame_interp::Camera {
+            projection: views.primary().projection,
+            view: pose * views.primary().view,
+            position: frame.camera,
+        };
+        if generating && let Some((_, depth)) = &scaled {
             self.frame_gen.keep_world(&mut encoder);
+            let pack_depth = self
+                .pack_post
+                .as_ref()
+                .filter(|_| pack_post)
+                .and_then(|p| p.1.as_ref())
+                .and_then(|post| post.depth_view());
+            self.frame_gen.prepare(
+                &self.device,
+                &self.queue,
+                &mut encoder,
+                self.world_post.size().unwrap_or(size),
+                depth,
+                pack_depth,
+                &fg_camera,
+            );
         }
         if hand_quads > 0 && !pack_draws_hand {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
@@ -5903,45 +6000,14 @@ impl Renderer {
             self.section_copy_bytes = 0;
             self.section_uploads.finish(&encoder);
         }
-        let fg_camera = frame_interp::Camera {
-            projection: views.primary().projection,
-            view: pose * views.primary().view,
-            position: frame.camera,
-        };
-        let fg_depth = scaled.as_ref().map(|(_, depth)| depth);
-        let fg_generated = match fg_depth {
-            Some(_) if generating => self.frame_gen.generated(&fg_camera),
-            _ => 0,
-        };
-        let surface_view = |t: &wgpu::Texture| {
-            t.create_view(&wgpu::TextureViewDescriptor {
-                format: Some(t.format().remove_srgb_suffix()),
-                ..Default::default()
-            })
+        let fg_generated = if generating {
+            self.frame_gen.generated(&fg_camera)
+        } else {
+            0
         };
         if let Some(f) = &surface_frame {
-            if generating {
-                let target = surface_view(&f.texture);
-                if fg_generated > 0
-                    && let Some(depth) = fg_depth
-                {
-                    self.frame_gen.draw(
-                        &self.device,
-                        &self.queue,
-                        &mut encoder,
-                        &target,
-                        depth,
-                        &fg_camera,
-                        1,
-                        fg_generated + 1,
-                    );
-                } else {
-                    self.frame_gen.show_real(&self.device, &mut encoder, &target);
-                }
-            } else {
-                self.readback
-                    .present(&self.device, &mut encoder, &f.texture);
-            }
+            self.readback
+                .present(&self.device, &mut encoder, &f.texture);
         }
         if let (Some(hdr), Some(f)) = (&self.hdr, &surface_frame) {
             hdr.present(&self.queue, &mut encoder, &f.texture, !frame.title);
@@ -5995,7 +6061,7 @@ impl Renderer {
             // On Wayland this ties RedrawRequested to the compositor's frame
             // callbacks, one per refresh. Only VSync (Fifo) waits for the
             // display: with it off, vanilla's window draws uncapped.
-            if self.config.present_mode == wgpu::PresentMode::Fifo {
+            if self.surface_config().present_mode == wgpu::PresentMode::Fifo {
                 self.window.pre_present_notify();
             }
             if first_frame {
@@ -6018,64 +6084,32 @@ impl Renderer {
             }
         }
         self.in_flight.push_back(submission);
-        // The generated frames after the first, then the real frame: each waits for its
-        // own image of the swapchain, which with VSync is what spaces them out.
+        // The generated frames, then the real frame: each waits for its own image of the
+        // swapchain, which with VSync is what spaces them out.
         let mut fg_submissions = 0;
         if generating {
-            if fg_generated > 0 && surface_frame_presented {
-                for index in 2..=fg_generated + 1 {
-                    let Some(surface) = &self.surface else { break };
-                    let image = match surface.get_current_texture() {
-                        wgpu::CurrentSurfaceTexture::Success(f)
-                        | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-                        _ => {
-                            self.frame_gen.note_missed();
-                            break;
-                        }
-                    };
-                    let target = surface_view(&image.texture);
-                    let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("Frame generation"),
-                    });
-                    if index <= fg_generated
-                        && let Some(depth) = fg_depth
-                    {
-                        self.frame_gen.draw(
-                            &self.device,
-                            &self.queue,
-                            &mut encoder,
-                            &target,
-                            depth,
-                            &fg_camera,
-                            index,
-                            fg_generated + 1,
-                        );
-                    } else {
-                        self.frame_gen.show_real(&self.device, &mut encoder, &target);
-                    }
-                    let submission = self.queue.submit([encoder.finish()]);
-                    if self.config.present_mode == wgpu::PresentMode::Fifo {
-                        self.window.pre_present_notify();
-                    }
-                    self.queue.present(image);
-                    self.in_flight.push_back(submission);
-                    fg_submissions += 1;
-                }
-            }
+            fg_submissions = self.present_pictures(&fg_camera, fg_generated)?;
             self.frame_gen.note_generated(fg_generated);
+        }
+        self.fg_shown = if generating { fg_submissions.max(1) } else { 1 };
+        if self.frame_gen.active() && !frame.title {
             if let Some(last) = self.frame_gen_last {
-                self.frame_gen.note_timing(frame_started - last, fg_generated + 1);
+                self.frame_gen
+                    .note_timing(frame_started, frame_started.saturating_duration_since(last));
             }
             self.frame_gen_last = Some(frame_started);
-            self.frame_gen.end_frame(Some(fg_camera));
         } else {
             self.frame_gen_last = None;
-            self.frame_gen.end_frame(None);
         }
+        self.frame_gen.end_frame(generating.then_some(fg_camera));
         // Offscreen frames have no swapchain to pace them: two on the GPU at most. On screen
         // the frame before this one has finished before the next reads the mouse and the
         // touch camera, so a slow GPU delays the view by one frame, not by the whole queue.
-        let kept = if surface_frame_presented { 1 + fg_submissions } else { 2 };
+        let kept = if surface_frame_presented || generating {
+            1 + fg_submissions as usize
+        } else {
+            2
+        };
         while self.in_flight.len() > kept {
             let index = self.in_flight.pop_front();
             let _ = self.device.poll(wgpu::PollType::Wait {

@@ -1,21 +1,23 @@
 //! PR GGTU's frame generation: frames shown between two real ones, so that the screen
 //! gets a new picture more often than the world is drawn.
 //!
-//! The real frame is drawn into a texture of its own (`real`), and the world alone, as
-//! it was shown under the hand and the HUD, is copied aside (`world`, kept for two real
-//! frames). A generated frame looks from a camera between the previous real frame's
-//! and this one's: each pixel finds, through this frame's depth, the point of this
-//! frame's world that lands there, or the previous frame's view of that point where this
-//! frame does not reach (`frame_interp.wgsl`). What was drawn over the world stays as the
-//! real frame drew it. Then the real frame is shown: each real frame costs one frame of
-//! the display per generated frame in latency.
+//! The real frame is drawn into a texture of its own (`real`) and goes to the GPU before
+//! any swapchain image is asked for. The world alone, as it was shown under the hand and
+//! the HUD, is copied aside (`world`), with its depth (Horizon's own, or a shader pack's
+//! `depthtex0`, which holds the pack's terrain and hand), both kept for two real frames.
+//! A generated frame looks from a camera between the previous real frame's and this
+//! one's: each pixel finds, through this frame's depth, the point of this frame's world
+//! that lands there, or, through the previous frame's depth, the previous frame's view of
+//! that point where this frame does not see it (`frame_interp.wgsl`). What was drawn over
+//! the world, and the arms, stay as the real frame drew them. Then the real frame is shown.
 //!
 //! What moves by itself (mobs, clouds, glass, particles) is found by matching 16-pixel
 //! blocks of this frame's world in the previous one, with the camera's move taken out
 //! (`fs_motion`), and carried along to the generated frame's time.
 
 use glam::{DMat4, DVec3, Mat4};
-use std::time::Duration;
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 
 /// The most pictures shown per real frame.
 pub const MAX_FRAMES: u32 = 6;
@@ -25,6 +27,23 @@ const SLOTS: usize = (MAX_FRAMES - 1) as usize;
 /// blended (a teleport, a respawn, a cut).
 const MAX_TRAVEL: f64 = 16.0;
 const MAX_TURN_COS: f32 = 0.5;
+/// Closer than this to the camera, in blocks, is the arms or a held item: kept as drawn.
+const ARM_DISTANCE: f32 = 1.0;
+/// Pixels per block of the motion texture.
+const BLOCK: u32 = 16;
+const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+const RAISE: f32 = 1.06;
+const LOWER: f32 = 1.03;
+const FIRST_COST: f32 = 0.10;
+const EACH_COST: f32 = 0.03;
+const SETTLE: u32 = 2;
+const TRIAL: u32 = 10;
+const GAP_MEMORY: Duration = Duration::from_secs(60);
+const SWAPCHAIN_HOLD: Duration = Duration::from_secs(2);
+const LIMIT_HOLD: Duration = Duration::from_secs(45);
+const PROBE_FIRST: Duration = Duration::from_secs(3);
+const PROBE_LAST: Duration = Duration::from_secs(48);
 
 /// How many pictures each real frame gives the display.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,45 +127,217 @@ fn reprojection(to: &Camera, from: &Camera) -> DMat4 {
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniform {
     to_mid: [[f32; 4]; 4],
+    prev_to_mid: [[f32; 4]; 4],
     to_prev: [[f32; 4]; 4],
-    blend: [f32; 4],
+    params: [f32; 4],
 }
 
 impl Uniform {
-    /// The `index`th of `frames - 1` generated frames between `previous` and `current`.
-    fn new(previous: &Camera, current: &Camera, index: u32, frames: u32, blur: f32) -> Self {
+    fn new(previous: &Camera, current: &Camera, t: f32) -> Self {
         let depth = |distance: f32| {
             let c = current.projection * glam::Vec4::new(0.0, 0.0, -distance, 1.0);
             c.z / c.w
         };
         let (near, far) = (depth(ARM_DISTANCE), depth(1000.0));
-        let mid = previous.between(current, index as f32 / frames as f32);
+        let mid = previous.between(current, t);
         Uniform {
             to_mid: reprojection(&mid, current).as_mat4().to_cols_array_2d(),
+            prev_to_mid: reprojection(&mid, previous).as_mat4().to_cols_array_2d(),
             to_prev: reprojection(previous, current).as_mat4().to_cols_array_2d(),
-            blend: [
-                index as f32 / frames as f32,
-                near,
-                if near < far { 1.0 } else { -1.0 },
-                blur,
-            ],
+            params: [t, near, if near < far { 1.0 } else { -1.0 }, 0.0],
         }
     }
 }
 
-/// Closer than this to the camera, in blocks, is the arms or a held item: kept as drawn.
-const ARM_DISTANCE: f32 = 1.0;
-/// Pixels per block of the motion texture.
-const BLOCK: u32 = 16;
-const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+fn allowed(low: u32, high: u32) -> f32 {
+    let first = if low == 1 && high > 1 { FIRST_COST } else { 0.0 };
+    first + high.saturating_sub(low.max(2)) as f32 * EACH_COST
+}
+
+#[derive(Clone, Copy)]
+struct Trial {
+    from: u32,
+    to: u32,
+    base: f32,
+    sum: f32,
+    frames: u32,
+}
+
+struct Pacer {
+    count: u32,
+    interval: f32,
+    reported: f32,
+    gaps: VecDeque<(Instant, f32)>,
+    generated_at: Option<Instant>,
+    hitches: u32,
+    trial: Option<Trial>,
+    limit: Option<(u32, Instant, f32)>,
+    probe_at: Option<Instant>,
+    probe_wait: Duration,
+}
+
+impl Pacer {
+    fn new() -> Self {
+        Self {
+            count: 1,
+            interval: 0.0,
+            reported: 1.0 / 60.0,
+            gaps: VecDeque::new(),
+            generated_at: None,
+            hitches: 0,
+            trial: None,
+            limit: None,
+            probe_at: None,
+            probe_wait: PROBE_FIRST,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.count = 1;
+        self.interval = 0.0;
+        self.trial = None;
+        self.limit = None;
+        self.probe_at = None;
+        self.probe_wait = PROBE_FIRST;
+    }
+
+    fn period(&self, now: Instant) -> f32 {
+        let mut recent: Vec<f32> = self
+            .gaps
+            .iter()
+            .filter(|(at, _)| now.saturating_duration_since(*at) < GAP_MEMORY)
+            .map(|&(_, gap)| gap)
+            .collect();
+        if recent.len() < 3 {
+            return self.reported;
+        }
+        recent.sort_by(f32::total_cmp);
+        self.reported.max(recent[recent.len() / 2])
+    }
+
+    fn note_gap(&mut self, now: Instant, gap: Duration) {
+        let gap = gap.as_secs_f32();
+        if !(0.002..0.1).contains(&gap) {
+            return;
+        }
+        if self.gaps.len() >= 32 {
+            self.gaps.pop_front();
+        }
+        self.gaps.push_back((now, gap));
+    }
+
+    fn note_interval(&mut self, now: Instant, interval: Duration, most: u32) {
+        let t = interval.as_secs_f32().min(0.25);
+        if self.interval <= 0.0 {
+            self.interval = t;
+        } else if t > self.interval * 3.0 && self.hitches < 2 {
+            self.hitches += 1;
+        } else {
+            self.hitches = 0;
+            self.interval += (t - self.interval) * 0.25;
+        }
+        let most = most.max(1);
+        if let Some(mut trial) = self.trial.take() {
+            trial.frames += 1;
+            if trial.frames > SETTLE {
+                trial.sum += t;
+            }
+            if trial.frames < SETTLE + TRIAL {
+                self.trial = Some(trial);
+                return;
+            }
+            self.finish(now, trial);
+        } else {
+            self.decide(now, most);
+        }
+        self.count = self.count.clamp(1, most);
+        if self.count > 1 {
+            self.generated_at = Some(now);
+        }
+    }
+
+    fn finish(&mut self, now: Instant, trial: Trial) {
+        let mean = trial.sum / TRIAL as f32;
+        let raise = trial.to > trial.from;
+        let (low, high) = (trial.from.min(trial.to), trial.from.max(trial.to));
+        let (at_low, at_high) = if raise { (trial.base, mean) } else { (mean, trial.base) };
+        if at_high > at_low * (1.0 + allowed(low, high)) {
+            if raise && mean > self.period(now) * trial.to as f32 * 1.2 {
+                for _ in 0..3 {
+                    self.note_gap(now, Duration::from_secs_f32(mean / trial.to as f32));
+                }
+            }
+            self.count = low;
+            self.interval = at_low;
+            self.limit = Some((high - 1, now + LIMIT_HOLD, at_low));
+            self.probe_wait = PROBE_FIRST;
+        } else {
+            self.count = high;
+            self.interval = at_high;
+            if !raise {
+                self.probe_wait = (self.probe_wait * 4).min(PROBE_LAST);
+            }
+        }
+        self.probe_at = Some(now + self.probe_wait);
+    }
+
+    fn decide(&mut self, now: Instant, most: u32) {
+        if self.limit.is_some_and(|(_, until, at)| {
+            now >= until || (self.interval - at).abs() > at * 0.3
+        }) {
+            self.limit = None;
+        }
+        let period = self.period(now);
+        let fit = |margin: f32| ((self.interval / (period * margin)).floor() as u32).max(1);
+        let cap = self.limit.map_or(most, |(m, _, _)| m.clamp(1, most));
+        let up = fit(RAISE).min(cap);
+        let start = |from: u32, to: u32, base: f32| Trial {
+            from,
+            to,
+            base,
+            sum: 0.0,
+            frames: 0,
+        };
+        if up > self.count {
+            self.trial = Some(start(self.count, up, self.interval));
+            self.count = up;
+        } else if self.count > 1 && self.interval < self.count as f32 * period * LOWER {
+            self.count = fit(LOWER).min(self.count - 1);
+            self.probe_wait = PROBE_FIRST;
+            self.probe_at = Some(now + PROBE_FIRST);
+        } else if self.count > 1 {
+            match self.probe_at {
+                Some(at) if now >= at => {
+                    self.trial = Some(start(self.count, self.count - 1, self.interval));
+                    self.count -= 1;
+                }
+                None => self.probe_at = Some(now + self.probe_wait),
+                _ => {}
+            }
+        }
+    }
+
+    fn picture_time(&self, now: Instant, index: u32, pictures: u32) -> f32 {
+        let even = index as f32 / pictures as f32;
+        if self.interval <= 0.0 {
+            return even;
+        }
+        let t = 1.0 - (pictures - index) as f32 * self.period(now) / self.interval;
+        t.clamp(even * 0.5, 0.98)
+    }
+}
 
 struct Pipelines {
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
     motion_layout: wgpu::BindGroupLayout,
     motion_pipeline: wgpu::RenderPipeline,
+    depth_layout: wgpu::BindGroupLayout,
+    depth_pipeline: wgpu::RenderPipeline,
+    pack_depth_pipeline: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     uniforms: [wgpu::Buffer; SLOTS],
+    prepare_uniform: wgpu::Buffer,
     blitter: wgpu::util::TextureBlitter,
 }
 
@@ -159,6 +350,11 @@ struct Targets {
     motion_view: wgpu::TextureView,
 }
 
+struct Depths {
+    size: [u32; 2],
+    views: [wgpu::TextureView; 2],
+}
+
 pub struct FrameGen {
     pub mode: Mode,
     /// What every picture is drawn in: the swapchain's format without sRGB.
@@ -166,20 +362,14 @@ pub struct FrameGen {
     /// Built on first use; `Some(None)` once the device could not build them.
     pipelines: Option<Option<Pipelines>>,
     targets: Option<Targets>,
+    depths: Option<Depths>,
     /// Which of `world` this real frame keeps its world in.
     current: usize,
     /// Whether this frame's world has been kept.
     kept: bool,
+    prepared: bool,
     previous: Option<Camera>,
-    /// Automatic mode's count, and the frame time it follows (its own work, without
-    /// the waits for the display), smoothed.
-    auto: u32,
-    smooth: f32,
-    calm: u32,
-    /// Blur along the motion of the generated frames, 0 to 1.
-    pub blur: f32,
-    /// The display's refresh rate.
-    pub refresh_hz: f32,
+    pacer: Pacer,
     /// The count last reported in the log, and the swapchain images it could not get.
     logged: Option<u32>,
     missed: u32,
@@ -192,14 +382,12 @@ impl FrameGen {
             format,
             pipelines: None,
             targets: None,
+            depths: None,
             current: 0,
             kept: false,
+            prepared: false,
             previous: None,
-            auto: 1,
-            smooth: 0.0,
-            calm: 0,
-            blur: 0.0,
-            refresh_hz: 60.0,
+            pacer: Pacer::new(),
             logged: None,
             missed: 0,
         }
@@ -210,10 +398,11 @@ impl FrameGen {
         if self.logged != Some(generated) {
             self.logged = Some(generated);
             log::info!(
-                "Horizon renderer: frame generation shows {} picture(s) per drawn frame ({:?}, {} Hz)",
+                "Horizon renderer: frame generation shows {} picture(s) per drawn frame ({:?}, {:.1} Hz, {:.1} ms per drawn frame)",
                 generated + 1,
                 self.mode,
-                self.refresh_hz
+                1.0 / self.pacer.period(Instant::now()),
+                self.pacer.interval * 1000.0
             );
         }
     }
@@ -230,7 +419,13 @@ impl FrameGen {
         if mode != self.mode {
             self.mode = mode;
             self.previous = None;
-            self.auto = 1;
+            self.pacer.reset();
+        }
+    }
+
+    pub fn set_refresh(&mut self, hz: f32) {
+        if hz.is_finite() && hz >= 20.0 {
+            self.pacer.reported = 1.0 / hz;
         }
     }
 
@@ -238,34 +433,38 @@ impl FrameGen {
         self.mode != Mode::Off
     }
 
-    /// Pictures per real frame now.
-    pub fn frames(&self) -> u32 {
+    fn most(&self) -> u32 {
         match self.mode {
             Mode::Off => 1,
-            Mode::Auto => self.auto,
-            Mode::Fixed(n) => n.clamp(1, MAX_FRAMES).min(self.auto),
+            Mode::Auto => MAX_FRAMES,
+            Mode::Fixed(n) => n.clamp(1, MAX_FRAMES),
         }
     }
 
-    /// A real frame took `interval` since the last one while it showed `pictures`. A
-    /// frame that outlasts its pictures' refreshes is slow by its own work, so more
-    /// pictures are due; one that does not may be held to the display's pace, so the
-    /// count is lowered now and then to find out.
-    pub fn note_timing(&mut self, interval: Duration, pictures: u32) {
-        let t = interval.as_secs_f32().min(0.25);
-        self.smooth = if self.smooth == 0.0 { t } else { self.smooth + (t - self.smooth) * 0.25 };
-        let hz = self.refresh_hz.max(1.0);
-        if self.smooth > pictures as f32 / hz * 1.15 {
-            self.calm = 0;
-            self.auto = ((self.smooth * hz - 0.15).ceil().max(1.0) as u32).min(MAX_FRAMES);
+    /// Pictures per real frame now.
+    pub fn frames(&self) -> u32 {
+        if self.active() {
+            self.pacer.count.min(self.most())
         } else {
-            self.calm += 1;
-            if self.calm >= 60 && pictures >= self.auto && self.auto > 1 {
-                self.calm = 0;
-                self.auto -= 1;
-                self.smooth = 0.0;
-            }
+            1
         }
+    }
+
+    pub fn swapchain_latency(&self, now: Instant) -> Option<u32> {
+        let recent = self
+            .pacer
+            .generated_at
+            .is_some_and(|at| now.saturating_duration_since(at) < SWAPCHAIN_HOLD);
+        (self.active() && (self.frames() > 1 || recent)).then(|| self.most() + 2)
+    }
+
+    pub fn note_timing(&mut self, now: Instant, interval: Duration) {
+        let most = self.most();
+        self.pacer.note_interval(now, interval, most);
+    }
+
+    pub fn note_gap(&mut self, now: Instant, gap: Duration) {
+        self.pacer.note_gap(now, gap);
     }
 
     fn pipelines(&mut self, device: &wgpu::Device) -> Option<&Pipelines> {
@@ -346,16 +545,150 @@ impl FrameGen {
         self.kept = true;
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn prepare(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        size: [u32; 2],
+        world_depth: &wgpu::TextureView,
+        pack_depth: Option<&wgpu::TextureView>,
+        camera: &Camera,
+    ) {
+        if !self.kept || self.pipelines(device).is_none() {
+            return;
+        }
+        if self.depths.as_ref().is_none_or(|d| d.size != size) {
+            let view = |_| {
+                device
+                    .create_texture(&wgpu::TextureDescriptor {
+                        label: Some("Frame generation: depth"),
+                        size: wgpu::Extent3d {
+                            width: size[0].max(1),
+                            height: size[1].max(1),
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: DEPTH_FORMAT,
+                        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                            | wgpu::TextureUsages::TEXTURE_BINDING,
+                        view_formats: &[],
+                    })
+                    .create_view(&Default::default())
+            };
+            self.depths = Some(Depths {
+                size,
+                views: [0, 1].map(view),
+            });
+            self.previous = None;
+        }
+        let (Some(Some(p)), Some(t), Some(d)) = (&self.pipelines, &self.targets, &self.depths)
+        else {
+            return;
+        };
+        let view = |v| wgpu::BindingResource::TextureView(v);
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Frame generation: depth"),
+            layout: &p.depth_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: view(world_depth),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: view(pack_depth.unwrap_or(world_depth)),
+                },
+            ],
+        });
+        let attachments = [Some(wgpu::RenderPassColorAttachment {
+            view: &d.views[self.current],
+            resolve_target: None,
+            depth_slice: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+            },
+        })];
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Frame generation: depth"),
+                color_attachments: &attachments,
+                ..Default::default()
+            });
+            pass.set_pipeline(if pack_depth.is_some() {
+                &p.pack_depth_pipeline
+            } else {
+                &p.depth_pipeline
+            });
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.prepared = true;
+        let Some(previous) = self.previous.filter(|previous| previous.near(camera)) else {
+            return;
+        };
+        let uniform = Uniform::new(&previous, camera, 1.0);
+        queue.write_buffer(&p.prepare_uniform, 0, bytemuck::bytes_of(&uniform));
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Frame generation: motion"),
+            layout: &p.motion_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: view(&t.world_views[self.current]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: view(&t.world_views[1 - self.current]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: view(&d.views[self.current]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(&p.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: p.prepare_uniform.as_entire_binding(),
+                },
+            ],
+        });
+        let attachments = [Some(wgpu::RenderPassColorAttachment {
+            view: &t.motion_view,
+            resolve_target: None,
+            depth_slice: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+            },
+        })];
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Frame generation: motion"),
+            color_attachments: &attachments,
+            ..Default::default()
+        });
+        pass.set_pipeline(&p.motion_pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+
     /// How many frames to generate before this real frame, whose camera is `camera`.
     pub fn generated(&self, camera: &Camera) -> u32 {
         match &self.previous {
-            Some(previous) if self.kept && previous.near(camera) => self.frames() - 1,
+            Some(previous) if self.kept && self.prepared && previous.near(camera) => {
+                self.frames() - 1
+            }
             _ => 0,
         }
     }
 
-    /// Draws the `index`th (from 1) of `frames - 1` generated frames onto `target`, with
-    /// `depth` the real frame's world depth.
+    /// Draws the `index`th (from 1) of `frames - 1` generated frames onto `target`.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &self,
@@ -363,66 +696,22 @@ impl FrameGen {
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
-        depth: &wgpu::TextureView,
         camera: &Camera,
         index: u32,
         frames: u32,
     ) {
-        let (Some(previous), Some(t)) = (self.previous, &self.targets) else {
+        let (Some(previous), Some(t), Some(d)) = (self.previous, &self.targets, &self.depths)
+        else {
             return;
         };
         let Some(Some(p)) = &self.pipelines else {
             return;
         };
         let slot = (index as usize - 1).min(SLOTS - 1);
-        let uniform = Uniform::new(&previous, camera, index, frames, self.blur);
+        let time = self.pacer.picture_time(Instant::now(), index, frames);
+        let uniform = Uniform::new(&previous, camera, time);
         queue.write_buffer(&p.uniforms[slot], 0, bytemuck::bytes_of(&uniform));
         let view = |v| wgpu::BindingResource::TextureView(v);
-        if index == 1 {
-            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Frame generation: motion"),
-                layout: &p.motion_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: view(&t.world_views[self.current]),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: view(&t.world_views[1 - self.current]),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: view(depth),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::Sampler(&p.sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 5,
-                        resource: p.uniforms[slot].as_entire_binding(),
-                    },
-                ],
-            });
-            let attachments = [Some(wgpu::RenderPassColorAttachment {
-                view: &t.motion_view,
-                resolve_target: None,
-                depth_slice: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })];
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Frame generation: motion"),
-                color_attachments: &attachments,
-                ..Default::default()
-            });
-            pass.set_pipeline(&p.motion_pipeline);
-            pass.set_bind_group(0, &group, &[]);
-            pass.draw(0..3, 0..1);
-        }
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Frame generation"),
             layout: &p.layout,
@@ -441,7 +730,7 @@ impl FrameGen {
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: view(depth),
+                    resource: view(&d.views[self.current]),
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
@@ -454,6 +743,10 @@ impl FrameGen {
                 wgpu::BindGroupEntry {
                     binding: 6,
                     resource: view(&t.motion_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: view(&d.views[1 - self.current]),
                 },
             ],
         });
@@ -491,13 +784,14 @@ impl FrameGen {
     /// Ends a real frame: `camera` is the one the next real frame blends with, `None`
     /// when this frame's world was not kept.
     pub fn end_frame(&mut self, camera: Option<Camera>) {
-        if self.kept {
+        if self.kept && self.prepared {
             self.previous = camera;
             self.current = 1 - self.current;
         } else {
             self.previous = None;
         }
         self.kept = false;
+        self.prepared = false;
     }
 }
 
@@ -542,6 +836,7 @@ fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Option<Pipelines
             sampler_entry,
             uniform_entry,
             texture(6, true),
+            texture(7, false),
         ],
     });
     let motion_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -554,69 +849,69 @@ fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Option<Pipelines
             uniform_entry,
         ],
     });
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("Frame generation"),
-        bind_group_layouts: &[Some(&layout)],
-        ..Default::default()
+    let depth_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Frame generation: depth"),
+        entries: &[texture(8, false), texture(9, false)],
     });
-    let motion_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("Frame generation: motion"),
-        bind_group_layouts: &[Some(&motion_layout)],
-        ..Default::default()
-    });
+    let pipeline_layout = |label, layout| {
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some(label),
+            bind_group_layouts: &[Some(layout)],
+            ..Default::default()
+        })
+    };
+    let interp_layout = pipeline_layout("Frame generation", &layout);
+    let motion_pipeline_layout = pipeline_layout("Frame generation: motion", &motion_layout);
+    let depth_pipeline_layout = pipeline_layout("Frame generation: depth", &depth_layout);
     // Like TAA, it reads the depth with textureLoad, which the OpenGL backend lacks.
     let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("Frame generation"),
-        layout: Some(&pipeline_layout),
-        vertex: wgpu::VertexState {
-            module: &shader,
-            entry_point: Some("vs_interp"),
-            compilation_options: Default::default(),
-            buffers: &[],
-        },
-        primitive: Default::default(),
-        depth_stencil: None,
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module: &shader,
-            entry_point: Some("fs_interp"),
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    });
-    let motion_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("Frame generation: motion"),
-        layout: Some(&motion_pipeline_layout),
-        vertex: wgpu::VertexState {
-            module: &shader,
-            entry_point: Some("vs_interp"),
-            compilation_options: Default::default(),
-            buffers: &[],
-        },
-        primitive: Default::default(),
-        depth_stencil: None,
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module: &shader,
-            entry_point: Some("fs_motion"),
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: MOTION_FORMAT,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    });
+    let pipeline = |label, layout: &wgpu::PipelineLayout, entry, format| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_interp"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        })
+    };
+    let interp = pipeline("Frame generation", &interp_layout, "fs_interp", format);
+    let motion_pipeline = pipeline(
+        "Frame generation: motion",
+        &motion_pipeline_layout,
+        "fs_motion",
+        MOTION_FORMAT,
+    );
+    let depth_pipeline = pipeline(
+        "Frame generation: depth",
+        &depth_pipeline_layout,
+        "fs_depth",
+        DEPTH_FORMAT,
+    );
+    let pack_depth_pipeline = pipeline(
+        "Frame generation: shader pack depth",
+        &depth_pipeline_layout,
+        "fs_depth_pack",
+        DEPTH_FORMAT,
+    );
     let internal = pollster::block_on(internal.pop());
     if let Some(e) = internal.or(pollster::block_on(validation.pop())) {
         log::warn!("Horizon renderer: frame generation unavailable ({e})");
@@ -628,21 +923,25 @@ fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Option<Pipelines
         min_filter: wgpu::FilterMode::Linear,
         ..Default::default()
     });
-    let uniforms = std::array::from_fn(|_| {
+    let uniform_buffer = || {
         device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Frame generation"),
             size: std::mem::size_of::<Uniform>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         })
-    });
+    };
     Some(Pipelines {
         layout,
-        pipeline,
+        pipeline: interp,
         motion_layout,
         motion_pipeline,
+        depth_layout,
+        depth_pipeline,
+        pack_depth_pipeline,
         sampler,
-        uniforms,
+        uniforms: std::array::from_fn(|_| uniform_buffer()),
+        prepare_uniform: uniform_buffer(),
         blitter: wgpu::util::TextureBlitter::new(device, format),
     })
 }
@@ -683,6 +982,8 @@ mod tests {
         assert!((moved - expected).length() < 1e-6);
         let back = ndc(reprojection(&a, &b), now);
         assert!((back - clip(&a).truncate().truncate()).length() < 1e-6);
+        let from_previous = ndc(reprojection(&mid, &a), clip(&a));
+        assert!((from_previous - expected).length() < 1e-6);
         // Halfway on screen as well: the turn and the step are small.
         let halfway = (clip(&a).truncate().truncate() + now.truncate().truncate()) * 0.5;
         assert!((expected - halfway).length() < 0.01);
@@ -714,32 +1015,128 @@ mod tests {
         assert!((forward - Vec3::NEG_Z).length() < 1e-6);
     }
 
+    struct Screen {
+        hz: f32,
+        work: f32,
+        overhead: f32,
+        picture: f32,
+        held_back_seen: bool,
+    }
+
+    fn play(p: &mut Pacer, screen: &Screen, frames: usize, most: u32, now: &mut Instant) -> Vec<(u32, f32)> {
+        (0..frames)
+            .map(|_| {
+                let k = p.count;
+                let gpu = if k > 1 {
+                    screen.work + screen.overhead + (k - 1) as f32 * screen.picture
+                } else {
+                    screen.work
+                };
+                let held = k as f32 / screen.hz;
+                let interval = gpu.max(held);
+                if screen.held_back_seen && held > gpu && k > 1 {
+                    for _ in 1..k {
+                        p.note_gap(*now, Duration::from_secs_f32(1.0 / screen.hz));
+                    }
+                }
+                *now += Duration::from_secs_f32(interval);
+                p.note_interval(*now, Duration::from_secs_f32(interval), most);
+                (k, interval)
+            })
+            .collect()
+    }
+
+    fn pacer(hz: f32) -> Pacer {
+        let mut p = Pacer::new();
+        p.reported = 1.0 / hz;
+        p
+    }
+
+    fn mean(frames: &[(u32, f32)]) -> f32 {
+        frames.iter().map(|f| f.1).sum::<f32>() / frames.len() as f32
+    }
+
     #[test]
-    fn automatic_frames_follow_the_frame_time() {
-        let mut fg = FrameGen::new(wgpu::TextureFormat::Rgba8Unorm);
-        fg.refresh_hz = 120.0;
-        fg.set_mode(Mode::Auto);
-        for _ in 0..30 {
-            fg.note_timing(Duration::from_millis(33), fg.frames());
+    fn cheap_pictures_fill_the_display_without_slowing_the_real_frames() {
+        let mut now = Instant::now();
+        let mut p = pacer(120.0);
+        let screen = Screen {
+            hz: 120.0,
+            work: 0.040,
+            overhead: 0.002,
+            picture: 0.0008,
+            held_back_seen: true,
+        };
+        let frames = play(&mut p, &screen, 600, MAX_FRAMES, &mut now);
+        assert!(p.count >= 4, "{}", p.count);
+        assert!(mean(&frames[300..]) < 0.040 * 1.15);
+        p.note_interval(now, Duration::from_millis(250), MAX_FRAMES);
+        assert!(p.count >= 4);
+        let fixed = play(&mut p, &screen, 300, 2, &mut now);
+        assert_eq!(p.count, 2);
+        assert!(fixed[100..].iter().all(|f| f.0 == 2));
+        let light = Screen {
+            work: 0.012,
+            ..screen
+        };
+        let frames = play(&mut p, &light, 300, MAX_FRAMES, &mut now);
+        assert_eq!(p.count, 1);
+        assert!(mean(&frames[100..]) < 0.0125);
+    }
+
+    #[test]
+    fn pictures_that_cost_too_much_are_given_up() {
+        let mut now = Instant::now();
+        let mut p = pacer(60.0);
+        let screen = Screen {
+            hz: 60.0,
+            work: 0.036,
+            overhead: 0.004,
+            picture: 0.006,
+            held_back_seen: false,
+        };
+        let frames = play(&mut p, &screen, 600, MAX_FRAMES, &mut now);
+        assert_eq!(p.count, 1);
+        assert!(mean(&frames[200..]) < 0.036 * 1.03);
+    }
+
+    #[test]
+    fn a_display_slower_than_it_says_does_not_hold_the_real_frames_back() {
+        for held_back_seen in [false, true] {
+            let mut now = Instant::now();
+            let mut p = pacer(144.0);
+            let screen = Screen {
+                hz: 60.0,
+                work: 0.040,
+                overhead: 0.002,
+                picture: 0.0008,
+                held_back_seen,
+            };
+            let frames = play(&mut p, &screen, 800, MAX_FRAMES, &mut now);
+            assert_eq!(p.count, 2, "{held_back_seen}");
+            assert!(mean(&frames[400..]) < 0.040 * 1.1, "{held_back_seen}");
+            let slow = frames[200..].iter().filter(|f| f.1 > 0.050).count();
+            assert!(slow < 40, "{held_back_seen}: {slow}");
         }
-        assert_eq!(fg.frames(), 4);
-        for _ in 0..30 {
-            fg.note_timing(Duration::from_millis(4), fg.frames());
-        }
-        assert_eq!(fg.frames(), 4);
-        for _ in 0..400 {
-            fg.note_timing(Duration::from_secs_f32(fg.frames() as f32 / 120.0), fg.frames());
-        }
-        assert_eq!(fg.frames(), 1);
-        fg.set_mode(Mode::Fixed(6));
-        for _ in 0..30 {
-            fg.note_timing(Duration::from_millis(100), fg.frames());
-        }
-        assert_eq!(fg.frames(), 6);
         assert_eq!(Mode::from_frames(0), Mode::Auto);
         assert_eq!(Mode::from_frames(1), Mode::Off);
         assert_eq!(Mode::from_frames(6), Mode::Fixed(6));
         assert_eq!(Mode::from_frames(7), Mode::Fixed(6));
+    }
+
+    #[test]
+    fn generated_frames_are_timed_to_the_display() {
+        let now = Instant::now();
+        let mut p = Pacer::new();
+        p.reported = 1.0 / 120.0;
+        p.interval = 0.040;
+        let step = 1.0 / 120.0 / 0.040;
+        let times: Vec<f32> = (1..4).map(|i| p.picture_time(now, i, 4)).collect();
+        assert!((times[2] - (1.0 - step)).abs() < 1e-4);
+        assert!((times[1] - times[0] - step).abs() < 1e-4);
+        assert!(times[0] > 0.0);
+        p.interval = 0.0;
+        assert_eq!(p.picture_time(now, 1, 2), 0.5);
     }
 
     fn test_device() -> Option<(wgpu::Device, wgpu::Queue)> {
@@ -749,153 +1146,211 @@ mod tests {
         pollster::block_on(adapter.request_device(&Default::default())).ok()
     }
 
-    /// A real frame whose world is a gradient across the screen at one depth, and a
-    /// HUD pixel drawn over it: the generated frame moves the world and keeps the HUD.
-    #[test]
-    fn a_generated_frame_moves_the_world_and_keeps_the_hud() {
-        let Some((device, queue)) = test_device() else {
-            return;
-        };
-        let format = wgpu::TextureFormat::Rgba8Unorm;
-        let mut fg = FrameGen::new(format);
-        let size = [64u32, 32];
-        let Some(real) = fg.real_target(&device, size) else {
-            return;
-        };
-        let (w, h) = (size[0] as usize, size[1] as usize);
-        let mut pixels = vec![0u8; w * h * 4];
-        for y in 0..h {
-            for x in 0..w {
-                let i = (y * w + x) * 4;
-                pixels[i] = (x * 4) as u8;
-                pixels[i + 3] = 255;
-            }
-        }
-        let extent = wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
+    const SIZE: [u32; 2] = [64, 32];
+    const W: usize = SIZE[0] as usize;
+    const H: usize = SIZE[1] as usize;
+
+    fn extent() -> wgpu::Extent3d {
+        wgpu::Extent3d {
+            width: SIZE[0],
+            height: SIZE[1],
             depth_or_array_layers: 1,
-        };
-        let layout = wgpu::TexelCopyBufferLayout {
+        }
+    }
+
+    fn rows() -> wgpu::TexelCopyBufferLayout {
+        wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(size[0] * 4),
+            bytes_per_row: Some(SIZE[0] * 4),
             rows_per_image: None,
-        };
-        queue.write_texture(real.as_image_copy(), &pixels, layout, extent);
-        let depth = device.create_texture(&wgpu::TextureDescriptor {
+        }
+    }
+
+    fn float_texture(device: &wgpu::Device) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
             label: None,
-            size: extent,
+            size: extent(),
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::R32Float,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
-        });
+        })
+    }
+
+    fn depth_of(camera: &Camera, distance: f32) -> f32 {
+        let c = camera.projection * glam::Vec4::new(0.0, 0.0, -distance, 1.0);
+        c.z / c.w
+    }
+
+    fn black() -> Vec<u8> {
+        let mut pixels = vec![0u8; W * H * 4];
+        for p in pixels.chunks_mut(4) {
+            p[3] = 255;
+        }
+        pixels
+    }
+
+    fn gradient() -> Vec<u8> {
+        let mut pixels = black();
+        for y in 0..H {
+            for x in 0..W {
+                pixels[(y * W + x) * 4] = (x * 4) as u8;
+            }
+        }
+        pixels
+    }
+
+    struct Rig {
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        fg: FrameGen,
+        real: wgpu::Texture,
+        depth: wgpu::Texture,
+        pack: wgpu::Texture,
+    }
+
+    impl Rig {
+        fn new() -> Option<Self> {
+            let (device, queue) = test_device()?;
+            let mut fg = FrameGen::new(wgpu::TextureFormat::Rgba8Unorm);
+            let real = fg.real_target(&device, SIZE)?;
+            let depth = float_texture(&device);
+            let pack = float_texture(&device);
+            Some(Self {
+                device,
+                queue,
+                fg,
+                real,
+                depth,
+                pack,
+            })
+        }
+
+        fn frame(&mut self, pixels: &[u8], depths: &[f32], pack: Option<&[f32]>, camera: &Camera) {
+            self.queue
+                .write_texture(self.real.as_image_copy(), pixels, rows(), extent());
+            self.queue.write_texture(
+                self.depth.as_image_copy(),
+                bytemuck::cast_slice(depths),
+                rows(),
+                extent(),
+            );
+            if let Some(pack) = pack {
+                self.queue.write_texture(
+                    self.pack.as_image_copy(),
+                    bytemuck::cast_slice(pack),
+                    rows(),
+                    extent(),
+                );
+            }
+            let mut encoder = self.device.create_command_encoder(&Default::default());
+            self.fg.keep_world(&mut encoder);
+            let depth = self.depth.create_view(&Default::default());
+            let pack_view = pack.map(|_| self.pack.create_view(&Default::default()));
+            self.fg.prepare(
+                &self.device,
+                &self.queue,
+                &mut encoder,
+                SIZE,
+                &depth,
+                pack_view.as_ref(),
+                camera,
+            );
+            self.queue.submit([encoder.finish()]);
+        }
+
+        fn generate(&self, camera: &Camera, index: u32, frames: u32) -> Vec<u8> {
+            let out = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: extent(),
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let view = out.create_view(&Default::default());
+            let mut encoder = self.device.create_command_encoder(&Default::default());
+            self.fg
+                .draw(&self.device, &self.queue, &mut encoder, &view, camera, index, frames);
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: (W * H * 4) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            encoder.copy_texture_to_buffer(
+                out.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: rows(),
+                },
+                extent(),
+            );
+            self.queue.submit([encoder.finish()]);
+            buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+            let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+            buffer.slice(..).get_mapped_range().unwrap().to_vec()
+        }
+    }
+
+    fn pixel(data: &[u8], x: usize, y: usize) -> [u8; 4] {
+        let i = (y * W + x) * 4;
+        [data[i], data[i + 1], data[i + 2], data[i + 3]]
+    }
+
+    /// A real frame whose world is a gradient across the screen at one depth, and a
+    /// HUD pixel drawn over it: the generated frame moves the world and keeps the HUD.
+    #[test]
+    fn a_generated_frame_moves_the_world_and_keeps_the_hud() {
+        let Some(mut rig) = Rig::new() else {
+            return;
+        };
         let previous = camera(0.0, DVec3::ZERO);
         let current = camera(0.5, DVec3::ZERO);
-        // Everything 10 blocks away.
-        let d = {
-            let c = current.view_proj() * glam::DVec4::new(0.0, 0.0, -10.0, 1.0);
-            (c.z / c.w) as f32
-        };
-        let depths = vec![d; w * h];
-        let depth_layout = wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(size[0] * 4),
-            rows_per_image: None,
-        };
-        queue.write_texture(
-            depth.as_image_copy(),
-            bytemuck::cast_slice(&depths),
-            depth_layout,
-            extent,
-        );
-        let mut encoder = device.create_command_encoder(&Default::default());
-        fg.keep_world(&mut encoder);
-        queue.submit([encoder.finish()]);
+        let d = depth_of(&current, 10.0);
+        rig.frame(&black(), &vec![d; W * H], None, &previous);
+        rig.fg.end_frame(Some(previous));
+        rig.frame(&gradient(), &vec![d; W * H], None, &current);
         let hud = [255u8, 255, 255, 255];
-        let hud_at = wgpu::TexelCopyTextureInfo {
-            texture: &real,
-            mip_level: 0,
-            origin: wgpu::Origin3d { x: 32, y: 16, z: 0 },
-            aspect: wgpu::TextureAspect::All,
-        };
-        let one = wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        };
-        queue.write_texture(
-            hud_at,
+        rig.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &rig.real,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x: 32, y: 16, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
             &hud,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(4),
                 rows_per_image: None,
             },
-            one,
-        );
-        fg.end_frame(Some(previous));
-        fg.current = 0;
-        fg.kept = true;
-        let out = device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: extent,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let out_view = out.create_view(&Default::default());
-        let depth_view = depth.create_view(&Default::default());
-        let mut encoder = device.create_command_encoder(&Default::default());
-        fg.draw(
-            &device,
-            &queue,
-            &mut encoder,
-            &out_view,
-            &depth_view,
-            &current,
-            1,
-            2,
-        );
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: (w * h * 4) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        encoder.copy_texture_to_buffer(
-            out.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout,
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
             },
-            extent,
         );
-        queue.submit([encoder.finish()]);
-        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
-        let data = buffer.slice(..).get_mapped_range().unwrap().to_vec();
-        let red = |x: usize, y: usize| data[(y * w + x) * 4];
-        assert_eq!(&data[(16 * w + 32) * 4..(16 * w + 32) * 4 + 4], &hud);
+        let data = rig.generate(&current, 1, 2);
+        assert_eq!(pixel(&data, 32, 16), hud);
         // Where each pixel of the frame between finds this frame's world, as the shader does.
         let mid = previous.between(&current, 0.5);
         let to_mid = reprojection(&mid, &current);
         let mut moved_any = false;
         for x in [20usize, 32, 40] {
-            let u = (x as f64 + 0.5) / w as f64;
+            let u = (x as f64 + 0.5) / W as f64;
             let mut s = u;
             for _ in 0..8 {
                 let c = ndc(to_mid, glam::DVec4::new(s * 2.0 - 1.0, 0.0, f64::from(d), 1.0));
                 s += u - (c.x * 0.5 + 0.5);
             }
-            let expected = (s * w as f64 - 0.5) * 4.0;
-            moved_any |= (s - u).abs() * w as f64 > 2.0;
-            let got = f64::from(red(x, 8));
+            let expected = (s * W as f64 - 0.5) * 4.0;
+            moved_any |= (s - u).abs() * W as f64 > 2.0;
+            let got = f64::from(pixel(&data, x, 8)[0]);
             assert!((got - expected).abs() <= 6.0, "{x}: {got} against {expected}");
         }
         assert!(moved_any);
@@ -905,107 +1360,96 @@ mod tests {
     /// camera: halfway, it is 4 pixels from both.
     #[test]
     fn a_generated_frame_moves_what_moves_by_itself() {
-        let Some((device, queue)) = test_device() else {
+        let Some(mut rig) = Rig::new() else {
             return;
-        };
-        let format = wgpu::TextureFormat::Rgba8Unorm;
-        let mut fg = FrameGen::new(format);
-        let size = [64u32, 32];
-        let Some(real) = fg.real_target(&device, size) else {
-            return;
-        };
-        let (w, h) = (size[0] as usize, size[1] as usize);
-        let extent = wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        };
-        let layout = wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(size[0] * 4),
-            rows_per_image: None,
         };
         let frame = |left: usize| {
-            let mut pixels = vec![0u8; w * h * 4];
-            for y in 0..h {
-                for x in 0..w {
-                    let i = (y * w + x) * 4;
-                    if (left..left + 16).contains(&x) && (8..24).contains(&y) {
-                        pixels[i] = (100 + (x - left) * 4) as u8;
-                    }
-                    pixels[i + 3] = 255;
+            let mut pixels = black();
+            for y in 8..24 {
+                for x in left..left + 16 {
+                    pixels[(y * W + x) * 4] = (100 + (x - left) * 4) as u8;
                 }
             }
             pixels
         };
-        let camera = camera(0.0, DVec3::ZERO);
-        let d = {
-            let c = camera.view_proj() * glam::DVec4::new(0.0, 0.0, -10.0, 1.0);
-            (c.z / c.w) as f32
-        };
-        let depth = device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: extent,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R32Float,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        queue.write_texture(
-            depth.as_image_copy(),
-            bytemuck::cast_slice(&vec![d; w * h]),
-            layout,
-            extent,
-        );
-        for left in [16, 24] {
-            queue.write_texture(real.as_image_copy(), &frame(left), layout, extent);
-            let mut encoder = device.create_command_encoder(&Default::default());
-            fg.keep_world(&mut encoder);
-            queue.submit([encoder.finish()]);
-            if left == 16 {
-                fg.end_frame(Some(camera));
-            }
-        }
-        let out = device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: extent,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let out_view = out.create_view(&Default::default());
-        let depth_view = depth.create_view(&Default::default());
-        let mut encoder = device.create_command_encoder(&Default::default());
-        fg.draw(&device, &queue, &mut encoder, &out_view, &depth_view, &camera, 1, 2);
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: (w * h * 4) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        encoder.copy_texture_to_buffer(
-            out.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout,
-            },
-            extent,
-        );
-        queue.submit([encoder.finish()]);
-        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
-        let data = buffer.slice(..).get_mapped_range().unwrap().to_vec();
-        let red = |x: usize, y: usize| i32::from(data[(y * w + x) * 4]);
+        let still = camera(0.0, DVec3::ZERO);
+        let d = depth_of(&still, 10.0);
+        rig.frame(&frame(16), &vec![d; W * H], None, &still);
+        rig.fg.end_frame(Some(still));
+        rig.frame(&frame(24), &vec![d; W * H], None, &still);
+        let data = rig.generate(&still, 1, 2);
+        let red = |x: usize, y: usize| i32::from(pixel(&data, x, y)[0]);
         for x in [28usize, 30] {
             let expected = 100 + (x as i32 - 20) * 4;
             assert!((red(x, 16) - expected).abs() <= 12, "{x}: {}", red(x, 16));
         }
         assert!(red(8, 16) < 20);
         assert!(red(44, 16) < 20);
+    }
+
+    #[test]
+    fn the_arms_stay_where_they_are_drawn_and_leave_no_trace() {
+        let Some(mut rig) = Rig::new() else {
+            return;
+        };
+        let previous = camera(0.0, DVec3::ZERO);
+        let current = camera(0.2, DVec3::ZERO);
+        let (world, arm) = (depth_of(&current, 10.0), depth_of(&current, 0.5));
+        let scene = |inner: usize, base: Vec<u8>| {
+            let mut pixels = base;
+            let mut depths = vec![world; W * H];
+            for y in 0..H {
+                for x in (0..inner).chain(W - inner..W) {
+                    let i = y * W + x;
+                    pixels[i * 4..i * 4 + 4].copy_from_slice(&[0, 255, 0, 255]);
+                    depths[i] = arm;
+                }
+            }
+            (pixels, depths)
+        };
+        let (pixels, depths) = scene(20, black());
+        rig.frame(&pixels, &depths, None, &previous);
+        rig.fg.end_frame(Some(previous));
+        let (pixels, depths) = scene(12, gradient());
+        rig.frame(&pixels, &depths, None, &current);
+        let data = rig.generate(&current, 1, 2);
+        for y in [4usize, 16, 28] {
+            for x in (0..12).chain(W - 12..W) {
+                assert_eq!(pixel(&data, x, y), [0, 255, 0, 255], "{x}, {y}");
+            }
+            for x in (13..20).chain(W - 20..W - 13) {
+                assert!(pixel(&data, x, y)[1] < 200, "{x}, {y}: {:?}", pixel(&data, x, y));
+            }
+        }
+    }
+
+    #[test]
+    fn a_shader_packs_hand_stays_where_it_is_drawn() {
+        let Some(mut rig) = Rig::new() else {
+            return;
+        };
+        let previous = camera(0.0, DVec3::ZERO);
+        let current = camera(0.3, DVec3::ZERO);
+        let (world, hand) = (depth_of(&current, 10.0), depth_of(&current, 0.3));
+        let mut pixels = gradient();
+        let mut pack = vec![1.0f32; W * H];
+        for y in 0..12 {
+            for x in 0..20 {
+                let i = y * W + x;
+                pixels[i * 4..i * 4 + 4].copy_from_slice(&[0, 0, 255, 255]);
+                pack[(H - 1 - y) * W + x] = 1.0 - hand;
+            }
+        }
+        rig.frame(&black(), &vec![world; W * H], Some(&vec![1.0; W * H]), &previous);
+        rig.fg.end_frame(Some(previous));
+        rig.frame(&pixels, &vec![world; W * H], Some(&pack), &current);
+        let data = rig.generate(&current, 1, 2);
+        for y in 0..12 {
+            for x in 0..20 {
+                assert_eq!(pixel(&data, x, y), [0, 0, 255, 255], "{x}, {y}");
+            }
+        }
+        let warped = (20..32).any(|y| (0..20).any(|x| pixel(&data, x, y) != pixel(&pixels, x, y)));
+        assert!(warped);
     }
 }

@@ -823,8 +823,6 @@ struct State {
     far_terrain: Option<ModFarTerrain>,
     /// Capability `render`'s upscaler, when the mod runs one.
     upscaler: Option<ModUpscaler>,
-    /// Capability `render`'s motion blur of generated frames.
-    motion_blur: f32,
     input: InputState,
     browser: BrowserState,
     /// Capability `storage`'s folder; made on first `set`.
@@ -1056,7 +1054,6 @@ impl Mods {
             minimap: None,
             far_terrain: None,
             upscaler: None,
-            motion_blur: 0.0,
             input: InputState::default(),
             browser: BrowserState::default(),
             data_dir,
@@ -1820,13 +1817,6 @@ impl Mods {
         self.entries
             .iter()
             .find_map(|e| e.run.as_ref()?.store.data().far_terrain)
-    }
-    /// The motion blur the first running mod asks for (capability `render`).
-    pub fn motion_blur(&self) -> f32 {
-        self.entries
-            .iter()
-            .find_map(|e| Some(e.run.as_ref()?.store.data().motion_blur).filter(|b| *b > 0.0))
-            .unwrap_or(0.0)
     }
     /// The upscaler the first running mod asks for (capability `render`).
     pub fn upscaler(&self) -> Option<ModUpscaler> {
@@ -3146,9 +3136,7 @@ impl render::Host for State {
             ..f
         });
     }
-    fn set_motion_blur(&mut self, amount: f32) {
-        self.motion_blur = if amount.is_finite() { amount.clamp(0.0, 1.0) } else { 0.0 };
-    }
+    fn set_motion_blur(&mut self, _amount: f32) {}
     fn frame_generation_pictures(&mut self) -> u32 {
         self.snapshot.pictures.max(1)
     }

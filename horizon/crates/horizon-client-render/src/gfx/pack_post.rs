@@ -3415,6 +3415,10 @@ impl PackPost {
         self.hand = Some((pass, geometry));
     }
 
+    pub fn depth_view(&self) -> Option<&wgpu::TextureView> {
+        self.targets.as_ref().map(|t| &t.depth)
+    }
+
     /// Whether the pack draws the first-person hand itself.
     pub fn has_hand(&self) -> bool {
         self.hand.is_some()

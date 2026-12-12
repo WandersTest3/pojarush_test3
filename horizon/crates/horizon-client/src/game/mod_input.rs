@@ -41,9 +41,6 @@ impl Game<'_> {
     pub(super) fn mod_upscaler(&self) -> Option<ModUpscaler> {
         None
     }
-    pub(super) fn mod_motion_blur(&self) -> f32 {
-        0.0
-    }
 }
 
 /// A mod's zoom (`render.set-zoom`), clamped by the runtime.
@@ -376,10 +373,6 @@ impl Game<'_> {
             rotate: m.rotate,
             round: m.round,
         })
-    }
-    /// The motion blur the first mod asking for one wants.
-    pub(super) fn mod_motion_blur(&self) -> f32 {
-        self.mods.mods.motion_blur()
     }
     /// The upscaler the first mod running one asks for.
     pub(super) fn mod_upscaler(&self) -> Option<ModUpscaler> {
