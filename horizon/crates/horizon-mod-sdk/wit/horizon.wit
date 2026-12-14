@@ -833,6 +833,33 @@ interface render {
     /// wins) leave the camera vanilla's. With several mods, the strongest
     /// zoom counts.
     set-zoom: func(zoom: zoom);
+    /// Where the camera looks from, as F5 cycles it (`game.camera` reads it).
+    enum perspective {
+        first-person,
+        /// Behind the player (F5 once).
+        third-person-back,
+        /// In front of the player, looking at them (F5 twice).
+        third-person-front,
+    }
+    /// Switches the camera to `perspective`, as F5 does, at the end of the
+    /// mod's call; F5 goes on cycling from it (API level 28).
+    set-perspective: func(perspective: perspective);
+    /// Where the third-person camera stands, in blocks from the player's eyes,
+    /// in the camera's own space: `right` to the right of the view, `up` above
+    /// it, `back` behind it. In front view the camera faces the player, so its
+    /// right is the player's left.
+    record camera-offset {
+        right: f32,
+        up: f32,
+        back: f32,
+    }
+    /// Puts the third-person camera (both views) at `offset` until the next
+    /// call, in place of the camera distance; none gives the vanilla camera
+    /// back. Blocks in the way pull it in towards the eyes, as they pull in
+    /// the vanilla camera. First person ignores it. Each part is clamped to
+    /// -32 to 32 blocks. With several mods, the first loaded mod's offset counts
+    /// (API level 28).
+    set-camera-offset: func(offset: option<camera-offset>);
     /// Where a mod's model stands: its feet in world coordinates, its yaw and
     /// pitch in degrees, and its size (1 = as modelled).
     /// First-person hand animations in the style of Punchy (API level 18).

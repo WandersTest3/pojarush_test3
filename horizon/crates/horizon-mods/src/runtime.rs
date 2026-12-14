@@ -230,7 +230,8 @@ pub use render_bindings::horizon::mods::render::{
     Corner as RenderCorner, FarTerrain as ModFarTerrain, FillShape, FrameRate, ItemShape,
     Minimap as ModMinimap, Point as RenderPoint, QuadShape, Rect as RenderRect, Shape, SpriteShape,
     HudDrag, ModelPlace, TextShape, Upscaler as ModUpscaler, WorldBox, WorldLine, WorldPoint,
-    WorldPos, WorldShape, Zoom as ModZoom,
+    WorldPos, WorldShape, Zoom as ModZoom, CameraOffset as ModCameraOffset,
+    Perspective as RenderPerspective,
 };
 use render_bindings::horizon::mods::render::HandAnimations as HandAnimationsWit;
 /// Shapes in the world one mod may draw per list (`render.set-world-shapes`).
@@ -576,6 +577,8 @@ pub enum Output {
     CloseScreen { owner: usize },
     /// `render.shake`: strength 0 to 1, fading out over `seconds` (≤ 10).
     Shake { strength: f32, seconds: f32 },
+    /// `render.set-perspective`: the camera's view, as F5 cycles it.
+    Perspective(RenderPerspective),
     /// `recipes.place`: the recipe book's click on this display id, all of
     /// it when `all`.
     PlaceRecipe { book_id: i32, all: bool },
@@ -817,6 +820,8 @@ struct State {
     corner: Option<CornerPanel>,
     /// Capability `render`'s zoom, when the mod zooms.
     zoom: Option<ModZoom>,
+    /// Capability `render`'s third-person camera offset, when the mod sets one.
+    camera_offset: Option<ModCameraOffset>,
     /// Capability `render`'s minimap, when the mod shows one.
     minimap: Option<ModMinimap>,
     /// Capability `render`'s far terrain, when the mod draws one.
@@ -1057,6 +1062,7 @@ impl Mods {
             drag: None,
             corner: None,
             zoom: None,
+            camera_offset: None,
             minimap: None,
             far_terrain: None,
             upscaler: None,
@@ -1811,6 +1817,13 @@ impl Mods {
             .iter()
             .filter_map(|e| e.run.as_ref()?.store.data().zoom)
             .max_by(|a, b| a.factor.ln().abs().total_cmp(&b.factor.ln().abs()))
+    }
+    /// The third-person camera offset the first running mod asks for
+    /// (capability `render`).
+    pub fn camera_offset(&self) -> Option<ModCameraOffset> {
+        self.entries
+            .iter()
+            .find_map(|e| e.run.as_ref()?.store.data().camera_offset)
     }
     /// The minimap the first running mod shows (capability `render`).
     pub fn minimap(&self) -> Option<ModMinimap> {
@@ -2888,6 +2901,9 @@ const SHAKE_SECONDS: f32 = 10.0;
 const ZOOM_MAX: f32 = 200.0;
 const ZOOM_MIN: f32 = 0.25;
 const TURN_MIN: f32 = 0.05;
+/// `render.set-camera-offset`'s reach on each axis, in blocks: the camera
+/// distance attribute's own maximum.
+const CAMERA_OFFSET_MAX: f32 = 32.0;
 /// `set-minimap`'s side in GUI pixels and its blocks per map pixel.
 const MINIMAP_SIZE: (f32, f32) = (16.0, 256.0);
 const MINIMAP_SCALE: (f32, f32) = (0.5, 4.0);
@@ -3128,6 +3144,24 @@ impl render::Host for State {
             } else {
                 1.0
             },
+        });
+    }
+    fn set_perspective(&mut self, perspective: RenderPerspective) {
+        self.out.retain(|o| !matches!(o, Output::Perspective(_)));
+        self.out.push(Output::Perspective(perspective));
+    }
+    fn set_camera_offset(&mut self, offset: Option<ModCameraOffset>) {
+        let part = |v: f32| {
+            if v.is_finite() {
+                v.clamp(-CAMERA_OFFSET_MAX, CAMERA_OFFSET_MAX)
+            } else {
+                0.0
+            }
+        };
+        self.camera_offset = offset.map(|o| ModCameraOffset {
+            right: part(o.right),
+            up: part(o.up),
+            back: part(o.back),
         });
     }
     fn set_minimap(&mut self, minimap: Option<ModMinimap>) {

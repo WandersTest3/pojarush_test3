@@ -14,7 +14,7 @@ The contract between Horizon and its mods: the WIT package `horizon:mods@0.1.0`,
 | `command` | [`command`](#command) | run commands as you, with your permissions |
 | `registries` | data files (`assets/`, `data/`), no interface | add blocks, items, mob effects and entity types to your worlds |
 | `ui` | [`ui`](#ui) | show its own screens and a settings page |
-| `render` | [`render`](#render) | draw on your screen, shake and zoom the camera |
+| `render` | [`render`](#render) | draw on your screen, and move, shake and zoom the camera |
 | `input` | [`input`](#input) | see the keys you hold and your clicks, take over the use button on its own items and the mouse wheel, and add keys |
 | `players` | [`players`](#players) | see who is on the server and message them |
 | `world` | [`world`](#world) | read and change the world's blocks |
@@ -740,6 +740,26 @@ A move of the mod's draggable area, in its HUD pixels (before `set-hud-scale`).
 | `smooth` | `bool` | Ease in and out through the game's field-of-view easing, as the spyglass does, instead of at once. |
 | `turn` | `f32` | Mouse turning is multiplied by it while zoomed: 1 keeps the player's sensitivity, at least 0.05. |
 
+### enum `perspective`
+
+Where the camera looks from, as F5 cycles it (`game.camera` reads it).
+
+| Case | |
+| --- | --- |
+| `first-person` |  |
+| `third-person-back` | Behind the player (F5 once). |
+| `third-person-front` | In front of the player, looking at them (F5 twice). |
+
+### record `camera-offset`
+
+Where the third-person camera stands, in blocks from the player's eyes, in the camera's own space: `right` to the right of the view, `up` above it, `back` behind it. In front view the camera faces the player, so its right is the player's left.
+
+| Field | Type | |
+| --- | --- | --- |
+| `right` | `f32` |  |
+| `up` | `f32` |  |
+| `back` | `f32` |  |
+
 ### record `hand-animations`
 
 Where a mod's model stands: its feet in world coordinates, its yaw and pitch in degrees, and its size (1 = as modelled). First-person hand animations in the style of Punchy (API level 18). Each strength is 0 (off) to 2, 1 the default look.
@@ -858,6 +878,8 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `text-width` | `func(text: string) -> f32` | The width of one line of text in GUI pixels, in the HUD's font: exact for Latin letters (U+0000 to U+024F), 6 per other character. |
 | `frame-stats` | `func() -> frame-rate` | The game's frame counter, recomputed twice a second. |
 | `set-zoom` | `func(zoom: zoom)` | Zooms the camera until the next call (`factor` 1 ends it), only while playing: a screen opening or the spyglass's own view (which wins) leave the camera vanilla's. With several mods, the strongest zoom counts. |
+| `set-perspective` | `func(perspective: perspective)` | Switches the camera to `perspective`, as F5 does, at the end of the mod's call; F5 goes on cycling from it (API level 28). |
+| `set-camera-offset` | `func(offset: option<camera-offset>)` | Puts the third-person camera (both views) at `offset` until the next call, in place of the camera distance; none gives the vanilla camera back. Blocks in the way pull it in towards the eyes, as they pull in the vanilla camera. First person ignores it. Each part is clamped to -32 to 32 blocks. With several mods, the first loaded mod's offset counts (API level 28). |
 | `spawn-model` | `func(geometry: string, texture: string, place: model-place) -> result<u32, string>` | GeckoLib-style models (API level 11): a Bedrock geometry from the mod's `models/` folder (`models/<name>.geo.json`, GeckoLib's format) drawn with a PNG of at most 128x128 from the same folder, in the world. Returns the model's id; at most 64 per mod. |
 | `place-model` | `func(id: u32, place: model-place)` | Moves, turns and scales model `id` to `place`. |
 | `play-animation` | `func(id: u32, file: string, name: string, looping: bool)` | Plays animation `name` of `models/<file>.animation.json` (Bedrock animations, GeckoLib's format) on the model, from its start. |

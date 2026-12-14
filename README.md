@@ -39,6 +39,8 @@ Both APKs update each other, so you can switch at any time.
 - **Make it yours:** wallpapers (including videos), launcher color, fonts, menu music, mouse cursor and floating menu
   icon.
 - **19 languages**, chosen in **Other → Interface → Language**.
+- **Report a problem** from the Play page: describe it, add up to 5 photos and a video, and your logs go with it.
+- **Supporters** who donate appear on everyone's loading screen for a month, with their skin, name and a message.
 
 ## Where your files are
 
@@ -65,6 +67,7 @@ from the **Packs** page of the launcher. Fabric, Forge and NeoForge `.jar` mods 
 - [Making mods](docs/making-mods.md)
 - [Making shaders](docs/making-shaders.md)
 - [Building the launcher](docs/building.md)
+- [The backend: problem reports and supporter cards](backend/README.md)
 
 ## Credits and license
 

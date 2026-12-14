@@ -41,6 +41,9 @@ impl Game<'_> {
     pub(super) fn mod_upscaler(&self) -> Option<ModUpscaler> {
         None
     }
+    pub(super) fn mod_camera_offset(&self) -> Option<[f32; 3]> {
+        None
+    }
 }
 
 /// A mod's zoom (`render.set-zoom`), clamped by the runtime.
@@ -383,6 +386,12 @@ impl Game<'_> {
             sharpness: u.sharpness,
             frame_generation: u.frame_generation,
         })
+    }
+    /// The third-person camera offset the first mod placing the camera asks
+    /// for (`render.set-camera-offset`): right, up and back in blocks.
+    pub(super) fn mod_camera_offset(&self) -> Option<[f32; 3]> {
+        let o = self.mods.mods.camera_offset()?;
+        Some([o.right, o.up, o.back])
     }
     /// The far terrain the first mod drawing one asks for.
     pub(super) fn mod_far_terrain(&self) -> Option<ModFarTerrain> {

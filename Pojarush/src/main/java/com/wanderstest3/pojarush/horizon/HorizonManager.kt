@@ -242,6 +242,7 @@ object HorizonManager {
         val bits = if (android.os.Process.is64Bit()) "64 bits" else "32 bits"
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
         return "Pojarush: $version\n" +
+            "Launcher ID: ${com.wanderstest3.pojarush.LauncherId.get(context)}\n" +
             "Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n" +
             "Android: ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})\n" +
             "App: $bits (${System.getProperty("os.arch")})\n" +
@@ -250,8 +251,19 @@ object HorizonManager {
     }
 
     fun shareLogs(context: android.content.Context) {
+        val zip = collectLogs(context)
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", zip)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun collectLogs(context: android.content.Context, name: String = "pojarush-logs.zip"): File {
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-        val zip = File(dir, "pojarush-logs.zip")
+        val zip = File(dir, name)
         java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { out ->
             val names = HashSet<String>()
             fun add(name: String, bytes: ByteArray) {
@@ -282,13 +294,7 @@ object HorizonManager {
                 add("logcat.txt", process.inputStream.readBytes())
             }
         }
-        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", zip)
-        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "application/zip"
-            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        return zip
     }
 
     fun lastExitCode(): String? = File(homeDir, "exit-code").takeIf { it.isFile }?.readText()?.trim()

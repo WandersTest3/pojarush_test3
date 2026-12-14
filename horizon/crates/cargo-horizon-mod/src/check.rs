@@ -5,7 +5,7 @@
 //! a player joining, chatting, typing them and leaving), and import no more
 //! than its capabilities.
 use horizon_mods::{
-    Clock, GameMode, Mods, Output, Package, Player, ServerPlayer, Snapshot, Status,
+    Clock, GameMode, Mods, Output, Package, Player, RenderPerspective, ServerPlayer, Snapshot, Status,
     index::{self, Facts, Kind},
     manifest::component_imports,
 };
@@ -316,11 +316,25 @@ fn play(path: &Path, report: &mut Report) -> Result<(), String> {
             Output::Shake { strength, seconds } => {
                 format!("shook the camera: {strength:.2} for {seconds:.1} s")
             }
+            Output::Perspective(view) => format!(
+                "switched the camera to {}",
+                match view {
+                    RenderPerspective::FirstPerson => "first person",
+                    RenderPerspective::ThirdPersonBack => "third person, behind",
+                    RenderPerspective::ThirdPersonFront => "third person, in front",
+                }
+            ),
         });
     }
     let shapes = mods.hud_shapes().count();
     if shapes > 0 {
         report.output.push(format!("drew {shapes} HUD shape(s)"));
+    }
+    if let Some(o) = mods.camera_offset() {
+        report.output.push(format!(
+            "placed the third-person camera {:.2} right, {:.2} up, {:.2} back",
+            o.right, o.up, o.back
+        ));
     }
     match failed(&mods) {
         Some(reason) => Err(format!("it stopped: {reason}")),

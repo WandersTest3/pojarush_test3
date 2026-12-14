@@ -215,22 +215,26 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
             properties = DialogProperties(usePlatformDefaultWidth = false),
             title = { Text(stringResource(R.string.donation_methods_title)) },
             text = {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(modifier = Modifier.weight(1f), onClick = {
-                        Donation.openPix(context)
-                        step = null
-                    }) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.donation_pix), fontWeight = FontWeight.Bold)
-                            Text(stringResource(R.string.donation_pix_desc), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(modifier = Modifier.weight(1f), onClick = {
+                            Donation.openPix(context)
+                            step = null
+                        }) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(stringResource(R.string.donation_pix), fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.donation_pix_desc), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Button(modifier = Modifier.weight(1f), onClick = { step = DonationStep.PayPal }) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(stringResource(R.string.donation_paypal), fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.donation_paypal_desc), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
-                    Button(modifier = Modifier.weight(1f), onClick = { step = DonationStep.PayPal }) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.donation_paypal), fontWeight = FontWeight.Bold)
-                            Text(stringResource(R.string.donation_paypal_desc), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
+                    Text(stringResource(R.string.donation_id_hint), style = MaterialTheme.typography.bodySmall)
+                    LauncherIdRow()
                 }
             },
             confirmButton = {},
@@ -242,7 +246,7 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
             properties = DialogProperties(usePlatformDefaultWidth = false),
             title = { Text(stringResource(R.string.donation_paypal)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.donation_paypal_hint))
                     Row(
                         modifier = Modifier.fillMaxWidth()
@@ -255,6 +259,8 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
                         Text(Donation.PAYPAL_EMAIL, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
                     }
                     Button(modifier = Modifier.fillMaxWidth(), onClick = { Donation.copyEmail(context) }) { Text(stringResource(R.string.donation_copy)) }
+                    Text(stringResource(R.string.donation_id_hint), style = MaterialTheme.typography.bodySmall)
+                    LauncherIdRow()
                 }
             },
             confirmButton = {},

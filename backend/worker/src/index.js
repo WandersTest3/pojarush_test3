@@ -1,0 +1,395 @@
+const GITHUB = "https://api.github.com";
+const MB = 1024 * 1024;
+const TYPES = {
+  zip: "application/zip",
+  txt: "text/plain",
+  log: "text/plain",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  "3gp": "video/3gpp",
+  mkv: "video/x-matroska",
+};
+const BRASILIA = -3 * 3600 * 1000;
+const hits = new Map();
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    try {
+      if (request.method === "GET" && url.pathname === "/") {
+        return json({
+          ok: true,
+          service: "pojarush-backend",
+          reports: Boolean(env.DISCORD_REPORTS_WEBHOOK),
+          donors: Boolean(env.DONORS_TOKEN),
+        });
+      }
+      if (request.method === "POST" && url.pathname === "/report") return await createReport(request, env);
+      const file = url.pathname.match(/^\/report\/(\d{5,25}|-)\/file$/);
+      if (request.method === "POST" && file) return await addFile(request, env, ctx, file[1], url);
+      if (request.method === "POST" && url.pathname === "/donor") return await publishDonor(request, env);
+      return json({ error: "not found" }, 404);
+    } catch (e) {
+      return json({ error: String((e && e.message) || e) }, 500);
+    }
+  },
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+}
+
+function limited(request, bucket, max, windowMs) {
+  const key = bucket + ":" + (request.headers.get("cf-connecting-ip") || "?");
+  const now = Date.now();
+  const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) return true;
+  recent.push(now);
+  if (hits.size > 5000) hits.clear();
+  hits.set(key, recent);
+  return false;
+}
+
+async function readJson(request, max) {
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > max) throw new Error("too large");
+  const text = await request.text();
+  if (text.length > max) throw new Error("too large");
+  return JSON.parse(text);
+}
+
+function line(value, max) {
+  if (typeof value !== "string") return "";
+  const text = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  return [...text].slice(0, max).join("").trim();
+}
+
+function block(value, max) {
+  if (typeof value !== "string") return "";
+  const text = value.replace(/\r/g, "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+  return [...text].slice(0, max).join("").trim();
+}
+
+function normalizeId(raw) {
+  return String(raw || "")
+    .toUpperCase()
+    .replace(/O/g, "0")
+    .replace(/[IL]/g, "1")
+    .replace(/[^0-9A-Z]/g, "");
+}
+
+async function sha256hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(text) {
+  const binary = atob(String(text).replace(/\s/g, ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function iso(ms) {
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+function addMonth(ms) {
+  const local = new Date(ms + BRASILIA);
+  const year = local.getUTCFullYear();
+  const month = local.getUTCMonth();
+  const last = new Date(Date.UTC(year, month + 2, 0)).getUTCDate();
+  const target = Date.UTC(
+    year,
+    month + 1,
+    Math.min(local.getUTCDate(), last),
+    local.getUTCHours(),
+    local.getUTCMinutes(),
+    local.getUTCSeconds(),
+  );
+  return target - BRASILIA;
+}
+
+function slug(name) {
+  const text = name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24);
+  return text || "donor";
+}
+
+function pngSize(bytes) {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.length < 24 || signature.some((b, i) => bytes[i] !== b)) return null;
+  if (String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]) !== "IHDR") return null;
+  const read = (at) => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
+  return { width: read(16), height: read(20) };
+}
+
+async function discordJson(hook, payload) {
+  const url = new URL(hook);
+  url.searchParams.set("wait", "true");
+  let res;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.status !== 429) return res;
+    const wait = Number((await res.json().catch(() => ({}))).retry_after) || 1;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(wait, 5) * 1000));
+  }
+  return res;
+}
+
+async function createReport(request, env) {
+  const hook = env.DISCORD_REPORTS_WEBHOOK;
+  if (!hook) return json({ error: "reports are not set up yet" }, 503);
+  if (limited(request, "report", 8, 3600 * 1000)) return json({ error: "too many reports, try again in an hour" }, 403);
+  let body;
+  try {
+    body = await readJson(request, 64 * 1024);
+  } catch {
+    return json({ error: "bad request" }, 400);
+  }
+  const text = block(body.text, 3500);
+  if ([...text].length < 10) return json({ error: "the description is too short" }, 400);
+  const player = line(body.player, 32);
+  const photos = Math.max(0, Math.min(5, Number(body.photos) || 0));
+  const video = body.video === true;
+  const attachments = ["logs", photos ? `${photos} photo(s)` : "", video ? "1 video" : ""].filter(Boolean).join(", ");
+  const embed = {
+    title: "Problem report",
+    description: text,
+    color: 0x57197f,
+    fields: [
+      { name: "Launcher ID", value: "`" + (line(body.id, 32) || "?") + "`", inline: true },
+      { name: "Pojarush", value: `${line(body.version, 32) || "?"} (${line(body.abi, 16) || "?"})`, inline: true },
+      { name: "Account", value: [player, line(body.account, 16)].filter(Boolean).join(" · ") || "?", inline: true },
+      { name: "Device", value: line(body.device, 200) || "?", inline: false },
+      { name: "Attachments", value: attachments, inline: false },
+    ],
+    timestamp: new Date().toISOString(),
+  };
+  const title = [player, line(text, 80)].filter(Boolean).join(" · ").slice(0, 100) || "Report";
+  const payload = { thread_name: title, embeds: [embed], allowed_mentions: { parse: [] } };
+  let res = await discordJson(hook, payload);
+  if (res.status === 400) {
+    const detail = await res.text();
+    if (/thread|forum/i.test(detail)) {
+      delete payload.thread_name;
+      res = await discordJson(hook, payload);
+      if (res.ok) return json({ thread: "-" });
+    }
+    return json({ error: "discord: " + detail.slice(0, 200) }, 502);
+  }
+  if (!res.ok) return json({ error: "discord " + res.status }, 502);
+  const message = await res.json();
+  return json({ thread: message.channel_id ? String(message.channel_id) : "-" });
+}
+
+async function addFile(request, env, ctx, thread, url) {
+  const hook = env.DISCORD_REPORTS_WEBHOOK;
+  if (!hook) return json({ error: "reports are not set up yet" }, 503);
+  if (limited(request, "file", 60, 3600 * 1000)) return json({ error: "too many files, try again in an hour" }, 403);
+  const name = String(url.searchParams.get("name") || "");
+  const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+  if (!/^[A-Za-z0-9._-]{1,64}$/.test(name) || !TYPES[ext]) return json({ error: "bad file name" }, 400);
+  const limit = (Number(env.FILE_LIMIT_MB) || 20) * MB;
+  const length = Number(request.headers.get("content-length"));
+  if (!Number.isFinite(length) || length <= 0) return json({ error: "content-length needed" }, 411);
+  if (length > limit) return json({ error: "too large", limit }, 413);
+  if (!request.body) return json({ error: "empty file" }, 400);
+
+  const boundary = "pojarush" + crypto.randomUUID().replace(/-/g, "");
+  const encoder = new TextEncoder();
+  const payload = JSON.stringify({ allowed_mentions: { parse: [] }, attachments: [{ id: 0, filename: name }] });
+  const head = encoder.encode(
+    `--${boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n${payload}\r\n` +
+      `--${boundary}\r\nContent-Disposition: form-data; name="files[0]"; filename="${name}"\r\nContent-Type: ${TYPES[ext]}\r\n\r\n`,
+  );
+  const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
+  const stream = new FixedLengthStream(head.length + length + tail.length);
+  const pump = (async () => {
+    let writer = stream.writable.getWriter();
+    await writer.write(head);
+    writer.releaseLock();
+    await request.body.pipeTo(stream.writable, { preventClose: true });
+    writer = stream.writable.getWriter();
+    await writer.write(tail);
+    await writer.close();
+  })();
+  ctx.waitUntil(pump.catch(() => {}));
+
+  const target = new URL(hook);
+  target.searchParams.set("wait", "true");
+  if (thread !== "-") target.searchParams.set("thread_id", thread);
+  const res = await fetch(target, {
+    method: "POST",
+    headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+    body: stream.readable,
+  });
+  if (res.ok) return json({ ok: true });
+  if (res.status === 413) return json({ error: "too large" }, 413);
+  if (res.status === 429) {
+    const wait = Number((await res.json().catch(() => ({}))).retry_after) || 2;
+    return json({ error: "slow down", retry_after: wait }, 429);
+  }
+  return json({ error: "discord " + res.status }, 502);
+}
+
+function github(env) {
+  const api = env.GITHUB_API || GITHUB;
+  const repo = env.DATA_REPO || "WandersTest3/Pojarush_Test3";
+  const branch = env.DATA_BRANCH || "donors";
+  const headers = {
+    authorization: "Bearer " + env.DONORS_TOKEN,
+    accept: "application/vnd.github+json",
+    "user-agent": "pojarush-backend",
+    "x-github-api-version": "2022-11-28",
+  };
+  return {
+    async get(path) {
+      const res = await fetch(`${api}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`, { headers });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("github " + res.status);
+      const data = await res.json();
+      return { sha: data.sha, text: new TextDecoder().decode(base64ToBytes(data.content)) };
+    },
+    async put(path, base64, sha, message) {
+      return fetch(`${api}/repos/${repo}/contents/${path}`, {
+        method: "PUT",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(sha ? { message, content: base64, sha, branch } : { message, content: base64, branch }),
+      });
+    },
+  };
+}
+
+function utf8Base64(text) {
+  return bytesToBase64(new TextEncoder().encode(text));
+}
+
+async function update(gh, path, empty, change, message) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const file = await gh.get(path);
+    const data = file ? JSON.parse(file.text) : empty();
+    const result = change(data);
+    if (result !== undefined) return result;
+    const res = await gh.put(path, utf8Base64(JSON.stringify(data, null, 2) + "\n"), file && file.sha, message);
+    if (res.ok) return undefined;
+    if (res.status !== 409 && res.status !== 422) throw new Error("github " + res.status);
+  }
+  throw new Error("github is busy, try again");
+}
+
+async function publishDonor(request, env) {
+  if (!env.DONORS_TOKEN) return json({ error: "donations are not set up yet" }, 503);
+  if (limited(request, "donor", 10, 3600 * 1000)) return json({ error: "too many tries, try again in an hour" }, 403);
+  let body;
+  try {
+    body = await readJson(request, 400 * 1024);
+  } catch {
+    return json({ error: "bad request" }, 400);
+  }
+  const id = normalizeId(body.id);
+  if (id.length < 10 || id.length > 32) return json({ error: "invalid launcher ID" }, 400);
+  const name = line(body.name, 16);
+  if (!name) return json({ error: "write a name" }, 400);
+  const message = line(body.message, 32);
+  if (!message) return json({ error: "write a message" }, 400);
+  let png;
+  try {
+    png = base64ToBytes(body.skin || "");
+  } catch {
+    return json({ error: "the skin is not a PNG" }, 400);
+  }
+  const size = pngSize(png);
+  const okSize = size && [64, 128, 256].includes(size.width) && (size.height === size.width || size.height * 2 === size.width);
+  if (!okSize || png.length > 128 * 1024) return json({ error: "the skin must be a 64x64 or 64x32 PNG" }, 400);
+
+  const hash = await sha256hex(id);
+  const gh = github(env);
+  const grantsFile = await gh.get("grants.json");
+  const grants = grantsFile ? JSON.parse(grantsFile.text).grants || [] : [];
+  const donorsFile = await gh.get("donors.json");
+  const used = new Set(((donorsFile ? JSON.parse(donorsFile.text).donors : []) || []).map((d) => d.grant).filter(Boolean));
+  const mine = grants.filter((g) => g.hash === hash);
+  const grant = mine.find((g) => !g.claimed && !used.has(g.id));
+  if (!grant) {
+    return mine.length
+      ? json({ error: "this donation's card was already published" }, 409)
+      : json({ error: "no donation found for this launcher ID" }, 404);
+  }
+
+  const now = Date.now();
+  const day = iso(now).slice(0, 10).replace(/-/g, "");
+  const skin = `skins/${hash.slice(0, 12)}-${now.toString(36)}.png`;
+  const stored = await gh.put(skin, bytesToBase64(png), null, `Donor skin: ${name}`);
+  if (!stored.ok) throw new Error("github " + stored.status);
+  const entry = {
+    id: `${slug(name)}-${day}`,
+    grant: grant.id,
+    name,
+    message,
+    amountUsd: Number(grant.amountUsd) || 0,
+    amount: grant.amount || "",
+    skin,
+    slim: body.slim === true,
+    start: iso(now),
+    end: iso(addMonth(now)),
+  };
+  const taken = await update(
+    gh,
+    "donors.json",
+    () => ({ donors: [] }),
+    (data) => {
+      data.donors = data.donors || [];
+      if (data.donors.some((d) => d.grant === grant.id)) return json({ error: "this donation's card was already published" }, 409);
+      data.donors.push(entry);
+      return undefined;
+    },
+    `Donor card: ${name}`,
+  );
+  if (taken) return taken;
+  await update(
+    gh,
+    "grants.json",
+    () => ({ grants: [] }),
+    (data) => {
+      const g = (data.grants || []).find((x) => x.id === grant.id);
+      if (!g || g.claimed) return null;
+      g.claimed = entry.start;
+      return undefined;
+    },
+    `Grant claimed: ${grant.id}`,
+  ).catch(() => {});
+
+  if (env.DISCORD_DONORS_WEBHOOK) {
+    await discordJson(env.DISCORD_DONORS_WEBHOOK, {
+      content: `💜 **${name}** published a card: “${message}” (US$ ${entry.amountUsd.toFixed(2)}, until ${entry.end.slice(0, 10)})`,
+      allowed_mentions: { parse: [] },
+    }).catch(() => {});
+  }
+  return json({ donor: entry });
+}

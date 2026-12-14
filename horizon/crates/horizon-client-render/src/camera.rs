@@ -495,6 +495,20 @@ impl Camera {
         entity: &CameraEntity,
         partial: f32,
         camera_type: CameraType,
+        clip: impl FnMut([f64; 3], [f64; 3]) -> Option<[f64; 3]>,
+    ) {
+        self.align_with_entity_offset(entity, partial, camera_type, None, clip);
+    }
+    /// [`Self::align_with_entity`] with a mod's third-person offset
+    /// (`render.set-camera-offset`): right, up and back in blocks from the eye,
+    /// in the camera's space, in place of the camera distance, pulled in by
+    /// [`Self::max_offset`]. First person ignores it.
+    pub fn align_with_entity_offset(
+        &mut self,
+        entity: &CameraEntity,
+        partial: f32,
+        camera_type: CameraType,
+        offset: Option<[f32; 3]>,
         mut clip: impl FnMut([f64; 3], [f64; 3]) -> Option<[f64; 3]>,
     ) {
         self.set_rotation(entity.view_y_rot(partial), entity.view_x_rot(partial));
@@ -509,6 +523,11 @@ impl Camera {
         if self.detached {
             if camera_type.is_mirrored() {
                 self.set_rotation(self.y_rot + 180.0, -self.x_rot);
+            }
+            if let Some([right, up, back]) = offset {
+                let reach = self.max_offset([right, up, back], &mut clip);
+                self.move_by(-back * reach, up * reach, right * reach);
+                return;
             }
             let (mut distance, mut scale) = (4.0f32, 1.0f32);
             if let Some(living) = &entity.living {
@@ -561,6 +580,40 @@ impl Camera {
             }
         }
         distance
+    }
+    /// `getMaxZoom` along a mod's offset (right, up, back in the camera's
+    /// space): the eight rays from the corners of the 0.2 cube about the eye
+    /// follow the offset, and the nearest visual-shape hit limits how far the
+    /// camera goes. Returns the part of the offset it may cover, 0 to 1.
+    pub fn max_offset(
+        &self,
+        offset: [f32; 3],
+        clip: &mut impl FnMut([f64; 3], [f64; 3]) -> Option<[f64; 3]>,
+    ) -> f32 {
+        let length = (offset[0] * offset[0] + offset[1] * offset[1] + offset[2] * offset[2]).sqrt();
+        if length <= 0.0 || !length.is_finite() {
+            return 0.0;
+        }
+        let way = self.rotation.transform(offset);
+        let at = self.position;
+        let mut distance = length;
+        for i in 0..8 {
+            let corner = [
+                ((i & 1) * 2 - 1) as f32,
+                ((i >> 1 & 1) * 2 - 1) as f32,
+                ((i >> 2 & 1) * 2 - 1) as f32,
+            ];
+            let from: [f64; 3] = std::array::from_fn(|a| at[a] + f64::from(corner[a] * 0.1));
+            let to: [f64; 3] = std::array::from_fn(|a| from[a] + f64::from(way[a]));
+            if let Some(hit) = clip(from, to) {
+                let d = [hit[0] - at[0], hit[1] - at[1], hit[2] - at[2]];
+                let dist_sq = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) as f32;
+                if dist_sq < distance * distance {
+                    distance = dist_sq.sqrt();
+                }
+            }
+        }
+        distance / length
     }
     /// `Camera.calculateFov`: the option scaled by the eased modifier, then
     /// the death and fluid effects.
@@ -959,6 +1012,39 @@ mod tests {
             Some([0.0, 0.0, -1.0])
         });
         assert!(camera.position[2] > -1.1 && camera.position[2] < -0.9);
+    }
+    #[test]
+    fn offset_camera_moves_in_view_space_until_blocked() {
+        let entity = CameraEntity {
+            position: [0.0; 3],
+            previous: [0.0; 3],
+            x_rot: 0.0,
+            y_rot: 0.0,
+            x_rot_o: 0.0,
+            y_rot_o: 0.0,
+            eye_height: 1.62,
+            living: None,
+            mount: None,
+        };
+        let offset = Some([1.0, 0.5, 4.0]);
+        let near = |got: [f64; 3], want: [f64; 3]| {
+            (0..3).all(|a| (got[a] - want[a]).abs() < 1e-5)
+        };
+        let mut camera = Camera::default();
+        // Yaw 0 looks south: the view's right is west (-x) and behind is north (-z).
+        camera.align_with_entity_offset(&entity, 1.0, CameraType::ThirdPersonBack, offset, |_, _| None);
+        assert!(near(camera.position, [-1.0, 0.5, -4.0]), "{:?}", camera.position);
+        // In front view the camera turns round first: its right is east.
+        camera.align_with_entity_offset(&entity, 1.0, CameraType::ThirdPersonFront, offset, |_, _| None);
+        assert!(near(camera.position, [1.0, 0.5, 4.0]), "{:?}", camera.position);
+        // A block a quarter of the way along stops it there.
+        camera.align_with_entity_offset(&entity, 1.0, CameraType::ThirdPersonBack, offset, |_, _| {
+            Some([-0.25, 0.125, -1.0])
+        });
+        assert!(near(camera.position, [-0.25, 0.125, -1.0]), "{:?}", camera.position);
+        // First person keeps the eye.
+        camera.align_with_entity_offset(&entity, 1.0, CameraType::FirstPerson, offset, |_, _| None);
+        assert!(near(camera.position, [0.0; 3]), "{:?}", camera.position);
     }
     #[test]
     fn fov_modifier_combines_speed_flight_and_bow() {

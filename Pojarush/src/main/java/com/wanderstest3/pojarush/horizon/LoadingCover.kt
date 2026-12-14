@@ -1,27 +1,45 @@
 package com.wanderstest3.pojarush.horizon
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import com.wanderstest3.pojarush.Donor
+import com.wanderstest3.pojarush.Donors
 import com.wanderstest3.pojarush.EditorBackgroundView
 import com.wanderstest3.pojarush.R
+import com.wanderstest3.pojarush.SkinData
+import com.wanderstest3.pojarush.ui.SkinPainter
+import com.wanderstest3.pojarush.ui.usd
 
 class LoadingCover(context: Context) : FrameLayout(context) {
     private val handler = Handler(Looper.getMainLooper())
     private val started = SystemClock.uptimeMillis()
     private val status: TextView
     private var done = false
+    private val donors: List<Pair<Donor, SkinData>> = runCatching {
+        Donors.active().mapNotNull { donor ->
+            val bitmap = BitmapFactory.decodeFile(Donors.skinFile(donor).absolutePath, BitmapFactory.Options().apply { inScaled = false })
+            bitmap?.let { donor to SkinData(it, null, donor.slim) }
+        }
+    }.getOrDefault(emptyList())
+    private var shown = 0
+    private var card: DonorCard? = null
+    private var lastSwap = started
 
     init {
         isFocusable = true
@@ -39,17 +57,6 @@ class LoadingCover(context: Context) : FrameLayout(context) {
                 setStroke((1 * dp).toInt().coerceAtLeast(1), Color.argb(200, 0x57, 0x19, 0x7f))
             }
         }
-        column.addView(ImageView(context).apply {
-            setImageResource(R.mipmap.ic_launcher)
-        }, LinearLayout.LayoutParams((40 * dp).toInt(), (40 * dp).toInt()))
-        column.addView(TextView(context).apply {
-            text = context.getString(R.string.app_name)
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            typeface = font ?: Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, (6 * dp).toInt(), 0, (2 * dp).toInt())
-        })
         status = TextView(context).apply {
             text = context.getString(R.string.loading_game)
             setTextColor(Color.argb(220, 255, 255, 255))
@@ -57,11 +64,32 @@ class LoadingCover(context: Context) : FrameLayout(context) {
             typeface = font ?: Typeface.DEFAULT
             gravity = Gravity.CENTER
         }
-        column.addView(status)
+        if (donors.isEmpty()) {
+            column.addView(ImageView(context).apply {
+                setImageResource(R.mipmap.ic_launcher)
+            }, LinearLayout.LayoutParams((40 * dp).toInt(), (40 * dp).toInt()))
+            column.addView(TextView(context).apply {
+                text = context.getString(R.string.app_name)
+                setTextColor(Color.WHITE)
+                textSize = 15f
+                typeface = font ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, (6 * dp).toInt(), 0, (2 * dp).toInt())
+            })
+            column.addView(status)
+        } else {
+            val donorCard = DonorCard(context, dp, font)
+            card = donorCard
+            column.addView(donorCard.root)
+            donorCard.show(donors[0])
+            status.visibility = View.GONE
+            status.setPadding(0, (4 * dp).toInt(), 0, 0)
+            column.addView(status)
+        }
         column.addView(ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
             indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.rgb(0x9b, 0x4d, 0xd0))
-        }, LinearLayout.LayoutParams((150 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        }, LinearLayout.LayoutParams(if (donors.isEmpty()) (150 * dp).toInt() else ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = (6 * dp).toInt()
         })
         addView(column, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
@@ -73,14 +101,23 @@ class LoadingCover(context: Context) : FrameLayout(context) {
         val tick = object : Runnable {
             override fun run() {
                 if (done) return
-                val elapsed = SystemClock.uptimeMillis() - started
+                val now = SystemClock.uptimeMillis()
+                val elapsed = now - started
                 if (HorizonBridge.isReady() || elapsed > MAX_WAIT_MS) {
                     done = true
                     (parent as? ViewGroup)?.removeView(this@LoadingCover)
                     onReady()
                     return
                 }
-                if (elapsed > SLOW_MS) status.text = context.getString(R.string.loading_game_slow)
+                if (elapsed > SLOW_MS) {
+                    status.text = context.getString(R.string.loading_game_slow)
+                    status.visibility = View.VISIBLE
+                }
+                if (donors.size > 1 && now - lastSwap > SWAP_MS) {
+                    lastSwap = now
+                    shown = (shown + 1) % donors.size
+                    card?.swap(donors[shown])
+                }
                 handler.postDelayed(this, POLL_MS)
             }
         }
@@ -93,9 +130,86 @@ class LoadingCover(context: Context) : FrameLayout(context) {
         super.onDetachedFromWindow()
     }
 
+    private class DonorCard(context: Context, dp: Float, font: Typeface?) {
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        private val skin = SkinTurntable(context)
+        private val name = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            typeface = font ?: Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        private val amount = TextView(context).apply {
+            setTextColor(Color.rgb(0x58, 0xD6, 0x8D))
+            textSize = 12f
+            typeface = font ?: Typeface.DEFAULT_BOLD
+            maxLines = 1
+            setPadding(0, (1 * dp).toInt(), 0, (3 * dp).toInt())
+        }
+        private val message = TextView(context).apply {
+            setTextColor(Color.argb(235, 255, 255, 255))
+            textSize = 13f
+            typeface = font ?: Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            maxWidth = (240 * dp).toInt()
+        }
+
+        init {
+            root.addView(skin, LinearLayout.LayoutParams((64 * dp).toInt(), (88 * dp).toInt()))
+            val texts = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding((10 * dp).toInt(), 0, (4 * dp).toInt(), 0)
+                addView(name)
+                addView(amount)
+                addView(message)
+            }
+            root.addView(texts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        fun show(entry: Pair<Donor, SkinData>) {
+            val (donor, data) = entry
+            skin.data = data
+            name.text = donor.name
+            amount.text = root.context.getString(R.string.loading_donor_amount, usd(donor.amountUsd))
+            amount.visibility = if (donor.amountUsd > 0) View.VISIBLE else View.GONE
+            message.text = "“${donor.message}”"
+        }
+
+        fun swap(entry: Pair<Donor, SkinData>) {
+            root.animate().alpha(0f).setDuration(250).withEndAction {
+                show(entry)
+                root.animate().alpha(1f).setDuration(250).start()
+            }.start()
+        }
+    }
+
+    private class SkinTurntable(context: Context) : View(context) {
+        private val painter = SkinPainter()
+        private val begin = SystemClock.uptimeMillis()
+        var data: SkinData? = null
+            set(value) {
+                field = value
+                invalidate()
+            }
+
+        override fun onDraw(canvas: Canvas) {
+            val skin = data ?: return
+            val seconds = (SystemClock.uptimeMillis() - begin) / 1000f
+            painter.draw(canvas, width.toFloat(), height.toFloat(), skin, 25f + seconds * 37.5f, seconds * 20f)
+            if (isAttachedToWindow) postInvalidateDelayed(FRAME_MS)
+        }
+    }
+
     private companion object {
         const val POLL_MS = 50L
         const val SLOW_MS = 25_000L
         const val MAX_WAIT_MS = 180_000L
+        const val SWAP_MS = 7_000L
+        const val FRAME_MS = 33L
     }
 }

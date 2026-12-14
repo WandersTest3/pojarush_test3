@@ -1,0 +1,82 @@
+# Pojarush backend
+
+A small Cloudflare Worker (`backend/worker`) that the launcher talks to for two things:
+
+| Feature | What the launcher sends | Where it ends up |
+|---|---|---|
+| **Report a problem** (Play page) | The player's description, their logs (zip), up to 5 photos and 1 video | A post in a **forum channel of your Discord server**, one post per report |
+| **Supporter cards** (loading screen) | A donor's name, message (up to 32 characters) and skin | `donors.json` and `skins/` on the `donors` branch of this repository |
+
+The launcher reads everything else straight from the `donors` branch on GitHub
+(`https://raw.githubusercontent.com/WandersTest3/Pojarush_Test3/donors/...`):
+
+| File | What it holds |
+|---|---|
+| `config.json` | `api`: the worker's address. The deploy workflow fills it in. |
+| `donors.json` | The cards. Each has `start` and `end` (one calendar month later, Brasília time); a launcher only shows a card between them, so an expired card disappears everywhere by itself. |
+| `grants.json` | The donations you confirmed. Each holds the SHA-256 of a launcher ID (never the ID itself), the amount in US$ and `claimed` once the donor published their card. |
+| `skins/` | The cards' skins. |
+
+Changes to the branch reach every launcher within about 5 minutes (GitHub's cache), without an update.
+
+## Setting it up (once)
+
+1. **Discord.** In your server, create a **Forum** channel (for example `pojarush-reports`) that only you can see.
+   Channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.
+2. **GitHub token.** github.com → Settings → Developer settings → Personal access tokens → Fine-grained tokens →
+   Generate new token: Repository access *Only select repositories* → `Pojarush_Test3`; Permissions → *Contents:
+   Read and write*. Copy the token. It expires on the date you choose: make a new one before then.
+3. **Cloudflare** (free plan). Create an account at dash.cloudflare.com, open **Workers & Pages** once so it gives you
+   a `workers.dev` subdomain, then My Profile → API Tokens → Create Token → template **Edit Cloudflare Workers**.
+   Copy the token and your **Account ID** (on the Workers & Pages page).
+4. **Repository secrets.** This repository → Settings → Secrets and variables → Actions → New repository secret:
+
+   | Secret | Value |
+   |---|---|
+   | `CLOUDFLARE_API_TOKEN` | the Cloudflare token |
+   | `CLOUDFLARE_ACCOUNT_ID` | the Account ID |
+   | `DISCORD_REPORTS_WEBHOOK` | the forum channel's webhook URL |
+   | `DONORS_TOKEN` | the GitHub token |
+   | `DISCORD_DONORS_WEBHOOK` | optional: a webhook that is told when a donor publishes a card |
+
+5. Actions → **Deploy backend** → Run workflow. It deploys the worker, gives it the secrets and writes its address
+   to `config.json`. Opening that address in a browser shows `"reports": true, "donors": true` when it all works.
+
+## Reading the reports
+
+Each report is a post in the forum channel, titled with the player's name and the start of their description. The
+first message has the description, the launcher ID, the Pojarush version and ABI, the account and the device; then
+come `logs.zip` (device info, the game's latest and archived logs, crash reports, the preparation logs and logcat),
+the photos and the video. Tag the post or close it when the problem is fixed.
+
+Files above `FILE_LIMIT_MB` (20, in `wrangler.toml`) or above what Discord accepts for your server are refused; the
+launcher then tells the player the video was not sent and the rest of the report still arrives.
+
+## Donations
+
+The flow, once someone donates and sends you their launcher ID (Others → Launcher ID, or the donation window):
+
+1. Grant the donation (from a clone of this repository):
+
+   ```sh
+   python3 tools/donors.py grant PJ-XXXX-XXXX-XXXX-XXXX --brl 25
+   ```
+
+   `--brl` converts reais to dollars at today's rate; `--usd` takes dollars. `--note` keeps a private note.
+2. The next time that launcher starts, it thanks the donor and opens a form with their account's skin already in it
+   (they can change it), their name and a message of up to 32 characters.
+3. When they publish it, the worker checks the grant, saves the card and the skin to the `donors` branch, and every
+   Pojarush shows it on the loading screen for one month: a card published on the 13th disappears on the 13th of the
+   next month, at the same time.
+
+Other commands:
+
+```sh
+python3 tools/donors.py add --name RussoViller --message "Nascido para governar os 7 mares" --skin skin.png --brl 67.67
+python3 tools/donors.py list
+python3 tools/donors.py remove russoviller-20261214
+python3 tools/donors.py config --api https://pojarush-backend.example.workers.dev
+```
+
+`add` puts a card up directly (no form), `remove` takes one down early, and `config` changes the worker's address by
+hand.

@@ -47,3 +47,6 @@ horizon-starling/tools/JfrSummary.java
 horizon-starling/tools/fixtures/paper-trace-plugin/PaperTrace.java
 horizon-starling/tools/refactors/api-pr3/JsonNbtOracle.java
 horizon-starling/packaging/android/java/
+
+# Python
+__pycache__/

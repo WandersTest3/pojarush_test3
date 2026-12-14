@@ -254,11 +254,14 @@ impl Game<'_> {
     pub(super) fn camera_view(&mut self, partial: f32) -> Option<(glam::DVec3, f32, f32)> {
         // Minecraft.cameraEntity: a server's spectator camera on a mob or
         // another player.
-        let (entity, descending) = match self.camera_mob() {
-            Some(m) => (super::remote_camera::mob_camera_entity(m), false),
+        // A mod's third-person offset (`render.set-camera-offset`) moves the
+        // player's own camera, not a spectated mob's.
+        let (entity, descending, offset) = match self.camera_mob() {
+            Some(m) => (super::remote_camera::mob_camera_entity(m), false, None),
             None => (
                 self.player_camera_entity()?,
                 self.player.as_ref()?.shift_key_down,
+                self.mod_camera_offset(),
             ),
         };
         let mut view = self.view;
@@ -285,7 +288,7 @@ impl Game<'_> {
             facts: self.res.facts(),
             context,
         };
-        view.align_with_entity(&entity, partial, kind, |from, to| {
+        view.align_with_entity_offset(&entity, partial, kind, offset, |from, to| {
             let hit = clip_world(
                 &mut rays,
                 Vec3::new(from[0], from[1], from[2]),

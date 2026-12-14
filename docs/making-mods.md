@@ -148,7 +148,7 @@ reaches what it asked for:
 | `game-read` | Reading position, health, time and other game data |
 | `chat` | Showing messages in the chat |
 | `hud` | Drawing text on the HUD |
-| `render` | Shapes on the HUD, camera shake and zoom |
+| `render` | Shapes on the HUD; camera shake, zoom, view (F5) and third-person position |
 | `input` | Its own keys, the mouse wheel, the use button on the mod's items, the inventory |
 | `ui` | Its own screens and a settings page in Options > Mods |
 | `storage` | Saving the mod's settings to disk |
@@ -300,6 +300,25 @@ frame to the new one through the world's depth; the hand and the HUD stay as dra
 next drawn frame, and each generated picture adds one refresh of latency. `None`
 gives the player's Resolution Scale, FXAA, TAA and Upscaling settings back. Under a shader pack, the pack's
 anti-aliasing replaces the temporal rebuild and the sharpening.
+
+Camera (level 28, capability `render`): `render::set_perspective(render::Perspective::ThirdPersonBack)` switches the
+view as F5 does (`first-person`, `third-person-back`, `third-person-front`); F5 goes on cycling from it, and
+`game::camera()` reads it. `render::set_camera_offset(Some(render::CameraOffset { right, up, back }))` puts the
+third-person camera `right`, `up` and `back` blocks from the player's eyes, in the camera's own space, in place of the
+camera distance, until the next call; `None` gives the vanilla camera back. Blocks in the way pull the camera in
+towards the eyes, as they pull in the vanilla third-person camera. First person ignores the offset; in front view the
+camera faces the player, so its right is the player's left. Each part is clamped to -32 to 32 blocks, and with several
+mods the first loaded mod's offset counts. A camera over the right shoulder, in the style of Shoulder Surfing:
+
+```rust
+use horizon_mod_sdk::render::{self, CameraOffset, Perspective};
+
+render::set_perspective(Perspective::ThirdPersonBack);
+render::set_camera_offset(Some(CameraOffset { right: 0.75, up: 0.15, back: 3.0 }));
+// Back to vanilla:
+render::set_camera_offset(None);
+render::set_perspective(Perspective::FirstPerson);
+```
 
 Full examples in this repository:
 

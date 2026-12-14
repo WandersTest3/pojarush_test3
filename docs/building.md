@@ -23,6 +23,8 @@ Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and
 | `Pojarush/src/main/assets/controls/` | Default controls |
 | `runtimes/jre-25/` | Java 25 for arm64 and 32-bit arm (from Zalith Launcher 2), downloaded by the app on the first preparation |
 | `horizon/` | Horizon's code with the Android port (`crates/horizon-android`, `horizon-client/src/android.rs`) |
+| `backend/worker/` | The Cloudflare Worker for problem reports and supporter cards ([backend/README.md](../backend/README.md)) |
+| `tools/donors.py` | Grants donations and manages the supporter cards on the `donors` branch |
 | `horizon/mods/pojarush-zoom/` | Pojarush's zoom mod |
 | `horizon/mods/pojarush-autototem/` | Pojarush's Auto Totem mod |
 | `horizon/mods/keystrokes-port/` | Keystrokes, ported from Horizon's official mod |

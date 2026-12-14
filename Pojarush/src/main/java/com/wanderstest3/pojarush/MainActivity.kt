@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
             if (ControlSettings(this).cleanLogs) HorizonManager.pruneLogs()
         }.start()
         Thread { HorizonManager.prewarm(this, Accounts.profile.value) }.start()
+        Thread { runCatching { Donors.refresh(applicationContext) } }.start()
         for (delay in longArrayOf(800, 2500, 6000)) {
             window.decorView.postDelayed({ Thread { HorizonManager.prewarm(this, Accounts.profile.value) }.start() }, delay)
         }
@@ -224,6 +225,7 @@ private fun PojarushScreen() {
 
     var menuOpen by rememberSaveable { mutableStateOf(true) }
     var askExit by rememberSaveable { mutableStateOf(false) }
+    var reportOpen by rememberSaveable { mutableStateOf(false) }
     androidx.activity.compose.BackHandler {
         if (section != Section.Home) section = Section.Home else askExit = true
     }
@@ -243,6 +245,7 @@ private fun PojarushScreen() {
         )
     }
     com.wanderstest3.pojarush.ui.UpdateDialogs()
+    com.wanderstest3.pojarush.ui.DonorHost()
     Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -255,19 +258,20 @@ private fun PojarushScreen() {
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val railWidth by androidx.compose.animation.core.animateDpAsState(if (menuOpen) 176.dp else 54.dp, label = "rail")
             Column(modifier = Modifier.padding(end = 12.dp).width(railWidth).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                NavItem(Section.Home, section == Section.Home, menuOpen) { section = Section.Home }
+                NavItem(Section.Home, section == Section.Home, menuOpen) { section = Section.Home; reportOpen = false }
                 NavGroup("Minecraft", menuOpen)
                 Section.entries.filter { it != Section.Home && !it.launcher }.forEach { s ->
-                    NavItem(s, s == section, menuOpen) { section = s }
+                    NavItem(s, s == section, menuOpen) { section = s; reportOpen = false }
                 }
                 NavGroup("Launcher", menuOpen)
                 Section.entries.filter { it.launcher }.forEach { s ->
-                    NavItem(s, s == section, menuOpen) { section = s }
+                    NavItem(s, s == section, menuOpen) { section = s; reportOpen = false }
                 }
             }
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (section) {
+                if (reportOpen) com.wanderstest3.pojarush.ui.ReportPage(onClose = { reportOpen = false })
+                else when (section) {
                     Section.Logs -> LogCard(modifier = Modifier.fillMaxSize().padding(bottom = 56.dp))
                     else -> Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 64.dp),
@@ -278,6 +282,7 @@ private fun PojarushScreen() {
                                 val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
                                 if (!access) StorageCard()
                                 GameCard(storageVersion)
+                                com.wanderstest3.pojarush.ui.ReportButton { reportOpen = true }
                             }
                             Section.Accounts -> {
                                 AccountsCard()
@@ -310,6 +315,7 @@ private fun PojarushScreen() {
                             Section.Others -> {
                                 val settings = remember { ControlSettings(context) }
                                 com.wanderstest3.pojarush.ui.ExtrasSettings(settings)
+                                com.wanderstest3.pojarush.ui.LauncherIdCard()
                             }
                             Section.Logs -> {}
                         }

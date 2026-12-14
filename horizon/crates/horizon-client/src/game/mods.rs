@@ -1196,6 +1196,15 @@ impl Game<'_> {
                     self.mods.shake.add(strength, seconds);
                     continue;
                 }
+                Output::Perspective(view) => {
+                    use super::perspective::CameraType;
+                    self.camera_type = match view {
+                        horizon_mods::RenderPerspective::FirstPerson => CameraType::FirstPerson,
+                        horizon_mods::RenderPerspective::ThirdPersonBack => CameraType::ThirdPersonBack,
+                        horizon_mods::RenderPerspective::ThirdPersonFront => CameraType::ThirdPersonFront,
+                    };
+                    continue;
+                }
                 Output::PlaceRecipe { book_id, all } => {
                     self.mod_place_recipe(book_id, all);
                     continue;

@@ -69,6 +69,15 @@ fun SkinViewer(data: SkinData, modifier: Modifier = Modifier, headOnly: Boolean 
     }
 }
 
+class SkinPainter {
+    private val raster = Raster()
+    private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+
+    fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, data: SkinData, angle: Float, ticks: Float) {
+        drawModel(canvas, width, height, data, angle, ticks, SkinAction.Idle, paint, false, raster)
+    }
+}
+
 private class Texels(bitmap: Bitmap) {
     val w = bitmap.width
     val h = bitmap.height
