@@ -272,7 +272,7 @@ class ControlsView(
             }
             MotionEvent.ACTION_SCROLL -> {
                 val lines = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
-                if (lines != 0f) HorizonBridge.wheel(if (captured) -lines else lines)
+                if (lines != 0f) HorizonBridge.wheel(lines)
             }
         }
         return true
@@ -1043,7 +1043,7 @@ class ControlsView(
             }
             MotionEvent.ACTION_SCROLL -> {
                 val lines = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
-                if (lines != 0f) HorizonBridge.wheel(if (captured) -lines else lines)
+                if (lines != 0f) HorizonBridge.wheel(lines)
                 return true
             }
         }

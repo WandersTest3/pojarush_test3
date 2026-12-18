@@ -655,7 +655,14 @@ object HorizonManager {
         return am.runningAppProcesses.orEmpty().any { it.processName == name }
     }
 
-    private fun keyOf(intent: Intent) = intent.getStringArrayListExtra(HorizonActivity.EXTRA_ARGS).orEmpty().joinToString("\u001f")
+    /// What a prewarmed game was started with: a change to any of it (renderer included) starts a new one.
+    private fun keyOf(intent: Intent) = (
+        intent.getStringArrayListExtra(HorizonActivity.EXTRA_ARGS).orEmpty() + listOf(
+            intent.getStringExtra(HorizonActivity.EXTRA_GRAPHICS_API).orEmpty(),
+            intent.getStringExtra(HorizonActivity.EXTRA_SKIN_MODEL).orEmpty(),
+            intent.getStringExtra(HorizonActivity.EXTRA_DATE).orEmpty(),
+        )
+    ).joinToString("\u001f")
 
     @Volatile
     var exiting = false
@@ -833,5 +840,16 @@ object HorizonManager {
             .putExtra(HorizonActivity.EXTRA_HOME, homeDir.absolutePath)
             .putExtra(HorizonActivity.EXTRA_LOGS, gameDir.absolutePath)
             .putExtra(HorizonActivity.EXTRA_CACHE, cacheRoot.apply { mkdirs() }.absolutePath)
+            .putExtra(HorizonActivity.EXTRA_GRAPHICS_API, graphicsApi(context))
+            .putExtra(HorizonActivity.EXTRA_SKIN_MODEL, com.wanderstest3.pojarush.controls.ControlSettings(context).skinModel)
+            .putExtra(HorizonActivity.EXTRA_DATE, com.wanderstest3.pojarush.controls.ControlSettings(context).gameDate)
+    }
+
+    /// The renderer the game opens: the setting, and OpenGL in automatic mode on a phone that
+    /// reports no Vulkan (wgpu would otherwise try a Vulkan driver that is not there).
+    fun graphicsApi(context: Context): String {
+        val chosen = com.wanderstest3.pojarush.controls.ControlSettings(context).graphicsApi
+        if (chosen != "auto") return chosen
+        return if (com.wanderstest3.pojarush.ui.vulkanSupport(context) == null) "opengl" else "auto"
     }
 }

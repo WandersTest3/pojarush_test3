@@ -41,6 +41,9 @@ class HorizonActivity : GameActivity() {
         const val EXTRA_LOGS = "horizon_logs"
         const val EXTRA_CACHE = "horizon_cache"
         const val EXTRA_PREWARM = "horizon_prewarm"
+        const val EXTRA_GRAPHICS_API = "horizon_graphics_api"
+        const val EXTRA_SKIN_MODEL = "horizon_skin_model"
+        const val EXTRA_DATE = "horizon_date"
     }
 
     private var imeHeight = 0
@@ -90,15 +93,19 @@ class HorizonActivity : GameActivity() {
         Os.setenv("HORIZON_KEEP_LOG", "1", true)
         Os.setenv("HORIZON_ANDROID_ARGS", args.joinToString("\u001f"), true)
         Os.setenv("POJARUSH_GAME_DIR", gameDir, true)
-        com.wanderstest3.pojarush.controls.ControlSettings(this).gameDate.let { if (it.isEmpty()) Os.unsetenv("POJARUSH_DATE") else Os.setenv("POJARUSH_DATE", it, true) }
+        // From the launch intent: this process's own copy of the settings may be older than the launcher's.
+        val settings = com.wanderstest3.pojarush.controls.ControlSettings(this)
+        (intent.getStringExtra(EXTRA_DATE) ?: settings.gameDate).let { if (it.isEmpty()) Os.unsetenv("POJARUSH_DATE") else Os.setenv("POJARUSH_DATE", it, true) }
         Os.setenv("POJARUSH_EXIT_FILE", File(home, "exit-code").absolutePath, true)
         Os.setenv("HORIZON_HOME", home, true)
-        Os.setenv("POJARUSH_SKIN_MODEL", com.wanderstest3.pojarush.controls.ControlSettings(this).skinModel, true)
+        Os.setenv("POJARUSH_SKIN_MODEL", intent.getStringExtra(EXTRA_SKIN_MODEL) ?: settings.skinModel, true)
         intent.getStringExtra(EXTRA_CACHE)?.takeIf { it.isNotEmpty() }?.let {
             File(it).mkdirs()
             Os.setenv("HORIZON_CACHE_DIR", it, true)
         }
-        ControlSettings(this).graphicsApi.takeIf { it != "auto" }?.let { Os.setenv("HORIZON_GRAPHICS_API", it, true) }
+        (intent.getStringExtra(EXTRA_GRAPHICS_API) ?: settings.graphicsApi).let {
+            if (it == "auto") Os.unsetenv("HORIZON_GRAPHICS_API") else Os.setenv("HORIZON_GRAPHICS_API", it, true)
+        }
         Os.setenv("HOME", home, true)
         Os.setenv("TMPDIR", cacheDir.absolutePath, true)
         runCatching {
