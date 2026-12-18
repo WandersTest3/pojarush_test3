@@ -372,6 +372,10 @@ pub struct FrameGen {
     format: wgpu::TextureFormat,
     /// Built on first use; `Some(None)` once the device could not build them.
     pipelines: Option<Option<Pipelines>>,
+    /// The file that stays behind when the driver stops the game while it builds the
+    /// pipelines, and what it holds for this GPU and shader ([`FrameGen::set_marker`]).
+    marker: Option<std::path::PathBuf>,
+    signature: String,
     targets: Option<Targets>,
     depths: Option<Depths>,
     /// Which of `world` this real frame keeps its world in.
@@ -392,6 +396,8 @@ impl FrameGen {
             mode: Mode::Off,
             format,
             pipelines: None,
+            marker: None,
+            signature: String::new(),
             targets: None,
             depths: None,
             current: 0,
@@ -482,11 +488,36 @@ impl FrameGen {
         self.pacer.note_gap(now, gap);
     }
 
+    /// Where the pipelines' build leaves a mark until it ends, and the GPU it runs on. Some
+    /// drivers stop the whole game inside their shader compiler (Mali r54p1 on fs_interp):
+    /// a mark left by the last start for this GPU and this shader keeps frame generation off.
+    pub fn set_marker(&mut self, marker: &std::path::Path, gpu: &str) {
+        self.marker = Some(marker.to_owned());
+        self.signature = build_signature(gpu);
+    }
+
     fn pipelines(&mut self, device: &wgpu::Device) -> Option<&Pipelines> {
-        let format = self.format;
-        self.pipelines
-            .get_or_insert_with(|| build(device, format))
-            .as_ref()
+        if self.pipelines.is_none() {
+            let format = self.format;
+            let marker = self.marker.clone();
+            let built = match &marker {
+                Some(m) if std::fs::read_to_string(m).is_ok_and(|t| t == self.signature) => {
+                    log::warn!(
+                        "Horizon renderer: frame generation unavailable (the game stopped while the GPU built it last time)"
+                    );
+                    None
+                }
+                Some(m) => {
+                    let _ = std::fs::write(m, &self.signature);
+                    let built = build(device, format);
+                    let _ = std::fs::remove_file(m);
+                    built
+                }
+                None => build(device, format),
+            };
+            self.pipelines = Some(built);
+        }
+        self.pipelines.as_ref()?.as_ref()
     }
 
     /// The texture this real frame is drawn in, `None` where the device has no frame
@@ -810,10 +841,21 @@ impl FrameGen {
     }
 }
 
+const SHADER: &str = include_str!("../frame_interp.wgsl");
+
+/// What a build mark holds: the GPU and driver, and the shader's hash, so a new driver
+/// or a changed shader tries again.
+fn build_signature(gpu: &str) -> String {
+    let hash = SHADER.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{gpu}\nframe_interp.wgsl {hash:016x}\n")
+}
+
 fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Option<Pipelines> {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Frame generation"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../frame_interp.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(SHADER.into()),
     });
     let texture = |binding, filterable| wgpu::BindGroupLayoutEntry {
         binding,
@@ -1002,6 +1044,26 @@ mod tests {
         // Halfway on screen as well: the turn and the step are small.
         let halfway = (clip(&a).truncate().truncate() + now.truncate().truncate()) * 0.5;
         assert!((expected - halfway).length() < 0.01);
+    }
+
+    #[test]
+    fn a_build_that_stopped_the_game_keeps_frame_generation_off() {
+        let Some((device, _queue)) = test_device() else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("horizon-fg-mark-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mark = dir.join("mark");
+        std::fs::write(&mark, build_signature("Mali-G57 r54p1")).unwrap();
+        let mut stopped = FrameGen::new(wgpu::TextureFormat::Rgba8Unorm);
+        stopped.set_marker(&mark, "Mali-G57 r54p1");
+        assert!(stopped.real_target(&device, SIZE).is_none());
+        assert!(mark.exists(), "the mark stays for the next start");
+        let mut updated = FrameGen::new(wgpu::TextureFormat::Rgba8Unorm);
+        updated.set_marker(&mark, "Mali-G57 r55p0");
+        let _ = updated.real_target(&device, SIZE);
+        assert!(!mark.exists(), "a build that ends takes its mark away");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

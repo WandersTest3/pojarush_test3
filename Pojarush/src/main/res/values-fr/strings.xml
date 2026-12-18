@@ -283,4 +283,17 @@
     <string name="donor_failed">Impossible de publier : %1$s</string>
     <string name="backend_unavailable">Le serveur de Pojarush n\'est pas disponible pour le moment. Réessayez plus tard.</string>
     <string name="loading_donor_amount">A donné US$ %1$s</string>
+    <string name="controls_export_for">Exporter pour quel launcher ?</string>
+    <string name="controls_export_for_desc">La disposition est enregistrée dans le format que ce launcher importe. Ce qu\'il ne gère pas, comme les images des boutons ou les actions propres à Pojarush, est omis.</string>
+    <string name="controls_export_format_pojarush">Disposition Pojarush</string>
+    <string name="controls_export_format_zalith">Disposition Zalith Launcher 2</string>
+    <string name="controls_export_format_fcl">Disposition Fold Craft Launcher</string>
+    <string name="controls_export_format_pojav">Disposition PojavLauncher, aussi pour Amethyst et MojoLauncher</string>
+    <string name="controls_details">Détails</string>
+    <string name="controls_info_version">Version</string>
+    <string name="controls_info_author">Auteur</string>
+    <string name="controls_info_description">Description</string>
+    <string name="controls_info_save">Enregistrer</string>
+    <string name="controls_info_builtin">Les dispositions intégrées ne peuvent pas être modifiées. Modifiez-en une et enregistrez-la pour créer votre propre copie.</string>
+    <string name="controls_info_by">par %1$s</string>
 </resources>

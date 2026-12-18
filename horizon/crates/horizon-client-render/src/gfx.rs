@@ -646,6 +646,8 @@ pub struct Renderer {
     world_post: world_post::Post,
     /// PR GGTU's frame generation, and when the last real frame began.
     frame_gen: frame_interp::FrameGen,
+    /// The adapter and driver, for the frame generation build's mark.
+    gpu_signature: String,
     frame_gen_last: Option<Instant>,
     fg_swapchain: Option<u32>,
     fg_shown: u32,
@@ -2804,6 +2806,10 @@ impl Renderer {
         let depth = Self::depth(&device, &config, cull.as_ref());
         let world_post = world_post::Post::new(&device, config.format.remove_srgb_suffix());
         let frame_gen = frame_interp::FrameGen::new(config.format.remove_srgb_suffix());
+        let gpu_signature = {
+            let info = adapter.get_info();
+            format!("{} {:?} {} {}", info.name, info.backend, info.driver, info.driver_info)
+        };
         let uploads = upload::Uploads::new(&device);
         let section_uploads = upload::Uploads::with_chunk(&device, SECTION_UPLOAD_CHUNK);
         let stars = stars::Stars::new(&device, config.format.remove_srgb_suffix());
@@ -2963,6 +2969,7 @@ impl Renderer {
             occlusion: occlusion::Occlusion::new(crate::chunk::MIN_Y, crate::chunk::HEIGHT / 16),
             layout: crate::chunk::ColumnLayout::VANILLA,
             frame_gen,
+            gpu_signature,
             frame_gen_last: None,
             fg_swapchain: None,
             fg_shown: 1,
@@ -3681,8 +3688,10 @@ impl Renderer {
         self.world_post.set_sharpness(&self.device, amount);
     }
     /// Pictures shown per real frame: 0 automatic, 1 off (frame generation), 2 to 6.
-    /// `refresh_hz`: the display's refresh rate, for automatic mode.
-    pub fn set_frame_generation(&mut self, frames: u32, refresh_hz: f32) {
+    /// `refresh_hz`: the display's refresh rate, for automatic mode. `marker`: the file
+    /// the pipelines' build leaves while it runs (`graphics::FRAME_GENERATION_MARKER`).
+    pub fn set_frame_generation(&mut self, frames: u32, refresh_hz: f32, marker: &std::path::Path) {
+        self.frame_gen.set_marker(marker, &self.gpu_signature);
         self.frame_gen.set_mode(frame_interp::Mode::from_frames(frames));
         self.frame_gen.set_refresh(refresh_hz);
     }

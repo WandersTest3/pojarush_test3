@@ -283,4 +283,17 @@
     <string name="donor_failed">Не удалось опубликовать: %1$s</string>
     <string name="backend_unavailable">Сервер Pojarush сейчас недоступен. Попробуйте позже.</string>
     <string name="loading_donor_amount">Пожертвовал US$ %1$s</string>
+    <string name="controls_export_for">Для какого лаунчера экспортировать?</string>
+    <string name="controls_export_for_desc">Раскладка сохраняется в формате, который импортирует этот лаунчер. То, что он не поддерживает, например изображения кнопок или действия только для Pojarush, не переносится.</string>
+    <string name="controls_export_format_pojarush">Раскладка Pojarush</string>
+    <string name="controls_export_format_zalith">Раскладка Zalith Launcher 2</string>
+    <string name="controls_export_format_fcl">Раскладка Fold Craft Launcher</string>
+    <string name="controls_export_format_pojav">Раскладка PojavLauncher, также для Amethyst и MojoLauncher</string>
+    <string name="controls_details">Подробнее</string>
+    <string name="controls_info_version">Версия</string>
+    <string name="controls_info_author">Автор</string>
+    <string name="controls_info_description">Описание</string>
+    <string name="controls_info_save">Сохранить</string>
+    <string name="controls_info_builtin">Встроенные раскладки нельзя изменить. Отредактируйте одну и сохраните, чтобы создать свою копию.</string>
+    <string name="controls_info_by">автор: %1$s</string>
 </resources>

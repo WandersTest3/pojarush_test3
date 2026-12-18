@@ -283,4 +283,17 @@
     <string name="donor_failed">无法发布：%1$s</string>
     <string name="backend_unavailable">Pojarush 服务器目前不可用。请稍后再试。</string>
     <string name="loading_donor_amount">捐赠了 US$ %1$s</string>
+    <string name="controls_export_for">导出给哪个启动器？</string>
+    <string name="controls_export_for_desc">布局会以该启动器能导入的格式保存。它不支持的内容（例如按键图片或 Pojarush 独有的操作）不会包含在内。</string>
+    <string name="controls_export_format_pojarush">Pojarush 布局</string>
+    <string name="controls_export_format_zalith">Zalith Launcher 2 布局</string>
+    <string name="controls_export_format_fcl">Fold Craft Launcher 布局</string>
+    <string name="controls_export_format_pojav">PojavLauncher 布局，也适用于 Amethyst 和 MojoLauncher</string>
+    <string name="controls_details">详细信息</string>
+    <string name="controls_info_version">版本</string>
+    <string name="controls_info_author">作者</string>
+    <string name="controls_info_description">描述</string>
+    <string name="controls_info_save">保存</string>
+    <string name="controls_info_builtin">内置布局无法修改。编辑后保存即可创建你自己的副本。</string>
+    <string name="controls_info_by">作者：%1$s</string>
 </resources>

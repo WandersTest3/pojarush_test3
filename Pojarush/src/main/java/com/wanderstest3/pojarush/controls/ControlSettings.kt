@@ -225,25 +225,27 @@ class ControlSettings(context: Context) {
 }
 
 object ControlLayouts {
-    data class Entry(val id: String, val name: String, val removable: Boolean)
+    data class Entry(val id: String, val name: String, val removable: Boolean, val info: LayoutInfo = LayoutInfo())
 
     val dir: File get() = File(Paths.publicRoot, "controls")
 
     fun list(context: Context, defaultName: String): List<Entry> {
+        val pojarush = bundled(context, "Pojarush_Default_V1.0.json")
+        val bedrock = bundled(context, "Bedrock_Default_V1.0.json")
         val builtIn = listOf(
-            Entry(DefaultLayout.ID, bundled(context, "Pojarush_Default_V1.0.json")?.name ?: defaultName, false),
-            Entry(BedrockLayout.ID, bundled(context, "Bedrock_Default_V1.0.json")?.name ?: BedrockLayout.NAME, false),
-        ) + TABLETS.mapNotNull { file -> bundled(context, file)?.let { Entry("asset:$file", it.name, false) } }
+            Entry(DefaultLayout.ID, pojarush?.name ?: defaultName, false, pojarush?.info ?: LayoutInfo()),
+            Entry(BedrockLayout.ID, bedrock?.name ?: BedrockLayout.NAME, false, bedrock?.info ?: LayoutInfo()),
+        ) + TABLETS.mapNotNull { file -> bundled(context, file)?.let { Entry("asset:$file", it.name, false, it.info) } }
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json", true) }.orEmpty()
             .sortedBy { it.name.lowercase() }
-            .map { Entry("file:${it.name}", nameOf(it), true) }
+            .map { f ->
+                val layout = runCatching { ControlLayout.parse(f.readText(), f.nameWithoutExtension) }.getOrNull()
+                Entry("file:${f.name}", layout?.name ?: f.nameWithoutExtension, true, layout?.info ?: LayoutInfo())
+            }
         return builtIn + files
     }
 
     private val TABLETS = listOf("Pojarush_Default_V1.0_Tablet.json", "Bedrock_Default_V1.0_Tablet.json")
-
-    private fun nameOf(file: File): String =
-        runCatching { ControlLayout.parse(file.readText(), file.nameWithoutExtension).name }.getOrDefault(file.nameWithoutExtension)
 
     fun load(context: Context, id: String, defaultName: String): ControlLayout = runCatching {
         when {
@@ -275,17 +277,30 @@ object ControlLayouts {
         return Entry("file:${file.name}", layout.name, true)
     }
 
-    fun export(context: Context, id: String, defaultName: String, uri: Uri) {
+    fun export(context: Context, id: String, defaultName: String, uri: Uri, target: ExportTarget = ExportTarget.POJARUSH) {
         val text = when {
-            id.startsWith("file:") -> File(dir, id.removePrefix("file:")).readText()
-            else -> ControlLayout.write(load(context, id, defaultName))
+            target == ExportTarget.POJARUSH && id.startsWith("file:") -> File(dir, id.removePrefix("file:")).readText()
+            else -> ControlExport.write(load(context, id, defaultName), target)
         }
         context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(text) }
             ?: throw IllegalArgumentException("Cannot write")
     }
 
-    fun fileName(context: Context, id: String, defaultName: String): String =
-        load(context, id, defaultName).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "layout" } + ".json"
+    fun fileName(context: Context, id: String, defaultName: String, target: ExportTarget = ExportTarget.POJARUSH): String {
+        val base = load(context, id, defaultName).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "layout" }
+        return if (target == ExportTarget.POJARUSH) "$base.json" else "$base (${target.title}).json"
+    }
+
+    /** Saves a layout file's name and details (author, description, version), in Pojarush's format. */
+    fun updateInfo(id: String, name: String, info: LayoutInfo): String {
+        if (!id.startsWith("file:")) return id
+        val file = File(dir, id.removePrefix("file:"))
+        if (!file.isFile) return id
+        val layout = ControlLayout.parse(file.readText(), file.nameWithoutExtension)
+        val changed = info.version != layout.info.version
+        val versioned = if (changed) info.copy(versionCode = layout.info.versionCode + 1) else info.copy(versionCode = layout.info.versionCode)
+        return saveNamed(layout.copy(info = versioned), id, name)
+    }
 
     fun save(layout: ControlLayout, currentId: String, suffix: String): String {
         dir.mkdirs()

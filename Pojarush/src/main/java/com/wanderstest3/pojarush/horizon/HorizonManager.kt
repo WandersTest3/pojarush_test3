@@ -161,7 +161,7 @@ object HorizonManager {
     fun prepare(context: Context, withSounds: Boolean) {
         if (isBusy()) return
         val chosen = com.wanderstest3.pojarush.controls.ControlSettings(context).javaHeapMb
-        javaHeapMb = if (android.os.Process.is64Bit()) chosen else (if (chosen > 0) chosen else 768).coerceAtMost(1024)
+        javaHeapMb = if (android.os.Process.is64Bit()) chosen else (if (chosen > 0) chosen else 1024).coerceAtMost(1024)
         _log.value = emptyList()
         deviceInfo(context).lines().filter { it.isNotBlank() }.forEach(::appendLog)
         runCatching { File(homeDir, "exit-code").delete() }
@@ -187,10 +187,32 @@ object HorizonManager {
             }.onFailure { e ->
                 Log.e(TAG, "Preparation failed", e)
                 appendLog("Error: ${e.message}")
+                failureDetails(e.message.orEmpty()).forEach(::appendLog)
                 if (e !is kotlinx.coroutines.CancellationException) _state.value = State.Failed(e.message ?: e.javaClass.simpleName)
             }
             com.wanderstest3.pojarush.KeepAliveService.stop(app, com.wanderstest3.pojarush.PrepareKeepAliveService::class.java)
         }
+    }
+
+    /// The end of the log a failed step names ("see <file>.log"), so the shared launcher log
+    /// keeps the cause after the next run rewrites that file, and a hint for a 64-bit phone
+    /// running the 32-bit APK.
+    private fun failureDetails(message: String): List<String> {
+        val lines = mutableListOf<String>()
+        val text = (_log.value.takeLast(12) + message).joinToString("\n")
+        Regex("""see (/\S+\.log)""").findAll(text).map { it.groupValues[1] }.distinct()
+            .map(::File).filter { it.isFile && it.absolutePath != gameLog.absolutePath }
+            .forEach { log ->
+                val tail = runCatching { log.readLines().takeLast(25) }.getOrDefault(emptyList())
+                if (tail.isNotEmpty()) {
+                    lines += "Last lines of ${log.name}:"
+                    tail.forEach { lines += "  $it" }
+                }
+            }
+        if (!android.os.Process.is64Bit() && android.os.Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()) {
+            lines += "This phone is 64-bit but runs the 32-bit Pojarush (armeabi-v7a). Install the arm64-v8a APK: Java gets more memory and mods run."
+        }
+        return lines
     }
 
     /// Everything the launcher can delete and rebuild on its own: the Minecraft download kept
@@ -745,6 +767,7 @@ object HorizonManager {
         removeLegacyBundledMods(context)
         installBundledMods(context)
         com.wanderstest3.pojarush.controls.HudImages.installBundled(context)
+        runCatching { com.wanderstest3.pojarush.Skins.buildPack(profile) }
         disableBuiltInCounter()
         privateRoot.mkdirs()
         toggleDir(modsDir, true)

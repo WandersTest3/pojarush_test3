@@ -11,6 +11,7 @@ import android.webkit.MimeTypeMap
 import com.wanderstest3.pojarush.BuildConfig
 import com.wanderstest3.pojarush.Paths
 import com.wanderstest3.pojarush.R
+import com.wanderstest3.pojarush.controls.HudImages
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -25,18 +26,18 @@ class PojarushDocuments : DocumentsProvider() {
         return Paths.publicRoot.canonicalFile
     }
 
+    /** The public folder, and the button icons kept apart in Android/data; the deeper root first. */
+    private fun roots(): List<Pair<String, File>> = rootsOf(base())
+
     private fun fileOf(id: String): File {
-        val root = base()
-        val f = if (id == ROOT) root else File(root, id.removePrefix("$ROOT/")).canonicalFile
-        if (!f.path.startsWith(root.path)) throw FileNotFoundException(id)
+        val (rid, root) = roots().firstOrNull { id == it.first || id.startsWith(it.first + "/") }
+            ?: throw FileNotFoundException(id)
+        val f = if (id == rid) root else File(root, id.removePrefix("$rid/")).canonicalFile
+        if (f != root && !f.path.startsWith(root.path + "/")) throw FileNotFoundException(id)
         return f
     }
 
-    private fun idOf(f: File): String {
-        val root = base()
-        val c = f.canonicalFile
-        return if (c == root) ROOT else "$ROOT/" + c.relativeTo(root).path
-    }
+    private fun idOf(f: File): String = idIn(roots(), f.canonicalFile) ?: throw FileNotFoundException(f.path)
 
     private fun mime(f: File): String =
         if (f.isDirectory) Document.MIME_TYPE_DIR
@@ -65,6 +66,15 @@ class PojarushDocuments : DocumentsProvider() {
             .add(Root.COLUMN_SUMMARY, Paths.FOLDER)
             .add(Root.COLUMN_DOCUMENT_ID, ROOT)
             .add(Root.COLUMN_AVAILABLE_BYTES, root.freeSpace)
+        val hud = runCatching { HudImages.dir().canonicalFile }.getOrNull()
+        if (hud != null) c.newRow()
+            .add(Root.COLUMN_ROOT_ID, HUD)
+            .add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE or Root.FLAG_SUPPORTS_IS_CHILD or Root.FLAG_LOCAL_ONLY)
+            .add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
+            .add(Root.COLUMN_TITLE, (context?.getString(R.string.app_name) ?: Paths.FOLDER) + " HUD")
+            .add(Root.COLUMN_SUMMARY, hud.name)
+            .add(Root.COLUMN_DOCUMENT_ID, HUD)
+            .add(Root.COLUMN_AVAILABLE_BYTES, hud.freeSpace)
         return c
     }
 
@@ -95,7 +105,7 @@ class PojarushDocuments : DocumentsProvider() {
 
     override fun deleteDocument(documentId: String) {
         val f = fileOf(documentId)
-        if (f.canonicalFile == base() || !f.deleteRecursively()) throw FileNotFoundException(documentId)
+        if (roots().any { it.second == f.canonicalFile } || !f.deleteRecursively()) throw FileNotFoundException(documentId)
     }
 
     override fun renameDocument(documentId: String, displayName: String): String {
@@ -107,15 +117,24 @@ class PojarushDocuments : DocumentsProvider() {
 
     companion object {
         const val ROOT = "pojarush"
+        const val HUD = "pojarush-hud"
         val AUTHORITY: String get() = BuildConfig.APPLICATION_ID + ".documents"
-        fun documentId(dir: File): String? = runCatching {
-            val root = Paths.publicRoot.canonicalFile
-            val c = dir.canonicalFile
-            when {
-                c == root -> ROOT
-                c.path.startsWith(root.path + "/") -> "$ROOT/" + c.relativeTo(root).path
-                else -> null
+
+        private fun rootsOf(public: File): List<Pair<String, File>> {
+            val hud = runCatching { HudImages.dir().canonicalFile }.getOrNull()
+            return listOfNotNull(hud?.let { HUD to it }, ROOT to public)
+        }
+
+        private fun idIn(roots: List<Pair<String, File>>, c: File): String? {
+            for ((rid, root) in roots) {
+                if (c == root) return rid
+                if (c.path.startsWith(root.path + "/")) return "$rid/" + c.relativeTo(root).path
             }
+            return null
+        }
+
+        fun documentId(dir: File): String? = runCatching {
+            idIn(rootsOf(Paths.publicRoot.canonicalFile), dir.canonicalFile)
         }.getOrNull()
     }
 }

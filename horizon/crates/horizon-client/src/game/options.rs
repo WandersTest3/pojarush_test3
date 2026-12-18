@@ -324,6 +324,8 @@ impl Game<'_> {
     pub(super) fn apply_ui_settings(&mut self) {
         let upscaler = self.extras.upscaler;
         let refresh_hz = self.refresh_hz();
+        let frame_gen_marker =
+            Self::options_path().with_file_name(horizon_client::graphics::FRAME_GENERATION_MARKER);
         let s = &self.settings;
         if let Some(r) = self.renderer.as_mut() {
             r.gamma = s.gamma;
@@ -340,7 +342,7 @@ impl Game<'_> {
                         r.set_world_post(scale, false, false, 1.0, s.horizon.posterize);
                     }
                     r.set_sharpness(u.sharpness);
-                    r.set_frame_generation(u.frame_generation, refresh_hz);
+                    r.set_frame_generation(u.frame_generation, refresh_hz, &frame_gen_marker);
                 }
                 None => {
                     r.set_world_post(
@@ -351,7 +353,7 @@ impl Game<'_> {
                         s.horizon.posterize,
                     );
                     r.set_sharpness(0.0);
-                    r.set_frame_generation(1, refresh_hz);
+                    r.set_frame_generation(1, refresh_hz, &frame_gen_marker);
                 }
             }
             r.set_hdr(

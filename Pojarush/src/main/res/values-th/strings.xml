@@ -283,4 +283,17 @@
     <string name="donor_failed">ไม่สามารถเผยแพร่ได้: %1$s</string>
     <string name="backend_unavailable">ขณะนี้ไม่สามารถใช้เซิร์ฟเวอร์ Pojarush ได้ โปรดลองอีกครั้งภายหลัง</string>
     <string name="loading_donor_amount">บริจาค US$ %1$s</string>
+    <string name="controls_export_for">ส่งออกสำหรับลันเชอร์ใด?</string>
+    <string name="controls_export_for_desc">เลย์เอาต์จะถูกบันทึกในรูปแบบที่ลันเชอร์นั้นนำเข้าได้ สิ่งที่ไม่รองรับ เช่น รูปปุ่มหรือการกระทำเฉพาะของ Pojarush จะไม่ถูกรวมไว้</string>
+    <string name="controls_export_format_pojarush">เลย์เอาต์ Pojarush</string>
+    <string name="controls_export_format_zalith">เลย์เอาต์ Zalith Launcher 2</string>
+    <string name="controls_export_format_fcl">เลย์เอาต์ Fold Craft Launcher</string>
+    <string name="controls_export_format_pojav">เลย์เอาต์ PojavLauncher ใช้กับ Amethyst และ MojoLauncher ได้ด้วย</string>
+    <string name="controls_details">รายละเอียด</string>
+    <string name="controls_info_version">เวอร์ชัน</string>
+    <string name="controls_info_author">ผู้สร้าง</string>
+    <string name="controls_info_description">คำอธิบาย</string>
+    <string name="controls_info_save">บันทึก</string>
+    <string name="controls_info_builtin">เลย์เอาต์ในตัวแก้ไขไม่ได้ แก้ไขแล้วบันทึกเพื่อสร้างสำเนาของคุณเอง</string>
+    <string name="controls_info_by">โดย %1$s</string>
 </resources>

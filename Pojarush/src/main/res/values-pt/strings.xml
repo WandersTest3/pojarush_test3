@@ -482,4 +482,17 @@
     <string name="donor_failed">Não foi possível publicar: %1$s</string>
     <string name="backend_unavailable">O servidor do Pojarush não está disponível de momento. Tente novamente mais tarde.</string>
     <string name="loading_donor_amount">Doou US$ %1$s</string>
+    <string name="controls_export_for">Exportar para que launcher?</string>
+    <string name="controls_export_for_desc">O controlo é guardado no formato que esse launcher importa. O que ele não suporta, como imagens dos botões ou ações exclusivas do Pojarush, fica de fora.</string>
+    <string name="controls_export_format_pojarush">Controlo do Pojarush</string>
+    <string name="controls_export_format_zalith">Controlo do Zalith Launcher 2</string>
+    <string name="controls_export_format_fcl">Controlo do Fold Craft Launcher</string>
+    <string name="controls_export_format_pojav">Controlo do PojavLauncher, também para Amethyst e MojoLauncher</string>
+    <string name="controls_details">Detalhes</string>
+    <string name="controls_info_version">Versão</string>
+    <string name="controls_info_author">Autor</string>
+    <string name="controls_info_description">Descrição</string>
+    <string name="controls_info_save">Guardar</string>
+    <string name="controls_info_builtin">Os controlos internos não podem ser alterados. Edite um e guarde-o para criar a sua própria cópia.</string>
+    <string name="controls_info_by">por %1$s</string>
 </resources>

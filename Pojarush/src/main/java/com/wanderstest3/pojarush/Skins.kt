@@ -16,9 +16,65 @@ import java.util.zip.ZipOutputStream
 
 data class SkinData(val skin: Bitmap?, val cape: Bitmap?, val slim: Boolean)
 
+object SkinLayout {
+    private val limbs = arrayOf(
+        intArrayOf(4, 16, 16, 32, 4, 4),
+        intArrayOf(8, 16, 16, 32, 4, 4),
+        intArrayOf(0, 20, 24, 32, 4, 12),
+        intArrayOf(4, 20, 16, 32, 4, 12),
+        intArrayOf(8, 20, 8, 32, 4, 12),
+        intArrayOf(12, 20, 16, 32, 4, 12),
+        intArrayOf(44, 16, -8, 32, 4, 4),
+        intArrayOf(48, 16, -8, 32, 4, 4),
+        intArrayOf(40, 20, 0, 32, 4, 12),
+        intArrayOf(44, 20, -8, 32, 4, 12),
+        intArrayOf(48, 20, -16, 32, 4, 12),
+        intArrayOf(52, 20, -8, 32, 4, 12),
+    )
+
+    fun isLegacy(width: Int, height: Int) = width >= 64 && width % 64 == 0 && height * 2 == width
+
+    fun toModern(pixels: IntArray, width: Int, height: Int): IntArray? {
+        if (!isLegacy(width, height) || pixels.size < width * height) return null
+        val k = width / 64
+        val out = IntArray(width * width)
+        System.arraycopy(pixels, 0, out, 0, width * height)
+        for (r in limbs) {
+            val sx = r[0] * k
+            val sy = r[1] * k
+            val ox = r[2] * k
+            val oy = r[3] * k
+            val w = r[4] * k
+            val h = r[5] * k
+            for (y in 0 until h) for (x in 0 until w) {
+                out[(sy + oy + y) * width + sx + ox + w - 1 - x] = out[(sy + y) * width + sx + x]
+            }
+        }
+        fun opaque(x0: Int, y0: Int, x1: Int, y1: Int) {
+            for (y in y0 * k until y1 * k) for (x in x0 * k until x1 * k) {
+                out[y * width + x] = out[y * width + x] or (0xFF shl 24)
+            }
+        }
+        opaque(0, 0, 32, 16)
+        var hatOpaque = true
+        for (y in 0 until 32 * k) for (x in 32 * k until 64 * k) {
+            if ((out[y * width + x] ushr 24) < 128) hatOpaque = false
+        }
+        if (hatOpaque) {
+            for (y in 0 until 32 * k) for (x in 32 * k until 64 * k) {
+                out[y * width + x] = out[y * width + x] and 0x00FFFFFF
+            }
+        }
+        opaque(0, 16, 64, 32)
+        opaque(16, 48, 48, 64)
+        return out
+    }
+}
+
 object Skins {
     private val defaultNames = listOf("steve", "alex", "ari", "efe", "kai", "makena", "noor", "sunny", "zuri")
     private const val PACK_NAME = "Pojarush Skin.zip"
+    private const val PACK_TIME = 1_704_067_200_000L
 
     fun localFile(profile: Profile): File =
         File(Paths.publicRoot, "skins/" + profile.key.replace(':', '_') + ".png")
@@ -102,13 +158,31 @@ object Skins {
         buildPack()
     }
 
+    fun modernLayout(bytes: ByteArray): ByteArray {
+        val options = BitmapFactory.Options().apply {
+            inScaled = false
+            inPremultiplied = false
+        }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return bytes
+        if (!SkinLayout.isLegacy(bitmap.width, bitmap.height)) return bytes
+        val w = bitmap.width
+        val pixels = IntArray(w * bitmap.height)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, bitmap.height)
+        val modern = SkinLayout.toModern(pixels, w, bitmap.height) ?: return bytes
+        val out = Bitmap.createBitmap(w, w, Bitmap.Config.ARGB_8888)
+        out.setPixels(modern, 0, w, 0, 0, w, w)
+        return java.io.ByteArrayOutputStream().use {
+            out.compress(Bitmap.CompressFormat.PNG, 100, it)
+            it.toByteArray()
+        }
+    }
+
     fun clearLocal(profile: Profile) {
         localFile(profile).delete()
         buildPack()
     }
 
-    fun buildPack() {
-        val active = Accounts.profile.value
+    fun buildPack(active: Profile? = Accounts.profile.value) {
         val pack = File(HorizonManager.resourcePacksDir, PACK_NAME)
         val source = if (active == null || active.microsoft) null else localFile(active).takeIf { it.isFile }
         if (source == null) {
@@ -116,10 +190,11 @@ object Skins {
             return
         }
         HorizonManager.resourcePacksDir.mkdirs()
-        val bytes = source.readBytes()
-        ZipOutputStream(pack.outputStream().buffered()).use { zip ->
+        val bytes = modernLayout(source.readBytes())
+        val out = java.io.ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
             fun put(name: String, data: ByteArray) {
-                zip.putNextEntry(ZipEntry(name))
+                zip.putNextEntry(ZipEntry(name).apply { time = PACK_TIME })
                 zip.write(data)
                 zip.closeEntry()
             }
@@ -131,6 +206,15 @@ object Skins {
                 put("assets/minecraft/textures/entity/player/wide/$name.png", bytes)
                 put("assets/minecraft/textures/entity/player/slim/$name.png", bytes)
             }
+        }
+        val zipped = out.toByteArray()
+        // Built before every start: the file is only replaced when the skin changed.
+        if (pack.isFile && runCatching { pack.readBytes().contentEquals(zipped) }.getOrDefault(false)) return
+        val temp = File(pack.parentFile, ".$PACK_NAME.part")
+        temp.writeBytes(zipped)
+        if (!temp.renameTo(pack)) {
+            temp.copyTo(pack, overwrite = true)
+            temp.delete()
         }
     }
 }

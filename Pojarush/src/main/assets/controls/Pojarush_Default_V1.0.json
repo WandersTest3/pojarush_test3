@@ -1,6 +1,12 @@
 {
   "pojarush": 1,
   "name": "Pojarush Default V1.0",
+  "info": {
+    "author": "Wanders_Test3",
+    "description": "Pojarush's default touch layout for phones.",
+    "version": "1.0",
+    "versionCode": 1
+  },
   "layers": [
     {
       "id": "abe49027-5dac-4bb9-865a-dea564664654",

@@ -75,21 +75,32 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
         }
     }
     val exported = stringResource(R.string.controls_exported, "%s")
+    var exportTarget by remember { mutableStateOf(com.wanderstest3.pojarush.controls.ExportTarget.POJARUSH) }
+    var pickingTarget by remember { mutableStateOf(false) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        runCatching { ControlLayouts.export(context, selected, defaultName, uri) }
-            .onSuccess { Toast.makeText(context, exported.replace("%s", ControlLayouts.fileName(context, selected, defaultName)), Toast.LENGTH_SHORT).show() }
+        val target = exportTarget
+        runCatching { ControlLayouts.export(context, selected, defaultName, uri, target) }
+            .onSuccess { Toast.makeText(context, exported.replace("%s", ControlLayouts.fileName(context, selected, defaultName, target)), Toast.LENGTH_SHORT).show() }
             .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
     }
-    var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
-    renaming?.let { (id, name) ->
-        NameDialog(stringResource(R.string.controls_rename), name, stringResource(R.string.controls_rename), { renaming = null }) { newName ->
-            val newId = ControlLayouts.rename(id, newName)
-            renaming = null
-            version++
-            if (selected == id) choose(newId)
+    if (pickingTarget) {
+        ExportLauncherDialog(onDismiss = { pickingTarget = false }) { target ->
+            pickingTarget = false
+            exportTarget = target
+            exporter.launch(ControlLayouts.fileName(context, selected, defaultName, target))
         }
     }
+    var details by remember { mutableStateOf<ControlLayouts.Entry?>(null) }
+    details?.let { entry ->
+        LayoutInfoDialog(entry, onDismiss = { details = null }) { newName, info ->
+            val newId = ControlLayouts.updateInfo(entry.id, newName, info)
+            details = null
+            version++
+            if (selected == entry.id) choose(newId)
+        }
+    }
+    val by = stringResource(R.string.controls_info_by, "%s")
     PojarushCard {
         CardTitle(stringResource(R.string.controls_layout))
         entries.forEach { e ->
@@ -98,9 +109,15 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RadioButton(selected = selected == e.id, onClick = { choose(e.id) })
-                Text(e.name, modifier = Modifier.weight(1f).basicMarquee(), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                    Text(e.name, modifier = Modifier.basicMarquee(), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    val summary = layoutSummary(e.info, by)
+                    if (summary.isNotEmpty()) {
+                        Text(summary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                TextButton(onClick = { details = e }) { Text(stringResource(R.string.controls_details)) }
                 if (e.removable) {
-                    TextButton(onClick = { renaming = e.id to e.name }) { Text(stringResource(R.string.controls_rename)) }
                     TextButton(onClick = {
                         ControlLayouts.delete(e.id)
                         version++
@@ -114,7 +131,7 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
             OutlinedButton(onClick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }) {
                 Text(stringResource(R.string.controls_import))
             }
-            OutlinedButton(onClick = { exporter.launch(ControlLayouts.fileName(context, selected, defaultName)) }) {
+            OutlinedButton(onClick = { pickingTarget = true }) {
                 Text(stringResource(R.string.controls_export))
             }
         }

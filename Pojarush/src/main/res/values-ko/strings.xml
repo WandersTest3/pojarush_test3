@@ -283,4 +283,17 @@
     <string name="donor_failed">게시할 수 없습니다: %1$s</string>
     <string name="backend_unavailable">지금은 Pojarush 서버를 사용할 수 없습니다. 나중에 다시 시도하세요.</string>
     <string name="loading_donor_amount">US$ %1$s 후원</string>
+    <string name="controls_export_for">어느 런처용으로 내보낼까요?</string>
+    <string name="controls_export_for_desc">레이아웃은 그 런처가 가져올 수 있는 형식으로 저장됩니다. 버튼 이미지나 Pojarush 전용 동작처럼 지원하지 않는 항목은 빠집니다.</string>
+    <string name="controls_export_format_pojarush">Pojarush 레이아웃</string>
+    <string name="controls_export_format_zalith">Zalith Launcher 2 레이아웃</string>
+    <string name="controls_export_format_fcl">Fold Craft Launcher 레이아웃</string>
+    <string name="controls_export_format_pojav">PojavLauncher 레이아웃 (Amethyst, MojoLauncher에서도 사용)</string>
+    <string name="controls_details">세부 정보</string>
+    <string name="controls_info_version">버전</string>
+    <string name="controls_info_author">제작자</string>
+    <string name="controls_info_description">설명</string>
+    <string name="controls_info_save">저장</string>
+    <string name="controls_info_builtin">기본 레이아웃은 바꿀 수 없습니다. 편집한 뒤 저장하면 나만의 사본이 만들어집니다.</string>
+    <string name="controls_info_by">제작: %1$s</string>
 </resources>

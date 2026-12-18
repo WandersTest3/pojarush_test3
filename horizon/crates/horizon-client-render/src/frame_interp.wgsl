@@ -101,9 +101,20 @@ fn landing_prev(p: vec2<f32>, z: f32) -> vec2<f32> {
     let size = vec2<f32>(textureDimensions(current));
     // The point of the newest frame whose move lands on this pixel: start here and
     // step by what is still missing.
+    // Three steps at most, written out: a loop here stops some Mali compilers.
     var s = in.uv;
     var miss = landing(s, z) - in.uv;
-    for (var i = 0; i < 3 && any(abs(miss) * size >= vec2(0.25)); i++) {
+    if any(abs(miss) * size >= vec2(0.25)) {
+        s -= miss;
+        z = depth_in(depth, s);
+        miss = landing(s, z) - in.uv;
+    }
+    if any(abs(miss) * size >= vec2(0.25)) {
+        s -= miss;
+        z = depth_in(depth, s);
+        miss = landing(s, z) - in.uv;
+    }
+    if any(abs(miss) * size >= vec2(0.25)) {
         s -= miss;
         z = depth_in(depth, s);
         miss = landing(s, z) - in.uv;
@@ -114,7 +125,17 @@ fn landing_prev(p: vec2<f32>, z: f32) -> vec2<f32> {
     var p = in.uv;
     var zp = depth_in(depth_prev, p);
     var missp = landing_prev(p, zp) - in.uv;
-    for (var i = 0; i < 3 && any(abs(missp) * size >= vec2(0.25)); i++) {
+    if any(abs(missp) * size >= vec2(0.25)) {
+        p -= missp;
+        zp = depth_in(depth_prev, p);
+        missp = landing_prev(p, zp) - in.uv;
+    }
+    if any(abs(missp) * size >= vec2(0.25)) {
+        p -= missp;
+        zp = depth_in(depth_prev, p);
+        missp = landing_prev(p, zp) - in.uv;
+    }
+    if any(abs(missp) * size >= vec2(0.25)) {
         p -= missp;
         zp = depth_in(depth_prev, p);
         missp = landing_prev(p, zp) - in.uv;

@@ -27,6 +27,8 @@ object Paths {
     lateinit var publicRoot: File
         private set
     private lateinit var appExternal: File
+    /** The app's own folder in shared storage (Android/data/<package>/files): no media scanner. */
+    val appData: File get() = appExternal
     val sharedRoot: File get() = File(Environment.getExternalStorageDirectory(), FOLDER)
     lateinit var cache: File
         private set

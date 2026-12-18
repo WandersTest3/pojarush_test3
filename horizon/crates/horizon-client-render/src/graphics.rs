@@ -12,6 +12,9 @@ pub const FILE: &str = "horizon-graphics.txt";
 /// Written beside it before HDR output is switched on and removed once the first HDR frame is
 /// presented. Found at the next start, it means HDR output took the game down, so HDR starts off.
 pub const HDR_MARKER: &str = "horizon-hdr-pending";
+/// Left while frame generation's pipelines build: the driver that stopped the game on them
+/// last time, for this shader (`gfx/frame_interp.rs`).
+pub const FRAME_GENERATION_MARKER: &str = "horizon-frame-generation-building";
 
 /// What the system reports for the display HDR output goes to, in nits in HDR output's
 /// scale: where its SDR white sits (the desktop's white) and the peak.

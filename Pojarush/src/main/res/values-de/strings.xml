@@ -283,4 +283,17 @@
     <string name="donor_failed">Veröffentlichen fehlgeschlagen: %1$s</string>
     <string name="backend_unavailable">Der Pojarush-Server ist gerade nicht erreichbar. Versuche es später erneut.</string>
     <string name="loading_donor_amount">Hat US$ %1$s gespendet</string>
+    <string name="controls_export_for">Für welchen Launcher exportieren?</string>
+    <string name="controls_export_for_desc">Das Layout wird im Format gespeichert, das dieser Launcher importiert. Was er nicht unterstützt, etwa Tastenbilder oder Aktionen nur für Pojarush, wird weggelassen.</string>
+    <string name="controls_export_format_pojarush">Pojarush-Layout</string>
+    <string name="controls_export_format_zalith">Zalith-Launcher-2-Layout</string>
+    <string name="controls_export_format_fcl">Fold-Craft-Launcher-Layout</string>
+    <string name="controls_export_format_pojav">PojavLauncher-Layout, auch für Amethyst und MojoLauncher</string>
+    <string name="controls_details">Details</string>
+    <string name="controls_info_version">Version</string>
+    <string name="controls_info_author">Autor</string>
+    <string name="controls_info_description">Beschreibung</string>
+    <string name="controls_info_save">Speichern</string>
+    <string name="controls_info_builtin">Integrierte Layouts lassen sich nicht ändern. Bearbeite eines und speichere es, um eine eigene Kopie anzulegen.</string>
+    <string name="controls_info_by">von %1$s</string>
 </resources>

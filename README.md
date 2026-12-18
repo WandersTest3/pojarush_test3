@@ -31,8 +31,9 @@ Both APKs update each other, so you can switch at any time.
 
 ## What you get
 
-- **Touch controls:** ready-made Pojarush and Bedrock layouts for phones and tablets, a full editor, an icon pack, and
-  import of layouts from Zalith Launcher, Fold Craft Launcher and PojavLauncher.
+- **Touch controls:** ready-made Pojarush and Bedrock layouts for phones and tablets, a full editor, an icon pack,
+  import of layouts from Zalith Launcher, Fold Craft Launcher and PojavLauncher, and export to each of them (and to
+  Amethyst and MojoLauncher). Layouts carry a name, version, author and description.
 - **Mods, resource packs and shaders:** OptiFine/Iris shader packs, Java Edition resource packs and `.hmod` mods,
   installed from the **Packs** page (Pojarush Mods and Modrinth) or from a file.
 - **Accounts and skins:** Microsoft, Ely.by and offline accounts, with a skin preview.
@@ -55,7 +56,8 @@ With storage access, everything is in `Pojarush_Test3/` at the root of the phone
 | `horizon/game/screenshots/` | Screenshots |
 | `horizon/game/logs/` | Game logs (`latest.log`), useful when reporting a problem |
 | `controls/` | Control layouts (`.json`) |
-| `hud_image/` | Button icons |
+
+Button icons live in `Android/data/com.wanderstest3.pojarush/files/hud_image/`, out of the gallery.
 
 ## Mods
 

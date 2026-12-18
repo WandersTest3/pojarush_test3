@@ -119,4 +119,17 @@ object Keycodes {
         }
 
     fun fromEvdev(code: Int): Int? = evdev[code]
+
+    private val names: Map<Int, String> by lazy { named.entries.associate { (name, code) -> code to name } }
+    private val glfwCodes: Map<Int, Int> by lazy { glfw.entries.mapNotNull { (g, name) -> named[name]?.let { it to g } }.toMap() }
+    private val evdevCodes: Map<Int, Int> by lazy { evdev.entries.associate { (e, code) -> code to e } }
+
+    /** `GLFW_KEY_<name>` for an Android key code (Zalith Launcher), or null. */
+    fun glfwName(code: Int): String? = names[code]?.let { "GLFW_KEY_$it" }
+
+    /** The GLFW key number for an Android key code (PojavLauncher and its forks), or null. */
+    fun glfwCode(code: Int): Int? = glfwCodes[code]
+
+    /** The Linux input number for an Android key code (Fold Craft Launcher), or null. */
+    fun evdevCode(code: Int): Int? = evdevCodes[code]
 }

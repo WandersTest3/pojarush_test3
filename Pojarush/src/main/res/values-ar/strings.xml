@@ -283,4 +283,17 @@
     <string name="donor_failed">تعذّر النشر: %1$s</string>
     <string name="backend_unavailable">خادم Pojarush غير متاح الآن. حاول مرة أخرى لاحقًا.</string>
     <string name="loading_donor_amount">تبرع بـ US$ %1$s</string>
+    <string name="controls_export_for">التصدير لأي مشغّل؟</string>
+    <string name="controls_export_for_desc">يُحفظ التخطيط بالتنسيق الذي يستورده ذلك المشغّل. ما لا يدعمه، مثل صور الأزرار أو الإجراءات الخاصة بـ Pojarush، يُستبعد.</string>
+    <string name="controls_export_format_pojarush">تخطيط Pojarush</string>
+    <string name="controls_export_format_zalith">تخطيط Zalith Launcher 2</string>
+    <string name="controls_export_format_fcl">تخطيط Fold Craft Launcher</string>
+    <string name="controls_export_format_pojav">تخطيط PojavLauncher، وأيضًا لـ Amethyst وMojoLauncher</string>
+    <string name="controls_details">التفاصيل</string>
+    <string name="controls_info_version">الإصدار</string>
+    <string name="controls_info_author">المؤلف</string>
+    <string name="controls_info_description">الوصف</string>
+    <string name="controls_info_save">حفظ</string>
+    <string name="controls_info_builtin">لا يمكن تغيير التخطيطات المدمجة. عدّل واحدًا واحفظه لإنشاء نسختك الخاصة.</string>
+    <string name="controls_info_by">بواسطة %1$s</string>
 </resources>

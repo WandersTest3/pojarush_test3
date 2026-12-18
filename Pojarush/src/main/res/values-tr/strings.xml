@@ -283,4 +283,17 @@
     <string name="donor_failed">Yayınlanamadı: %1$s</string>
     <string name="backend_unavailable">Pojarush sunucusu şu anda kullanılamıyor. Daha sonra tekrar deneyin.</string>
     <string name="loading_donor_amount">US$ %1$s bağışladı</string>
+    <string name="controls_export_for">Hangi başlatıcı için dışa aktarılsın?</string>
+    <string name="controls_export_for_desc">Düzen, o başlatıcının içe aktardığı biçimde kaydedilir. Desteklemediği şeyler, örneğin düğme görselleri veya yalnızca Pojarush\'a özel eylemler, dahil edilmez.</string>
+    <string name="controls_export_format_pojarush">Pojarush düzeni</string>
+    <string name="controls_export_format_zalith">Zalith Launcher 2 düzeni</string>
+    <string name="controls_export_format_fcl">Fold Craft Launcher düzeni</string>
+    <string name="controls_export_format_pojav">PojavLauncher düzeni, Amethyst ve MojoLauncher için de</string>
+    <string name="controls_details">Ayrıntılar</string>
+    <string name="controls_info_version">Sürüm</string>
+    <string name="controls_info_author">Yazar</string>
+    <string name="controls_info_description">Açıklama</string>
+    <string name="controls_info_save">Kaydet</string>
+    <string name="controls_info_builtin">Yerleşik düzenler değiştirilemez. Kendi kopyanızı oluşturmak için birini düzenleyip kaydedin.</string>
+    <string name="controls_info_by">yazan: %1$s</string>
 </resources>

@@ -283,4 +283,17 @@
     <string name="donor_failed">Tidak dapat menerbitkan: %1$s</string>
     <string name="backend_unavailable">Server Pojarush sedang tidak tersedia. Coba lagi nanti.</string>
     <string name="loading_donor_amount">Berdonasi US$ %1$s</string>
+    <string name="controls_export_for">Ekspor untuk launcher mana?</string>
+    <string name="controls_export_for_desc">Tata letak disimpan dalam format yang diimpor launcher itu. Yang tidak didukungnya, seperti gambar tombol atau aksi khusus Pojarush, tidak disertakan.</string>
+    <string name="controls_export_format_pojarush">Tata letak Pojarush</string>
+    <string name="controls_export_format_zalith">Tata letak Zalith Launcher 2</string>
+    <string name="controls_export_format_fcl">Tata letak Fold Craft Launcher</string>
+    <string name="controls_export_format_pojav">Tata letak PojavLauncher, juga untuk Amethyst dan MojoLauncher</string>
+    <string name="controls_details">Detail</string>
+    <string name="controls_info_version">Versi</string>
+    <string name="controls_info_author">Pembuat</string>
+    <string name="controls_info_description">Deskripsi</string>
+    <string name="controls_info_save">Simpan</string>
+    <string name="controls_info_builtin">Tata letak bawaan tidak bisa diubah. Edit salah satunya lalu simpan untuk membuat salinan sendiri.</string>
+    <string name="controls_info_by">oleh %1$s</string>
 </resources>

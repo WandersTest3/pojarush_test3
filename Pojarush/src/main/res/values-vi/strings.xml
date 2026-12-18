@@ -283,4 +283,17 @@
     <string name="donor_failed">Không thể đăng: %1$s</string>
     <string name="backend_unavailable">Máy chủ Pojarush hiện không khả dụng. Hãy thử lại sau.</string>
     <string name="loading_donor_amount">Đã quyên góp US$ %1$s</string>
+    <string name="controls_export_for">Xuất cho launcher nào?</string>
+    <string name="controls_export_for_desc">Bố cục được lưu theo định dạng mà launcher đó nhập được. Những gì nó không hỗ trợ, như ảnh nút hoặc thao tác riêng của Pojarush, sẽ bị bỏ qua.</string>
+    <string name="controls_export_format_pojarush">Bố cục Pojarush</string>
+    <string name="controls_export_format_zalith">Bố cục Zalith Launcher 2</string>
+    <string name="controls_export_format_fcl">Bố cục Fold Craft Launcher</string>
+    <string name="controls_export_format_pojav">Bố cục PojavLauncher, dùng được cho Amethyst và MojoLauncher</string>
+    <string name="controls_details">Chi tiết</string>
+    <string name="controls_info_version">Phiên bản</string>
+    <string name="controls_info_author">Tác giả</string>
+    <string name="controls_info_description">Mô tả</string>
+    <string name="controls_info_save">Lưu</string>
+    <string name="controls_info_builtin">Không thể thay đổi bố cục tích hợp. Chỉnh sửa một bố cục rồi lưu để tạo bản sao của riêng bạn.</string>
+    <string name="controls_info_by">bởi %1$s</string>
 </resources>

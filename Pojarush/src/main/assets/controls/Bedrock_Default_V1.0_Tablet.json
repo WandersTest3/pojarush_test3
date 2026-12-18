@@ -1,6 +1,12 @@
 {
   "pojarush": 1,
   "name": "Bedrock Default V1.0 [Tablet]",
+  "info": {
+    "author": "Wanders_Test3",
+    "description": "Touch layout in the style of Minecraft: Bedrock Edition, for tablets.",
+    "version": "1.0",
+    "versionCode": 1
+  },
   "layers": [
     {
       "id": "play",

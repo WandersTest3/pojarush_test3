@@ -283,4 +283,17 @@
     <string name="donor_failed">Nie udało się opublikować: %1$s</string>
     <string name="backend_unavailable">Serwer Pojarush jest teraz niedostępny. Spróbuj ponownie później.</string>
     <string name="loading_donor_amount">Wpłacił US$ %1$s</string>
+    <string name="controls_export_for">Eksportować dla którego launchera?</string>
+    <string name="controls_export_for_desc">Układ zostanie zapisany w formacie, który importuje ten launcher. To, czego nie obsługuje, np. obrazy przycisków lub akcje tylko z Pojarush, zostanie pominięte.</string>
+    <string name="controls_export_format_pojarush">Układ Pojarush</string>
+    <string name="controls_export_format_zalith">Układ Zalith Launcher 2</string>
+    <string name="controls_export_format_fcl">Układ Fold Craft Launcher</string>
+    <string name="controls_export_format_pojav">Układ PojavLauncher, także dla Amethyst i MojoLauncher</string>
+    <string name="controls_details">Szczegóły</string>
+    <string name="controls_info_version">Wersja</string>
+    <string name="controls_info_author">Autor</string>
+    <string name="controls_info_description">Opis</string>
+    <string name="controls_info_save">Zapisz</string>
+    <string name="controls_info_builtin">Wbudowanych układów nie można zmieniać. Edytuj jeden i zapisz go, aby utworzyć własną kopię.</string>
+    <string name="controls_info_by">autor: %1$s</string>
 </resources>

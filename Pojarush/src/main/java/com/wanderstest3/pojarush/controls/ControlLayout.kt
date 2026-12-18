@@ -102,11 +102,20 @@ data class ControlStick(
 
 data class ControlLayer(val id: String, val visible: Boolean, val visibility: Visibility)
 
+/** Who made a layout and which version it is, as Fold Craft Launcher and Zalith Launcher keep it. */
+data class LayoutInfo(
+    val author: String = "",
+    val description: String = "",
+    val version: String = "",
+    val versionCode: Int = 1,
+)
+
 data class ControlLayout(
     val name: String,
     val layers: List<ControlLayer>,
     val buttons: List<ControlButton>,
     val sticks: List<ControlStick>,
+    val info: LayoutInfo = LayoutInfo(),
 ) {
     companion object {
         const val EAST = 0
@@ -164,8 +173,15 @@ private object Zalith {
             for (b in layer.list("textBoxes")) buttons += button(b, id, styles, false)
             for (s in layer.list("joystickButtons")) sticks += stick(s, id)
         }
-        val name = json.optJSONObject("info")?.optJSONObject("name")?.let { translate(it) }?.takeIf { it.isNotBlank() } ?: fallbackName
-        return ControlLayout(name, layers, buttons, sticks)
+        val meta = json.optJSONObject("info")
+        val name = meta?.optJSONObject("name")?.let { translate(it) }?.takeIf { it.isNotBlank() } ?: fallbackName
+        val info = LayoutInfo(
+            author = meta?.optJSONObject("author")?.let { translate(it) }.orEmpty(),
+            description = meta?.optJSONObject("description")?.let { translate(it) }.orEmpty(),
+            version = meta?.optString("versionName").orEmpty(),
+            versionCode = meta?.optInt("versionCode", 1) ?: 1,
+        )
+        return ControlLayout(name, layers, buttons, sticks, info)
     }
 
     private fun translate(t: JSONObject): String {
@@ -310,7 +326,13 @@ private object FoldCraft {
             for (b in data.list("buttonList")) buttons += button(b, id, styles)
             for (d in data.list("directionList")) sticks += stick(d, id, stickStyles)
         }
-        return ControlLayout(json.optString("name").ifBlank { fallbackName }, layers, buttons, sticks)
+        val info = LayoutInfo(
+            author = json.optString("author"),
+            description = json.optString("description"),
+            version = json.optString("version"),
+            versionCode = json.optInt("versionCode", 1),
+        )
+        return ControlLayout(json.optString("name").ifBlank { fallbackName }, layers, buttons, sticks, info)
     }
 
     private fun style(s: JSONObject): Style = Style(
@@ -326,7 +348,7 @@ private object FoldCraft {
 
     private fun visibility(v: String) = when (v) {
         "IN_GAME" -> Visibility.IN_GAME
-        "IN_MENU" -> Visibility.IN_MENU
+        "MENU", "IN_MENU" -> Visibility.IN_MENU
         else -> Visibility.ALWAYS
     }
 
@@ -495,9 +517,11 @@ private object Pojav {
                 style = style(j, w, w),
             )
         }
-        val info = json.optJSONObject("mControlInfoDataList")
-        val name = info?.optString("name")?.takeIf { it.isNotBlank() && it != "null" } ?: fallbackName
-        return ControlLayout(name, layers, buttons, sticks)
+        val meta = json.optJSONObject("mControlInfoDataList")
+        fun field(vararg keys: String) = keys.firstNotNullOfOrNull { k -> meta?.optString(k)?.takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
+        val name = field("name").ifEmpty { fallbackName }
+        val info = LayoutInfo(author = field("author"), description = field("description", "desc"), version = field("version"))
+        return ControlLayout(name, layers, buttons, sticks, info)
     }
 
     private fun fraction(pos: Float, room: Float) = if (room > 0f) (pos / room).coerceIn(0f, 1f) else 0f
@@ -807,6 +831,11 @@ private object PojarushFormat {
     fun write(l: ControlLayout): JSONObject = JSONObject()
         .put("pojarush", 1)
         .put("name", l.name)
+        .put(
+            "info",
+            JSONObject().put("author", l.info.author).put("description", l.info.description)
+                .put("version", l.info.version).put("versionCode", l.info.versionCode),
+        )
         .put("layers", JSONArray().apply { l.layers.forEach { put(JSONObject().put("id", it.id).put("visible", it.visible).put("visibility", it.visibility.name)) } })
         .put("buttons", JSONArray().apply { l.buttons.forEach { put(button(it)) } })
         .put("sticks", JSONArray().apply { l.sticks.forEach { put(stick(it)) } })
@@ -895,6 +924,9 @@ private object PojarushFormat {
 
     fun parse(json: JSONObject, fallbackName: String): ControlLayout = ControlLayout(
         name = json.optString("name").ifBlank { fallbackName },
+        info = json.optJSONObject("info")?.let {
+            LayoutInfo(it.optString("author"), it.optString("description"), it.optString("version"), it.optInt("versionCode", 1))
+        } ?: LayoutInfo(),
         layers = json.list("layers").map { ControlLayer(it.optString("id"), it.optBoolean("visible", true), visibility(it.optString("visibility"))) },
         buttons = json.list("buttons").map { b ->
             ControlButton(

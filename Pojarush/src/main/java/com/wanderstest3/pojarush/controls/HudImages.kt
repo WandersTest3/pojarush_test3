@@ -27,7 +27,36 @@ object HudImages {
     private val IMAGE = setOf("png", "jpg", "jpeg", "webp", "gif")
     private const val BUNDLED = "Pojarush_Test3_UI_V1.0"
 
-    fun dir(): File = File(Paths.publicRoot, "hud_image").apply { mkdirs() }
+    /** In Android/data, which the gallery does not scan; older versions kept it in the public folder. */
+    fun dir(): File {
+        val target = File(Paths.appData, "hud_image")
+        moveOld(target)
+        return target.apply { mkdirs() }
+    }
+
+    @Volatile private var moved = false
+
+    @Synchronized
+    private fun moveOld(target: File) {
+        if (moved) return
+        moved = true
+        val canonical = runCatching { target.canonicalPath }.getOrDefault(target.absolutePath)
+        listOf(File(Paths.publicRoot, "hud_image"), File(Paths.sharedRoot, "hud_image"))
+            .filter { it.isDirectory && runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) != canonical }
+            .distinctBy { it.absolutePath }
+            .forEach { old ->
+                runCatching {
+                    target.parentFile?.mkdirs()
+                    if (!com.wanderstest3.pojarush.BuildConfig.DEBUG && !target.exists() && old.renameTo(target)) return@runCatching
+                    old.walkTopDown().forEach { f ->
+                        val to = File(target, f.relativeTo(old).path)
+                        if (f.isDirectory) to.mkdirs() else if (!to.exists()) f.copyTo(to)
+                    }
+                    // A debug build is a second app beside the real one: it copies and leaves the icons where they were.
+                    if (!com.wanderstest3.pojarush.BuildConfig.DEBUG) old.deleteRecursively()
+                }
+            }
+    }
 
     fun isImage(f: File): Boolean = f.isFile && f.extension.lowercase() in IMAGE && !f.name.startsWith(".")
 
