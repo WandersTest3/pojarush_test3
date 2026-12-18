@@ -47,13 +47,12 @@ object HudImages {
             .forEach { old ->
                 runCatching {
                     target.parentFile?.mkdirs()
-                    if (!com.wanderstest3.pojarush.BuildConfig.DEBUG && !target.exists() && old.renameTo(target)) return@runCatching
+                    if (!target.exists() && old.renameTo(target)) return@runCatching
                     old.walkTopDown().forEach { f ->
                         val to = File(target, f.relativeTo(old).path)
                         if (f.isDirectory) to.mkdirs() else if (!to.exists()) f.copyTo(to)
                     }
-                    // A debug build is a second app beside the real one: it copies and leaves the icons where they were.
-                    if (!com.wanderstest3.pojarush.BuildConfig.DEBUG) old.deleteRecursively()
+                    old.deleteRecursively()
                 }
             }
     }

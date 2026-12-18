@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.application)
@@ -164,4 +165,49 @@ if (starling) {
         }
     }
     tasks.named("preBuild") { dependsOn(stageStarlingAssets) }
+}
+
+// The preparation bundle (research-lock.json, the exporters' sources and their precompiled classes) lives in
+// src/main/assets/horizon, outside Git. An APK without all of it cannot prepare the game ("VanillaHeightmapOracle.java:
+// No such file or directory"), so the build stops instead of shipping one.
+if (!starling) {
+    val verifyPrepareBundle = tasks.register("verifyPrepareBundle") {
+        val root = file("src/main/assets/horizon")
+        inputs.dir(root).optional()
+        doLast {
+            fun fail(why: String): Nothing = throw GradleException(
+                "Preparation bundle incomplete: $why.\nPut the full bundle in ${root.path} " +
+                    "(research-lock.json, crates/horizon-prepare/src/exporters.rs, mods/horizon/src/test/java/dev/horizonlab/parity/*.java " +
+                    "and exporters/ with manifest.json and its classes), for example from the last release APK's assets/horizon."
+            )
+            val parity = File(root, "mods/horizon/src/test/java/dev/horizonlab/parity")
+            val compiler = File(root, "crates/horizon-prepare/src/exporters.rs")
+            val lock = File(root, "research-lock.json")
+            val manifestFile = File(root, "exporters/manifest.json")
+            for (f in listOf(compiler, lock, manifestFile)) if (!f.isFile) fail("${f.relativeTo(root)} is missing")
+            val sources = parity.walkTopDown().filter { it.isFile && it.extension == "java" }.toList()
+            if (sources.isEmpty()) fail("no exporter sources in ${parity.relativeTo(root)}")
+            @Suppress("UNCHECKED_CAST")
+            val manifest = groovy.json.JsonSlurper().parse(manifestFile) as Map<String, Any?>
+            val classes = manifest["classes"] as? Map<String, String> ?: fail("exporters/manifest.json lists no classes")
+            fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            for ((name, hash) in classes) {
+                val cls = File(root, "exporters/$name")
+                if (!cls.isFile) fail("exporters/$name is missing")
+                if (sha256(cls.readBytes()) != hash) fail("exporters/$name does not match the manifest")
+            }
+            // horizon-prepare's key (crates/horizon-prepare/src/exporters.rs): the classes are used only when it matches.
+            val digest = MessageDigest.getInstance("SHA-256")
+            digest.update("exporters-v1 --release -proc:none -encoding UTF-8".toByteArray())
+            digest.update(compiler.readText().replace("\r", "").toByteArray())
+            for (f in sources.sortedBy { it.relativeTo(root).invariantSeparatorsPath } + lock) {
+                val data = f.readBytes().filter { it != '\r'.code.toByte() }.toByteArray()
+                digest.update("${f.relativeTo(root).invariantSeparatorsPath}\u0000${data.size}\u0000".toByteArray())
+                digest.update(data)
+            }
+            val key = digest.digest().joinToString("") { "%02x".format(it) }
+            if (manifest["key"] != key) fail("the exporters' classes were built from other sources (key $key)")
+        }
+    }
+    tasks.named("preBuild") { dependsOn(verifyPrepareBundle) }
 }

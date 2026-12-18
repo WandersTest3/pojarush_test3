@@ -423,7 +423,8 @@ object HorizonManager {
         val marker = File(prepareRoot, ".bundle-version")
         val installed = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
         val version = "${BuildConfig.VERSION_CODE}-${BuildConfig.VERSION_NAME}-$installed"
-        if (marker.isFile && marker.readText() == version) return
+        if (marker.isFile && marker.readText() == version && bundleProblem() == null) return
+        marker.delete()
         listOf("exporters", "mods", "crates").forEach { File(prepareRoot, it).deleteRecursively() }
         fun copy(path: String) {
             val children = context.assets.list(path).orEmpty()
@@ -436,7 +437,26 @@ object HorizonManager {
             }
         }
         copy(BUNDLE)
+        bundleProblem()?.let {
+            throw IOException("This Pojarush APK is missing Horizon's preparation files ($it). Install the official Pojarush APK again.")
+        }
         marker.writeText(version)
+    }
+
+    /// What is missing from the preparation files horizon-prepare reads, or null when they are all there:
+    /// checked before every preparation, so a copy cut short or files removed later are copied again.
+    private fun bundleProblem(): String? {
+        for (name in listOf("research-lock.json", "crates/horizon-prepare/src/exporters.rs", "exporters/manifest.json")) {
+            if (!File(prepareRoot, name).isFile) return "$name is missing"
+        }
+        val parity = File(prepareRoot, "mods/horizon/src/test/java/dev/horizonlab/parity")
+        if (parity.listFiles { f -> f.isFile && f.name.endsWith(".java") }.isNullOrEmpty()) return "no exporter sources"
+        val classes = runCatching { JSONObject(File(prepareRoot, "exporters/manifest.json").readText()).getJSONObject("classes") }
+            .getOrNull() ?: return "exporters/manifest.json is unreadable"
+        for (name in classes.keys()) {
+            if (!File(prepareRoot, "exporters/$name").isFile) return "exporters/$name is missing"
+        }
+        return null
     }
 
     private fun findJava(context: Context): File {
