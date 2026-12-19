@@ -3063,7 +3063,7 @@ impl render::Host for State {
     }
     fn set_hand_rotation(&mut self, pitch: f32, yaw: f32, roll: f32) {
         if let Ok(mut h) = HAND_ROTATION.lock() {
-            let c = |v: f32| if v.is_finite() { v.clamp(-60.0, 60.0) } else { 0.0 };
+            let c = |v: f32| if v.is_finite() { v.clamp(-90.0, 90.0) } else { 0.0 };
             *h = [c(pitch), c(yaw), c(roll)];
         }
     }

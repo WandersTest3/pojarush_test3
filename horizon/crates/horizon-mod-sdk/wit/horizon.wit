@@ -940,7 +940,7 @@ interface render {
     /// game keeps the last call's value (API level 23).
     set-hand-offset: func(x: f32, y: f32, z: f32);
     /// Turns the first-person arms and what they hold about their shoulders,
-    /// in degrees from -60 to 60, the right arm's way (the left one mirrors
+    /// in degrees from -90 to 90, the right arm's way (the left one mirrors
     /// it): `pitch` raises the arm, `yaw` opens it outwards (negative brings it
     /// in, straighter), `roll` twists it outwards. It applies to vanilla's
     /// hands too. The game keeps the last call's value (API level 29).

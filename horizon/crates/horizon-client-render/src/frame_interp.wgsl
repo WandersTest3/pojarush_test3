@@ -226,9 +226,14 @@ fn luma(c: vec3<f32>) -> f32 {
     var best = cost0 * BETTER;
     var found = vec2(0, 0);
     var coarse = vec2(0.0);
+    // A match this close cannot be beaten by much: the rest of the search is skipped.
+    let enough = cost0 * 0.05;
     for (var dy = -3; dy <= 3; dy++) {
+        if best <= enough {
+            break;
+        }
         for (var dx = -3; dx <= 3; dx++) {
-            if dx == 0 && dy == 0 {
+            if (dx == 0 && dy == 0) || best <= enough {
                 continue;
             }
             let shift = vec2(f32(dx), f32(dy)) * 4.0 / size;

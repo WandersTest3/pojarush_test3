@@ -390,6 +390,16 @@ pub struct FrameGen {
     /// The count last reported in the log, and the swapchain images it could not get.
     logged: Option<u32>,
     missed: u32,
+    /// The bind groups of the motion pass (one per kept world) and of the generated
+    /// frames (per kept world and slot): made once and kept until the textures change,
+    /// instead of every frame.
+    groups: std::sync::Mutex<Groups>,
+}
+
+#[derive(Default)]
+struct Groups {
+    motion: [Option<wgpu::BindGroup>; 2],
+    draw: [[Option<wgpu::BindGroup>; SLOTS]; 2],
 }
 
 impl FrameGen {
@@ -409,6 +419,7 @@ impl FrameGen {
             pacer: Pacer::new(),
             logged: None,
             missed: 0,
+            groups: Default::default(),
         }
     }
 
@@ -518,6 +529,7 @@ impl FrameGen {
                 None => build(device, format),
             };
             self.pipelines = Some(built);
+            self.forget_groups();
         }
         self.pipelines.as_ref()?.as_ref()
     }
@@ -565,6 +577,7 @@ impl FrameGen {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             });
+            self.forget_groups();
             self.targets = Some(Targets {
                 size,
                 motion_view: motion.create_view(&Default::default()),
@@ -627,6 +640,7 @@ impl FrameGen {
                     })
                     .create_view(&Default::default())
             };
+            self.forget_groups();
             self.depths = Some(Depths {
                 size,
                 views: [0, 1].map(view),
@@ -681,31 +695,34 @@ impl FrameGen {
         };
         let uniform = Uniform::new(&previous, camera, 1.0);
         queue.write_buffer(&p.prepare_uniform, 0, bytemuck::bytes_of(&uniform));
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Frame generation: motion"),
-            layout: &p.motion_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: view(&t.world_views[self.current]),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: view(&t.world_views[1 - self.current]),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: view(&d.views[self.current]),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(&p.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: p.prepare_uniform.as_entire_binding(),
-                },
-            ],
+        let mut groups = self.groups.lock().unwrap_or_else(|e| e.into_inner());
+        let group = groups.motion[self.current].get_or_insert_with(|| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Frame generation: motion"),
+                layout: &p.motion_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: view(&t.world_views[self.current]),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: view(&t.world_views[1 - self.current]),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: view(&d.views[self.current]),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::Sampler(&p.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: p.prepare_uniform.as_entire_binding(),
+                    },
+                ],
+            })
         });
         let attachments = [Some(wgpu::RenderPassColorAttachment {
             view: &t.motion_view,
@@ -722,8 +739,12 @@ impl FrameGen {
             ..Default::default()
         });
         pass.set_pipeline(&p.motion_pipeline);
-        pass.set_bind_group(0, &group, &[]);
+        pass.set_bind_group(0, &*group, &[]);
         pass.draw(0..3, 0..1);
+    }
+
+    fn forget_groups(&self) {
+        *self.groups.lock().unwrap_or_else(|e| e.into_inner()) = Groups::default();
     }
 
     /// How many frames to generate before this real frame, whose camera is `camera`.
@@ -760,43 +781,46 @@ impl FrameGen {
         let uniform = Uniform::new(&previous, camera, time);
         queue.write_buffer(&p.uniforms[slot], 0, bytemuck::bytes_of(&uniform));
         let view = |v| wgpu::BindingResource::TextureView(v);
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Frame generation"),
-            layout: &p.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: view(&t.world_views[self.current]),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: view(&t.world_views[1 - self.current]),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: view(&t.real_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: view(&d.views[self.current]),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(&p.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: p.uniforms[slot].as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: view(&t.motion_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 7,
-                    resource: view(&d.views[1 - self.current]),
-                },
-            ],
+        let mut groups = self.groups.lock().unwrap_or_else(|e| e.into_inner());
+        let group = groups.draw[self.current][slot].get_or_insert_with(|| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Frame generation"),
+                layout: &p.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: view(&t.world_views[self.current]),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: view(&t.world_views[1 - self.current]),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: view(&t.real_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: view(&d.views[self.current]),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::Sampler(&p.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: p.uniforms[slot].as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 6,
+                        resource: view(&t.motion_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 7,
+                        resource: view(&d.views[1 - self.current]),
+                    },
+                ],
+            })
         });
         let attachments = [Some(wgpu::RenderPassColorAttachment {
             view: target,
@@ -813,7 +837,7 @@ impl FrameGen {
             ..Default::default()
         });
         pass.set_pipeline(&p.pipeline);
-        pass.set_bind_group(0, &group, &[]);
+        pass.set_bind_group(0, &*group, &[]);
         pass.draw(0..3, 0..1);
     }
 
