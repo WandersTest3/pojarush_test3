@@ -751,6 +751,8 @@ struct UiState {
     settings: Vec<UiWidget>,
     /// The widgets Shift + click resets (`ui.set-resets`).
     resets: Vec<u32>,
+    /// `ui.set-settings-see-through`: the settings page shows the world as it is.
+    see_through: bool,
     /// The calls since the last hook ended, for [`Output`].
     open: bool,
     close: bool,
@@ -1953,6 +1955,13 @@ impl Mods {
             .ui
             .screen
             .as_ref()
+    }
+    /// Whether mod `i`'s settings page lets the world show through (`ui.set-settings-see-through`).
+    pub fn settings_see_through(&self, i: usize) -> bool {
+        self.entries
+            .get(i)
+            .and_then(|e| e.run.as_ref())
+            .is_some_and(|r| r.store.data().ui.see_through)
     }
     /// The widgets `ui.set-settings` pushed: mod `i`'s page in
     /// Options > Mods. Empty while it has none.
@@ -3358,6 +3367,9 @@ impl ui::Host for State {
     }
     fn set_resets(&mut self, ids: Vec<u32>) {
         self.ui.resets = ids.into_iter().take(WIDGETS * 2).collect();
+    }
+    fn set_settings_see_through(&mut self, see_through: bool) {
+        self.ui.see_through = see_through;
     }
     fn language(&mut self) -> String {
         horizon_client_core::lang::code()

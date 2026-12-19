@@ -298,4 +298,7 @@
     <string name="controls_info_by">โดย %1$s</string>
     <string name="report_video_too_big_title">วิดีโอใหญ่เกินไป</string>
     <string name="report_video_limit">สูงสุด 5 วิดีโอ แต่ละไฟล์ไม่เกิน %1$s (ขีดจำกัดของ Discord) แนะนำวิดีโอ 20 วินาทีหรือน้อยกว่า</string>
+    <string name="controls_export_images">ส่งออกรูป HUD</string>
+    <string name="controls_images_exported">ส่งออกรูป HUD แล้ว %1$d รูป</string>
+    <string name="controls_no_images">เลย์เอาต์นี้ไม่ได้ใช้รูป HUD</string>
 </resources>

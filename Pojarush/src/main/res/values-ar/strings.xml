@@ -298,4 +298,7 @@
     <string name="controls_info_by">بواسطة %1$s</string>
     <string name="report_video_too_big_title">الفيديو كبير جدًا</string>
     <string name="report_video_limit">حتى 5 مقاطع، حجم كل منها %1$s كحد أقصى (حد Discord). يُفضّل مقاطع مدتها 20 ثانية أو أقل.</string>
+    <string name="controls_export_images">تصدير صور الواجهة</string>
+    <string name="controls_images_exported">تم تصدير %1$d من صور الواجهة</string>
+    <string name="controls_no_images">هذا التخطيط لا يستخدم صورًا للواجهة</string>
 </resources>

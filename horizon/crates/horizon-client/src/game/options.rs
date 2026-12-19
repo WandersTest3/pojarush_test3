@@ -302,8 +302,12 @@ impl Game<'_> {
                     super::packs::open_folder(&dir);
                 }
                 Event::ModSettings(i) => {
-                    self.mods.settings_from = Some(self.ui.options.page());
-                    self.open_mod_screen(i, true);
+                    // `i` is the row on the Mods page; the running mod is found by its id,
+                    // since the page leaves some mods out and adds others.
+                    if let Some(owner) = self.mod_entry_of_row(i) {
+                        self.mods.settings_from = Some(self.ui.options.page());
+                        self.open_mod_screen(owner, true);
+                    }
                 }
                 Event::NativeSettings(i) => self.native_settings_refresh(i),
                 Event::NativeButton(i, b) => self.native_settings_event(i, b),

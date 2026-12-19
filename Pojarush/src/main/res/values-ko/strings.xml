@@ -298,4 +298,7 @@
     <string name="controls_info_by">제작: %1$s</string>
     <string name="report_video_too_big_title">동영상이 너무 큽니다</string>
     <string name="report_video_limit">각각 최대 %1$s, 최대 5개 (Discord 제한). 20초 이하의 동영상을 권장합니다.</string>
+    <string name="controls_export_images">HUD 이미지 내보내기</string>
+    <string name="controls_images_exported">HUD 이미지 %1$d개를 내보냈습니다</string>
+    <string name="controls_no_images">이 레이아웃은 HUD 이미지를 쓰지 않습니다</string>
 </resources>

@@ -118,6 +118,11 @@ fn landing_prev(p: vec2<f32>, z: f32) -> vec2<f32> {
     if any(drawn.rgb != here.rgb) {
         return drawn;
     }
+    // A still camera and nothing moving in this pixel's block: the newest frame as it is.
+    let m = block_motion(in.uv);
+    if interp.params.w > 0.0 && m.z <= 0.0 {
+        return here;
+    }
     var z = depth_in(depth, in.uv);
     if is_near(z) {
         return here;
@@ -128,7 +133,6 @@ fn landing_prev(p: vec2<f32>, z: f32) -> vec2<f32> {
     // Three steps at most, written out: a loop here stops some Mali compilers.
     // The moving thing of this pixel's block, carried here: it is in front of what it
     // uncovers, so it is drawn when it is there.
-    let m = block_motion(in.uv);
     if m.z > 0.0 {
         let o = in.uv - m.xy * (1.0 - interp.params.x);
         let zo = depth_in(depth, o);

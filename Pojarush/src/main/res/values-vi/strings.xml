@@ -298,4 +298,7 @@
     <string name="controls_info_by">bởi %1$s</string>
     <string name="report_video_too_big_title">Video quá lớn</string>
     <string name="report_video_limit">Tối đa 5 video, mỗi video không quá %1$s (giới hạn của Discord). Nên dùng video 20 giây hoặc ngắn hơn.</string>
+    <string name="controls_export_images">Xuất ảnh HUD</string>
+    <string name="controls_images_exported">Đã xuất %1$d ảnh HUD</string>
+    <string name="controls_no_images">Bố cục này không dùng ảnh HUD</string>
 </resources>

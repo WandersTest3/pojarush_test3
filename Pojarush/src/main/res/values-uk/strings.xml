@@ -298,4 +298,7 @@
     <string name="controls_info_by">автор: %1$s</string>
     <string name="report_video_too_big_title">Відео завелике</string>
     <string name="report_video_limit">До 5 відео, кожне не більше %1$s (обмеження Discord). Краще відео до 20 секунд.</string>
+    <string name="controls_export_images">Експорт зображень HUD</string>
+    <string name="controls_images_exported">Експортовано зображень HUD: %1$d</string>
+    <string name="controls_no_images">Цей макет не використовує зображень HUD</string>
 </resources>

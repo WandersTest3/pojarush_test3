@@ -298,4 +298,7 @@
     <string name="controls_info_by">автор: %1$s</string>
     <string name="report_video_too_big_title">Видео слишком большое</string>
     <string name="report_video_limit">До 5 видео, каждое не больше %1$s (ограничение Discord). Лучше видео до 20 секунд.</string>
+    <string name="controls_export_images">Экспорт изображений HUD</string>
+    <string name="controls_images_exported">Экспортировано изображений HUD: %1$d</string>
+    <string name="controls_no_images">Эта раскладка не использует изображения HUD</string>
 </resources>

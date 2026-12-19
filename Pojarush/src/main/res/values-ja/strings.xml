@@ -298,4 +298,7 @@
     <string name="controls_info_by">作者: %1$s</string>
     <string name="report_video_too_big_title">動画が大きすぎます</string>
     <string name="report_video_limit">1 本 %1$s まで、最大 5 本 (Discord の上限)。20 秒以下の動画がおすすめです。</string>
+    <string name="controls_export_images">HUD 画像を書き出す</string>
+    <string name="controls_images_exported">HUD 画像を %1$d 枚書き出しました</string>
+    <string name="controls_no_images">このレイアウトは HUD 画像を使っていません</string>
 </resources>

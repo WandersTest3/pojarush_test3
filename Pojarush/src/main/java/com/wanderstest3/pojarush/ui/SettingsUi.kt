@@ -91,6 +91,16 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
             exporter.launch(ControlLayouts.fileName(context, selected, defaultName, target))
         }
     }
+    val imagesExported = stringResource(R.string.controls_images_exported, -1).replace("-1", "%d")
+    val noImages = stringResource(R.string.controls_no_images)
+    var hudImages by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
+    val imageExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        val images = hudImages
+        runCatching { com.wanderstest3.pojarush.controls.HudImages.export(context, images, uri) }
+            .onSuccess { Toast.makeText(context, imagesExported.replace("%d", it.toString()), Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+    }
     var details by remember { mutableStateOf<ControlLayouts.Entry?>(null) }
     details?.let { entry ->
         LayoutInfoDialog(entry, onDismiss = { details = null }) { newName, info ->
@@ -131,8 +141,23 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
             OutlinedButton(onClick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }) {
                 Text(stringResource(R.string.controls_import))
             }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { pickingTarget = true }) {
                 Text(stringResource(R.string.controls_export))
+            }
+            OutlinedButton(onClick = {
+                val layout = ControlLayouts.load(context, selected, defaultName)
+                val images = com.wanderstest3.pojarush.controls.HudImages.used(layout)
+                if (images.isEmpty()) {
+                    Toast.makeText(context, noImages, Toast.LENGTH_SHORT).show()
+                } else {
+                    hudImages = images
+                    val base = layout.name.replace(Regex("[^\\p{L}0-9._ -]"), "_").trim().ifEmpty { "layout" }.take(48)
+                    imageExporter.launch("$base - HUD images.zip")
+                }
+            }) {
+                Text(stringResource(R.string.controls_export_images))
             }
         }
         Hint(stringResource(R.string.controls_folder, ControlLayouts.dir.absolutePath))

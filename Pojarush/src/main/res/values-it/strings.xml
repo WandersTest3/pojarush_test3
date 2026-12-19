@@ -298,4 +298,7 @@
     <string name="controls_info_by">di %1$s</string>
     <string name="report_video_too_big_title">Video troppo pesante</string>
     <string name="report_video_limit">Fino a 5 video di al massimo %1$s ciascuno (limite di Discord). Meglio video di 20 secondi o meno.</string>
+    <string name="controls_export_images">Esporta immagini HUD</string>
+    <string name="controls_images_exported">%1$d immagini HUD esportate</string>
+    <string name="controls_no_images">Questo layout non usa immagini HUD</string>
 </resources>

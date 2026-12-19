@@ -498,6 +498,7 @@ A mod the game has, as a mod list shows it: its manifest and whether it runs.
 | `open-screen-v3` | `func(screen: screen-v3)` | `open-screen` taking every widget kind, sliders and entity boxes too (API level 12). |
 | `set-settings-v3` | `func(widgets: list<widget-v3>)` | `set-settings` taking every widget kind (API level 12). |
 | `set-resets` | `func(ids: list<u32>)` | The buttons and sliders, by id, that Shift + click puts back at the mod's default (API level 12): the game calls `ui-events::select(id, 4294967295)` (`0xFFFFFFFF`) for them, and the mod sets its default and pushes fresh widgets. Others take Shift + click as a plain click. |
+| `set-settings-see-through` | `func(see-through: bool)` | Whether the mod's settings page lets the world show through, neither darkened nor blurred, to see what the settings change while they are set (API level 30). Off until the mod turns it on. |
 | `language` | `func() -> string` | The game's selected language code, lowercase (`en_us`, `pt_br`), for mods that translate their widgets. |
 | `set-slider` | `func(id: u32, position: u32, label: string)` | Move the handle and change the label of the slider `id` on the screen and the settings page without sending every widget again. |
 | `mods` | `func() -> list<mod-info>` | Every mod installed, in the order Options > Mods lists them. |
@@ -762,7 +763,7 @@ Where the third-person camera stands, in blocks from the player's eyes, in the c
 
 ### record `hand-animations`
 
-Where a mod's model stands: its feet in world coordinates, its yaw and pitch in degrees, and its size (1 = as modelled). First-person hand animations in the style of Punchy (API level 18). Each strength is 0 (off) to 2, 1 the default look.
+Where a mod's model stands: its feet in world coordinates, its yaw and pitch in degrees, and its size (1 = as modelled). First-person hand animations in the style of PR Punshi (API level 18). Each strength is 0 (off) to 2, 1 the default look.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -892,7 +893,7 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `set-first-person-body` | `func(on: bool)` | Draws the local player's own body in first person: its head and hat (and anything worn on the head) are left out and the body moves back so it does not cover the camera. Custom entity models (`player.jem`) and the parts hidden with `hide-player-parts` apply to it. |
 | `set-first-person-hand-hidden` | `func(hidden: bool)` | Leaves out the vanilla first-person arm (the held items still draw), for a mod that shows the arms of the body instead. |
 | `set-hand-animations` | `func(animations: hand-animations)` | Animates the first-person hands (API level 18). The game keeps the last call's values; `enabled: false` gives vanilla's hands back. |
-| `set-hand-size` | `func(scale: f32)` | Sizes the first-person arms and what they hold (API level 19), from 0.05 to 2; 0.75 leaves them as they are (with the arm holding items it gives Punchy's proportions). It applies to vanilla's hands too. The game keeps the last call's value. |
+| `set-hand-size` | `func(scale: f32)` | Sizes the first-person arms and what they hold (API level 19), from 0.05 to 2; 0.75 leaves them as they are (with the arm holding items it gives PR Punshi's proportions). It applies to vanilla's hands too. The game keeps the last call's value. |
 | `set-hand-offset` | `func(x: f32, y: f32, z: f32)` | Moves the first-person arms and what they hold by `x` (outwards), `y` (up) and `z` (backwards), in blocks from -1 to 1, the right arm's way; the left arm mirrors it. It applies to vanilla's hands too. The game keeps the last call's value (API level 23). |
 | `set-hand-rotation` | `func(pitch: f32, yaw: f32, roll: f32)` | Turns the first-person arms and what they hold about their shoulders, in degrees from -90 to 90, the right arm's way (the left one mirrors it): `pitch` raises the arm, `yaw` opens it outwards (negative brings it in, straighter), `roll` twists it outwards. It applies to vanilla's hands too. The game keeps the last call's value (API level 29). |
 | `player-skin-slim` | `func() -> bool` | Whether the local player's skin has slim (3 pixel) arms. |

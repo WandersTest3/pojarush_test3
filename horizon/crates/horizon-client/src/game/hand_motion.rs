@@ -1,4 +1,4 @@
-//! First-person hand animations in the style of Punchy, asked for by a mod
+//! First-person hand animations in the style of PR Punshi, asked for by a mod
 //! (`render.set-hand-animations`): the hands lag when the camera turns, bob with the walk,
 //! breathe while standing, swing by the kind of item, turn while switching items, and the arm
 //! holds every item.
@@ -137,18 +137,18 @@ pub(super) fn hand(style: &HandStyle, left: bool, item: Option<&str>, attack: f3
     Mat4::from_translation(grip) * swing * equip * Mat4::from_translation(-grip)
 }
 
-/// Punchy's arm at rest, the right one (the left mirrors it), in view space at the hand's 70°
+/// PR Punshi's arm at rest, the right one (the left mirrors it), in view space at the hand's 70°
 /// field of view: the shoulder below and beside the view, the arm reaching up and inwards. Matched
-/// to Punchy's own first-person view at the mod's default arm size.
+/// to PR Punshi's own first-person view at the mod's default arm size.
 const SHOULDER: Vec3 = Vec3::new(0.80, -0.55, -0.45);
 const ARM_YAW: f32 = 30.0;
 const ARM_PITCH: f32 = 30.0;
 const ARM_ROLL: f32 = 14.0;
-/// The arm size (`render.set-hand-size`) that gives Punchy's proportions.
-const PUNCHY_SIZE: f32 = 0.75;
+/// The arm size (`render.set-hand-size`) that gives PR Punshi's proportions.
+const PUNSHI_SIZE: f32 = 0.75;
 
 pub(super) fn shrink(left: bool, size: f32) -> Mat4 {
-    let k = (size / PUNCHY_SIZE).clamp(0.05, 3.0);
+    let k = (size / PUNSHI_SIZE).clamp(0.05, 3.0);
     if (k - 1.0).abs() < 1e-3 {
         return Mat4::IDENTITY;
     }
@@ -177,8 +177,8 @@ pub(super) fn offset(left: bool, offset: [f32; 3]) -> Mat4 {
     let f = if left { -1.0 } else { 1.0 };
     Mat4::from_translation(Vec3::new(f * offset[0], offset[1], offset[2]))
 }
-/// The swing strength that gives Punchy's swings.
-const PUNCHY_SWING: f32 = 1.5;
+/// The swing strength that gives PR Punshi's swings.
+const PUNSHI_SWING: f32 = 1.5;
 
 /// An arm away from its rest: turned about its shoulder (degrees, up and inwards), pushed along
 /// itself, moved with the body (blocks), and the wrist bent forward and rolled inwards (degrees).
@@ -218,7 +218,7 @@ impl Pose {
     }
 }
 
-/// Each swing's wind-up and strike, matched to Punchy's: a tool is raised, then chopped inwards
+/// Each swing's wind-up and strike, matched to PR Punshi's: a tool is raised, then chopped inwards
 /// and down at the block; a sword is cocked out, then slashed across; a fist punches at the
 /// crosshair; anything else is pushed towards it.
 fn swing_poses(swing: Swing) -> [Pose; 2] {
@@ -242,21 +242,21 @@ fn swing_poses(swing: Swing) -> [Pose; 2] {
     }
 }
 
-/// Punchy's arm and the frame of the item in its fist.
+/// PR Punshi's arm and the frame of the item in its fist.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Held {
     /// Moves the eye-rooted forward arm ([`held_root`] at rest, the arm at [`HELD_ARM_PITCH`])
-    /// to Punchy's place.
+    /// to PR Punshi's place.
     pub arm: Mat4,
     /// The same with the wrist's turn: the item frame stays upright in the fist.
     pub item: Mat4,
 }
 
-/// Punchy's arm for `left` or the right one, holding `item` (`None`: an empty hand), with the
+/// PR Punshi's arm for `left` or the right one, holding `item` (`None`: an empty hand), with the
 /// swing (`attack` 0 to 1), the switch (`lowered` 0 to 1) and the arm size (`size`, 1 normal).
 /// `shoulder` is the arm's pivot under [`held_root`] at rest.
 #[cfg(test)]
-pub(super) fn punchy(
+pub(super) fn punshi(
     style: &HandStyle,
     left: bool,
     item: Option<&str>,
@@ -265,13 +265,13 @@ pub(super) fn punchy(
     size: f32,
     shoulder: Vec3,
 ) -> Held {
-    punchy_turned(style, left, item, attack, lowered, size, shoulder, [0.0; 3])
+    punshi_turned(style, left, item, attack, lowered, size, shoulder, [0.0; 3])
 }
 
-/// [`punchy`] with the arm turned about its shoulder by `turn` (pitch up, yaw outwards, roll
+/// [`punshi`] with the arm turned about its shoulder by `turn` (pitch up, yaw outwards, roll
 /// outwards, in degrees: `render.set-hand-rotation`).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn punchy_turned(
+pub(super) fn punshi_turned(
     style: &HandStyle,
     left: bool,
     item: Option<&str>,
@@ -285,7 +285,7 @@ pub(super) fn punchy_turned(
     let [up, hit] = swing_poses(swing_of(item));
     let w = phase(attack);
     let swing = if w < 0.0 { up.scaled(-w) } else { hit.scaled(w) };
-    let swing = swing.scaled(style.swing / PUNCHY_SWING);
+    let swing = swing.scaled(style.swing / PUNSHI_SWING);
     let e = lowered.clamp(0.0, 1.0) * style.equip * 0.5;
     let pose = swing.plus(Pose::new(-40.0 * e, 0.0, 0.0, [0.0, -0.25 * e, 0.0], 30.0 * e, 15.0 * e));
     let at = Vec3::new(f * (SHOULDER.x + pose.shift.x), SHOULDER.y + pose.shift.y, SHOULDER.z + pose.shift.z);
@@ -297,7 +297,7 @@ pub(super) fn punchy_turned(
         * Mat4::from_rotation_y((f * pose.yaw).to_radians())
         * Mat4::from_rotation_x(pose.pitch.to_radians())
         * Mat4::from_translation(FOREARM)
-        * Mat4::from_scale(Vec3::splat(size / PUNCHY_SIZE))
+        * Mat4::from_scale(Vec3::splat(size / PUNSHI_SIZE))
         * Mat4::from_translation(-FOREARM)
         * Mat4::from_translation(-shoulder);
     let fist = shoulder + FOREARM;
@@ -308,7 +308,7 @@ pub(super) fn punchy_turned(
     Held { arm, item: arm * wrist }
 }
 
-/// How an item sits in Punchy's fist.
+/// How an item sits in PR Punshi's fist.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Grip {
     /// A block (an item lit like a block), turned to show its top and two sides.
@@ -351,7 +351,7 @@ pub(super) fn grip_of(item: &str, block_lit: bool) -> Grip {
 }
 
 /// The item as vanilla's first person holds it at rest (`vanilla`, its first-person pose), moved
-/// onto Punchy's fist (`fist`, view space) and made smaller about it: a tool's handle in the
+/// onto PR Punshi's fist (`fist`, view space) and made smaller about it: a tool's handle in the
 /// fist, a flat item standing on it, a block a little ahead and to the side of it.
 pub(super) fn in_fist(grip: Grip, left: bool, fist: Vec3, vanilla: Mat4) -> Mat4 {
     let f = if left { -1.0 } else { 1.0 };
@@ -481,15 +481,15 @@ mod tests {
     }
 
     #[test]
-    fn the_resting_fist_sits_where_punchy_puts_it() {
-        let held = punchy(&style(), false, Some("minecraft:diamond_pickaxe"), 0.0, 0.0, 0.75, RIGHT);
+    fn the_resting_fist_sits_where_punshi_puts_it() {
+        let held = punshi(&style(), false, Some("minecraft:diamond_pickaxe"), 0.0, 0.0, 0.75, RIGHT);
         let (x, y) = screen(fist(&held, RIGHT));
         assert!((730.0..800.0).contains(&x) && (330.0..400.0).contains(&y), "{x} {y}");
         let shoulder = held.arm.transform_point3(RIGHT);
         let (sx, sy) = screen(shoulder);
         assert!(sx > 1024.0 || sy > 576.0, "the shoulder stays off screen: {sx} {sy}");
         let left = Vec3::new(-RIGHT.x, RIGHT.y, RIGHT.z);
-        let other = punchy(&style(), true, Some("minecraft:diamond_pickaxe"), 0.0, 0.0, 0.75, left);
+        let other = punshi(&style(), true, Some("minecraft:diamond_pickaxe"), 0.0, 0.0, 0.75, left);
         let a = fist(&held, RIGHT);
         let b = fist(&other, left);
         assert!((a.x + b.x).abs() < 1e-5 && (a.y - b.y).abs() < 1e-5 && (a.z - b.z).abs() < 1e-5);
@@ -497,8 +497,8 @@ mod tests {
 
     #[test]
     fn the_arm_size_scales_about_the_fist() {
-        let normal = punchy(&style(), false, None, 0.0, 0.0, 0.75, RIGHT);
-        let small = punchy(&style(), false, None, 0.0, 0.0, 0.375, RIGHT);
+        let normal = punshi(&style(), false, None, 0.0, 0.0, 0.75, RIGHT);
+        let small = punshi(&style(), false, None, 0.0, 0.0, 0.375, RIGHT);
         assert!(fist(&small, RIGHT).abs_diff_eq(fist(&normal, RIGHT), 1e-5));
         let reach = |h: &Held| (fist(h, RIGHT) - h.arm.transform_point3(RIGHT)).length();
         assert!((reach(&small) * 2.0 - reach(&normal)).abs() < 1e-4);
@@ -516,7 +516,7 @@ mod tests {
 
     #[test]
     #[ignore]
-    fn dump_punchy_scene() {
+    fn dump_punshi_scene() {
         let out = std::env::var("HORIZON_HAND_DUMP").unwrap_or_else(|_| "/tmp/hand.json".into());
         let size: f32 = std::env::var("HORIZON_HAND_SIZE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.75);
         let pivot = Vec3::new(-5.0, 2.0, 0.0);
@@ -524,7 +524,7 @@ mod tests {
         let mut text = String::from("{");
         let pt = |v: Vec3| format!("[{:.4},{:.4},{:.4}]", v.x, v.y, v.z);
         for (name, item) in [("empty", None), ("apple", Some("minecraft:apple")), ("axe", Some("minecraft:diamond_axe")), ("spear", Some("minecraft:netherite_spear")), ("bed", Some("minecraft:white_bed"))] {
-            let held = punchy(&style(), false, item, 0.0, 0.0, size, shoulder);
+            let held = punshi(&style(), false, item, 0.0, 0.0, size, shoulder);
             let arm = held.arm * held_root(0.0) * Mat4::from_translation(pivot / 16.0) * Mat4::from_rotation_x(HELD_ARM_PITCH);
             let mut corners = Vec::new();
             for x in [-3.0, 1.0] {
@@ -555,11 +555,11 @@ mod tests {
     #[test]
     fn a_smaller_arm_keeps_its_fist_in_place() {
         let fist = RIGHT + FOREARM;
-        let big = punchy(&style(), false, None, 0.0, 0.0, 0.75, RIGHT).arm.transform_point3(fist);
-        let small = punchy(&style(), false, None, 0.0, 0.0, 0.30, RIGHT).arm.transform_point3(fist);
+        let big = punshi(&style(), false, None, 0.0, 0.0, 0.75, RIGHT).arm.transform_point3(fist);
+        let small = punshi(&style(), false, None, 0.0, 0.0, 0.30, RIGHT).arm.transform_point3(fist);
         assert!(big.abs_diff_eq(small, 1e-5), "{big} {small}");
-        let elbow = punchy(&style(), false, None, 0.0, 0.0, 0.30, RIGHT).arm.transform_point3(RIGHT);
-        let rest = punchy(&style(), false, None, 0.0, 0.0, 0.75, RIGHT).arm.transform_point3(RIGHT);
+        let elbow = punshi(&style(), false, None, 0.0, 0.0, 0.30, RIGHT).arm.transform_point3(RIGHT);
+        let rest = punshi(&style(), false, None, 0.0, 0.0, 0.75, RIGHT).arm.transform_point3(RIGHT);
         assert!((elbow - small).length() < (rest - big).length() * 0.5);
     }
 
@@ -573,25 +573,25 @@ mod tests {
 
     #[test]
     fn the_item_stands_upright_in_the_fist() {
-        let held = punchy(&style(), false, Some("minecraft:stone"), 0.0, 0.0, 0.75, RIGHT);
+        let held = punshi(&style(), false, Some("minecraft:stone"), 0.0, 0.0, 0.75, RIGHT);
         let up = held.item.transform_vector3(Vec3::Y).normalize();
         assert!(up.y > 0.95, "{up}");
     }
 
     #[test]
     fn a_chop_strikes_inwards_and_a_punch_reaches_out() {
-        let rest = punchy(&style(), false, Some("minecraft:iron_pickaxe"), 0.0, 0.0, 0.75, RIGHT);
-        let hit = punchy(&style(), false, Some("minecraft:iron_pickaxe"), 0.5, 0.0, 0.75, RIGHT);
-        let up = punchy(&style(), false, Some("minecraft:iron_pickaxe"), 0.22, 0.0, 0.75, RIGHT);
+        let rest = punshi(&style(), false, Some("minecraft:iron_pickaxe"), 0.0, 0.0, 0.75, RIGHT);
+        let hit = punshi(&style(), false, Some("minecraft:iron_pickaxe"), 0.5, 0.0, 0.75, RIGHT);
+        let up = punshi(&style(), false, Some("minecraft:iron_pickaxe"), 0.22, 0.0, 0.75, RIGHT);
         let (rx, ry) = screen(fist(&rest, RIGHT));
         let (hx, _) = screen(fist(&hit, RIGHT));
         let (_, uy) = screen(fist(&up, RIGHT));
         assert!(hx < rx - 100.0, "{hx} {rx}");
         assert!(uy < ry - 40.0, "{uy} {ry}");
-        let punch = punchy(&style(), false, None, 0.5, 0.0, 0.75, RIGHT);
+        let punch = punshi(&style(), false, None, 0.5, 0.0, 0.75, RIGHT);
         assert!(fist(&punch, RIGHT).z < fist(&rest, RIGHT).z - 0.15);
         let calm = HandStyle { swing: 0.0, ..style() };
-        assert_eq!(punchy(&calm, false, None, 0.5, 0.0, 0.75, RIGHT), punchy(&calm, false, None, 0.0, 0.0, 0.75, RIGHT));
+        assert_eq!(punshi(&calm, false, None, 0.5, 0.0, 0.75, RIGHT), punshi(&calm, false, None, 0.0, 0.0, 0.75, RIGHT));
     }
 
     #[test]
@@ -619,13 +619,13 @@ mod tests {
 
     #[test]
     fn turning_the_arms_opens_them_outwards_and_mirrors_the_left() {
-        let rest = punchy(&style(), false, None, 0.0, 0.0, 0.75, RIGHT);
-        let open = punchy_turned(&style(), false, None, 0.0, 0.0, 0.75, RIGHT, [0.0, 20.0, 0.0]);
+        let rest = punshi(&style(), false, None, 0.0, 0.0, 0.75, RIGHT);
+        let open = punshi_turned(&style(), false, None, 0.0, 0.0, 0.75, RIGHT, [0.0, 20.0, 0.0]);
         assert!(fist(&open, RIGHT).x > fist(&rest, RIGHT).x + 0.05);
         let left = RIGHT * Vec3::new(-1.0, 1.0, 1.0);
-        let open_left = punchy_turned(&style(), true, None, 0.0, 0.0, 0.75, left, [0.0, 20.0, 0.0]);
+        let open_left = punshi_turned(&style(), true, None, 0.0, 0.0, 0.75, left, [0.0, 20.0, 0.0]);
         assert!((fist(&open_left, left).x + fist(&open, RIGHT).x).abs() < 1e-4);
-        let up = punchy_turned(&style(), false, None, 0.0, 0.0, 0.75, RIGHT, [20.0, 0.0, 0.0]);
+        let up = punshi_turned(&style(), false, None, 0.0, 0.0, 0.75, RIGHT, [20.0, 0.0, 0.0]);
         assert!(fist(&up, RIGHT).y > fist(&rest, RIGHT).y + 0.05);
         let v = turn(false, [0.0, 20.0, 0.0]).transform_point3(Vec3::new(0.56, -0.52, -0.72));
         let vl = turn(true, [0.0, 20.0, 0.0]).transform_point3(Vec3::new(-0.56, -0.52, -0.72));

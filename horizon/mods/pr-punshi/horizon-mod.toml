@@ -1,0 +1,25 @@
+id = "pr_punshi"
+name = "PR Punshi"
+version = "1.0.8"
+description = "First person animations inspired by Java first-person animation mods: the hands sway when you turn, bob as you walk and breathe while you stand, swords slash, tools chop, the empty hand punches, switching items lowers and turns the hand, the arm holds every item with tools and spears gripped in the middle of the hand, and the arms can be opened, tilted and twisted. Every animation has a strength in the settings, and one option (or F8) turns PR Punshi off."
+authors = ["Wanders_Test3"]
+api = "0.1"
+side = "client"
+capabilities = ["render", "input", "ui", "storage"]
+experimental = ["render", "input", "ui"]
+minecraft = "26.3"
+license = "Mod Test3 License V1.0"
+icon = "assets/pr_punshi/icon.png"
+
+[contact]
+homepage = "https://github.com/WandersTest3/Pojarush_Test3"
+sources = "https://github.com/WandersTest3/Pojarush_Test3/tree/main/horizon/mods/pr-punshi"
+issues = "https://github.com/WandersTest3/Pojarush_Test3/issues"
+
+[translations.pt_br]
+name = "PR Punshi"
+description = "Animações em primeira pessoa inspiradas em mods de animação em primeira pessoa do Java: as mãos balançam ao virar, acompanham a caminhada e respiram parado, espadas cortam, ferramentas golpeiam, a mão vazia dá soco, trocar de item abaixa e gira a mão, o braço segura todos os itens, com ferramentas e lanças no meio da mão, e os braços podem ser abertos, inclinados e girados. Cada animação tem intensidade nas configurações, e uma opção (ou F8) desliga o PR Punshi."
+
+[translations.pt_pt]
+name = "PR Punshi"
+description = "Animações na primeira pessoa inspiradas em mods de animação na primeira pessoa do Java: as mãos balançam ao rodar, acompanham a caminhada e respiram paradas, as espadas cortam, as ferramentas golpeiam, a mão vazia dá murro, trocar de item baixa e roda a mão, o braço segura todos os itens, com ferramentas e lanças no meio da mão, e os braços podem ser abertos, inclinados e rodados. Cada animação tem intensidade nas definições, e uma opção (ou F8) desliga o PR Punshi."

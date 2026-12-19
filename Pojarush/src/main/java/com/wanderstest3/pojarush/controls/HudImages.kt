@@ -175,6 +175,34 @@ object HudImages {
 
     fun decode(ref: String): Bitmap? = file(ref)?.let { BitmapFactory.decodeFile(it.absolutePath) }
 
+    /** The images [layout]'s buttons and sticks show, each once. */
+    fun used(layout: ControlLayout): List<File> =
+        (layout.buttons.mapNotNull { it.style } + layout.sticks.mapNotNull { it.style })
+            .flatMap { listOf(it.image, it.imagePressed) }
+            .filter { it.isNotEmpty() }
+            .mapNotNull { file(it) }
+            .distinctBy { it.absolutePath }
+
+    /** Zips [images] into [uri], each in its folder under [dir] (an image from elsewhere at the top). */
+    fun export(context: Context, images: List<File>, uri: Uri): Int {
+        val root = dir().canonicalFile
+        val names = HashSet<String>()
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            java.util.zip.ZipOutputStream(out.buffered()).use { zip ->
+                images.forEach { f ->
+                    val c = f.canonicalFile
+                    var path = if (c.path.startsWith(root.path + File.separator)) c.relativeTo(root).invariantSeparatorsPath else c.name
+                    var n = 2
+                    while (!names.add(path)) path = path.substringBeforeLast('.') + "_" + n++ + "." + path.substringAfterLast('.')
+                    zip.putNextEntry(java.util.zip.ZipEntry(path))
+                    c.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+        } ?: throw IllegalArgumentException("Cannot write the file")
+        return images.size
+    }
+
     fun import(context: Context, uri: Uri): Int {
         val resolver = context.contentResolver
         val type = resolver.getType(uri).orEmpty()

@@ -1978,7 +1978,7 @@ struct Game<'a> {
     /// The hands' lag behind the view (`LocalPlayer.xBob`, `yBob`); a new
     /// LocalPlayer (joining, respawning, changing dimension) starts at 0.
     sway: horizon_client::first_person::HandSway,
-    /// Punchy-style hand animations a mod asked for (`render.set-hand-animations`).
+    /// PR Punshi-style hand animations a mod asked for (`render.set-hand-animations`).
     hand_motion: hand_motion::HandMotion,
     visible_hands: [(usize, Option<ItemStack>); 2],
     /// Whether the main and off hand's slots were set to a new stack that
@@ -11619,7 +11619,7 @@ impl Game<'_> {
     /// `renderPlayerHand` (`AvatarRenderer.renderHand`): the player's own
     /// `left` or right arm with its skin at pose `m`, in its rest pose
     /// turned 0.1 radians outwards.
-    /// The arm under a held item in use (Punchy's arm holding every item): Punchy's arm at rest,
+    /// The arm under a held item in use (PR Punshi's arm holding every item): PR Punshi's arm at rest,
     /// its fist moved onto the item's grip (`item`, the item's pose in view space). Drawn at
     /// [`hand_motion::HELD_ARM_PITCH`].
     fn held_arm_pose(&self, style: &hand_motion::HandStyle, left: bool, item: glam::Mat4) -> glam::Mat4 {
@@ -11627,7 +11627,7 @@ impl Game<'_> {
         let pivot = self.arm_shoulder(left) * 16.0;
         let side = if slim { 0.5 } else { 1.0 };
         let fist = glam::Vec3::new(pivot.x + if left { side } else { -side }, pivot.y, pivot.z - 10.0) / 16.0;
-        let rest = self.punchy_hold(style, left, None, 0.0, 0.0).arm * hand_motion::held_root(0.0);
+        let rest = self.punshi_hold(style, left, None, 0.0, 0.0).arm * hand_motion::held_root(0.0);
         hand_motion::arm_under_item(rest, fist, item)
     }
     /// The pivot of the player model's arm in blocks (model space).
@@ -11640,8 +11640,8 @@ impl Game<'_> {
             .map_or([if left { 5.0 } else { -5.0 }, 2.0, 0.0], |arm| [arm.pose[0], arm.pose[1], arm.pose[2]]);
         glam::Vec3::from(pivot) / 16.0
     }
-    /// Punchy's arm for `left` holding `item`, in the size a mod asked for.
-    fn punchy_hold(
+    /// PR Punshi's arm for `left` holding `item`, in the size a mod asked for.
+    fn punshi_hold(
         &self,
         style: &hand_motion::HandStyle,
         left: bool,
@@ -11650,7 +11650,7 @@ impl Game<'_> {
         lowered: f32,
     ) -> hand_motion::Held {
         let shoulder = hand_motion::held_root(0.0).transform_point3(self.arm_shoulder(left));
-        hand_motion::punchy_turned(
+        hand_motion::punshi_turned(
             style,
             left,
             item,
@@ -11806,7 +11806,7 @@ impl Game<'_> {
                     hand_motion::hand(s, left, None, attack, inverse_height)
                 });
                 if let Some(s) = style.as_ref().filter(|s| s.arm_holds_items) {
-                    let hold = self.punchy_hold(s, left, None, attack, inverse_height);
+                    let hold = self.punshi_hold(s, left, None, attack, inverse_height);
                     let m = plain_world * hold.arm * hand_motion::held_root(0.0);
                     self.posed_arm(left, m, hand_motion::HELD_ARM_PITCH, 0.0, a, packed, &mut out);
                     continue;
@@ -11928,12 +11928,12 @@ impl Game<'_> {
                 hand_motion::hand(s, left, Some(&stack.item), attack, inverse_height)
             });
             let holds = style.as_ref().filter(|s| s.arm_holds_items);
-            // Punchy's hold: the arm reaches up from the corner of the view with the item in its
+            // PR Punshi's hold: the arm reaches up from the corner of the view with the item in its
             // fist. Items in use keep vanilla's pose with the arm under them.
             let forward = holds.filter(|_| matches!(pose, ItemPose::Swing));
             let hand = hand_motion::held_root(0.0) * self.held_hand(left);
             let strapped = matches!(hand_motion::grip_of(&stack.item, false), hand_motion::Grip::Strapped);
-            let hold = forward.map(|s| (s, self.punchy_hold(s, left, Some(&stack.item), attack, inverse_height)));
+            let hold = forward.map(|s| (s, self.punshi_hold(s, left, Some(&stack.item), attack, inverse_height)));
             if let Some((_, hold)) = &hold
                 && !self.own_invisible()
             {
@@ -11956,12 +11956,12 @@ impl Game<'_> {
                 (false, false) => (DisplayContext::FirstPersonRightHand, 4),
             };
             let state = self.resolve_item(&stack, context, Some(&owner), seed);
-            // Punchy's fist holds the item as vanilla's first person shows it, moved onto the
+            // PR Punshi's fist holds the item as vanilla's first person shows it, moved onto the
             // fist and following the arm's swing.
             let m = match hold {
                 Some((_, hold)) if strapped => plain_world * hold.arm * hand,
                 Some((s, hold)) => {
-                    let rest = self.punchy_hold(s, left, Some(&stack.item), 0.0, 0.0);
+                    let rest = self.punshi_hold(s, left, Some(&stack.item), 0.0, 0.0);
                     let fist = rest.item.transform_point3(hand.transform_point3(glam::Vec3::ZERO));
                     let grip = hand_motion::grip_of(&stack.item, state.uses_block_light());
                     let at = horizon_client::first_person::item_pose(left, 0.0, 0.0, ItemPose::Swing);
@@ -13522,6 +13522,9 @@ impl Game<'_> {
                         | horizon_client::options_ui::Page::ShaderPacks
                         | horizon_client::options_ui::Page::ShaderOptions
                 ));
+        if self.screen == Screen::Mod && self.mod_page_see_through() {
+            return None;
+        }
         if mod_page {
             radius = radius.max(5.0);
         }

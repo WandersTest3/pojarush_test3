@@ -448,6 +448,10 @@ interface ui {
     /// 4294967295)` (`0xFFFFFFFF`) for them, and the mod sets its default
     /// and pushes fresh widgets. Others take Shift + click as a plain click.
     set-resets: func(ids: list<u32>);
+    /// Whether the mod's settings page lets the world show through, neither
+    /// darkened nor blurred, to see what the settings change while they are
+    /// set (API level 30). Off until the mod turns it on.
+    set-settings-see-through: func(see-through: bool);
     /// The game's selected language code, lowercase (`en_us`, `pt_br`), for
     /// mods that translate their widgets.
     language: func() -> string;
@@ -862,7 +866,7 @@ interface render {
     set-camera-offset: func(offset: option<camera-offset>);
     /// Where a mod's model stands: its feet in world coordinates, its yaw and
     /// pitch in degrees, and its size (1 = as modelled).
-    /// First-person hand animations in the style of Punchy (API level 18).
+    /// First-person hand animations in the style of PR Punshi (API level 18).
     /// Each strength is 0 (off) to 2, 1 the default look.
     record hand-animations {
         /// Turns every animation below on or off.
@@ -931,7 +935,7 @@ interface render {
     set-hand-animations: func(animations: hand-animations);
     /// Sizes the first-person arms and what they hold (API level 19), from
     /// 0.05 to 2; 0.75 leaves them as they are (with the arm holding items
-    /// it gives Punchy's proportions). It applies to vanilla's hands too.
+    /// it gives PR Punshi's proportions). It applies to vanilla's hands too.
     /// The game keeps the last call's value.
     set-hand-size: func(scale: f32);
     /// Moves the first-person arms and what they hold by `x` (outwards),

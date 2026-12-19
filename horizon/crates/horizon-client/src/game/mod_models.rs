@@ -317,7 +317,7 @@ impl Game<'_> {
     pub(super) fn mod_hand_rotation() -> [f32; 3] {
         [0.0; 3]
     }
-    /// The Punchy-style hand animations a mod asked for (`render.set-hand-animations`).
+    /// The PR Punshi-style hand animations a mod asked for (`render.set-hand-animations`).
     #[cfg(feature = "mods")]
     pub(super) fn mod_hand_style() -> Option<super::hand_motion::HandStyle> {
         let h = horizon_mods::HAND_ANIMATIONS.lock().ok().map(|h| *h)?;

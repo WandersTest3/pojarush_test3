@@ -327,6 +327,12 @@ impl Game<'_> {
     pub(super) fn mod_video_button(&mut self, _place: usize) {}
     pub(super) fn close_mod_screen(&mut self, _tell: bool) {}
     pub(super) fn draw_mod_screen(&mut self, _batch: &mut HudBatch) {}
+    pub(super) fn mod_page_see_through(&self) -> bool {
+        false
+    }
+    pub(super) fn mod_entry_of_row(&self, _row: usize) -> Option<usize> {
+        None
+    }
     pub(super) fn mod_screen_click(&mut self, _button: winit::event::MouseButton) {}
     pub(super) fn mod_screen_key(&mut self, _key: winit::keyboard::KeyCode) -> bool {
         false
@@ -1281,10 +1287,21 @@ impl Game<'_> {
         }
         // A mod may set or clear its settings page in any call, not only
         // while loading: its row's Settings button follows.
-        let rows = self.settings.mods.installed.iter_mut();
-        for (row, e) in rows.zip(self.mods.mods.entries()) {
-            row.has_settings = e.has_ui_settings();
+        let entries = self.mods.mods.entries();
+        for row in self.settings.mods.installed.iter_mut().filter(|r| r.native.is_none()) {
+            if let Some(e) = entries.iter().find(|e| e.manifest.as_ref().is_some_and(|m| m.id == row.id)) {
+                row.has_settings = e.has_ui_settings();
+            }
         }
+    }
+    /// The running mod behind row `row` of the Mods page.
+    pub(super) fn mod_entry_of_row(&self, row: usize) -> Option<usize> {
+        let id = &self.settings.mods.installed.get(row)?.id;
+        self.mods
+            .mods
+            .entries()
+            .iter()
+            .position(|e| e.manifest.as_ref().is_some_and(|m| &m.id == id))
     }
     /// A mod's line in the window's chat; not through system_message: a mod
     /// must not hear its own lines.
@@ -1618,6 +1635,15 @@ impl Game<'_> {
     }
     /// The mod's screen or settings page: its title over widgets stacked
     /// down the middle, a Done button, Esc to leave (vanilla's menus).
+    /// Whether the mod screen up is a settings page that shows the world as it is.
+    pub(super) fn mod_page_see_through(&self) -> bool {
+        self.player.is_some()
+            && self
+                .mods
+                .screen
+                .as_ref()
+                .is_some_and(|ms| ms.settings && self.mods.mods.settings_see_through(ms.owner))
+    }
     pub(super) fn draw_mod_screen(&mut self, batch: &mut HudBatch) {
         self.sync_player_cape();
         let Some(ms) = self.mods.screen.as_mut() else {
@@ -1646,12 +1672,12 @@ impl Game<'_> {
         let mut entities: Vec<([f32; 4], String, bool)> = Vec::new();
         let atlas = &self.gui.atlas;
         let in_world = self.player.is_some();
-        if in_world {
-            batch.fill(atlas, 0.0, 0.0, batch.width, batch.height, 0xA010_0010);
-        } else {
-            batch.fill(atlas, 0.0, 0.0, batch.width, batch.height, 0x7010_0010);
+        let see_through = in_world && ms.settings && self.mods.mods.settings_see_through(ms.owner);
+        if !see_through {
+            let shade = if in_world { 0xA010_0010 } else { 0x7010_0010 };
+            batch.fill(atlas, 0.0, 0.0, batch.width, batch.height, shade);
+            ui::menu_background(batch, atlas, 0.0, 0.0, batch.width, batch.height, in_world);
         }
-        ui::menu_background(batch, atlas, 0.0, 0.0, batch.width, batch.height, in_world);
         ui::centered_text(
             batch,
             atlas,

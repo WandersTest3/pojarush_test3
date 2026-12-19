@@ -298,4 +298,7 @@
     <string name="controls_info_by">oleh %1$s</string>
     <string name="report_video_too_big_title">Video terlalu besar</string>
     <string name="report_video_limit">Hingga 5 video, masing-masing paling besar %1$s (batas Discord). Sebaiknya video 20 detik atau kurang.</string>
+    <string name="controls_export_images">Ekspor gambar HUD</string>
+    <string name="controls_images_exported">%1$d gambar HUD diekspor</string>
+    <string name="controls_no_images">Tata letak ini tidak memakai gambar HUD</string>
 </resources>

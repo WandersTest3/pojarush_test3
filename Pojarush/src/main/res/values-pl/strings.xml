@@ -298,4 +298,7 @@
     <string name="controls_info_by">autor: %1$s</string>
     <string name="report_video_too_big_title">Film jest za duży</string>
     <string name="report_video_limit">Do 5 filmów, każdy najwyżej %1$s (limit Discorda). Najlepiej filmy do 20 sekund.</string>
+    <string name="controls_export_images">Eksportuj obrazy HUD</string>
+    <string name="controls_images_exported">Wyeksportowano obrazy HUD: %1$d</string>
+    <string name="controls_no_images">Ten układ nie używa obrazów HUD</string>
 </resources>

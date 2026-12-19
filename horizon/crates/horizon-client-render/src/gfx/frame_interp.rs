@@ -142,11 +142,14 @@ impl Uniform {
         };
         let (near, far) = (depth(ARM_DISTANCE), depth(1000.0));
         let mid = previous.between(current, t);
+        let to_prev = reprojection(previous, current).as_mat4();
+        // The camera stood still: a pixel only changes where something moved by itself.
+        let still = to_prev.abs_diff_eq(glam::Mat4::IDENTITY, 1e-6);
         Uniform {
             to_mid: reprojection(&mid, current).as_mat4().to_cols_array_2d(),
             prev_to_mid: reprojection(&mid, previous).as_mat4().to_cols_array_2d(),
-            to_prev: reprojection(previous, current).as_mat4().to_cols_array_2d(),
-            params: [t, near, if near < far { 1.0 } else { -1.0 }, 0.0],
+            to_prev: to_prev.to_cols_array_2d(),
+            params: [t, near, if near < far { 1.0 } else { -1.0 }, if still { 1.0 } else { 0.0 }],
         }
     }
 }

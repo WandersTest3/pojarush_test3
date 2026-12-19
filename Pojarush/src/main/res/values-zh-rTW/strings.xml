@@ -298,4 +298,7 @@
     <string name="controls_info_by">作者：%1$s</string>
     <string name="report_video_too_big_title">影片太大</string>
     <string name="report_video_limit">最多 5 部影片,每部不超過 %1$s(Discord 限制)。建議使用 20 秒或更短的影片。</string>
+    <string name="controls_export_images">匯出 HUD 圖片</string>
+    <string name="controls_images_exported">已匯出 %1$d 張 HUD 圖片</string>
+    <string name="controls_no_images">此配置未使用 HUD 圖片</string>
 </resources>
