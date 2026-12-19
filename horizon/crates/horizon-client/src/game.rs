@@ -11650,7 +11650,16 @@ impl Game<'_> {
         lowered: f32,
     ) -> hand_motion::Held {
         let shoulder = hand_motion::held_root(0.0).transform_point3(self.arm_shoulder(left));
-        hand_motion::punchy(style, left, item, attack, lowered, Self::mod_hand_size(), shoulder)
+        hand_motion::punchy_turned(
+            style,
+            left,
+            item,
+            attack,
+            lowered,
+            Self::mod_hand_size(),
+            shoulder,
+            Self::mod_hand_rotation(),
+        )
     }
     /// Where the held item sits on the forward arm (`ItemInHandLayer`: `PlayerModel.translateToHand`
     /// with the arm reaching forward, then the hand offset), under `held_root`.
@@ -11778,7 +11787,9 @@ impl Game<'_> {
             let attack = attacks[i];
             let left_arm = self.settings.main_hand_left != (hand == Hand::Off);
             let plain_world = to_world * hand_motion::offset(left_arm, Self::mod_hand_offset());
-            let to_world = plain_world * hand_motion::shrink(self.settings.main_hand_left != (hand == Hand::Off), Self::mod_hand_size());
+            let to_world = plain_world
+                * hand_motion::turn(left_arm, Self::mod_hand_rotation())
+                * hand_motion::shrink(left_arm, Self::mod_hand_size());
             let inverse_height =
                 horizon_client::first_person::equip_displacement(heights[i], scale);
             // The main hand on its arm, the off hand on the other one.
@@ -11954,7 +11965,14 @@ impl Game<'_> {
                     let fist = rest.item.transform_point3(hand.transform_point3(glam::Vec3::ZERO));
                     let grip = hand_motion::grip_of(&stack.item, state.uses_block_light());
                     let at = horizon_client::first_person::item_pose(left, 0.0, 0.0, ItemPose::Swing);
-                    plain_world * hold.item * rest.item.inverse() * hand_motion::in_fist(grip, left, fist, at)
+                    let placed = match (hand_motion::handle_of(&stack.item), state.layers.first()) {
+                        (Some(handle), Some(layer)) if grip == hand_motion::Grip::Tool => {
+                            let palm = rest.item.transform_point3(hand.transform_point3(hand_motion::PALM));
+                            hand_motion::on_handle(palm, layer.matrix.transform_point3(handle), at)
+                        }
+                        _ => hand_motion::in_fist(grip, left, fist, at),
+                    };
+                    plain_world * hold.item * rest.item.inverse() * placed
                 }
                 None => to_world * vanilla,
             };

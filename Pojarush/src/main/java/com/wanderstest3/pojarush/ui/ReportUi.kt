@@ -75,8 +75,8 @@ fun ReportPage(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
     val photos = remember { mutableStateListOf<Uri>() }
-    var video by remember { mutableStateOf<Uri?>(null) }
-    var videoSize by remember { mutableLongStateOf(-1L) }
+    val videos = remember { mutableStateListOf<Pair<Uri, Long>>() }
+    var rejected by remember { mutableStateOf<List<Long>>(emptyList()) }
     var logs by remember { mutableStateOf<File?>(null) }
     var logsError by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -96,14 +96,15 @@ fun ReportPage(onClose: () -> Unit) {
     val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(Reports.MAX_PHOTOS)) { uris ->
         uris.filter { it !in photos }.take(Reports.MAX_PHOTOS - photos.size).forEach { photos += it }
     }
-    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
-            video = uri
-            videoSize = Reports.sizeOf(context, uri)
+    val pickVideos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(Reports.MAX_VIDEOS)) { uris ->
+        scope.launch {
+            val fresh = uris.filter { u -> videos.none { it.first == u } }.take(Reports.MAX_VIDEOS - videos.size)
+            val sized = withContext(Dispatchers.IO) { fresh.map { it to Reports.measure(context, it) } }
+            val (fit, tooBig) = sized.partition { it.second in 1..Reports.MAX_VIDEO_BYTES }
+            videos += fit
+            rejected = tooBig.map { it.second }
         }
     }
-
-    val videoTooBig = video != null && videoSize > Reports.MAX_VIDEO_BYTES
     val textOk = text.trim().length >= Reports.MIN_TEXT
 
     Column(
@@ -121,7 +122,7 @@ fun ReportPage(onClose: () -> Unit) {
             PojarushCard {
                 CardTitle("✔︎ " + stringResource(R.string.report_sent_title))
                 Text(stringResource(R.string.report_sent_body), style = MaterialTheme.typography.bodyMedium)
-                if (done.videoSkipped) Text(stringResource(R.string.report_video_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (done.videosSkipped > 0) Text(stringResource(R.string.report_video_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 Button(onClick = onClose) { Text(stringResource(R.string.donation_close)) }
             }
             return@Column
@@ -167,33 +168,36 @@ fun ReportPage(onClose: () -> Unit) {
 
         PojarushCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CardTitle(stringResource(R.string.report_video, if (video != null) 1 else 0, 1))
+                CardTitle(stringResource(R.string.report_video, videos.size, Reports.MAX_VIDEOS))
                 Spacer(Modifier.weight(1f))
                 OutlinedButton(
-                    enabled = !sending && video == null,
-                    onClick = { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+                    enabled = !sending && videos.size < Reports.MAX_VIDEOS,
+                    onClick = { pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
                 ) { Text(stringResource(R.string.report_add_video)) }
             }
-            if (video != null) {
+            Hint(stringResource(R.string.report_video_limit, formatBytes(Reports.MAX_VIDEO_BYTES)))
+            videos.toList().forEachIndexed { i, (uri, size) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "🎬 " + (if (videoSize > 0) formatBytes(videoSize) else "?"),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    TextButton(enabled = !sending, onClick = {
-                        video = null
-                        videoSize = -1L
-                    }) { Text("✕") }
-                }
-                if (videoTooBig) {
-                    Text(
-                        stringResource(R.string.report_video_too_big, formatBytes(videoSize), formatBytes(Reports.MAX_VIDEO_BYTES)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    Text("🎬 ${i + 1} · " + formatBytes(size), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(enabled = !sending, onClick = { videos.removeAll { it.first == uri } }) { Text("✕") }
                 }
             }
+        }
+        if (rejected.isNotEmpty()) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { rejected = emptyList() },
+                title = { Text(stringResource(R.string.report_video_too_big_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.report_video_too_big,
+                            rejected.joinToString(", ") { if (it > 0) formatBytes(it) else "?" },
+                            formatBytes(Reports.MAX_VIDEO_BYTES),
+                        )
+                    )
+                },
+                confirmButton = { TextButton(onClick = { rejected = emptyList() }) { Text(stringResource(R.string.ok)) } },
+            )
         }
 
         if (sending) {
@@ -214,18 +218,18 @@ fun ReportPage(onClose: () -> Unit) {
         }
         if (!textOk && text.isNotEmpty()) Hint(stringResource(R.string.report_too_short, Reports.MIN_TEXT))
         Button(
-            enabled = !sending && textOk && !videoTooBig && (logs != null || logsError != null),
+            enabled = !sending && textOk && (logs != null || logsError != null),
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 sending = true
                 error = null
                 unavailable = false
                 val chosen = photos.toList()
-                val clip = video
+                val clips = videos.map { it.first }
                 scope.launch {
                     runCatching {
                         withContext(Dispatchers.IO) {
-                            Reports.send(context, text.trim(), logs, chosen, clip) { sent, total ->
+                            Reports.send(context, text.trim(), logs, chosen, clips) { sent, total ->
                                 scope.launch(Dispatchers.Main) { progress = sent to total }
                             }
                         }

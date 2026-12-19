@@ -250,9 +250,9 @@
     <string name="report_id">معرّف المشغّل: %1$s</string>
     <string name="report_photos">الصور (%1$d/%2$d)</string>
     <string name="report_add_photos">إضافة صور</string>
-    <string name="report_video">الفيديو (%1$d/%2$d)</string>
-    <string name="report_add_video">إضافة فيديو</string>
-    <string name="report_video_too_big">حجم هذا الفيديو %1$s والحد الأقصى %2$s. اختر فيديو أقصر.</string>
+    <string name="report_video">مقاطع الفيديو (%1$d/%2$d)</string>
+    <string name="report_add_video">إضافة مقاطع فيديو</string>
+    <string name="report_video_too_big">هذه المقاطع كبيرة جدًا: %1$s. يقبل Discord ملفًا بحجم %2$s كحد أقصى. سجّل فيديو مدته 20 ثانية أو أقل وحاول مجددًا.</string>
     <string name="report_send">إرسال البلاغ</string>
     <string name="report_sending">جارٍ إرسال %1$d من %2$d…</string>
     <string name="report_sent_title">أُرسل البلاغ!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">تعذّر إرسال البلاغ: %1$s</string>
     <string name="report_unavailable">إرسال البلاغات غير متاح الآن. يمكنك مشاركة سجلاتك بدلًا من ذلك.</string>
     <string name="report_too_short">اكتب %1$d حرفًا على الأقل.</string>
-    <string name="report_video_skipped">كان الفيديو أكبر من أن يقبله الخادم ولم يُرسل، أما بقية البلاغ فقد أُرسلت.</string>
+    <string name="report_video_skipped">كانت بعض المقاطع كبيرة جدًا على الخادم ولم تُرسل؛ أُرسل باقي البلاغ.</string>
     <string name="launcher_id_title">معرّف المشغّل</string>
     <string name="launcher_id_hint">هذا الرمز يعرّف نسخة Pojarush الخاصة بك. إذا تبرعت، أرسله إلى Wanders_Test3 ليظهر اسمك وسكنك وعبارة منك على شاشة التحميل لدى الجميع.</string>
     <string name="launcher_id_copy">نسخ</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">حفظ</string>
     <string name="controls_info_builtin">لا يمكن تغيير التخطيطات المدمجة. عدّل واحدًا واحفظه لإنشاء نسختك الخاصة.</string>
     <string name="controls_info_by">بواسطة %1$s</string>
+    <string name="report_video_too_big_title">الفيديو كبير جدًا</string>
+    <string name="report_video_limit">حتى 5 مقاطع، حجم كل منها %1$s كحد أقصى (حد Discord). يُفضّل مقاطع مدتها 20 ثانية أو أقل.</string>
 </resources>

@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -244,6 +245,7 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
         )
     }
 
+    var toolbarHidden by rememberSaveable { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxSize()) {
         if (importing != null) {
             TextButton(
@@ -255,7 +257,7 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
                     .background(Color(0xDD1E1129)),
             ) { Text(stringResource(R.string.cancel)) }
         }
-        Row(
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 6.dp)
@@ -270,45 +272,55 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color(0xDD1E1129))
                 .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("⠿", color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 4.dp))
-            TextButton(onClick = {
-                val (l, layer) = layerId(controls.layout)
-                val b = ControlButton(
-                    id = UUID.randomUUID().toString(), text = "A", layer = layer, x = 0.5f, y = 0.5f,
-                    width = Size(56f), height = Size(56f), visibility = Visibility.IN_GAME,
-                    press = listOf(Action.Key(KeyEvent.KEYCODE_A)),
-                    style = com.wanderstest3.pojarush.controls.HudImages.NEW_STYLE,
-                )
-                controls.editLayout(l.copy(buttons = l.buttons + b), Selection.Button(l.buttons.size))
-            }) { Text(stringResource(R.string.editor_add_button)) }
-            TextButton(onClick = {
-                val (l, layer) = layerId(controls.layout)
-                val s = ControlStick(
-                    id = UUID.randomUUID().toString(), layer = layer, x = 0.1f, y = 0.85f, size = Size(140f),
-                    visibility = Visibility.IN_GAME,
-                    directions = ControlLayout.wasd(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_D),
-                    lock = listOf(Action.Key(KeyEvent.KEYCODE_CTRL_LEFT)), canLock = true, lockThreshold = 0.25f, deadZone = 0.15f,
-                )
-                controls.editLayout(l.copy(sticks = l.sticks + s), Selection.Stick(l.sticks.size))
-            }) { Text(stringResource(R.string.editor_add_stick)) }
-            TextButton(onClick = { pickingImport = true }) { Text(stringResource(R.string.editor_import)) }
-            TextButton(enabled = canUndo, onClick = {
-                val prev = history.removeLastOrNull() ?: return@TextButton
-                undoing = true
-                controls.editLayout(prev, controls.selection)
-                undoing = false
-                canUndo = history.isNotEmpty()
-            }) { Text("↶ " + stringResource(R.string.editor_undo)) }
-            if (dirty) {
-                Text(stringResource(R.string.editor_modified), color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("⠿", color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 4.dp))
+                TextButton(onClick = { toolbarHidden = !toolbarHidden }) {
+                    Text(if (toolbarHidden) "▼" else "▲", color = Color.White.copy(alpha = 0.8f))
+                }
+                if (!toolbarHidden) {
+                    TextButton(onClick = {
+                        val (l, layer) = layerId(controls.layout)
+                        val b = ControlButton(
+                            id = UUID.randomUUID().toString(), text = "A", layer = layer, x = 0.5f, y = 0.5f,
+                            width = Size(56f), height = Size(56f), visibility = Visibility.IN_GAME,
+                            press = listOf(Action.Key(KeyEvent.KEYCODE_A)),
+                            style = com.wanderstest3.pojarush.controls.HudImages.NEW_STYLE,
+                        )
+                        controls.editLayout(l.copy(buttons = l.buttons + b), Selection.Button(l.buttons.size))
+                    }) { Text(stringResource(R.string.editor_add_button)) }
+                    TextButton(onClick = {
+                        val (l, layer) = layerId(controls.layout)
+                        val s = ControlStick(
+                            id = UUID.randomUUID().toString(), layer = layer, x = 0.1f, y = 0.85f, size = Size(140f),
+                            visibility = Visibility.IN_GAME,
+                            directions = ControlLayout.wasd(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_D),
+                            lock = listOf(Action.Key(KeyEvent.KEYCODE_CTRL_LEFT)), canLock = true, lockThreshold = 0.25f, deadZone = 0.15f,
+                        )
+                        controls.editLayout(l.copy(sticks = l.sticks + s), Selection.Stick(l.sticks.size))
+                    }) { Text(stringResource(R.string.editor_add_stick)) }
+                    TextButton(onClick = { pickingImport = true }) { Text(stringResource(R.string.editor_import)) }
+                }
             }
-            TextButton(onClick = { naming = true }) {
-                Text(stringResource(R.string.editor_save), fontWeight = FontWeight.Bold, color = if (dirty) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
+            if (!toolbarHidden) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(enabled = canUndo, onClick = {
+                        val prev = history.removeLastOrNull() ?: return@TextButton
+                        undoing = true
+                        controls.editLayout(prev, controls.selection)
+                        undoing = false
+                        canUndo = history.isNotEmpty()
+                    }) { Text("↶ " + stringResource(R.string.editor_undo)) }
+                    if (dirty) {
+                        Text(stringResource(R.string.editor_modified), color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = { naming = true }) {
+                        Text(stringResource(R.string.editor_save), fontWeight = FontWeight.Bold, color = if (dirty) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
+                    }
+                    TextButton(onClick = { if (dirty) confirmExit = true else onExit() }) { Text(stringResource(R.string.editor_exit)) }
+                }
             }
-            TextButton(onClick = { if (dirty) confirmExit = true else onExit() }) { Text(stringResource(R.string.editor_exit)) }
         }
         if (confirmExit) {
             AlertDialog(

@@ -250,9 +250,9 @@
     <string name="report_id">Launcher kimliği: %1$s</string>
     <string name="report_photos">Fotoğraflar (%1$d/%2$d)</string>
     <string name="report_add_photos">Fotoğraf ekle</string>
-    <string name="report_video">Video (%1$d/%2$d)</string>
+    <string name="report_video">Videolar (%1$d/%2$d)</string>
     <string name="report_add_video">Video ekle</string>
-    <string name="report_video_too_big">Bu video %1$s ve sınır %2$s. Daha kısa bir video seçin.</string>
+    <string name="report_video_too_big">Bu videolar çok büyük: %1$s. Discord dosya başına en fazla %2$s kabul eder. 20 saniye veya daha kısa bir video kaydedip tekrar deneyin.</string>
     <string name="report_send">Bildirimi gönder</string>
     <string name="report_sending">Gönderiliyor: %1$d / %2$d…</string>
     <string name="report_sent_title">Bildirim gönderildi!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">Bildirim gönderilemedi: %1$s</string>
     <string name="report_unavailable">Bildirim gönderme şu anda kullanılamıyor. Bunun yerine günlüklerinizi paylaşabilirsiniz.</string>
     <string name="report_too_short">En az %1$d karakter yazın.</string>
-    <string name="report_video_skipped">Video sunucu için çok büyük olduğundan gönderilmedi; bildirimin geri kalanı gönderildi.</string>
+    <string name="report_video_skipped">Bazı videolar sunucu için çok büyüktü ve gönderilmedi; raporun geri kalanı gönderildi.</string>
     <string name="launcher_id_title">Launcher kimliği</string>
     <string name="launcher_id_hint">Bu kod Pojarush\'ınızı tanımlar. Bağış yaparsanız, adınızın, skininizin ve bir sözünüzün herkesin yükleme ekranında görünmesi için bunu Wanders_Test3\'e gönderin.</string>
     <string name="launcher_id_copy">Kopyala</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">Kaydet</string>
     <string name="controls_info_builtin">Yerleşik düzenler değiştirilemez. Kendi kopyanızı oluşturmak için birini düzenleyip kaydedin.</string>
     <string name="controls_info_by">yazan: %1$s</string>
+    <string name="report_video_too_big_title">Video çok büyük</string>
+    <string name="report_video_limit">Her biri en fazla %1$s olan en fazla 5 video (Discord sınırı). 20 saniye veya daha kısa videolar tercih edin.</string>
 </resources>

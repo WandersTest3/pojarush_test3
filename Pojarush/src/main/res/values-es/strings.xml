@@ -250,9 +250,9 @@
     <string name="report_id">ID del launcher: %1$s</string>
     <string name="report_photos">Fotos (%1$d/%2$d)</string>
     <string name="report_add_photos">Añadir fotos</string>
-    <string name="report_video">Vídeo (%1$d/%2$d)</string>
-    <string name="report_add_video">Añadir vídeo</string>
-    <string name="report_video_too_big">Este vídeo pesa %1$s y el límite es %2$s. Elige un vídeo más corto.</string>
+    <string name="report_video">Vídeos (%1$d/%2$d)</string>
+    <string name="report_add_video">Añadir vídeos</string>
+    <string name="report_video_too_big">Estos vídeos pesan demasiado: %1$s. Discord acepta como máximo %2$s por archivo. Graba un vídeo de 20 segundos o menos e inténtalo de nuevo.</string>
     <string name="report_send">Enviar reporte</string>
     <string name="report_sending">Enviando %1$d de %2$d…</string>
     <string name="report_sent_title">¡Reporte enviado!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">No se pudo enviar el reporte: %1$s</string>
     <string name="report_unavailable">El envío de reportes no está disponible ahora. Puedes compartir tus registros.</string>
     <string name="report_too_short">Escribe al menos %1$d caracteres.</string>
-    <string name="report_video_skipped">El vídeo era demasiado grande para el servidor y no se envió; el resto del reporte sí.</string>
+    <string name="report_video_skipped">Algunos vídeos pesaban demasiado para el servidor y no se enviaron; el resto del informe sí.</string>
     <string name="launcher_id_title">ID del launcher</string>
     <string name="launcher_id_hint">Este código identifica tu Pojarush. Si donas, envíaselo a Wanders_Test3 para que tu nombre, tu skin y una frase tuya aparezcan en la pantalla de carga de todos.</string>
     <string name="launcher_id_copy">Copiar</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">Guardar</string>
     <string name="controls_info_builtin">Los controles integrados no se pueden cambiar. Edita uno y guárdalo para crear tu propia copia.</string>
     <string name="controls_info_by">por %1$s</string>
+    <string name="report_video_too_big_title">Vídeo demasiado pesado</string>
+    <string name="report_video_limit">Hasta 5 vídeos de como máximo %1$s cada uno (límite de Discord). Mejor vídeos de 20 segundos o menos.</string>
 </resources>

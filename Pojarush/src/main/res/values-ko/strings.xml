@@ -250,9 +250,9 @@
     <string name="report_id">런처 ID: %1$s</string>
     <string name="report_photos">사진 (%1$d/%2$d)</string>
     <string name="report_add_photos">사진 추가</string>
-    <string name="report_video">영상 (%1$d/%2$d)</string>
-    <string name="report_add_video">영상 추가</string>
-    <string name="report_video_too_big">이 영상은 %1$s이며 제한은 %2$s입니다. 더 짧은 영상을 선택하세요.</string>
+    <string name="report_video">동영상 (%1$d/%2$d)</string>
+    <string name="report_add_video">동영상 추가</string>
+    <string name="report_video_too_big">이 동영상은 너무 큽니다: %1$s. Discord는 파일당 최대 %2$s까지 받습니다. 20초 이하의 동영상을 녹화해 다시 시도하세요.</string>
     <string name="report_send">신고 보내기</string>
     <string name="report_sending">%2$d개 중 %1$d개 보내는 중…</string>
     <string name="report_sent_title">신고를 보냈습니다!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">신고를 보낼 수 없습니다: %1$s</string>
     <string name="report_unavailable">지금은 신고를 보낼 수 없습니다. 대신 로그를 공유할 수 있습니다.</string>
     <string name="report_too_short">최소 %1$d자 이상 입력하세요.</string>
-    <string name="report_video_skipped">영상이 서버에 비해 너무 커서 보내지 못했습니다. 나머지 신고 내용은 전송되었습니다.</string>
+    <string name="report_video_skipped">일부 동영상이 서버에 비해 너무 커서 보내지 않았습니다. 나머지 보고서는 보냈습니다.</string>
     <string name="launcher_id_title">런처 ID</string>
     <string name="launcher_id_hint">이 코드는 내 Pojarush를 식별합니다. 후원했다면 이 코드를 Wanders_Test3에게 보내세요. 내 이름, 스킨, 한마디가 모두의 로딩 화면에 표시됩니다.</string>
     <string name="launcher_id_copy">복사</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">저장</string>
     <string name="controls_info_builtin">기본 레이아웃은 바꿀 수 없습니다. 편집한 뒤 저장하면 나만의 사본이 만들어집니다.</string>
     <string name="controls_info_by">제작: %1$s</string>
+    <string name="report_video_too_big_title">동영상이 너무 큽니다</string>
+    <string name="report_video_limit">각각 최대 %1$s, 최대 5개 (Discord 제한). 20초 이하의 동영상을 권장합니다.</string>
 </resources>

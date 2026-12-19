@@ -250,9 +250,9 @@
     <string name="report_id">ID du launcher : %1$s</string>
     <string name="report_photos">Photos (%1$d/%2$d)</string>
     <string name="report_add_photos">Ajouter des photos</string>
-    <string name="report_video">Vidéo (%1$d/%2$d)</string>
-    <string name="report_add_video">Ajouter une vidéo</string>
-    <string name="report_video_too_big">Cette vidéo fait %1$s et la limite est de %2$s. Choisissez une vidéo plus courte.</string>
+    <string name="report_video">Vidéos (%1$d/%2$d)</string>
+    <string name="report_add_video">Ajouter des vidéos</string>
+    <string name="report_video_too_big">Ces vidéos sont trop lourdes : %1$s. Discord accepte au plus %2$s par fichier. Enregistrez une vidéo de 20 secondes ou moins et réessayez.</string>
     <string name="report_send">Envoyer le rapport</string>
     <string name="report_sending">Envoi %1$d sur %2$d…</string>
     <string name="report_sent_title">Rapport envoyé !</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">Impossible d\'envoyer le rapport : %1$s</string>
     <string name="report_unavailable">L\'envoi des rapports n\'est pas disponible pour le moment. Vous pouvez partager vos journaux.</string>
     <string name="report_too_short">Écrivez au moins %1$d caractères.</string>
-    <string name="report_video_skipped">La vidéo était trop lourde pour le serveur et n\'a pas été envoyée ; le reste du rapport l\'a été.</string>
+    <string name="report_video_skipped">Certaines vidéos étaient trop lourdes pour le serveur et n\'ont pas été envoyées ; le reste du rapport l\'a été.</string>
     <string name="launcher_id_title">ID du launcher</string>
     <string name="launcher_id_hint">Ce code identifie votre Pojarush. Si vous faites un don, envoyez-le à Wanders_Test3 pour que votre nom, votre skin et une phrase de vous apparaissent sur l\'écran de chargement de tout le monde.</string>
     <string name="launcher_id_copy">Copier</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">Enregistrer</string>
     <string name="controls_info_builtin">Les dispositions intégrées ne peuvent pas être modifiées. Modifiez-en une et enregistrez-la pour créer votre propre copie.</string>
     <string name="controls_info_by">par %1$s</string>
+    <string name="report_video_too_big_title">Vidéo trop lourde</string>
+    <string name="report_video_limit">Jusqu\'à 5 vidéos d\'au plus %1$s chacune (limite de Discord). Préférez des vidéos de 20 secondes ou moins.</string>
 </resources>

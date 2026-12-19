@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 
 /** A launcher whose control layout format Pojarush can write: the ones it imports. */
 enum class ExportTarget(val title: String, val icon: Int, val format: Format) {
-    POJARUSH("Pojarush", R.mipmap.ic_launcher, Format.POJARUSH),
+    POJARUSH("Pojarush", R.drawable.launcher_pojarush, Format.POJARUSH),
     ZALITH("Zalith Launcher 2", R.drawable.launcher_zalith, Format.ZALITH),
     FCL("Fold Craft Launcher", R.drawable.launcher_fcl, Format.FCL),
     POJAV("PojavLauncher", R.drawable.launcher_pojav, Format.POJAV),

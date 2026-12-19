@@ -250,9 +250,9 @@
     <string name="report_id">Launcher-ID: %1$s</string>
     <string name="report_photos">Fotos (%1$d/%2$d)</string>
     <string name="report_add_photos">Fotos hinzufügen</string>
-    <string name="report_video">Video (%1$d/%2$d)</string>
-    <string name="report_add_video">Video hinzufügen</string>
-    <string name="report_video_too_big">Dieses Video ist %1$s groß, die Grenze liegt bei %2$s. Wähle ein kürzeres Video.</string>
+    <string name="report_video">Videos (%1$d/%2$d)</string>
+    <string name="report_add_video">Videos hinzufügen</string>
+    <string name="report_video_too_big">Diese Videos sind zu groß: %1$s. Discord nimmt höchstens %2$s pro Datei an. Nimm ein Video von 20 Sekunden oder weniger auf und versuche es erneut.</string>
     <string name="report_send">Bericht senden</string>
     <string name="report_sending">Sende %1$d von %2$d…</string>
     <string name="report_sent_title">Bericht gesendet!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">Der Bericht konnte nicht gesendet werden: %1$s</string>
     <string name="report_unavailable">Berichte können gerade nicht gesendet werden. Du kannst stattdessen deine Protokolle teilen.</string>
     <string name="report_too_short">Schreibe mindestens %1$d Zeichen.</string>
-    <string name="report_video_skipped">Das Video war zu groß für den Server und wurde nicht gesendet; der Rest des Berichts schon.</string>
+    <string name="report_video_skipped">Einige Videos waren zu groß für den Server und wurden nicht gesendet; der Rest des Berichts schon.</string>
     <string name="launcher_id_title">Launcher-ID</string>
     <string name="launcher_id_hint">Dieser Code kennzeichnet dein Pojarush. Wenn du spendest, schick ihn an Wanders_Test3, damit dein Name, dein Skin und ein Satz von dir auf dem Ladebildschirm aller Spieler erscheinen.</string>
     <string name="launcher_id_copy">Kopieren</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">Speichern</string>
     <string name="controls_info_builtin">Integrierte Layouts lassen sich nicht ändern. Bearbeite eines und speichere es, um eine eigene Kopie anzulegen.</string>
     <string name="controls_info_by">von %1$s</string>
+    <string name="report_video_too_big_title">Video zu groß</string>
+    <string name="report_video_limit">Bis zu 5 Videos mit je höchstens %1$s (Discords Grenze). Am besten Videos von 20 Sekunden oder weniger.</string>
 </resources>

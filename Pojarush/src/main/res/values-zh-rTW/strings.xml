@@ -250,9 +250,9 @@
     <string name="report_id">啟動器 ID：%1$s</string>
     <string name="report_photos">照片（%1$d/%2$d）</string>
     <string name="report_add_photos">新增照片</string>
-    <string name="report_video">影片（%1$d/%2$d）</string>
+    <string name="report_video">影片 (%1$d/%2$d)</string>
     <string name="report_add_video">新增影片</string>
-    <string name="report_video_too_big">這段影片大小為 %1$s，上限是 %2$s。請選擇較短的影片。</string>
+    <string name="report_video_too_big">這些影片太大:%1$s。Discord 每個檔案最多接受 %2$s。請錄製 20 秒或更短的影片後再試一次。</string>
     <string name="report_send">送出回報</string>
     <string name="report_sending">正在傳送 %1$d / %2$d…</string>
     <string name="report_sent_title">回報已送出！</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">無法送出回報：%1$s</string>
     <string name="report_unavailable">目前無法送出回報。你可以改為分享記錄檔。</string>
     <string name="report_too_short">請至少輸入 %1$d 個字元。</string>
-    <string name="report_video_skipped">影片對伺服器來說太大，未能傳送；回報的其餘部分已送出。</string>
+    <string name="report_video_skipped">部分影片對伺服器來說太大,未傳送;回報的其餘部分已傳送。</string>
     <string name="launcher_id_title">啟動器 ID</string>
     <string name="launcher_id_hint">這組代碼用來識別你的 Pojarush。如果你贊助了，請把它傳給 Wanders_Test3，你的名字、造型和一句話就會出現在所有人的載入畫面上。</string>
     <string name="launcher_id_copy">複製</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">儲存</string>
     <string name="controls_info_builtin">內建配置無法修改。編輯後儲存即可建立你自己的副本。</string>
     <string name="controls_info_by">作者：%1$s</string>
+    <string name="report_video_too_big_title">影片太大</string>
+    <string name="report_video_limit">最多 5 部影片,每部不超過 %1$s(Discord 限制)。建議使用 20 秒或更短的影片。</string>
 </resources>

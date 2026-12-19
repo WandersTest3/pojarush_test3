@@ -250,9 +250,9 @@
     <string name="report_id">ランチャーID：%1$s</string>
     <string name="report_photos">写真（%1$d/%2$d）</string>
     <string name="report_add_photos">写真を追加</string>
-    <string name="report_video">動画（%1$d/%2$d）</string>
+    <string name="report_video">動画 (%1$d/%2$d)</string>
     <string name="report_add_video">動画を追加</string>
-    <string name="report_video_too_big">この動画は%1$sで、上限は%2$sです。もっと短い動画を選んでください。</string>
+    <string name="report_video_too_big">次の動画は大きすぎます: %1$s。Discord は 1 ファイル %2$s までです。20 秒以下の動画を撮ってもう一度お試しください。</string>
     <string name="report_send">報告を送信</string>
     <string name="report_sending">送信中 %1$d / %2$d…</string>
     <string name="report_sent_title">報告を送信しました！</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">報告を送信できませんでした：%1$s</string>
     <string name="report_unavailable">現在、報告の送信は利用できません。代わりにログを共有できます。</string>
     <string name="report_too_short">%1$d文字以上入力してください。</string>
-    <string name="report_video_skipped">動画がサーバーには大きすぎたため送信されませんでした。報告のほかの部分は送信されました。</string>
+    <string name="report_video_skipped">一部の動画はサーバーには大きすぎたため送信されませんでした。レポートの残りは送信されました。</string>
     <string name="launcher_id_title">ランチャーID</string>
     <string name="launcher_id_hint">このコードはあなたのPojarushを識別します。寄付をしたら、このコードをWanders_Test3に送ってください。あなたの名前、スキン、ひとことが全員のロード画面に表示されます。</string>
     <string name="launcher_id_copy">コピー</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">保存</string>
     <string name="controls_info_builtin">内蔵レイアウトは変更できません。編集して保存すると自分用のコピーが作られます。</string>
     <string name="controls_info_by">作者: %1$s</string>
+    <string name="report_video_too_big_title">動画が大きすぎます</string>
+    <string name="report_video_limit">1 本 %1$s まで、最大 5 本 (Discord の上限)。20 秒以下の動画がおすすめです。</string>
 </resources>

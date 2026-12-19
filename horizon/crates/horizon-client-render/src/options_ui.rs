@@ -1585,6 +1585,18 @@ impl OptionsUi {
         self.in_world = in_world;
         self.selected_key = None;
     }
+    /// A mod's settings: a native mod's page here (Voice Chat's buttons), a WebAssembly or content
+    /// mod's own screen through the game. Every way in (gear, icon, row) goes through this, so a native
+    /// row never opens the screen of the mod at the same index in the game's other list.
+    fn open_mod_settings(&mut self, s: &Settings, i: usize, events: &mut Vec<Event>) {
+        if s.mods.installed.get(i).is_some_and(|m| m.native.is_some()) {
+            self.push(Page::NativeMod(i));
+            events.push(Event::NativeSettings(i));
+        } else {
+            events.push(Event::ModSettings(i));
+        }
+    }
+
     fn push(&mut self, page: Page) {
         self.stack.push(page);
         self.scroll = 0.0;
@@ -3540,12 +3552,7 @@ impl OptionsUi {
                         }
                         Act::ModSettings(i) => {
                             events.push(Event::ButtonClick);
-                            if s.mods.installed.get(i).is_some_and(|m| m.native.is_some()) {
-                                self.push(Page::NativeMod(i));
-                                events.push(Event::NativeSettings(i));
-                            } else {
-                                events.push(Event::ModSettings(i));
-                            }
+                            self.open_mod_settings(s, i, &mut events);
                         }
                         Act::NativeKey(i, k) => {
                             self.selected_key = Some(NATIVE_KEY);
@@ -3652,18 +3659,18 @@ impl OptionsUi {
                     drag_slider(opt, s, v, &mut events);
                 }
                 WKind::ModEntry { index, gear: true, .. } if ui::hovered((x, y), wd.x + 2.0, wd.y + 2.0, 32.0, 32.0) => {
-                    events.push(Event::ModSettings(index));
+                    self.open_mod_settings(s, index, &mut events);
                 }
                 WKind::ModEntry { index, .. } => {
-                    if self.mod_pick == index && s.mods.installed.get(index).is_some_and(|m| m.has_settings) {
-                        events.push(Event::ModSettings(index));
+                    if self.mod_pick == index && s.mods.installed.get(index).is_some_and(|m| m.has_settings || m.native.is_some()) {
+                        self.open_mod_settings(s, index, &mut events);
                     }
                     if self.mod_pick != index {
                         self.detail_scroll = 0.0;
                     }
                     self.mod_pick = index;
                 }
-                WKind::Image { act: Some(Act::ModSettings(i)), .. } => events.push(Event::ModSettings(i)),
+                WKind::Image { act: Some(Act::ModSettings(i)), .. } => self.open_mod_settings(s, i, &mut events),
                 WKind::LanguageRow { code, .. } if code.starts_with("shader:") => {
                     let file = code["shader:".len()..].to_owned();
                     let on = self.shader_choice.as_ref().is_none_or(|c| c.1);

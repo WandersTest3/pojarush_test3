@@ -252,7 +252,7 @@
     <string name="report_add_photos">Tambah foto</string>
     <string name="report_video">Video (%1$d/%2$d)</string>
     <string name="report_add_video">Tambah video</string>
-    <string name="report_video_too_big">Ukuran video ini %1$s dan batasnya %2$s. Pilih video yang lebih pendek.</string>
+    <string name="report_video_too_big">Video ini terlalu besar: %1$s. Discord menerima paling banyak %2$s per file. Rekam video 20 detik atau kurang lalu coba lagi.</string>
     <string name="report_send">Kirim laporan</string>
     <string name="report_sending">Mengirim %1$d dari %2$d…</string>
     <string name="report_sent_title">Laporan terkirim!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">Laporan tidak dapat dikirim: %1$s</string>
     <string name="report_unavailable">Pengiriman laporan belum tersedia saat ini. Anda bisa membagikan log Anda.</string>
     <string name="report_too_short">Tulis minimal %1$d karakter.</string>
-    <string name="report_video_skipped">Video terlalu besar untuk server dan tidak dikirim; sisa laporan sudah terkirim.</string>
+    <string name="report_video_skipped">Beberapa video terlalu besar untuk server dan tidak dikirim; sisa laporan terkirim.</string>
     <string name="launcher_id_title">ID launcher</string>
     <string name="launcher_id_hint">Kode ini mengenali Pojarush Anda. Jika Anda berdonasi, kirimkan ke Wanders_Test3 agar nama, skin, dan satu kalimat dari Anda muncul di layar pemuatan semua orang.</string>
     <string name="launcher_id_copy">Salin</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">Simpan</string>
     <string name="controls_info_builtin">Tata letak bawaan tidak bisa diubah. Edit salah satunya lalu simpan untuk membuat salinan sendiri.</string>
     <string name="controls_info_by">oleh %1$s</string>
+    <string name="report_video_too_big_title">Video terlalu besar</string>
+    <string name="report_video_limit">Hingga 5 video, masing-masing paling besar %1$s (batas Discord). Sebaiknya video 20 detik atau kurang.</string>
 </resources>

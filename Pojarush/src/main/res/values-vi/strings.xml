@@ -252,7 +252,7 @@
     <string name="report_add_photos">Thêm ảnh</string>
     <string name="report_video">Video (%1$d/%2$d)</string>
     <string name="report_add_video">Thêm video</string>
-    <string name="report_video_too_big">Video này nặng %1$s và giới hạn là %2$s. Hãy chọn video ngắn hơn.</string>
+    <string name="report_video_too_big">Các video này quá lớn: %1$s. Discord chỉ nhận tối đa %2$s mỗi tệp. Hãy quay video 20 giây hoặc ngắn hơn rồi thử lại.</string>
     <string name="report_send">Gửi báo cáo</string>
     <string name="report_sending">Đang gửi %1$d/%2$d…</string>
     <string name="report_sent_title">Đã gửi báo cáo!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">Không thể gửi báo cáo: %1$s</string>
     <string name="report_unavailable">Hiện chưa thể gửi báo cáo. Bạn có thể chia sẻ nhật ký thay thế.</string>
     <string name="report_too_short">Hãy viết ít nhất %1$d ký tự.</string>
-    <string name="report_video_skipped">Video quá lớn đối với máy chủ nên không được gửi; phần còn lại của báo cáo đã được gửi.</string>
+    <string name="report_video_skipped">Một số video quá lớn với máy chủ nên không được gửi; phần còn lại của báo cáo đã được gửi.</string>
     <string name="launcher_id_title">ID launcher</string>
     <string name="launcher_id_hint">Mã này dùng để nhận diện Pojarush của bạn. Nếu bạn quyên góp, hãy gửi mã này cho Wanders_Test3 để tên, skin và một câu nói của bạn xuất hiện trên màn hình tải của mọi người.</string>
     <string name="launcher_id_copy">Sao chép</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">Lưu</string>
     <string name="controls_info_builtin">Không thể thay đổi bố cục tích hợp. Chỉnh sửa một bố cục rồi lưu để tạo bản sao của riêng bạn.</string>
     <string name="controls_info_by">bởi %1$s</string>
+    <string name="report_video_too_big_title">Video quá lớn</string>
+    <string name="report_video_limit">Tối đa 5 video, mỗi video không quá %1$s (giới hạn của Discord). Nên dùng video 20 giây hoặc ngắn hơn.</string>
 </resources>

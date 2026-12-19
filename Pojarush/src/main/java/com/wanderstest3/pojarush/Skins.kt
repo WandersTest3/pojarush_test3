@@ -98,6 +98,20 @@ object Skins {
         }
     }.getOrNull()
 
+    private fun sessionTextures(uuid: String): JSONObject? = runCatching {
+        val id = uuid.replace("-", "").takeIf { it.length == 32 } ?: return@runCatching null
+        val profile = fetchJson("https://sessionserver.mojang.com/session/minecraft/profile/$id") ?: return@runCatching null
+        val props = profile.optJSONArray("properties") ?: return@runCatching null
+        for (i in 0 until props.length()) {
+            val p = props.getJSONObject(i)
+            if (p.optString("name") == "textures") {
+                val decoded = String(android.util.Base64.decode(p.optString("value"), android.util.Base64.DEFAULT))
+                return@runCatching JSONObject(decoded).optJSONObject("textures")
+            }
+        }
+        null
+    }.getOrNull()
+
     private fun detectSlim(skin: Bitmap): Boolean {
         if (skin.height != skin.width) return false
         val k = skin.width / 64f
@@ -130,6 +144,13 @@ object Skins {
                 if (capes != null) for (i in 0 until capes.length()) {
                     val o = capes.getJSONObject(i)
                     if (o.optString("state") == "ACTIVE") capeUrl = o.optString("url")
+                }
+                if (skinUrl == null) {
+                    // The public profile needs no token: a token not refreshed yet, or refused, still shows the skin.
+                    val textures = sessionTextures(profile.uuid)
+                    skinUrl = textures?.optJSONObject("SKIN")?.optString("url")?.takeIf { it.isNotBlank() }
+                    slim = textures?.optJSONObject("SKIN")?.optJSONObject("metadata")?.optString("model").equals("slim", true)
+                    if (capeUrl == null) capeUrl = textures?.optJSONObject("CAPE")?.optString("url")?.takeIf { it.isNotBlank() }
                 }
                 SkinData(skinUrl?.let(::fetchBitmap), capeUrl?.let(::fetchBitmap), slim)
             }

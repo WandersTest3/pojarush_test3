@@ -252,7 +252,7 @@
     <string name="report_add_photos">Додати фото</string>
     <string name="report_video">Відео (%1$d/%2$d)</string>
     <string name="report_add_video">Додати відео</string>
-    <string name="report_video_too_big">Розмір відео %1$s, а ліміт %2$s. Виберіть коротше відео.</string>
+    <string name="report_video_too_big">Ці відео завеликі: %1$s. Discord приймає не більше %2$s на файл. Запишіть відео тривалістю 20 секунд або менше і спробуйте знову.</string>
     <string name="report_send">Надіслати звіт</string>
     <string name="report_sending">Надсилання %1$d з %2$d…</string>
     <string name="report_sent_title">Звіт надіслано!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">Не вдалося надіслати звіт: %1$s</string>
     <string name="report_unavailable">Надсилання звітів зараз недоступне. Ви можете поділитися журналами.</string>
     <string name="report_too_short">Напишіть щонайменше %1$d символів.</string>
-    <string name="report_video_skipped">Відео було завеликим для сервера і не надіслане; решту звіту надіслано.</string>
+    <string name="report_video_skipped">Деякі відео були завеликими для сервера й не надіслані; решту звіту надіслано.</string>
     <string name="launcher_id_title">ID лаунчера</string>
     <string name="launcher_id_hint">Цей код визначає ваш Pojarush. Якщо ви зробите пожертву, надішліть його Wanders_Test3, щоб ваше ім\'я, скін і ваша фраза з\'явилися на екрані завантаження в усіх.</string>
     <string name="launcher_id_copy">Копіювати</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">Зберегти</string>
     <string name="controls_info_builtin">Вбудовані розкладки не можна змінити. Відредагуйте одну й збережіть, щоб створити власну копію.</string>
     <string name="controls_info_by">автор: %1$s</string>
+    <string name="report_video_too_big_title">Відео завелике</string>
+    <string name="report_video_limit">До 5 відео, кожне не більше %1$s (обмеження Discord). Краще відео до 20 секунд.</string>
 </resources>

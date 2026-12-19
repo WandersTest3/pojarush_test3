@@ -31,7 +31,9 @@ const MAX_TURN_COS: f32 = 0.5;
 const ARM_DISTANCE: f32 = 1.0;
 /// Pixels per block of the motion texture.
 const BLOCK: u32 = 16;
-const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// Move (xy, in 2-pixel steps around 0.5) and the moving thing's depth (z, from the sky):
+/// half floats, which every Vulkan device draws to.
+const MOTION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 const RAISE: f32 = 1.06;
 const LOWER: f32 = 1.03;
@@ -1488,6 +1490,58 @@ mod tests {
         }
         assert!(red(8, 16) < 20);
         assert!(red(44, 16) < 20);
+    }
+
+    fn mob_red(x: usize) -> u8 {
+        (60 + (x * 37 + x * x * 5) % 190) as u8
+    }
+
+    #[test]
+    fn a_moving_mob_leaves_the_world_behind_it_still() {
+        let Some(mut rig) = Rig::new() else {
+            return;
+        };
+        let still = camera(0.0, DVec3::ZERO);
+        let (world, mob) = (depth_of(&still, 30.0), depth_of(&still, 5.0));
+        let scene = |left: usize| {
+            let mut pixels = black();
+            let mut depths = vec![world; W * H];
+            for y in 0..H {
+                for x in 0..W {
+                    pixels[(y * W + x) * 4 + 1] = (x + y) as u8;
+                }
+            }
+            for y in 4..28 {
+                for x in left..left + 20 {
+                    let i = y * W + x;
+                    pixels[i * 4] = mob_red(x - left);
+                    pixels[i * 4 + 1] = 0;
+                    depths[i] = mob;
+                }
+            }
+            (pixels, depths)
+        };
+        let (pixels, depths) = scene(18);
+        rig.frame(&pixels, &depths, None, &still);
+        rig.fg.end_frame(Some(still));
+        let (pixels, depths) = scene(26);
+        rig.frame(&pixels, &depths, None, &still);
+        let data = rig.generate(&still, 1, 2);
+        for x in [23usize, 30, 37, 40] {
+            let expected = i32::from(mob_red(x - 22));
+            assert!((i32::from(pixel(&data, x, 16)[0]) - expected).abs() <= 25, "mob {x}: {:?}", pixel(&data, x, 16));
+        }
+        for (x, y) in [(20usize, 1usize), (30, 1), (20, 30), (50, 12), (14, 18), (44, 8), (44, 24), (10, 12)] {
+            let expected = (x + y) as i32;
+            let got = pixel(&data, x, y);
+            assert!(i32::from(got[0]) < 20, "{x}, {y}: {got:?}");
+            assert!((i32::from(got[1]) - expected).abs() <= 1, "{x}, {y}: {got:?}");
+        }
+        for y in 4..28 {
+            for x in [16usize, 18, 20, 21] {
+                assert!(pixel(&data, x, y)[0] < 20, "ghost at {x}, {y}: {:?}", pixel(&data, x, y));
+            }
+        }
     }
 
     #[test]

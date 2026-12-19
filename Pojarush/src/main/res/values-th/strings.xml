@@ -252,7 +252,7 @@
     <string name="report_add_photos">เพิ่มรูปภาพ</string>
     <string name="report_video">วิดีโอ (%1$d/%2$d)</string>
     <string name="report_add_video">เพิ่มวิดีโอ</string>
-    <string name="report_video_too_big">วิดีโอนี้มีขนาด %1$s และขีดจำกัดคือ %2$s โปรดเลือกวิดีโอที่สั้นกว่านี้</string>
+    <string name="report_video_too_big">วิดีโอเหล่านี้ใหญ่เกินไป: %1$s Discord รับได้สูงสุด %2$s ต่อไฟล์ อัดวิดีโอยาว 20 วินาทีหรือน้อยกว่าแล้วลองอีกครั้ง</string>
     <string name="report_send">ส่งรายงาน</string>
     <string name="report_sending">กำลังส่ง %1$d จาก %2$d…</string>
     <string name="report_sent_title">ส่งรายงานแล้ว!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">ไม่สามารถส่งรายงานได้: %1$s</string>
     <string name="report_unavailable">ขณะนี้ยังส่งรายงานไม่ได้ คุณสามารถแชร์บันทึกของคุณแทนได้</string>
     <string name="report_too_short">เขียนอย่างน้อย %1$d ตัวอักษร</string>
-    <string name="report_video_skipped">วิดีโอมีขนาดใหญ่เกินไปสำหรับเซิร์ฟเวอร์จึงไม่ได้ถูกส่ง ส่วนที่เหลือของรายงานถูกส่งแล้ว</string>
+    <string name="report_video_skipped">วิดีโอบางรายการใหญ่เกินไปสำหรับเซิร์ฟเวอร์และไม่ได้ส่ง ส่วนที่เหลือของรายงานส่งแล้ว</string>
     <string name="launcher_id_title">ID ของแลนเชอร์</string>
     <string name="launcher_id_hint">รหัสนี้ใช้ระบุ Pojarush ของคุณ หากคุณบริจาค ให้ส่งรหัสนี้ไปที่ Wanders_Test3 เพื่อให้ชื่อ สกิน และข้อความของคุณปรากฏบนหน้าจอโหลดของทุกคน</string>
     <string name="launcher_id_copy">คัดลอก</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">บันทึก</string>
     <string name="controls_info_builtin">เลย์เอาต์ในตัวแก้ไขไม่ได้ แก้ไขแล้วบันทึกเพื่อสร้างสำเนาของคุณเอง</string>
     <string name="controls_info_by">โดย %1$s</string>
+    <string name="report_video_too_big_title">วิดีโอใหญ่เกินไป</string>
+    <string name="report_video_limit">สูงสุด 5 วิดีโอ แต่ละไฟล์ไม่เกิน %1$s (ขีดจำกัดของ Discord) แนะนำวิดีโอ 20 วินาทีหรือน้อยกว่า</string>
 </resources>

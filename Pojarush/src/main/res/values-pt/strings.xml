@@ -449,9 +449,9 @@
     <string name="report_id">ID do launcher: %1$s</string>
     <string name="report_photos">Fotografias (%1$d/%2$d)</string>
     <string name="report_add_photos">Adicionar fotografias</string>
-    <string name="report_video">Vídeo (%1$d/%2$d)</string>
-    <string name="report_add_video">Adicionar vídeo</string>
-    <string name="report_video_too_big">Este vídeo tem %1$s e o limite é %2$s. Escolha um vídeo mais curto.</string>
+    <string name="report_video">Vídeos (%1$d/%2$d)</string>
+    <string name="report_add_video">Adicionar vídeos</string>
+    <string name="report_video_too_big">Estes vídeos são demasiado pesados: %1$s. O Discord aceita no máximo %2$s por ficheiro. Grave um vídeo de 20 segundos ou menos e tente de novo.</string>
     <string name="report_send">Enviar relatório</string>
     <string name="report_sending">A enviar %1$d de %2$d…</string>
     <string name="report_sent_title">Relatório enviado!</string>
@@ -459,7 +459,7 @@
     <string name="report_failed">Não foi possível enviar o relatório: %1$s</string>
     <string name="report_unavailable">O envio de relatórios não está disponível de momento. Pode partilhar os seus registos.</string>
     <string name="report_too_short">Escreva pelo menos %1$d caracteres.</string>
-    <string name="report_video_skipped">O vídeo era demasiado grande para o servidor e não foi enviado; o resto do relatório foi.</string>
+    <string name="report_video_skipped">Alguns vídeos eram demasiado pesados para o servidor e não foram enviados; o resto do relatório foi.</string>
     <string name="launcher_id_title">ID do launcher</string>
     <string name="launcher_id_hint">Este código identifica o seu Pojarush. Se fizer um donativo, envie-o ao Wanders_Test3 para que o seu nome, a sua skin e uma frase sua apareçam no ecrã de carregamento de todos.</string>
     <string name="launcher_id_copy">Copiar</string>
@@ -495,4 +495,6 @@
     <string name="controls_info_save">Guardar</string>
     <string name="controls_info_builtin">Os controlos internos não podem ser alterados. Edite um e guarde-o para criar a sua própria cópia.</string>
     <string name="controls_info_by">por %1$s</string>
+    <string name="report_video_too_big_title">Vídeo demasiado pesado</string>
+    <string name="report_video_limit">Até 5 vídeos de no máximo %1$s cada (limite do Discord). Prefira vídeos de 20 segundos ou menos.</string>
 </resources>

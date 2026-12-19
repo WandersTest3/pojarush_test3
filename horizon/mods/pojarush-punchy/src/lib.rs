@@ -24,7 +24,7 @@ struct Slider {
 
 const EQUIP: f32 = 2.0;
 
-const SLIDERS: [Slider; 8] = [
+const SLIDERS: [Slider; 11] = [
     Slider { key: "sway", label: ["Turn sway", "Balanço ao virar", "Balanço ao rodar"], default: 0.5, min: 0.0, max: 1.0 },
     Slider { key: "bob", label: ["Walk bob", "Balanço ao andar", "Balanço ao andar"], default: 0.75, min: 0.0, max: 1.0 },
     Slider { key: "breathe", label: ["Breathing", "Respiração", "Respiração"], default: 1.0, min: 0.0, max: 2.0 },
@@ -33,8 +33,12 @@ const SLIDERS: [Slider; 8] = [
     Slider { key: "x", label: ["Arms sideways", "Braços para os lados", "Braços para os lados"], default: 0.0, min: -0.5, max: 0.5 },
     Slider { key: "y", label: ["Arms height", "Altura dos braços", "Altura dos braços"], default: 0.0, min: -0.5, max: 0.5 },
     Slider { key: "z", label: ["Arms depth", "Profundidade dos braços", "Profundidade dos braços"], default: 0.0, min: -0.5, max: 0.5 },
+    Slider { key: "open", label: ["Arms opening", "Abertura dos braços", "Abertura dos braços"], default: 0.0, min: -40.0, max: 40.0 },
+    Slider { key: "tilt", label: ["Arms tilt", "Inclinação dos braços", "Inclinação dos braços"], default: 0.0, min: -40.0, max: 40.0 },
+    Slider { key: "twist", label: ["Arms twist", "Giro dos braços", "Rotação dos braços"], default: 0.0, min: -40.0, max: 40.0 },
 ];
 const OFFSETS: usize = 5;
+const ANGLES: usize = 8;
 
 const TEXT: [[&str; 5]; 3] = [
     ["Animations", "Arm holds items", "Reset to defaults", "On", "Off"],
@@ -54,7 +58,7 @@ fn lang() -> usize {
 struct Punchy {
     enabled: bool,
     arm: bool,
-    values: [f32; 8],
+    values: [f32; 11],
 }
 
 impl Punchy {
@@ -87,9 +91,10 @@ impl Punchy {
     }
 
     fn apply(&self) {
-        let [sway, bob, breathe, swing, size, x, y, z] = self.values;
+        let [sway, bob, breathe, swing, size, x, y, z, open, tilt, twist] = self.values;
         render::set_hand_size(size);
         render::set_hand_offset(x, y, z);
+        render::set_hand_rotation(tilt, open, twist);
         render::set_hand_animations(HandAnimations {
             enabled: self.enabled,
             arm_holds_items: self.arm,
@@ -102,6 +107,9 @@ impl Punchy {
     }
 
     fn slider_label(&self, i: usize) -> String {
+        if i >= ANGLES {
+            return format!("{}: {:+}°", SLIDERS[i].label[lang()], self.values[i].round() as i32);
+        }
         if i >= OFFSETS {
             return format!("{}: {:+.2}", SLIDERS[i].label[lang()], self.values[i]);
         }

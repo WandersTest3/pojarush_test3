@@ -252,7 +252,7 @@
     <string name="report_add_photos">Aggiungi foto</string>
     <string name="report_video">Video (%1$d/%2$d)</string>
     <string name="report_add_video">Aggiungi video</string>
-    <string name="report_video_too_big">Questo video pesa %1$s e il limite è %2$s. Scegli un video più corto.</string>
+    <string name="report_video_too_big">Questi video sono troppo pesanti: %1$s. Discord accetta al massimo %2$s per file. Registra un video di 20 secondi o meno e riprova.</string>
     <string name="report_send">Invia segnalazione</string>
     <string name="report_sending">Invio %1$d di %2$d…</string>
     <string name="report_sent_title">Segnalazione inviata!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">Impossibile inviare la segnalazione: %1$s</string>
     <string name="report_unavailable">L\'invio delle segnalazioni non è disponibile al momento. Puoi condividere i tuoi registri.</string>
     <string name="report_too_short">Scrivi almeno %1$d caratteri.</string>
-    <string name="report_video_skipped">Il video era troppo grande per il server e non è stato inviato; il resto della segnalazione sì.</string>
+    <string name="report_video_skipped">Alcuni video erano troppo pesanti per il server e non sono stati inviati; il resto della segnalazione sì.</string>
     <string name="launcher_id_title">ID del launcher</string>
     <string name="launcher_id_hint">Questo codice identifica il tuo Pojarush. Se fai una donazione, invialo a Wanders_Test3 perché il tuo nome, la tua skin e una tua frase compaiano nella schermata di caricamento di tutti.</string>
     <string name="launcher_id_copy">Copia</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">Salva</string>
     <string name="controls_info_builtin">I layout integrati non si possono modificare. Modificane uno e salvalo per creare una tua copia.</string>
     <string name="controls_info_by">di %1$s</string>
+    <string name="report_video_too_big_title">Video troppo pesante</string>
+    <string name="report_video_limit">Fino a 5 video di al massimo %1$s ciascuno (limite di Discord). Meglio video di 20 secondi o meno.</string>
 </resources>

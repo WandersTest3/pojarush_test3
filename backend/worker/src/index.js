@@ -176,8 +176,8 @@ async function createReport(request, env) {
   if ([...text].length < 10) return json({ error: "the description is too short" }, 400);
   const player = line(body.player, 32);
   const photos = Math.max(0, Math.min(5, Number(body.photos) || 0));
-  const video = body.video === true;
-  const attachments = ["logs", photos ? `${photos} photo(s)` : "", video ? "1 video" : ""].filter(Boolean).join(", ");
+  const videos = Math.max(0, Math.min(5, Number(body.videos) || (body.video === true ? 1 : 0)));
+  const attachments = ["logs", photos ? `${photos} photo(s)` : "", videos ? `${videos} video(s)` : ""].filter(Boolean).join(", ");
   const embed = {
     title: "Problem report",
     description: text,

@@ -156,6 +156,20 @@ pub(super) fn shrink(left: bool, size: f32) -> Mat4 {
     let anchor = Vec3::new(f * 0.56, -0.52, -0.72);
     Mat4::from_translation(anchor) * Mat4::from_scale(Vec3::splat(k)) * Mat4::from_translation(-anchor)
 }
+/// Vanilla's arms turned about their shoulder by `turn` (pitch up, yaw outwards, roll outwards,
+/// in degrees: `render.set-hand-rotation`), the right arm's way; the left one mirrors it.
+pub(super) fn turn(left: bool, turn: [f32; 3]) -> Mat4 {
+    if turn == [0.0; 3] {
+        return Mat4::IDENTITY;
+    }
+    let f = if left { -1.0 } else { 1.0 };
+    let anchor = Vec3::new(f * 0.56, -0.52, -0.72) + Vec3::new(0.0, 0.0, 0.45);
+    Mat4::from_translation(anchor)
+        * Mat4::from_rotation_y((-f * turn[1]).to_radians())
+        * Mat4::from_rotation_x(turn[0].to_radians())
+        * Mat4::from_rotation_z((-f * turn[2]).to_radians())
+        * Mat4::from_translation(-anchor)
+}
 /// From the shoulder to the fist of the forward arm: a smaller or bigger arm keeps its fist here.
 const FOREARM: Vec3 = Vec3::new(0.0, 0.0, -10.0 / 16.0);
 /// Moves the hands by `offset` (blocks, the right hand's; the left one mirrors it).
@@ -241,6 +255,7 @@ pub(super) struct Held {
 /// Punchy's arm for `left` or the right one, holding `item` (`None`: an empty hand), with the
 /// swing (`attack` 0 to 1), the switch (`lowered` 0 to 1) and the arm size (`size`, 1 normal).
 /// `shoulder` is the arm's pivot under [`held_root`] at rest.
+#[cfg(test)]
 pub(super) fn punchy(
     style: &HandStyle,
     left: bool,
@@ -249,6 +264,22 @@ pub(super) fn punchy(
     lowered: f32,
     size: f32,
     shoulder: Vec3,
+) -> Held {
+    punchy_turned(style, left, item, attack, lowered, size, shoulder, [0.0; 3])
+}
+
+/// [`punchy`] with the arm turned about its shoulder by `turn` (pitch up, yaw outwards, roll
+/// outwards, in degrees: `render.set-hand-rotation`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn punchy_turned(
+    style: &HandStyle,
+    left: bool,
+    item: Option<&str>,
+    attack: f32,
+    lowered: f32,
+    size: f32,
+    shoulder: Vec3,
+    turn: [f32; 3],
 ) -> Held {
     let f = if left { -1.0 } else { 1.0 };
     let [up, hit] = swing_poses(swing_of(item));
@@ -259,9 +290,9 @@ pub(super) fn punchy(
     let pose = swing.plus(Pose::new(-40.0 * e, 0.0, 0.0, [0.0, -0.25 * e, 0.0], 30.0 * e, 15.0 * e));
     let at = Vec3::new(f * (SHOULDER.x + pose.shift.x), SHOULDER.y + pose.shift.y, SHOULDER.z + pose.shift.z);
     let arm = Mat4::from_translation(at)
-        * Mat4::from_rotation_y((f * ARM_YAW).to_radians())
-        * Mat4::from_rotation_x(ARM_PITCH.to_radians())
-        * Mat4::from_rotation_z((f * ARM_ROLL).to_radians())
+        * Mat4::from_rotation_y((f * (ARM_YAW - turn[1])).to_radians())
+        * Mat4::from_rotation_x((ARM_PITCH + turn[0]).to_radians())
+        * Mat4::from_rotation_z((f * (ARM_ROLL - turn[2])).to_radians())
         * Mat4::from_translation(Vec3::new(0.0, 0.0, -pose.reach))
         * Mat4::from_rotation_y((f * pose.yaw).to_radians())
         * Mat4::from_rotation_x(pose.pitch.to_radians())
@@ -335,6 +366,35 @@ pub(super) fn in_fist(grip: Grip, left: bool, fist: Vec3, vanilla: Mat4) -> Mat4
         * Mat4::from_scale(Vec3::splat(k))
         * Mat4::from_translation(-fist)
         * Mat4::from_translation(fist + shift - anchor)
+        * vanilla
+}
+
+/// The middle of the hand in the held item's frame ([`held_hand`]): back from the fist towards
+/// the shoulder and down into the arm, where a tool's handle passes through the hand.
+pub(super) const PALM: Vec3 = Vec3::new(0.0, -2.0 / 16.0, 2.0 / 16.0);
+
+/// Where the hand grips an item with a handle, in its model's units (0 to 1, the sprite's
+/// lower left corner at 0): a spear in the middle of its shaft, a tool a little up its handle.
+pub(super) fn handle_of(item: &str) -> Option<Vec3> {
+    let name = item.rsplit(':').next().unwrap_or(item);
+    if name.ends_with("_spear") {
+        Some(Vec3::new(7.0 / 16.0, 7.0 / 16.0, 0.5))
+    } else if matches!(grip_of(item, false), Grip::Tool) {
+        Some(Vec3::new(4.0 / 16.0, 4.0 / 16.0, 0.5))
+    } else {
+        None
+    }
+}
+
+/// The item as vanilla's first person holds it at rest (`vanilla`), moved so its handle
+/// (`handle`, in the pose's space: the display transform already applied) sits at `palm`
+/// (view space), and made smaller about it as [`in_fist`] makes tools.
+pub(super) fn on_handle(palm: Vec3, handle: Vec3, vanilla: Mat4) -> Mat4 {
+    let anchor = vanilla.transform_point3(handle);
+    Mat4::from_translation(palm)
+        * Mat4::from_scale(Vec3::splat(0.62))
+        * Mat4::from_translation(-palm)
+        * Mat4::from_translation(palm - anchor)
         * vanilla
 }
 
@@ -532,6 +592,45 @@ mod tests {
         assert!(fist(&punch, RIGHT).z < fist(&rest, RIGHT).z - 0.15);
         let calm = HandStyle { swing: 0.0, ..style() };
         assert_eq!(punchy(&calm, false, None, 0.5, 0.0, 0.75, RIGHT), punchy(&calm, false, None, 0.0, 0.0, 0.75, RIGHT));
+    }
+
+    #[test]
+    fn a_tool_and_a_spear_are_held_by_their_handle_in_the_palm() {
+        let vanilla = Mat4::from_translation(Vec3::new(0.56, -0.52, -0.72)) * Mat4::from_rotation_y(-0.5);
+        let palm = Vec3::new(0.55, -0.30, -0.80);
+        for item in ["minecraft:iron_pickaxe", "minecraft:iron_spear", "minecraft:stick"] {
+            let handle = handle_of(item).unwrap();
+            let m = on_handle(palm, handle, vanilla);
+            assert!(m.transform_point3(handle).abs_diff_eq(palm, 1e-5), "{item}");
+        }
+        assert!(handle_of("minecraft:iron_spear").unwrap().x > handle_of("minecraft:iron_sword").unwrap().x);
+        assert_eq!(handle_of("minecraft:stone"), None);
+        assert_eq!(handle_of("minecraft:shield"), None);
+    }
+
+    #[test]
+    fn the_palm_is_inside_the_hand() {
+        let pivot = Vec3::new(-5.0, 2.0, 0.0);
+        let arm = held_root(0.0) * Mat4::from_translation(pivot / 16.0) * Mat4::from_rotation_x(HELD_ARM_PITCH);
+        let palm = arm.inverse().transform_point3((held_root(0.0) * held_hand(false, pivot)).transform_point3(PALM)) * 16.0;
+        eprintln!("palm in the arm: {palm}");
+        assert!((-3.0..1.0).contains(&palm.x) && (6.0..10.0).contains(&palm.y) && (-2.0..2.0).contains(&palm.z), "{palm}");
+    }
+
+    #[test]
+    fn turning_the_arms_opens_them_outwards_and_mirrors_the_left() {
+        let rest = punchy(&style(), false, None, 0.0, 0.0, 0.75, RIGHT);
+        let open = punchy_turned(&style(), false, None, 0.0, 0.0, 0.75, RIGHT, [0.0, 20.0, 0.0]);
+        assert!(fist(&open, RIGHT).x > fist(&rest, RIGHT).x + 0.05);
+        let left = RIGHT * Vec3::new(-1.0, 1.0, 1.0);
+        let open_left = punchy_turned(&style(), true, None, 0.0, 0.0, 0.75, left, [0.0, 20.0, 0.0]);
+        assert!((fist(&open_left, left).x + fist(&open, RIGHT).x).abs() < 1e-4);
+        let up = punchy_turned(&style(), false, None, 0.0, 0.0, 0.75, RIGHT, [20.0, 0.0, 0.0]);
+        assert!(fist(&up, RIGHT).y > fist(&rest, RIGHT).y + 0.05);
+        let v = turn(false, [0.0, 20.0, 0.0]).transform_point3(Vec3::new(0.56, -0.52, -0.72));
+        let vl = turn(true, [0.0, 20.0, 0.0]).transform_point3(Vec3::new(-0.56, -0.52, -0.72));
+        assert!(v.x > 0.56 && (v.x + vl.x).abs() < 1e-5);
+        assert_eq!(turn(false, [0.0; 3]), Mat4::IDENTITY);
     }
 
     #[test]

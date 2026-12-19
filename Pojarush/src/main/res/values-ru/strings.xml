@@ -252,7 +252,7 @@
     <string name="report_add_photos">Добавить фото</string>
     <string name="report_video">Видео (%1$d/%2$d)</string>
     <string name="report_add_video">Добавить видео</string>
-    <string name="report_video_too_big">Размер видео %1$s, а лимит %2$s. Выберите видео покороче.</string>
+    <string name="report_video_too_big">Эти видео слишком большие: %1$s. Discord принимает не больше %2$s на файл. Запишите видео длиной 20 секунд или меньше и попробуйте снова.</string>
     <string name="report_send">Отправить отчёт</string>
     <string name="report_sending">Отправка %1$d из %2$d…</string>
     <string name="report_sent_title">Отчёт отправлен!</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">Не удалось отправить отчёт: %1$s</string>
     <string name="report_unavailable">Отправка отчётов сейчас недоступна. Вы можете поделиться журналами.</string>
     <string name="report_too_short">Напишите не менее %1$d символов.</string>
-    <string name="report_video_skipped">Видео оказалось слишком большим для сервера и не было отправлено; остальная часть отчёта отправлена.</string>
+    <string name="report_video_skipped">Некоторые видео были слишком большими для сервера и не отправлены; остальной отчёт отправлен.</string>
     <string name="launcher_id_title">ID лаунчера</string>
     <string name="launcher_id_hint">Этот код определяет ваш Pojarush. Если вы сделаете пожертвование, отправьте его Wanders_Test3, чтобы ваше имя, скин и ваша фраза появились на экране загрузки у всех.</string>
     <string name="launcher_id_copy">Копировать</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">Сохранить</string>
     <string name="controls_info_builtin">Встроенные раскладки нельзя изменить. Отредактируйте одну и сохраните, чтобы создать свою копию.</string>
     <string name="controls_info_by">автор: %1$s</string>
+    <string name="report_video_too_big_title">Видео слишком большое</string>
+    <string name="report_video_limit">До 5 видео, каждое не больше %1$s (ограничение Discord). Лучше видео до 20 секунд.</string>
 </resources>

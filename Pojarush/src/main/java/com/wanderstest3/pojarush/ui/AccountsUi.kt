@@ -189,9 +189,9 @@ fun SkinCard(profile: Profile) {
     var version by remember { mutableIntStateOf(0) }
     var data by remember { mutableStateOf<SkinData?>(null) }
     var loading by remember { mutableStateOf(true) }
-    LaunchedEffect(profile.key, version) {
+    LaunchedEffect(profile.key, profile.accessToken, version) {
         loading = true
-        data = runCatching { Skins.load(profile) }.getOrNull()
+        data = loadSkin(profile)
         loading = false
     }
     val failed = stringResource(R.string.controls_import_failed, "%s")
@@ -245,11 +245,22 @@ fun SkinCard(profile: Profile) {
     }
 }
 
+/** The account's skin, tried again a few times while the network or a fresh login is not ready. */
+private suspend fun loadSkin(profile: Profile): SkinData? {
+    repeat(4) { attempt ->
+        val data = runCatching { Skins.load(profile) }.getOrNull()
+        if (data?.skin != null || !(profile.microsoft || profile.ely)) return data
+        kotlinx.coroutines.delay(1500L * (attempt + 1))
+    }
+    return runCatching { Skins.load(profile) }.getOrNull()
+}
+
 @Composable
 fun PlayerBadge(profile: Profile, modifier: Modifier = Modifier) {
     var data by remember { mutableStateOf<SkinData?>(null) }
-    LaunchedEffect(profile.key) {
-        data = runCatching { Skins.load(profile) }.getOrNull()
+    LaunchedEffect(profile.key, profile.accessToken) {
+        data = null
+        data = loadSkin(profile)
     }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(profile.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

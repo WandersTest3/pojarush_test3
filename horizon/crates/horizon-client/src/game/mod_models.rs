@@ -308,6 +308,15 @@ impl Game<'_> {
     pub(super) fn mod_hand_offset() -> [f32; 3] {
         [0.0; 3]
     }
+    /// How a mod turned the first-person arms (`render.set-hand-rotation`), in degrees.
+    #[cfg(feature = "mods")]
+    pub(super) fn mod_hand_rotation() -> [f32; 3] {
+        horizon_mods::HAND_ROTATION.lock().map_or([0.0; 3], |h| *h)
+    }
+    #[cfg(not(feature = "mods"))]
+    pub(super) fn mod_hand_rotation() -> [f32; 3] {
+        [0.0; 3]
+    }
     /// The Punchy-style hand animations a mod asked for (`render.set-hand-animations`).
     #[cfg(feature = "mods")]
     pub(super) fn mod_hand_style() -> Option<super::hand_motion::HandStyle> {

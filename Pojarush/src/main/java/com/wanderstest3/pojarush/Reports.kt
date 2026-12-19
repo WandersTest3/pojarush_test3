@@ -25,7 +25,9 @@ import kotlin.math.min
 
 object Reports {
     const val MAX_PHOTOS = 5
-    const val MAX_VIDEO_BYTES = 20L * 1024 * 1024
+    const val MAX_VIDEOS = 5
+    /** Discord takes up to 20 MB per file from a server without boosts; a little under it, for the upload's own framing. */
+    const val MAX_VIDEO_BYTES = 19L * 1024 * 1024
     const val MIN_TEXT = 10
     const val MAX_TEXT = 3500
     private const val PHOTO_SIDE = 1920
@@ -33,7 +35,7 @@ object Reports {
     class Unavailable : IOException("reports are not available")
     class TooLarge : IOException("too large")
 
-    data class Outcome(val videoSkipped: Boolean)
+    data class Outcome(val videosSkipped: Int)
 
     private val client: OkHttpClient by lazy {
         Http.client.newBuilder()
@@ -48,6 +50,25 @@ object Reports {
             if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
         } ?: -1L
     }.getOrDefault(-1L)
+
+    /** The file's size, counted by reading it when the gallery does not say: never sent without knowing it. */
+    fun measure(context: Context, uri: Uri): Long {
+        val known = sizeOf(context, uri)
+        if (known > 0) return known
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    if (total > MAX_VIDEO_BYTES) break
+                }
+                total
+            } ?: -1L
+        }.getOrDefault(-1L)
+    }
 
     private fun videoExtension(context: Context, uri: Uri): String = when (context.contentResolver.getType(uri)) {
         "video/webm" -> "webm"
@@ -133,12 +154,12 @@ object Reports {
         text: String,
         logs: File?,
         photos: List<Uri>,
-        video: Uri?,
+        videos: List<Uri>,
         progress: (Int, Int) -> Unit,
     ): Outcome {
         val api = Backend.resolveApi(context) ?: throw Unavailable()
         val profile = Accounts.profile.value
-        val total = 1 + (if (logs != null) 1 else 0) + photos.size + (if (video != null) 1 else 0)
+        val total = 1 + (if (logs != null) 1 else 0) + photos.size + videos.size
         var done = 0
         progress(done, total)
         val info = JSONObject()
@@ -157,7 +178,8 @@ object Reports {
                 }
             )
             .put("photos", photos.size)
-            .put("video", video != null)
+            .put("video", videos.isNotEmpty())
+            .put("videos", videos.size)
             .put("text", text.take(MAX_TEXT))
         val created = call(
             Request.Builder()
@@ -182,28 +204,18 @@ object Reports {
             }
             progress(++done, total)
         }
-        var skipped = false
-        if (video != null) {
+        var skipped = 0
+        videos.forEachIndexed { i, video ->
             val ext = videoExtension(context, video)
             val type = context.contentResolver.getType(video) ?: "video/mp4"
-            var length = sizeOf(context, video)
-            var temp: File? = null
-            if (length <= 0) {
-                val copy = File(File(context.cacheDir, "shared").apply { mkdirs() }, "report-video.$ext")
-                context.contentResolver.openInputStream(video)?.use { input -> copy.outputStream().use { input.copyTo(it) } }
-                temp = copy
-                length = copy.length()
-            }
+            val length = measure(context, video)
             try {
-                if (length > MAX_VIDEO_BYTES) throw TooLarge()
-                val source = temp
-                upload(api, thread, "video.$ext", type, length) {
-                    source?.inputStream() ?: context.contentResolver.openInputStream(video) ?: throw IOException("video")
+                if (length <= 0 || length > MAX_VIDEO_BYTES) throw TooLarge()
+                upload(api, thread, "video-${i + 1}.$ext", type, length) {
+                    context.contentResolver.openInputStream(video) ?: throw IOException("video")
                 }
             } catch (_: TooLarge) {
-                skipped = true
-            } finally {
-                temp?.delete()
+                skipped++
             }
             progress(++done, total)
         }

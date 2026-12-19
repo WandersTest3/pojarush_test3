@@ -450,9 +450,9 @@
     <string name="report_id">Launcher ID: %1$s</string>
     <string name="report_photos">Photos (%1$d/%2$d)</string>
     <string name="report_add_photos">Add photos</string>
-    <string name="report_video">Video (%1$d/%2$d)</string>
-    <string name="report_add_video">Add video</string>
-    <string name="report_video_too_big">This video has %1$s, and the limit is %2$s. Choose a shorter video.</string>
+    <string name="report_video">Videos (%1$d/%2$d)</string>
+    <string name="report_add_video">Add videos</string>
+    <string name="report_video_too_big">These videos are too large: %1$s. Discord accepts at most %2$s per file. Record a video of 20 seconds or less and try again.</string>
     <string name="report_send">Send report</string>
     <string name="report_sending">Sending %1$d of %2$d…</string>
     <string name="report_sent_title">Report sent!</string>
@@ -460,7 +460,7 @@
     <string name="report_failed">The report could not be sent: %1$s</string>
     <string name="report_unavailable">Sending reports isn\'t available right now. You can share your logs instead.</string>
     <string name="report_too_short">Write at least %1$d characters.</string>
-    <string name="report_video_skipped">The video was too large for the server and was not sent; the rest of the report was.</string>
+    <string name="report_video_skipped">Some videos were too large for the server and were not sent; the rest of the report was.</string>
     <string name="launcher_id_title">Launcher ID</string>
     <string name="launcher_id_hint">This code identifies your Pojarush. If you donate, send it to Wanders_Test3 so your name, your skin and a message of yours appear on everyone\'s loading screen.</string>
     <string name="launcher_id_copy">Copy</string>
@@ -496,4 +496,6 @@
     <string name="controls_info_save">Save</string>
     <string name="controls_info_builtin">Built-in layouts can\'t be changed. Edit one and save it to make your own copy.</string>
     <string name="controls_info_by">by %1$s</string>
+    <string name="report_video_too_big_title">Video too large</string>
+    <string name="report_video_limit">Up to 5 videos of at most %1$s each (Discord\'s limit). Prefer videos of 20 seconds or less.</string>
 </resources>

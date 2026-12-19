@@ -250,9 +250,9 @@
     <string name="report_id">启动器 ID：%1$s</string>
     <string name="report_photos">照片（%1$d/%2$d）</string>
     <string name="report_add_photos">添加照片</string>
-    <string name="report_video">视频（%1$d/%2$d）</string>
+    <string name="report_video">视频 (%1$d/%2$d)</string>
     <string name="report_add_video">添加视频</string>
-    <string name="report_video_too_big">这个视频大小为 %1$s，上限是 %2$s。请选择更短的视频。</string>
+    <string name="report_video_too_big">这些视频太大:%1$s。Discord 每个文件最多接受 %2$s。请录制 20 秒或更短的视频后重试。</string>
     <string name="report_send">发送报告</string>
     <string name="report_sending">正在发送 %1$d / %2$d…</string>
     <string name="report_sent_title">报告已发送！</string>
@@ -260,7 +260,7 @@
     <string name="report_failed">无法发送报告：%1$s</string>
     <string name="report_unavailable">目前无法发送报告。你可以改为分享日志。</string>
     <string name="report_too_short">请至少输入 %1$d 个字符。</string>
-    <string name="report_video_skipped">视频对服务器来说太大，未能发送；报告的其余部分已发送。</string>
+    <string name="report_video_skipped">部分视频对服务器来说太大,未发送;报告的其余部分已发送。</string>
     <string name="launcher_id_title">启动器 ID</string>
     <string name="launcher_id_hint">这个代码用于识别你的 Pojarush。如果你捐赠了，请把它发给 Wanders_Test3，你的名字、皮肤和一句话就会出现在所有人的加载界面上。</string>
     <string name="launcher_id_copy">复制</string>
@@ -296,4 +296,6 @@
     <string name="controls_info_save">保存</string>
     <string name="controls_info_builtin">内置布局无法修改。编辑后保存即可创建你自己的副本。</string>
     <string name="controls_info_by">作者：%1$s</string>
+    <string name="report_video_too_big_title">视频太大</string>
+    <string name="report_video_limit">最多 5 个视频,每个不超过 %1$s(Discord 限制)。建议使用 20 秒或更短的视频。</string>
 </resources>
