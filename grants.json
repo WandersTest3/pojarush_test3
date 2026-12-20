@@ -1,3 +1,12 @@
 {
-  "grants": []
+  "grants": [
+    {
+      "id": "g-20261220-da010c",
+      "hash": "3a42e915f72e1d04fd2ca55b4de50e000f7708dffee3e57cee9ee431490c58a9",
+      "amountUsd": 1.76,
+      "amount": "R$ 10,00",
+      "granted": "2026-12-20T15:45:07Z",
+      "claimed": null
+    }
+  ]
 }
