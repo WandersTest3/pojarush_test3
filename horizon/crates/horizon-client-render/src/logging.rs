@@ -6,13 +6,14 @@
 //! keeps 7 archives a day, the newest with the highest index.
 //!
 //! Messages go through the `log` facade. Horizon's own still print their plain text on stderr,
-//! as they did before the log existed; other crates' errors only reach the file (their
-//! warnings are mostly the Vulkan loader's startup chatter).
-use std::collections::VecDeque;
+//! as they did before the log existed. Other crates, including native mods and their helper
+//! crates, reach the file through INFO too, with their target prefixed to identify the source.
+use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, mpsc};
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local, NaiveDate};
 
@@ -20,29 +21,15 @@ use chrono::{DateTime, Local, NaiveDate};
 pub const MAX_ARCHIVES_PER_DAY: u32 = 7;
 /// Formatted lines kept in memory for crash reports.
 const RECENT: usize = 50;
+/// Warnings and errors one line of code may log in a [`FLOOD_WINDOW`]; past that they are counted,
+/// not written, so a warning repeated every packet can't fill the disk. Vanilla has no such limit:
+/// below it the log is vanilla's, line for line.
+const FLOOD_LINES: u32 = 100;
+const FLOOD_WINDOW: Duration = Duration::from_secs(60);
 
-/// The platform data folder (what the `dirs` crate's data_dir gives).
+/// The platform data folder, shared with launcher command preparation.
 pub fn data_dir() -> PathBuf {
-    let env = |k: &str| {
-        std::env::var_os(k)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let home = env("HOME").or_else(|| env("USERPROFILE"));
-    if cfg!(windows) {
-        if let Some(d) = env("APPDATA") {
-            return d;
-        }
-    } else if cfg!(target_os = "macos") {
-        if let Some(h) = &home {
-            return h.join("Library/Application Support");
-        }
-    } else if let Some(d) = env("XDG_DATA_HOME") {
-        return d;
-    } else if let Some(h) = &home {
-        return h.join(".local/share");
-    }
-    std::env::temp_dir()
+    horizon_mod_package::selection::data_dir_with(|key| std::env::var_os(key))
 }
 
 /// `--home DIR`, set once at start; it wins over `HORIZON_HOME`.
@@ -51,6 +38,55 @@ static HOME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 /// Makes `game_home` return `home` for the rest of the run (`--home`).
 pub fn set_game_home(home: PathBuf) {
     let _ = HOME.set(home);
+}
+
+/// `--player-dir DIR` (#4952), set once at start: one player's own files, when several games
+/// play in one game folder at the same time (the launcher's `play --account`).
+static PLAYER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Makes [`player_dir`] return `dir` for the rest of the run (`--player-dir`), creating it.
+/// What is a player's own goes there: `options.txt` and the settings files beside it,
+/// `logs/`, `crash-reports/`, `horizon-player.txt`, `servers.dat`, `hotbar.nbt` and
+/// `screenshots/`. What the game folder's players share stays in it: saves, resource and
+/// shader packs, mods and their config, caches.
+pub fn set_player_dir(dir: PathBuf) {
+    let _ = fs::create_dir_all(&dir);
+    let _ = PLAYER.set(dir);
+}
+
+/// The folder of this player's own files: `--player-dir`, else the game folder (the working
+/// directory, where the launcher runs the game).
+pub fn player_dir() -> PathBuf {
+    PLAYER
+        .get()
+        .cloned()
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+}
+
+/// `--player-dir`, if given.
+pub fn player_dir_override() -> Option<&'static Path> {
+    PLAYER.get().map(PathBuf::as_path)
+}
+
+/// Where the files all players share live, for settings kept beside `options.txt` in
+/// `options_dir` (the enabled mods): that folder, unless `--player-dir` moved `options.txt`
+/// out of the game folder.
+pub fn shared_dir(options_dir: &Path) -> PathBuf {
+    shared_dir_of(PLAYER.get().map(PathBuf::as_path), options_dir, || {
+        std::env::current_dir().unwrap_or_default()
+    })
+}
+
+/// [`shared_dir`] for a given `--player-dir` and game folder.
+fn shared_dir_of(
+    player: Option<&Path>,
+    options_dir: &Path,
+    game_dir: impl FnOnce() -> PathBuf,
+) -> PathBuf {
+    match player {
+        Some(player) if player == options_dir => game_dir(),
+        _ => options_dir.to_path_buf(),
+    }
 }
 
 /// Where the launcher runs the game and keeps its saves: `--home`, else `HORIZON_HOME`, else
@@ -78,6 +114,16 @@ fn logs_root(home: &Path) -> PathBuf {
         Some(root) => PathBuf::from(root),
         None => home.to_path_buf(),
     }
+}
+
+/// The `latest.log` this run writes, once `init` opened it.
+static LATEST_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// The `latest.log` this run writes, absolute: the server's own on a dedicated server, the
+/// game's otherwise. None before `init`, and when this run logs to the terminal only (another
+/// game holds the folder, or the file could not be opened).
+pub fn latest_path() -> Option<PathBuf> {
+    LATEST_PATH.get().cloned()
 }
 
 /// `2026-10-14-3.log.gz`
@@ -297,9 +343,141 @@ struct Logger {
     /// What the main thread is called in the log: "Render thread", or "Server thread" for the
     /// dedicated server, as in vanilla.
     main_thread: &'static str,
+    floods: Mutex<Floods>,
+}
+
+/// What the flood limit does with one warning or error.
+#[derive(Debug, PartialEq, Eq)]
+enum Gate {
+    /// Write it, after saying how many lines like it were left out in the window before.
+    Write {
+        left_out: u32,
+    },
+    /// Write it, then say the next ones from this line of code wait for the next window.
+    Last,
+    Skip,
+}
+
+/// Warnings and errors per line of code, in windows of [`FLOOD_WINDOW`].
+#[derive(Default)]
+struct Floods {
+    sites: HashMap<(String, u32), Flood>,
+}
+
+struct Flood {
+    since: Instant,
+    written: u32,
+    left_out: u32,
+}
+
+impl Floods {
+    fn gate(&mut self, file: &str, line: u32, now: Instant) -> Gate {
+        let flood = self.sites.entry((file.to_owned(), line)).or_insert(Flood {
+            since: now,
+            written: 0,
+            left_out: 0,
+        });
+        let mut left_out = 0;
+        if now.duration_since(flood.since) >= FLOOD_WINDOW {
+            left_out = flood.left_out;
+            *flood = Flood {
+                since: now,
+                written: 0,
+                left_out: 0,
+            };
+        }
+        flood.written += 1;
+        match flood.written.cmp(&FLOOD_LINES) {
+            std::cmp::Ordering::Less => Gate::Write { left_out },
+            std::cmp::Ordering::Equal => Gate::Last,
+            std::cmp::Ordering::Greater => {
+                flood.left_out += 1;
+                Gate::Skip
+            }
+        }
+    }
 }
 
 static LOGGER: std::sync::OnceLock<Logger> = std::sync::OnceLock::new();
+
+/// The most lines the tap keeps between two drains (`take_tapped`); older ones are dropped.
+pub const TAP_LINES: usize = 4096;
+
+/// The most bytes of a line's message the tap keeps; the rest is cut off at a character boundary.
+pub const TAP_MESSAGE_BYTES: usize = 8192;
+/// The most bytes of a thread name the tap keeps; the rest is cut off at a character boundary.
+pub const TAP_THREAD_BYTES: usize = 128;
+
+/// A line the log tap kept: its level, the thread it names and the message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TappedLine {
+    pub level: log::Level,
+    pub thread: String,
+    pub message: String,
+}
+
+/// Whether the tap keeps lines (`set_tap`), read before its lock is taken.
+static TAPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The lines kept for the native mods' `console_line` hook, oldest first.
+static TAP: Mutex<VecDeque<TappedLine>> = Mutex::new(VecDeque::new());
+
+thread_local! {
+    /// Set while this thread runs `untapped`: its lines are not kept.
+    static UNTAPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Keeps every line logged from now on for `take_tapped` (`on`), or stops and forgets them.
+pub fn set_tap(on: bool) {
+    TAPPING.store(on, std::sync::atomic::Ordering::Relaxed);
+    if !on {
+        TAP.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+}
+
+/// The lines the tap kept since the last call, oldest first.
+pub fn take_tapped() -> Vec<TappedLine> {
+    TAP.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .drain(..)
+        .collect()
+}
+
+/// Runs `f` without tapping the lines this thread logs meanwhile (a `console_line`
+/// listener's own lines).
+pub fn untapped<T>(f: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            UNTAPPED.set(self.0);
+        }
+    }
+    let _restore = Restore(UNTAPPED.replace(true));
+    f()
+}
+
+/// `text` cut to at most `max` bytes, at a character boundary.
+fn capped(text: &str, max: usize) -> String {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_owned()
+}
+
+fn tap(thread: &str, level: log::Level, message: &str) {
+    if !TAPPING.load(std::sync::atomic::Ordering::Relaxed) || UNTAPPED.get() {
+        return;
+    }
+    let mut lines = TAP.lock().unwrap_or_else(|e| e.into_inner());
+    if lines.len() >= TAP_LINES {
+        lines.pop_front();
+    }
+    lines.push_back(TappedLine {
+        level,
+        thread: capped(thread, TAP_THREAD_BYTES),
+        message: capped(message, TAP_MESSAGE_BYTES),
+    });
+}
 
 fn ours(target: &str) -> bool {
     target.starts_with("horizon")
@@ -308,14 +486,18 @@ fn ours(target: &str) -> bool {
 impl log::Log for Logger {
     fn enabled(&self, meta: &log::Metadata) -> bool {
         meta.level() <= log::Level::Info
-            && (ours(meta.target()) || meta.level() <= log::Level::Error)
     }
 
     fn log(&self, record: &log::Record) {
         if !self.enabled(record.metadata()) {
             return;
         }
-        let message = record.args().to_string();
+        let horizon = ours(record.target());
+        let message = if horizon {
+            record.args().to_string()
+        } else {
+            format!("[{}] {}", record.target(), record.args())
+        };
         if message.contains("after GameActivity was destroyed") {
             return;
         }
@@ -325,8 +507,38 @@ impl log::Log for Logger {
             Some(name) => name,
             None => "unnamed",
         };
-        let stderr = ours(record.target()).then(|| message.clone());
-        self.send(thread, record.level(), &message, stderr);
+        let gate = if record.level() <= log::Level::Warn {
+            let mut floods = self.floods.lock().unwrap_or_else(|e| e.into_inner());
+            floods.gate(
+                record.file().unwrap_or(record.target()),
+                record.line().unwrap_or(0),
+                Instant::now(),
+            )
+        } else {
+            Gate::Write { left_out: 0 }
+        };
+        let level = record.level();
+        match gate {
+            Gate::Skip => return,
+            Gate::Write { left_out } if left_out > 0 => self.write(
+                thread,
+                level,
+                &format!(
+                    "{left_out} more lines like the next one were not logged in the last minute"
+                ),
+            ),
+            _ => {}
+        }
+        let stderr = horizon.then(|| message.clone());
+        tap(thread, level, &message);
+        self.send(thread, level, &message, stderr);
+        if gate == Gate::Last {
+            self.write(
+                thread,
+                level,
+                &format!("{FLOOD_LINES} lines like this one in a minute: the next ones are counted, not logged"),
+            );
+        }
     }
 
     /// Waits (a second at most) until every line logged before is in the file.
@@ -391,7 +603,12 @@ pub fn init(home: &Path, main_thread: &'static str) {
     }
     let dir = logs_dir(home);
     let file = match open_latest(&dir) {
-        Ok(Some(latest)) => Some(latest),
+        Ok(Some(latest)) => {
+            if let Ok(path) = std::path::absolute(dir.join("latest.log")) {
+                let _ = LATEST_PATH.set(path);
+            }
+            Some(latest)
+        }
         Ok(None) => {
             eprintln!(
                 "Horizon: another game is writing {}; this one logs to the terminal only",
@@ -424,6 +641,7 @@ pub fn init(home: &Path, main_thread: &'static str) {
             out,
             recent: Mutex::new(VecDeque::new()),
             main_thread,
+            floods: Mutex::new(Floods::default()),
         }
     });
     if log::set_logger(logger).is_ok() {
@@ -431,14 +649,37 @@ pub fn init(home: &Path, main_thread: &'static str) {
     }
 }
 
+/// `text` on one line. A carriage return and a line feed are written as the two visible characters
+/// `\r` and `\n`, as vanilla's `ChatComponent.logChatMessage` does
+/// (`replaceAll("\r", "\\\\r").replaceAll("\n", "\\\\n")` in its Java source: the replacement is
+/// a backslash and `r` or `n`, read from 26.3's bytecode). The other line separators (vertical
+/// tab, form feed, NEL, U+2028, U+2029) vanilla leaves in; Horizon's own protection turns them into
+/// a space, as some viewers split a line at them. For text a server controls, which would otherwise
+/// log lines of its own (the launcher drops chat by the `[CHAT]` mark on a line, and a forged line
+/// could pass for a genuine entry).
+pub fn one_line(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\r' => out.push_str("\\r"),
+            '\n' => out.push_str("\\n"),
+            '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}' => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// A line in the log from code that prints it elsewhere itself (the dedicated server console).
 pub fn write_only(level: log::Level, message: &str) {
+    let current = std::thread::current();
+    let main = LOGGER.get().map_or("main", |logger| logger.main_thread);
+    let thread = match current.name() {
+        Some("main") | None => main,
+        Some(name) => name,
+    };
+    tap(thread, level, message);
     if let Some(logger) = LOGGER.get() {
-        let current = std::thread::current();
-        let thread = match current.name() {
-            Some("main") | None => logger.main_thread,
-            Some(name) => name,
-        };
         logger.write(thread, level, message);
     }
 }
@@ -446,6 +687,7 @@ pub fn write_only(level: log::Level, message: &str) {
 /// Writes `message` to the log file only, under the thread vanilla names for it (`Server thread` for
 /// a login refused on a connection's own thread), as the console line beside it shows.
 pub fn write_as(thread: &str, level: log::Level, message: &str) {
+    tap(thread, level, message);
     if let Some(logger) = LOGGER.get() {
         logger.write(thread, level, message);
     }
@@ -499,6 +741,195 @@ pub fn newest_crash_report(home: &Path) -> Option<PathBuf> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn server_text_stays_on_one_line() {
+        // Vanilla's escapes for CR and LF; a space for the separators vanilla leaves in.
+        assert_eq!(one_line("a\r\nb\nc"), "a\\r\\nb\\nc");
+        assert_eq!(
+            one_line("c\u{2028}d\u{85}e\u{b}f\u{c}g\u{2029}h"),
+            "c d e f g h"
+        );
+        assert_eq!(one_line("plain § text"), "plain § text");
+    }
+
+    /// The tap keeps lines only while on, never a line logged inside `untapped`, and at most
+    /// `TAP_LINES`, dropping the oldest.
+    #[test]
+    fn the_tap_keeps_lines_while_on_and_skips_untapped_ones() {
+        let probes = |lines: Vec<TappedLine>| -> Vec<String> {
+            lines
+                .into_iter()
+                .filter(|l| l.message.starts_with("tap probe"))
+                .map(|l| format!("{}/{}: {}", l.thread, l.level, l.message))
+                .collect()
+        };
+        write_as("Server thread", log::Level::Info, "tap probe off");
+        set_tap(true);
+        write_as("Server thread", log::Level::Warn, "tap probe 1");
+        untapped(|| write_as("Server thread", log::Level::Info, "tap probe hidden"));
+        write_only(log::Level::Error, "tap probe 2");
+        let thread = std::thread::current().name().unwrap_or("main").to_owned();
+        assert_eq!(
+            probes(take_tapped()),
+            [
+                "Server thread/WARN: tap probe 1".to_owned(),
+                format!("{thread}/ERROR: tap probe 2"),
+            ]
+        );
+        for i in 0..TAP_LINES + 5 {
+            write_as("Server thread", log::Level::Info, &format!("tap probe {i}"));
+        }
+        let kept = take_tapped();
+        assert!(kept.len() <= TAP_LINES);
+        assert_eq!(
+            kept.last().unwrap().message,
+            format!("tap probe {}", TAP_LINES + 4)
+        );
+        // An oversized line is cut to the stated caps, at a character boundary: the message
+        // ends in a three-byte character that straddles the cap, the thread name is long.
+        let long = format!("tap probe long {}", "\u{20ac}".repeat(TAP_MESSAGE_BYTES));
+        write_as(&"t".repeat(TAP_THREAD_BYTES + 50), log::Level::Info, &long);
+        let kept = take_tapped();
+        let line = kept.last().unwrap();
+        assert_eq!(line.thread, "t".repeat(TAP_THREAD_BYTES));
+        assert!(line.message.starts_with("tap probe long \u{20ac}"));
+        assert!(line.message.len() <= TAP_MESSAGE_BYTES);
+        assert!(
+            TAP_MESSAGE_BYTES - line.message.len() < 3,
+            "cut at the last whole character"
+        );
+        set_tap(false);
+        write_as("Server thread", log::Level::Info, "tap probe after");
+        assert!(probes(take_tapped()).is_empty());
+    }
+
+    #[test]
+    fn native_mod_records_reach_the_file_with_their_targets() {
+        use log::Log;
+        let dir =
+            std::env::temp_dir().join(format!("horizon-native-log-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (out, receive) = mpsc::channel();
+        let writer = Writer {
+            file: Some(open_latest(&dir).unwrap().unwrap()),
+            dir: dir.clone(),
+            date: Local::now().date_naive(),
+        };
+        let handle = std::thread::spawn(move || writer.run(receive));
+        let logger = Logger {
+            out,
+            recent: Mutex::new(VecDeque::new()),
+            main_thread: "Render thread",
+            floods: Mutex::new(Floods::default()),
+        };
+        for (target, level, message) in [
+            ("meridian_horizon::save", log::Level::Warn, "save failed"),
+            ("meridian_core::map", log::Level::Info, "map opened"),
+            ("wgpu_core::device", log::Level::Error, "device lost"),
+            ("meridian_core::map", log::Level::Debug, "debug detail"),
+            ("meridian_core::map", log::Level::Trace, "trace detail"),
+        ] {
+            logger.log(
+                &log::Record::builder()
+                    .args(format_args!("{message}"))
+                    .level(level)
+                    .target(target)
+                    .build(),
+            );
+        }
+        logger.flush();
+        drop(logger);
+        handle.join().unwrap();
+        let text = fs::read_to_string(dir.join("latest.log")).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(
+            text.contains("[meridian_horizon::save] save failed"),
+            "{text}"
+        );
+        assert!(text.contains("[meridian_core::map] map opened"), "{text}");
+        assert!(text.contains("[wgpu_core::device] device lost"), "{text}");
+        assert!(!text.contains("debug detail"));
+        assert!(!text.contains("trace detail"));
+    }
+
+    #[test]
+    fn horizon_stderr_and_external_file_records_stay_separate() {
+        use log::Log;
+        let (out, receive) = mpsc::channel();
+        let logger = Logger {
+            out,
+            recent: Mutex::new(VecDeque::new()),
+            main_thread: "Render thread",
+            floods: Mutex::new(Floods::default()),
+        };
+        for target in ["horizon_client::game", "meridian_core", "wgpu_hal::vulkan"] {
+            logger.log(
+                &log::Record::builder()
+                    .args(format_args!("diagnostic"))
+                    .level(log::Level::Info)
+                    .target(target)
+                    .build(),
+            );
+            let Out::Write { stderr, lines, .. } = receive.try_recv().unwrap() else {
+                panic!("a diagnostic must write a record")
+            };
+            if ours(target) {
+                assert_eq!(stderr.as_deref(), Some("diagnostic"));
+                assert!(lines.iter().any(|line| line.ends_with("diagnostic")));
+            } else {
+                assert!(stderr.is_none());
+                assert!(
+                    lines
+                        .iter()
+                        .any(|line| line.ends_with(&format!("[{target}] diagnostic")))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_player_dir_keeps_the_shared_files_in_the_game_folder() {
+        let (game, player) = (Path::new("/games/shared"), Path::new("/games/players/alex"));
+        // options.txt moved to the player's folder: the enabled mods stay the game folder's.
+        assert_eq!(shared_dir_of(Some(player), player, || game.into()), game);
+        // No --player-dir, or a splitscreen profile's own folder: beside options.txt as before.
+        assert_eq!(shared_dir_of(None, game, || unreachable!()), game);
+        let profile = Path::new("/games/shared/splitscreen/profiles/P2");
+        assert_eq!(
+            shared_dir_of(Some(player), profile, || unreachable!()),
+            profile
+        );
+    }
+
+    #[test]
+    fn a_warning_repeated_every_packet_is_counted_past_a_hundred_a_minute() {
+        let (mut floods, start) = (Floods::default(), Instant::now());
+        let gates: Vec<Gate> = (0..140)
+            .map(|i| floods.gate("lan_vehicles.rs", 345, start + Duration::from_millis(i * 7)))
+            .collect();
+        assert!(
+            gates[..99]
+                .iter()
+                .all(|g| *g == Gate::Write { left_out: 0 })
+        );
+        assert_eq!(gates[99], Gate::Last);
+        assert!(gates[100..].iter().all(|g| *g == Gate::Skip));
+        // Another line of code has its own count.
+        assert_eq!(
+            floods.gate("lan_vehicles.rs", 330, start),
+            Gate::Write { left_out: 0 }
+        );
+        // The next minute writes again, and says how many were left out.
+        assert_eq!(
+            floods.gate("lan_vehicles.rs", 345, start + FLOOD_WINDOW),
+            Gate::Write { left_out: 40 }
+        );
+        assert_eq!(
+            floods.gate("lan_vehicles.rs", 345, start + FLOOD_WINDOW),
+            Gate::Write { left_out: 0 }
+        );
+    }
+
     fn day(d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 10, d).unwrap()
     }
@@ -546,6 +977,14 @@ mod tests {
             ("2026-10-14-7.log.gz".into(), "2026-10-14-6.log.gz".into())
         );
         assert_eq!(plan.archive, "2026-10-14-7.log.gz");
+    }
+
+    #[test]
+    fn latest_log_sits_in_the_logs_folder_of_the_home() {
+        assert_eq!(
+            logs_dir(Path::new("/games/h")).join("latest.log"),
+            PathBuf::from("/games/h/logs/latest.log")
+        );
     }
 
     #[test]

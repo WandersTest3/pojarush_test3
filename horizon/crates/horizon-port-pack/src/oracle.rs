@@ -17,6 +17,9 @@ pub struct Facts {
     pub items: BTreeMap<String, Item>,
     #[serde(default)]
     pub tags: Tags,
+    /// The mods' recipes NeoForge loaded: those whose `neoforge:conditions` passed.
+    #[serde(default)]
+    pub recipes: BTreeMap<String, serde::de::IgnoredAny>,
     /// The game's items' default components (`items.json`), so item ports leave out what their template has.
     #[serde(skip)]
     pub vanilla_items: BTreeMap<String, Value>,
@@ -45,6 +48,10 @@ pub struct Block {
     pub block_set_type: Option<SetType>,
     #[serde(default)]
     pub wood_type: Option<String>,
+    /// A `DropExperienceBlock`'s `xpRange`, `[min, max]`; None for any other block, or facts
+    /// exported before it was.
+    #[serde(default)]
+    pub xp_range: Option<[i32; 2]>,
     pub states: BTreeMap<String, State>,
 }
 
@@ -63,6 +70,9 @@ pub struct State {
     pub sound: Value,
     pub outline: Value,
     pub collision: Value,
+    /// `BlockBehaviour.canOcclude` (`noOcclusion` clears it); absent in older facts.
+    #[serde(default)]
+    pub can_occlude: Option<bool>,
     /// What breaking the state drops, per tool (`hand`, `diamond_pickaxe`,
     /// `shears`, `silk_touch_pickaxe`...): item id → count.
     #[serde(default)]
@@ -95,6 +105,63 @@ pub struct Item {
 pub struct Armor {
     /// `head`, `chest`, `legs` or `feet`.
     pub slot: String,
+    /// The armour material's id: the 26.3 equipment asset it becomes.
+    #[serde(default)]
+    pub material: String,
+    #[serde(default)]
+    pub equip_sound: Option<String>,
+    #[serde(default)]
+    pub layers: Vec<ArmorLayer>,
+}
+
+/// A 1.21.1 armour layer's textures: `<ns>:textures/models/armor/<name>_layer_1.png` and `_layer_2`.
+#[derive(Debug, Deserialize)]
+pub struct ArmorLayer {
+    pub texture: String,
+    pub texture_legs: String,
+    #[serde(default)]
+    pub dyeable: bool,
+}
+
+impl Armor {
+    /// Whether carry writes the material's equipment asset: in the mod's own namespaces, from layers it can place.
+    pub fn asset_carried(&self, owned: &[&str]) -> bool {
+        self.material
+            .split_once(':')
+            .is_some_and(|(ns, _)| owned.contains(&ns))
+            && self.equipment().is_some()
+    }
+
+    /// The 26.3 equipment asset of the material (`layers` by kind), and the 1.21.1 textures to copy, as (from, to) paths in the mod.
+    pub fn equipment(&self) -> Option<(Value, Vec<(String, String)>)> {
+        self.material.split_once(':')?;
+        let mut copies = Vec::new();
+        let mut kinds = Map::new();
+        for (kind, legs) in [("humanoid", false), ("humanoid_leggings", true)] {
+            let mut list = Vec::new();
+            for layer in &self.layers {
+                let texture = if legs {
+                    &layer.texture_legs
+                } else {
+                    &layer.texture
+                };
+                let (ns, path) = texture.split_once(':')?;
+                let file = path.strip_prefix("textures/models/armor/")?;
+                let name = file.strip_suffix(if legs { "_layer_2.png" } else { "_layer_1.png" })?;
+                copies.push((
+                    format!("assets/{ns}/{path}"),
+                    format!("assets/{ns}/textures/entity/equipment/{kind}/{name}.png"),
+                ));
+                let mut entry = json!({"texture": format!("{ns}:{name}")});
+                if layer.dyeable {
+                    entry["dyeable"] = json!({});
+                }
+                list.push(entry);
+            }
+            kinds.insert(kind.into(), Value::Array(list));
+        }
+        Some((json!({"layers": kinds}), copies))
+    }
 }
 
 /// The vanilla item standing in for an item of a vanilla class, for the behaviour the class gives.
@@ -112,6 +179,47 @@ fn item_template(item: &Item) -> &'static str {
         (Some("ArmorItem"), Some("feet")) => "minecraft:iron_boots",
         _ => "minecraft:stick",
     }
+}
+
+/// 1.21.1's `minecraft:food` as 26.3's components: `food` keeps the numbers, `consumable` the eating
+/// time and effects (one `apply_effects` per 1.21.1 effect, each with its own chance), `use_remainder`
+/// what eating leaves. Effects of a mod's own are left out (said in `differences`): the game would
+/// refuse the item for an effect it doesn't know.
+fn food_26_3(f: &Value, differences: &mut Vec<String>) -> Map<String, Value> {
+    let mut food = json!({"nutrition": f["nutrition"], "saturation": f["saturation"]});
+    if f["can_always_eat"].as_bool() == Some(true) {
+        food["can_always_eat"] = json!(true);
+    }
+    let mut consumable = json!({});
+    // 1.6 s is both versions' default.
+    if let Some(s) = f["eat_seconds"].as_f64().filter(|s| (s - 1.6).abs() > 1e-6) {
+        consumable["consume_seconds"] = json!(s);
+    }
+    let mut effects = Vec::new();
+    for e in f["effects"].as_array().into_iter().flatten() {
+        let mut effect = e["effect"].clone();
+        let id = effect["id"].as_str().unwrap_or("");
+        if !id.starts_with("minecraft:") {
+            differences.push(format!("eating gives {id}, an effect of its own"));
+            continue;
+        }
+        effect.as_object_mut().map(|o| o.remove("neoforge:cures"));
+        let mut entry = json!({"type": "minecraft:apply_effects", "effects": [effect]});
+        if let Some(p) = e["probability"].as_f64().filter(|p| *p < 1.0) {
+            entry["probability"] = json!(p);
+        }
+        effects.push(entry);
+    }
+    if !effects.is_empty() {
+        consumable["on_consume_effects"] = Value::Array(effects);
+    }
+    let mut out = Map::new();
+    out.insert("minecraft:food".into(), food);
+    out.insert("minecraft:consumable".into(), consumable);
+    if let Some(r) = f.get("using_converts_to") {
+        out.insert("minecraft:use_remainder".into(), r.clone());
+    }
+    out
 }
 
 /// 1.21.1's `{"modifiers": [...]}` as 26.3's list, with attribute ids' `generic.` and `player.` dropped.
@@ -225,6 +333,69 @@ impl Block {
     fn by_key(&self) -> BTreeMap<String, &State> {
         self.states.iter().map(|(k, s)| (state_key(k), s)).collect()
     }
+    /// Every property `other` has, this block has with the same values; this
+    /// block may have more.
+    fn has_states_of(&self, other: &Block) -> bool {
+        other.properties.iter().all(|(k, w)| {
+            self.properties.get(k).is_some_and(|v| {
+                v.iter().collect::<BTreeSet<_>>() == w.iter().collect::<BTreeSet<_>>()
+            })
+        })
+    }
+    /// The properties `template` lacks, declared as a content block's
+    /// `state_properties`, and their values in this block's default state as
+    /// its `default_state`, with any shared property whose default differs
+    /// from the template's. `None` when a name or value is one the content
+    /// format cannot spell.
+    fn own_properties(&self, template: &Block) -> Option<(Map<String, Value>, Map<String, Value>)> {
+        let spelled = |s: &str| {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        };
+        let values_of = |key: &str| -> BTreeMap<String, String> {
+            key.split(',')
+                .filter_map(|p| p.split_once('='))
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .collect()
+        };
+        let default = values_of(&self.default);
+        let theirs = values_of(&template.default);
+        let (mut declared, mut defaults) = (Map::new(), Map::new());
+        for (name, values) in &self.properties {
+            if template.properties.contains_key(name) {
+                // A shared property whose default differs narrows the template's default.
+                if let Some(v) = default.get(name).filter(|v| theirs.get(name) != Some(*v)) {
+                    defaults.insert(name.clone(), json!(v));
+                }
+                continue;
+            }
+            if !spelled(name) || !values.iter().all(|v| spelled(v)) {
+                return None;
+            }
+            let boolean = values.len() == 2
+                && values.iter().any(|v| v == "false")
+                && values.iter().any(|v| v == "true");
+            declared.insert(
+                name.clone(),
+                if boolean {
+                    json!({"type": "boolean"})
+                } else {
+                    json!({"type": "enum", "values": values})
+                },
+            );
+            defaults.insert(name.clone(), json!(default.get(name)?));
+        }
+        Some((declared, defaults))
+    }
+}
+
+/// A state key (`state_key` order) cut to the properties `keep` names.
+fn project(key: &str, keep: &BTreeMap<String, Vec<String>>) -> String {
+    key.split(',')
+        .filter(|p| p.split_once('=').is_some_and(|(k, _)| keep.contains_key(k)))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// The template carry-over gives a mod block.
@@ -233,6 +404,10 @@ pub struct Choice {
     pub template: String,
     /// `data/<mod>/horizon/block/<name>.json`'s `properties`.
     pub properties: Map<String, Value>,
+    /// The block's own state properties, which the template lacks:
+    /// `state_properties`, and their default values: `default_state`.
+    pub state_properties: Map<String, Value>,
+    pub default_state: Map<String, Value>,
     /// What the template does not reproduce, for the report.
     pub differences: Vec<String>,
 }
@@ -267,21 +442,34 @@ impl Facts {
         let own = block.by_key();
         let ours = block.default_state()?;
         let mut best: Option<(i64, &str, &Block)> = None;
+        let exact = self.blocks.iter().any(|(name, v)| {
+            let name = crate::carry::renamed_id(name);
+            name.starts_with("minecraft:")
+                && v.vanilla_class() == class
+                && !v.custom_class()
+                && block.same_states(v)
+                && allowed(name)
+        });
         for (name, v) in &self.blocks {
+            // The oracle runs 1.21.1; the template is the block under its 26.3 id.
+            let name = crate::carry::renamed_id(name);
             if !name.starts_with("minecraft:")
                 || v.vanilla_class() != class
                 || v.custom_class()
-                || !block.same_states(v)
+                || !(block.same_states(v) || !exact && block.has_states_of(v))
                 || !allowed(name)
             {
                 continue;
             }
             let theirs = v.by_key();
+            // Without a block of its exact states, the one sharing the most of
+            // them; its own others are declared on top (`state_properties`).
+            let shared = v.properties.len() as i64 * 100_000;
             let shapes = own
                 .iter()
                 .filter(|(k, s)| {
                     theirs
-                        .get(*k)
+                        .get(&project(k, &v.properties))
                         .is_some_and(|t| t.outline == s.outline && t.collision == s.collision)
                 })
                 .count() as i64;
@@ -295,18 +483,35 @@ impl Facts {
                 }
                 _ => 0,
             };
-            let score = shapes * 1000
+            // A template's experience comes with it (`BreakExperience`): the same range, or, with
+            // the block's own unknown, none at all, rather than an ore's it may not drop.
+            let xp = match block.xp_range {
+                Some(range) => v.xp_range == Some(range),
+                None => v.xp_range.is_none_or(|[_, max]| max == 0),
+            };
+            let score = shared
+                + shapes * 1000
+                + xp as i64 * 500
                 + (td.sound == ours.sound) as i64 * 100
                 + same_set * 10
                 + (block.wood_type.is_some() && block.wood_type == v.wood_type) as i64 * 20
                 + (td.hardness == ours.hardness) as i64 * 5
                 + (td.map_color_id == ours.map_color_id) as i64;
-            if best.is_none_or(|(s, n, _)| score > s || (score == s && name.as_str() < n)) {
+            if best.is_none_or(|(s, n, _)| score > s || (score == s && name < n)) {
                 best = Some((score, name, v));
             }
         }
         let (_, template, t) = best?;
-        Some(self.choice(block, template, t, allowed))
+        let (state_properties, default_state) = if exact {
+            Default::default()
+        } else {
+            block.own_properties(t)?
+        };
+        Some(Choice {
+            state_properties,
+            default_state,
+            ..self.choice(block, template, t, allowed)
+        })
     }
 
     fn choice(
@@ -328,7 +533,16 @@ impl Facts {
             properties.insert("light".into(), json!(s.emission));
             properties.insert("requires_tool".into(), json!(s.requires_tool));
             properties.insert("friction".into(), json!(block.friction));
-            properties.insert("map_color".into(), json!(s.map_color_id));
+            // 26.3's MapColor ids end at 61; the game refuses the whole mod for one past them.
+            if s.map_color_id <= 61 {
+                properties.insert("map_color".into(), json!(s.map_color_id));
+            } else {
+                differences.push(format!("map colour {} (not vanilla's)", s.map_color_id));
+            }
+            // `noOcclusion` (a block its block entity draws): neighbours' faces stay drawn.
+            if s.can_occlude == Some(false) && theirs.is_none_or(|t| t.can_occlude != Some(false)) {
+                properties.insert("occludes".into(), json!(false));
+            }
             if theirs.is_none_or(|t| t.sound != s.sound) {
                 match self.sound_block(&s.sound, allowed) {
                     Some(b) => {
@@ -337,6 +551,21 @@ impl Facts {
                     None => differences.push("sounds: no vanilla block has them".into()),
                 }
             }
+        }
+        if block.xp_range.is_none()
+            && block
+                .class
+                .iter()
+                .any(|c| c.ends_with(".DropExperienceBlock"))
+        {
+            differences.push(
+                "experience unknown (facts exported before xp_range: re-export the oracle)".into(),
+            );
+        } else if let Some([min, max]) = block.xp_range
+            && t.xp_range != block.xp_range
+        {
+            let [a, b] = t.xp_range.unwrap_or([0, 0]);
+            differences.push(format!("experience {min}-{max} (template {a}-{b})"));
         }
         if (block.speed_factor, block.jump_factor) != (t.speed_factor, t.jump_factor) {
             differences.push(format!(
@@ -349,7 +578,7 @@ impl Facts {
         let mut varying = BTreeSet::new();
         let first = ours.map(|s| (s.hardness, s.emission, s.requires_tool, s.map_color_id));
         for (k, s) in block.by_key() {
-            let Some(v) = theirs.get(&k) else {
+            let Some(v) = theirs.get(&project(&k, &t.properties)) else {
                 continue;
             };
             if v.outline != s.outline || v.collision != s.collision {
@@ -376,15 +605,19 @@ impl Facts {
         Choice {
             template: template.to_owned(),
             properties,
+            state_properties: Map::new(),
+            default_state: Map::new(),
             differences,
         }
     }
 
-    /// A vanilla block whose default state has these sounds.
+    /// A vanilla block whose default state has these sounds. Only a block with an item counts:
+    /// air and the other technical blocks keep `BlockBehaviour`'s default stone sound, and a
+    /// declaration naming `minecraft:air` for its sounds is no block a player would know.
     fn sound_block(&self, sound: &Value, allowed: &dyn Fn(&str) -> bool) -> Option<&str> {
         self.blocks
             .iter()
-            .filter(|(n, _)| n.starts_with("minecraft:") && allowed(n))
+            .filter(|(n, b)| n.starts_with("minecraft:") && b.item != "minecraft:air" && allowed(n))
             .find(|(_, b)| b.default_state().is_some_and(|s| &s.sound == sound))
             .map(|(n, _)| n.as_str())
     }
@@ -392,27 +625,39 @@ impl Facts {
     /// An item declaration for a mod item that is not a declared block's:
     /// the vanilla item of its class with its stack size, rarity and numbers,
     /// and what it does not reproduce.
-    pub fn item(&self, id: &str) -> Result<(Value, Vec<String>), String> {
+    pub fn item(&self, id: &str, owned: &[&str]) -> Result<(Value, Vec<String>), String> {
         let item = self.items.get(id).ok_or("not in the oracle")?;
-        if item.block.is_some() {
-            return Err("a block item without a block".into());
-        }
         let mut differences = Vec::new();
         if !item.class.starts_with(VANILLA_PACKAGE) {
             differences.push(format!("class {} (behaviour beyond Item)", item.class));
         }
-        if item.food.is_some() {
-            return Err("food (no food template yet)".into());
-        }
         let template = item_template(item);
         let mut decl = json!({"template": template});
+        // A block item whose block has another name (seeds): its `BlockItem.getBlock`.
+        if let Some(block) = &item.block {
+            decl["block"] = json!(block);
+        }
         if item.max_stack_size != 64 {
             decl["max_stack_size"] = json!(item.max_stack_size);
         }
-        if item.rarity != "common" {
-            decl["rarity"] = json!(item.rarity);
+        match item.rarity.as_str() {
+            "common" => {}
+            "uncommon" | "rare" | "epic" => decl["rarity"] = json!(item.rarity),
+            // NeoForge lets mods add rarities; the game refuses the whole mod for one.
+            other => differences.push(format!("rarity {other} (not vanilla's)")),
         }
-        let components = self.item_components(item, template);
+        if let Some(armor) = item.armor.as_ref().filter(|a| !a.material.is_empty())
+            && !self.armor_asset_exists(armor, owned)
+        {
+            differences.push(format!(
+                "armour material {} has no equipment asset: it draws the template's",
+                armor.material
+            ));
+        }
+        let mut components = self.item_components(item, template, owned);
+        if let Some(food) = item.components.get("minecraft:food").or(item.food.as_ref()) {
+            components.extend(food_26_3(food, &mut differences));
+        }
         if !components.is_empty() {
             decl["components"] = Value::Object(components);
         }
@@ -420,7 +665,14 @@ impl Facts {
     }
 
     /// The item's numbers as a 26.3 component patch over `template`'s, leaving out what already matches.
-    fn item_components(&self, item: &Item, template: &str) -> Map<String, Value> {
+    fn armor_asset_exists(&self, armor: &Armor, owned: &[&str]) -> bool {
+        armor.asset_carried(owned)
+            || self.vanilla_items.values().any(|i| {
+                i["minecraft:equippable"]["asset_id"].as_str() == Some(armor.material.as_str())
+            })
+    }
+
+    fn item_components(&self, item: &Item, template: &str, owned: &[&str]) -> Map<String, Value> {
         if item.components.is_empty() {
             return Map::new();
         }
@@ -465,6 +717,19 @@ impl Facts {
                 many => json!({"items": many}),
             };
             want.insert("minecraft:repairable".into(), items);
+        }
+        if let Some(armor) = item.armor.as_ref().filter(|a| !a.material.is_empty()) {
+            let mut equippable = base.and_then(|b| b.get("minecraft:equippable")).cloned();
+            if self.armor_asset_exists(armor, owned) {
+                equippable.get_or_insert_with(|| json!({"slot": armor.slot}))["asset_id"] =
+                    json!(armor.material);
+            }
+            if let Some(mut equippable) = equippable {
+                if let Some(sound) = &armor.equip_sound {
+                    equippable["equip_sound"] = json!(sound);
+                }
+                want.insert("minecraft:equippable".into(), equippable);
+            }
         }
         let mut patch = Map::new();
         for (key, value) in want {
@@ -557,12 +822,41 @@ mod tests {
             "{:?}",
             path.differences
         );
-        assert_eq!(facts.template("m:gadget", &any), None);
+        // No vanilla Block has `mode`: the plain Block it best matches, with `mode` declared.
+        let gadget = facts.template("m:gadget", &any).unwrap();
+        assert_eq!(gadget.template, "minecraft:stone");
+        assert_eq!(
+            Value::Object(gadget.state_properties),
+            json!({"mode": {"type": "enum", "values": ["a", "b"]}})
+        );
+        assert_eq!(Value::Object(gadget.default_state), json!({"mode": "a"}));
         let tile = facts
             .template("m:wood_tile", &|n: &str| n != "minecraft:oak_planks")
             .unwrap();
         assert_eq!(tile.template, "minecraft:stone");
         assert_eq!(tile.differences[0], "sounds: no vanilla block has them");
+    }
+
+    /// The oracle runs 1.21.1, whose chain 26.3 renamed: a chain-like block
+    /// still gets the chain as its template, under the id the game knows.
+    #[test]
+    fn templates_take_the_26_3_id_of_a_renamed_block() {
+        let rod = json!([[0.4, 0, 0.4, 0.6, 1, 0.6]]);
+        let chain_class = ["net.minecraft.world.level.block.ChainBlock"];
+        let props = json!({"axis": ["x", "y", "z"]});
+        let states = json!({"axis=x": state(5.0, "chain", rod.clone()),
+            "axis=y": state(5.0, "chain", rod.clone()), "axis=z": state(5.0, "chain", rod)});
+        let facts: Facts = serde_json::from_value(json!({
+            "blocks": {
+                "minecraft:chain": block(&chain_class, props.clone(), states.clone()),
+                "m:track": block(&chain_class, props, states),
+            },
+            "items": {}
+        }))
+        .unwrap();
+        let game_has = |b: &str| b != "minecraft:chain";
+        let track = facts.template("m:track", &game_has).unwrap();
+        assert_eq!(track.template, "minecraft:iron_chain");
     }
 
     #[test]
@@ -624,6 +918,115 @@ mod tests {
         assert_eq!(door(&json!({"hand": {"m:other": 1}})), None);
     }
 
+    /// `noOcclusion` on a full-cube block (a cannon its block entity draws): the oracle's
+    /// `can_occlude: false` carries, so the neighbours' faces behind it are drawn.
+    #[test]
+    fn a_block_that_cannot_occlude_hides_no_neighbour_faces() {
+        let cube = json!([[0, 0, 0, 1, 1, 1]]);
+        let plain = ["net.minecraft.world.level.block.Block"];
+        let mut open = state(5.0, "anvil", cube.clone());
+        open["can_occlude"] = json!(false);
+        let mut solid = state(5.0, "metal", cube.clone());
+        solid["can_occlude"] = json!(true);
+        let facts: Facts = serde_json::from_value(json!({
+            "blocks": {
+                "minecraft:iron_block": block(&plain, json!({}), json!({"": solid.clone()})),
+                "m:cannon": block(&["m.Cannon", plain[0]], json!({}), json!({"": open})),
+                "m:plate": block(&["m.Plate", plain[0]], json!({}), json!({"": solid})),
+            },
+            "items": {}
+        }))
+        .unwrap();
+        let cannon = facts.template("m:cannon", &|_| true).unwrap();
+        assert_eq!(cannon.template, "minecraft:iron_block");
+        assert_eq!(cannon.properties.get("occludes"), Some(&json!(false)));
+        let plate = facts.template("m:plate", &|_| true).unwrap();
+        assert_eq!(plate.properties.get("occludes"), None);
+    }
+
+    /// A rarity or map colour a mod adds past vanilla's would make the game refuse the whole mod:
+    /// the template's stands in, and the report says so.
+    #[test]
+    fn values_past_vanillas_keep_the_templates() {
+        let cube = json!([[0, 0, 0, 1, 1, 1]]);
+        let plain = ["net.minecraft.world.level.block.Block"];
+        let mut gas = state(0.0, "stone", cube.clone());
+        gas["map_color_id"] = json!(63);
+        let facts: Facts = serde_json::from_value(json!({
+            "blocks": {
+                "minecraft:stone": block(&plain, json!({}), json!({"": state(1.5, "stone", cube)})),
+                "m:gas": block(&["m.Gas", plain[0]], json!({}), json!({"": gas})),
+            },
+            "items": {"m:relic": {"class": "net.minecraft.world.item.Item", "max_stack_size": 1,
+                "rarity": "m:masterwork"}}
+        }))
+        .unwrap();
+        let gas = facts.template("m:gas", &|_| true).unwrap();
+        assert!(!gas.properties.contains_key("map_color"));
+        assert!(
+            gas.differences.iter().any(|d| d.contains("map colour 63")),
+            "{:?}",
+            gas.differences
+        );
+        let (relic, differences) = facts.item("m:relic", &[]).unwrap();
+        assert_eq!(relic.get("rarity"), None);
+        assert!(
+            differences.iter().any(|d| d.contains("m:masterwork")),
+            "{differences:?}"
+        );
+    }
+
+    /// 1.21.1's `minecraft:food` held what 26.3 splits into `food`, `consumable` and `use_remainder`
+    /// (as 26.3's golden apple and mushroom stew have them).
+    #[test]
+    fn food_becomes_26_3s_food_and_consumable() {
+        let food = |f: Value| {
+            json!({"class": "net.minecraft.world.item.Item", "max_stack_size": 16,
+            "rarity": "common", "food": {"nutrition": f["nutrition"], "saturation": f["saturation"]},
+            "components": {"minecraft:food": f}})
+        };
+        let facts: Facts = serde_json::from_value(json!({"blocks": {}, "items": {
+            "m:bread": food(json!({"nutrition": 2, "saturation": 1.6})),
+            "m:stew": food(json!({"nutrition": 6, "saturation": 7.2, "can_always_eat": true, "eat_seconds": 0.8,
+                "using_converts_to": {"id": "minecraft:bowl", "count": 1},
+                "effects": [
+                    {"effect": {"id": "minecraft:hunger", "duration": 600, "show_icon": true,
+                        "neoforge:cures": ["milk"]}, "probability": 0.3},
+                    {"effect": {"id": "minecraft:regeneration", "amplifier": 1, "duration": 100}, "probability": 1.0},
+                    {"effect": {"id": "m:cozy", "duration": 100}, "probability": 1.0}]})),
+        }}))
+        .unwrap();
+        let (bread, _) = facts.item("m:bread", &[]).unwrap();
+        assert_eq!(
+            bread["components"]["minecraft:food"],
+            json!({"nutrition": 2, "saturation": 1.6})
+        );
+        assert_eq!(bread["components"]["minecraft:consumable"], json!({}));
+        assert_eq!(bread["components"].get("minecraft:use_remainder"), None);
+        let (stew, differences) = facts.item("m:stew", &[]).unwrap();
+        let c = &stew["components"];
+        assert_eq!(
+            c["minecraft:food"],
+            json!({"nutrition": 6, "saturation": 7.2, "can_always_eat": true})
+        );
+        assert_eq!(
+            c["minecraft:consumable"],
+            json!({"consume_seconds": 0.8, "on_consume_effects": [
+                {"type": "minecraft:apply_effects", "probability": 0.3,
+                    "effects": [{"id": "minecraft:hunger", "duration": 600, "show_icon": true}]},
+                {"type": "minecraft:apply_effects",
+                    "effects": [{"id": "minecraft:regeneration", "amplifier": 1, "duration": 100}]}]})
+        );
+        assert_eq!(
+            c["minecraft:use_remainder"],
+            json!({"id": "minecraft:bowl", "count": 1})
+        );
+        assert!(
+            differences.iter().any(|d| d.contains("m:cozy")),
+            "{differences:?}"
+        );
+    }
+
     #[test]
     fn items_of_vanilla_classes_take_their_template_and_numbers() {
         let mut facts: Facts = serde_json::from_value(json!({
@@ -651,7 +1054,7 @@ mod tests {
                 "minecraft:repairable": {"items": "#minecraft:repairs_iron_armor"}},
         }))
         .unwrap();
-        let (sword, _) = facts.item("m:sword").unwrap();
+        let (sword, _) = facts.item("m:sword", &["m"]).unwrap();
         assert_eq!(sword["template"], "minecraft:iron_sword");
         let c = &sword["components"];
         assert_eq!(c["minecraft:max_damage"], 905);
@@ -671,13 +1074,240 @@ mod tests {
         );
         // Equal to the template's: left out.
         assert!(c.get("minecraft:enchantable").is_none());
-        let (boots, _) = facts.item("m:boots").unwrap();
+        let (boots, _) = facts.item("m:boots", &["m"]).unwrap();
         assert_eq!(boots["template"], "minecraft:iron_boots");
         assert_eq!(boots["components"]["!minecraft:enchantable"], json!({}));
         assert_eq!(boots["components"]["!minecraft:repairable"], json!({}));
         // Facts without components (exported before they were) keep the plain template.
-        let (gem, _) = facts.item("m:gem").unwrap();
+        let (gem, _) = facts.item("m:gem", &["m"]).unwrap();
         assert_eq!(gem, json!({"template": "minecraft:stick"}));
+    }
+
+    #[test]
+    fn armour_materials_become_equipment_assets() {
+        let armor: Armor = serde_json::from_value(json!({"slot": "legs", "material": "m:ruby",
+            "equip_sound": "minecraft:item.armor.equip_diamond", "layers": [
+                {"texture": "m:textures/models/armor/ruby_layer_1.png",
+                 "texture_legs": "m:textures/models/armor/ruby_layer_2.png", "dyeable": false},
+                {"texture": "m:textures/models/armor/ruby_overlay_layer_1.png",
+                 "texture_legs": "m:textures/models/armor/ruby_overlay_layer_2.png", "dyeable": true}]}))
+        .unwrap();
+        let (asset, copies) = armor.equipment().unwrap();
+        assert_eq!(
+            asset["layers"]["humanoid_leggings"],
+            json!([{"texture": "m:ruby"}, {"texture": "m:ruby_overlay", "dyeable": {}}])
+        );
+        assert_eq!(
+            copies[2],
+            (
+                "assets/m/textures/models/armor/ruby_layer_2.png".to_owned(),
+                "assets/m/textures/entity/equipment/humanoid_leggings/ruby.png".to_owned()
+            )
+        );
+        let mut facts: Facts =
+            serde_json::from_value(json!({"blocks": {}, "items": {"m:ruby_leggings": {
+            "class": "net.minecraft.world.item.ArmorItem", "max_stack_size": 1, "rarity": "common",
+            "components": {"minecraft:max_damage": 300}, "armor": armor_json()}}}))
+            .unwrap();
+        facts.vanilla_items = serde_json::from_value(json!({"minecraft:iron_leggings": {
+            "minecraft:equippable": {"asset_id": "minecraft:iron", "equip_sound": "minecraft:item.armor.equip_iron", "slot": "legs"}}}))
+        .unwrap();
+        let (decl, _) = facts.item("m:ruby_leggings", &["m"]).unwrap();
+        assert_eq!(
+            decl["components"]["minecraft:equippable"],
+            json!({"asset_id": "m:ruby", "equip_sound": "minecraft:item.armor.equip_diamond", "slot": "legs"})
+        );
+        // Layers outside models/armor/ have no 26.3 place to go.
+        let odd: Armor =
+            serde_json::from_value(json!({"slot": "head", "material": "m:odd", "layers": [
+            {"texture": "m:textures/odd.png", "texture_legs": "m:textures/odd.png"}]}))
+            .unwrap();
+        assert!(odd.equipment().is_none());
+    }
+
+    #[test]
+    fn armour_only_names_an_equipment_asset_that_exists() {
+        let leggings = |material: &str, layers: Value| {
+            json!({"class": "net.minecraft.world.item.ArmorItem", "max_stack_size": 1, "rarity": "common",
+                "components": {"minecraft:max_damage": 300},
+                "armor": {"slot": "legs", "material": material,
+                    "equip_sound": "minecraft:item.armor.equip_diamond", "layers": layers}})
+        };
+        let odd = json!([{"texture": "m:textures/odd.png", "texture_legs": "m:textures/odd.png"}]);
+        let mut facts: Facts = serde_json::from_value(json!({"blocks": {}, "items": {
+            "m:ruby": leggings("m:ruby", json!([])),
+            "m:odd": leggings("m:odd", odd),
+            "m:other": leggings("other:steel", json!([])),
+            "m:unknown": leggings("minecraft:steel", json!([])),
+            "m:diamond": leggings("minecraft:diamond", json!([]))}}))
+        .unwrap();
+        facts.vanilla_items = serde_json::from_value(json!({
+            "minecraft:iron_leggings": {"minecraft:equippable": {"asset_id": "minecraft:iron", "slot": "legs"}},
+            "minecraft:diamond_leggings": {"minecraft:equippable": {"asset_id": "minecraft:diamond", "slot": "legs"}}}))
+        .unwrap();
+        let asset = |id: &str| {
+            let (decl, differences) = facts.item(id, &["m"]).unwrap();
+            let asset = decl["components"]["minecraft:equippable"]["asset_id"].clone();
+            (asset, !differences.is_empty())
+        };
+        assert_eq!(asset("m:ruby"), (json!("m:ruby"), false));
+        assert_eq!(asset("m:diamond"), (json!("minecraft:diamond"), false));
+        for id in ["m:odd", "m:other", "m:unknown"] {
+            assert_eq!(asset(id), (json!("minecraft:iron"), true), "{id}");
+        }
+        // Without the game's tables the template's own component stays whole.
+        facts.vanilla_items.clear();
+        let (decl, _) = facts.item("m:odd", &["m"]).unwrap();
+        assert!(decl["components"].get("minecraft:equippable").is_none());
+    }
+
+    fn armor_json() -> Value {
+        json!({"slot": "legs", "material": "m:ruby", "equip_sound": "minecraft:item.armor.equip_diamond"})
+    }
+
+    /// A block whose own properties no vanilla block of its class has takes the
+    /// vanilla block of that class sharing the most of its properties, and
+    /// declares the rest (#21831): an ore with a `lit` flag, a pillar with a
+    /// `stage` beside its `axis` that defaults to `z`.
+    #[test]
+    fn own_properties_are_declared_on_the_closest_template() {
+        let cube = json!([[0, 0, 0, 1, 1, 1]]);
+        let ore = ["net.minecraft.world.level.block.DropExperienceBlock"];
+        let pillar = ["net.minecraft.world.level.block.RotatedPillarBlock"];
+        let s = |h| state(h, "stone", cube.clone());
+        let mut column = block(
+            &["m.Column", pillar[0]],
+            json!({"axis": ["x", "y", "z"], "stage": ["0", "1"]}),
+            json!({"axis=z,stage=1": s(1.25), "axis=x,stage=0": s(1.25)}),
+        );
+        column["default"] = json!("axis=z,stage=1");
+        let facts: Facts = serde_json::from_value(json!({
+            "blocks": {
+                "minecraft:diamond_ore": block(&ore, json!({}), json!({"": s(3.0)})),
+                "minecraft:stone": block(&["net.minecraft.world.level.block.Block"], json!({}), json!({"": s(3.0)})),
+                "minecraft:basalt": block(&pillar, json!({"axis": ["x", "y", "z"]}),
+                    json!({"axis=y": s(1.25), "axis=x": s(1.25), "axis=z": s(1.25)})),
+                "m:glow_ore": block(&["m.GlowOre", ore[0]], json!({"lit": ["false", "true"]}),
+                    json!({"lit=false": s(3.0), "lit=true": s(3.0)})),
+                "m:column": column,
+                "m:bad": block(&["m.Bad", ore[0]], json!({"Mode": ["A"]}), json!({"Mode=A": s(3.0)})),
+            },
+            "items": {}
+        }))
+        .unwrap();
+        let any = |_: &str| true;
+        let glow = facts.template("m:glow_ore", &any).unwrap();
+        assert_eq!(glow.template, "minecraft:diamond_ore");
+        assert_eq!(
+            Value::Object(glow.state_properties),
+            json!({"lit": {"type": "boolean"}})
+        );
+        assert_eq!(Value::Object(glow.default_state), json!({"lit": "false"}));
+        let column = facts.template("m:column", &any).unwrap();
+        assert_eq!(column.template, "minecraft:basalt");
+        assert_eq!(
+            Value::Object(column.state_properties),
+            json!({"stage": {"type": "enum", "values": ["0", "1"]}})
+        );
+        assert_eq!(
+            Value::Object(column.default_state),
+            json!({"axis": "z", "stage": "1"})
+        );
+        // A name the content format cannot spell is still left out.
+        assert_eq!(facts.template("m:bad", &any), None);
+    }
+
+    /// A template's experience now comes with it, so an ore's template matches its `xpRange`
+    /// (coal 0-2, iron 0, diamond 3-7), whatever else scores; with the range unknown (facts
+    /// exported before it was), a template dropping none.
+    #[test]
+    fn an_ores_template_matches_its_experience() {
+        let cube = json!([[0, 0, 0, 1, 1, 1]]);
+        let ore = ["net.minecraft.world.level.block.DropExperienceBlock"];
+        let ore_block = |xp: Option<[i32; 2]>, hardness: f32, own: bool| {
+            let class: Vec<&str> = if own {
+                vec!["m.Ore", ore[0]]
+            } else {
+                vec![ore[0]]
+            };
+            let mut b = block(
+                &class,
+                json!({}),
+                json!({"": state(hardness, "stone", cube.clone())}),
+            );
+            if let Some(xp) = xp {
+                b["xp_range"] = json!(xp);
+            }
+            b
+        };
+        let facts: Facts = serde_json::from_value(json!({
+            "blocks": {
+                // Coal shares every other fact with the mod ores; only the experience differs.
+                "minecraft:coal_ore": ore_block(Some([0, 2]), 3.0, false),
+                "minecraft:iron_ore": ore_block(Some([0, 0]), 2.0, false),
+                "minecraft:diamond_ore": ore_block(Some([3, 7]), 2.0, false),
+                "m:plain_ore": ore_block(Some([0, 0]), 3.0, true),
+                "m:gem_ore": ore_block(Some([3, 7]), 3.0, true),
+                "m:old_facts_ore": ore_block(None, 3.0, true),
+            },
+            "items": {}
+        }))
+        .unwrap();
+        let any = |_: &str| true;
+        let pick = |id: &str| facts.template(id, &any).unwrap().template;
+        assert_eq!(pick("m:plain_ore"), "minecraft:iron_ore");
+        assert_eq!(pick("m:gem_ore"), "minecraft:diamond_ore");
+        assert_eq!(pick("m:old_facts_ore"), "minecraft:iron_ore");
+        // Facts with no range say so, rather than trust a template's experience.
+        assert!(
+            facts
+                .template("m:old_facts_ore", &any)
+                .unwrap()
+                .differences
+                .iter()
+                .any(|d| d.starts_with("experience unknown")),
+        );
+        // Only a block with nothing of its range to pick from says so.
+        let facts_without_diamond: Facts = serde_json::from_value(json!({
+            "blocks": {
+                "minecraft:coal_ore": ore_block(Some([0, 2]), 3.0, false),
+                "m:gem_ore": ore_block(Some([3, 7]), 3.0, true),
+            },
+            "items": {}
+        }))
+        .unwrap();
+        // A stone-sounding ore whose range only a nether ore has: the template's sounds differ,
+        // and the declaration takes stone's, not air's (air keeps the default stone sound, and
+        // sorts first).
+        let mut air = block(
+            &["net.minecraft.world.level.block.AirBlock"],
+            json!({}),
+            json!({"": state(0.0, "stone", json!([]))}),
+        );
+        air["item"] = json!("minecraft:air");
+        let mut nether = ore_block(Some([0, 1]), 3.0, false);
+        nether["states"][""]["sound"] = json!({"break": "nether_ore"});
+        let sounds: Facts = serde_json::from_value(json!({
+            "blocks": {
+                "minecraft:air": air,
+                "minecraft:nether_gold_ore": nether,
+                "minecraft:stone": block(&["net.minecraft.world.level.block.Block"], json!({}),
+                    json!({"": state(1.5, "stone", cube.clone())})),
+                "m:low_ore": ore_block(Some([0, 1]), 3.0, true),
+            },
+            "items": {}
+        }))
+        .unwrap();
+        let low = sounds.template("m:low_ore", &any).unwrap();
+        assert_eq!(low.template, "minecraft:nether_gold_ore");
+        assert_eq!(low.properties["sounds"], json!("minecraft:stone"));
+        let gem = facts_without_diamond.template("m:gem_ore", &any).unwrap();
+        assert!(
+            gem.differences
+                .contains(&"experience 3-7 (template 0-2)".to_owned()),
+            "{:?}",
+            gem.differences
+        );
     }
 
     #[test]

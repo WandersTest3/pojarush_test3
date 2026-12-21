@@ -76,30 +76,26 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
     }
     val exported = stringResource(R.string.controls_exported, "%s")
     var exportTarget by remember { mutableStateOf(com.wanderstest3.pojarush.controls.ExportTarget.POJARUSH) }
+    var exportImages by remember { mutableStateOf(false) }
     var pickingTarget by remember { mutableStateOf(false) }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
+    fun onExported(uri: android.net.Uri?) {
+        uri ?: return
         val target = exportTarget
-        runCatching { ControlLayouts.export(context, selected, defaultName, uri, target) }
-            .onSuccess { Toast.makeText(context, exported.replace("%s", ControlLayouts.fileName(context, selected, defaultName, target)), Toast.LENGTH_SHORT).show() }
+        val images = exportImages
+        runCatching { ControlLayouts.export(context, selected, defaultName, uri, target, images) }
+            .onSuccess { Toast.makeText(context, exported.replace("%s", ControlLayouts.fileName(context, selected, defaultName, target, images)), Toast.LENGTH_SHORT).show() }
             .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
     }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { onExported(it) }
+    val zipExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { onExported(it) }
     if (pickingTarget) {
-        ExportLauncherDialog(onDismiss = { pickingTarget = false }) { target ->
+        ExportLauncherDialog(onDismiss = { pickingTarget = false }) { target, images ->
             pickingTarget = false
             exportTarget = target
-            exporter.launch(ControlLayouts.fileName(context, selected, defaultName, target))
+            exportImages = images
+            val name = ControlLayouts.fileName(context, selected, defaultName, target, images)
+            if (images) zipExporter.launch(name) else exporter.launch(name)
         }
-    }
-    val imagesExported = stringResource(R.string.controls_images_exported, -1).replace("-1", "%d")
-    val noImages = stringResource(R.string.controls_no_images)
-    var hudImages by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
-    val imageExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        val images = hudImages
-        runCatching { com.wanderstest3.pojarush.controls.HudImages.export(context, images, uri) }
-            .onSuccess { Toast.makeText(context, imagesExported.replace("%d", it.toString()), Toast.LENGTH_SHORT).show() }
-            .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
     }
     var details by remember { mutableStateOf<ControlLayouts.Entry?>(null) }
     details?.let { entry ->
@@ -110,15 +106,34 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
             if (selected == entry.id) choose(newId)
         }
     }
+    var deleting by remember { mutableStateOf<ControlLayouts.Entry?>(null) }
+    deleting?.let { entry ->
+        PojarushAlert(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.delete_confirm_title)) },
+            text = { Text(stringResource(R.string.delete_confirm_text, entry.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    ControlLayouts.delete(entry.id)
+                    deleting = null
+                    version++
+                    if (selected == entry.id) choose(entries.first().id)
+                }) { Text(stringResource(R.string.controls_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     val by = stringResource(R.string.controls_info_by, "%s")
     PojarushCard {
         CardTitle(stringResource(R.string.controls_layout))
         entries.forEach { e ->
+            val isSelected = selected == e.id
             Row(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { choose(e.id) },
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                RadioButton(selected = selected == e.id, onClick = { choose(e.id) })
+                RadioButton(selected = isSelected, onClick = { choose(e.id) })
                 androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                     Text(e.name, modifier = Modifier.basicMarquee(), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                     val summary = layoutSummary(e.info, by)
@@ -126,38 +141,19 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
                         Text(summary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                TextButton(onClick = { details = e }) { Text(stringResource(R.string.controls_details)) }
+                if (isSelected && onEdit != null) AreaButton(stringResource(R.string.controls_edit_short), onClick = onEdit)
+                AreaButton(stringResource(R.string.controls_details)) { details = e }
                 if (e.removable) {
-                    TextButton(onClick = {
-                        ControlLayouts.delete(e.id)
-                        version++
-                        if (selected == e.id) choose(entries.first().id)
-                    }) { Text(stringResource(R.string.controls_delete)) }
+                    IconAction(R.drawable.ic_px_trash, stringResource(R.string.controls_delete), size = 32.dp) { deleting = e }
                 }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            onEdit?.let { Button(onClick = it) { Text(stringResource(R.string.controls_edit)) } }
-            OutlinedButton(onClick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) }) {
-                Text(stringResource(R.string.controls_import))
+            OutlinedButton(onClick = { picker.launch(arrayOf("application/json", "application/zip", "text/plain", "application/octet-stream", "*/*")) }) {
+                OneLine(stringResource(R.string.controls_import))
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { pickingTarget = true }) {
-                Text(stringResource(R.string.controls_export))
-            }
-            OutlinedButton(onClick = {
-                val layout = ControlLayouts.load(context, selected, defaultName)
-                val images = com.wanderstest3.pojarush.controls.HudImages.used(layout)
-                if (images.isEmpty()) {
-                    Toast.makeText(context, noImages, Toast.LENGTH_SHORT).show()
-                } else {
-                    hudImages = images
-                    val base = layout.name.replace(Regex("[^\\p{L}0-9._ -]"), "_").trim().ifEmpty { "layout" }.take(48)
-                    imageExporter.launch("$base - HUD images.zip")
-                }
-            }) {
-                Text(stringResource(R.string.controls_export_images))
+                OneLine(stringResource(R.string.controls_export))
             }
         }
         Hint(stringResource(R.string.controls_folder, ControlLayouts.dir.absolutePath))
@@ -243,11 +239,10 @@ fun MenuButtonSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
         }
     }
     PojarushCard {
-        CardTitle(stringResource(R.string.menu_button_title))
+        ExpandableOption(stringResource(R.string.menu_button_title), if (icon.isEmpty()) stringResource(R.string.menu_button_icon_default_short) else File(icon).nameWithoutExtension) {
         SettingSlider(stringResource(R.string.menu_button_size), settings.menuSize, 20f..80f, 2f, { "${it.toInt()} dp" }, default = 30f) { settings.menuSize = it; onChange(Change.MENU_BUTTON) }
         SettingSlider(stringResource(R.string.menu_button_opacity), settings.menuOpacity, 0.05f..1.00f, 0.05f, { "${Math.round(it * 100)}%" }, default = 0.50f) { settings.menuOpacity = it; onChange(Change.MENU_BUTTON) }
         SettingSlider(stringResource(R.string.menu_button_radius), settings.menuRadius, 0f..0.50f, 0.05f, { "${Math.round(it * 200)}%" }, default = 0.25f) { settings.menuRadius = it; onChange(Change.MENU_BUTTON) }
-        Hint(if (icon.isEmpty()) stringResource(R.string.menu_button_icon_none) else stringResource(R.string.mouse_cursor_current, File(icon).name))
         val iconFiles = remember(iconVersion) { ControlLayouts.history(ControlLayouts.menuIconDir()) }
         if (iconFiles.isNotEmpty()) {
             HistoryGallery(
@@ -279,6 +274,7 @@ fun MenuButtonSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
             }
         }
         Hint(stringResource(R.string.menu_button_hint))
+        }
     }
 }
 
@@ -540,7 +536,7 @@ fun GraphicsApiSettings(settings: ControlSettings) {
         Hint(stringResource(R.string.graphics_api_desc))
     }
     if (warn) {
-        androidx.compose.material3.AlertDialog(
+        com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = { warn = false },
             title = { Text(stringResource(R.string.vulkan_warn_title)) },
             text = { Text(stringResource(R.string.vulkan_warn_body)) },

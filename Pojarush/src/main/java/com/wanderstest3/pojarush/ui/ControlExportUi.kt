@@ -2,6 +2,7 @@ package com.wanderstest3.pojarush.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,40 +34,67 @@ import com.wanderstest3.pojarush.controls.LayoutInfo
 
 private fun formatOf(target: ExportTarget): Int = when (target.format) {
     ExportTarget.Format.POJARUSH -> R.string.controls_export_format_pojarush
+    ExportTarget.Format.CRYOGENIC -> R.string.controls_export_format_cryogenic
     ExportTarget.Format.ZALITH -> R.string.controls_export_format_zalith
     ExportTarget.Format.FCL -> R.string.controls_export_format_fcl
     ExportTarget.Format.POJAV -> R.string.controls_export_format_pojav
+    ExportTarget.Format.DROIDBRIDGE -> R.string.controls_export_format_droidbridge
 }
 
-/** Picks the launcher a layout is exported for, each shown with its icon. */
+/** Picks the launcher a layout is exported for, each shown with its icon (Pojarush picked
+ * first), then, for a launcher that draws the HUD icons, whether they go along. */
 @Composable
-fun ExportLauncherDialog(onDismiss: () -> Unit, onPick: (ExportTarget) -> Unit) {
-    AlertDialog(
+fun ExportLauncherDialog(onDismiss: () -> Unit, onPick: (ExportTarget, Boolean) -> Unit) {
+    var target by remember { mutableStateOf(ExportTarget.POJARUSH) }
+    var askImages by remember { mutableStateOf(false) }
+    if (askImages) {
+        PojarushAlert(
+            onDismissRequest = { askImages = false },
+            title = { Text(stringResource(R.string.controls_export_images_question)) },
+            text = { Text(stringResource(R.string.controls_export_images_hint)) },
+            confirmButton = { TextButton(onClick = { onPick(target, true) }) { Text(stringResource(R.string.yes)) } },
+            dismissButton = { TextButton(onClick = { onPick(target, false) }) { Text(stringResource(R.string.no)) } },
+        )
+        return
+    }
+    PojarushAlert(
         onDismissRequest = onDismiss,
+        modifier = WideDialog,
         title = { Text(stringResource(R.string.controls_export_for)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.controls_export_for_desc), style = MaterialTheme.typography.bodySmall)
-                ExportTarget.entries.forEach { target ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(target) }.padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Image(
-                            painterResource(target.icon),
-                            contentDescription = target.title,
-                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)),
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(target.title, style = MaterialTheme.typography.bodyLarge)
-                            Text(stringResource(formatOf(target)), style = MaterialTheme.typography.bodySmall)
+                ExportTarget.entries.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { t ->
+                            val shape = RoundedCornerShape(12.dp)
+                            Row(
+                                modifier = Modifier.weight(1f).liquidGlass(shape, selected = target == t).clip(shape)
+                                    .clickable { target = t }.padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Image(
+                                    painterResource(t.icon),
+                                    contentDescription = t.title,
+                                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    OneLine(t.title, style = MaterialTheme.typography.bodyLarge)
+                                    OneLine(stringResource(formatOf(t)), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
+                        if (pair.size == 1) Box(Modifier.weight(1f))
                     }
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            TextButton(onClick = { if (target.takesImages) askImages = true else onPick(target, false) }) {
+                Text(stringResource(R.string.controls_export_continue))
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
@@ -86,8 +113,30 @@ fun LayoutInfoDialog(entry: ControlLayouts.Entry, onDismiss: () -> Unit, onSave:
     var author by remember { mutableStateOf(entry.info.author) }
     var description by remember { mutableStateOf(entry.info.description) }
     val editable = entry.removable
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    val changed = editable && (name != entry.name || version != entry.info.version || author != entry.info.author || description != entry.info.description)
+    var askLeave by remember { mutableStateOf(false) }
+    val leave = { if (changed) askLeave = true else onDismiss() }
+    if (askLeave) {
+        PojarushAlert(
+            onDismissRequest = { askLeave = false },
+            title = { Text(stringResource(R.string.editor_unsaved_title)) },
+            text = { Text(stringResource(R.string.details_unsaved_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    askLeave = false
+                    onSave(name.trim(), entry.info.copy(version = version.trim(), author = author.trim(), description = description.trim()))
+                }, enabled = name.isNotBlank()) { Text(stringResource(R.string.editor_save_exit)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { askLeave = false }) { Text(stringResource(R.string.cancel)) }
+                    TextButton(onClick = { askLeave = false; onDismiss() }) { Text(stringResource(R.string.editor_discard), color = MaterialTheme.colorScheme.error) }
+                }
+            },
+        )
+    }
+    com.wanderstest3.pojarush.ui.PojarushAlert(
+        onDismissRequest = leave,
         title = { Text(stringResource(R.string.controls_details)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -119,7 +168,7 @@ fun LayoutInfoDialog(entry: ControlLayouts.Entry, onDismiss: () -> Unit, onSave:
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(if (editable) R.string.cancel else R.string.ok)) }
+            TextButton(onClick = leave) { Text(stringResource(if (editable) R.string.cancel else R.string.ok)) }
         },
     )
 }

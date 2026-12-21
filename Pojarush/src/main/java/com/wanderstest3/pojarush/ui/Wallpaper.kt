@@ -264,7 +264,7 @@ fun InterfaceSettings(settings: ControlSettings) {
             Text(stringResource(R.string.language), modifier = Modifier.weight(1f))
             Box {
                 OutlinedButton(onClick = { languageMenu = true }) {
-                    Text(com.wanderstest3.pojarush.Locales.all.firstOrNull { it.first == language }?.second ?: stringResource(R.string.language_system))
+                    OneLine(com.wanderstest3.pojarush.Locales.all.firstOrNull { it.first == language }?.second ?: stringResource(R.string.language_system))
                 }
                 androidx.compose.material3.DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
                     androidx.compose.material3.DropdownMenuItem(
@@ -290,6 +290,53 @@ fun InterfaceSettings(settings: ControlSettings) {
                 }
             }
         }
+        var fontMenu by remember { mutableStateOf(false) }
+        val fontName = when {
+            mode == "custom" && custom.isNotEmpty() -> File(custom).nameWithoutExtension
+            mode == "system" -> stringResource(R.string.system_font)
+            else -> stringResource(R.string.minecraft_font)
+        }
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(stringResource(R.string.font_title), modifier = Modifier.weight(1f))
+            Box {
+                OutlinedButton(onClick = { fontMenu = true }) { OneLine(fontName) }
+                androidx.compose.material3.DropdownMenu(expanded = fontMenu, onDismissRequest = { fontMenu = false }) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(R.string.minecraft_font)) },
+                        onClick = { fontMenu = false; choose("minecraft", "") }
+                    )
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(R.string.system_font)) },
+                        onClick = { fontMenu = false; choose("system", "") }
+                    )
+                    fonts.forEach { f ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(f.nameWithoutExtension) },
+                            onClick = { fontMenu = false; choose("custom", f.absolutePath) },
+                            trailingIcon = {
+                                IconAction(R.drawable.ic_px_trash, stringResource(R.string.controls_delete), size = 26.dp) {
+                                    if (custom == f.absolutePath) choose("minecraft", "")
+                                    f.delete()
+                                    fontVersion++
+                                    fontMenu = false
+                                }
+                            },
+                        )
+                    }
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("+  " + stringResource(R.string.custom_font_choose)) },
+                        onClick = {
+                            fontMenu = false
+                            picker.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream"))
+                        }
+                    )
+                }
+            }
+        }
         SettingSlider(stringResource(R.string.menu_background), settings.menuBackground, 0f..1.00f, 0.05f, { "${Math.round(it * 100)}%" }, default = 0.50f) {
             settings.menuBackground = it
             UiPrefs.menuBackground = it
@@ -298,31 +345,9 @@ fun InterfaceSettings(settings: ControlSettings) {
             settings.fontScale = it
             UiPrefs.fontScale = it
         }
-        FontChoice(stringResource(R.string.minecraft_font), mode == "minecraft" && custom.isEmpty()) { choose("minecraft", "") }
-        FontChoice(stringResource(R.string.system_font), mode == "system" && custom.isEmpty()) { choose("system", "") }
-        fonts.forEach { f ->
-            FontChoice(f.name, custom == f.absolutePath, onDelete = {
-                if (custom == f.absolutePath) choose("minecraft", "")
-                f.delete()
-                fontVersion++
-            }) { choose("custom", f.absolutePath) }
-        }
-        Button(onClick = { picker.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream")) }) {
-            Text(stringResource(R.string.custom_font_choose))
-        }
         Hint(stringResource(R.string.custom_font_desc))
-    }
-}
-
-@Composable
-private fun FontChoice(label: String, selected: Boolean, onDelete: (() -> Unit)? = null, onPick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onPick),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-    ) {
-        androidx.compose.material3.RadioButton(selected = selected, onClick = onPick)
-        Text(label, modifier = Modifier.weight(1f), maxLines = 1)
-        if (onDelete != null) androidx.compose.material3.TextButton(onClick = onDelete) { Text("\u2715") }
+        AccentOption(settings)
+        WallpaperOption(settings)
     }
 }
 
@@ -411,7 +436,7 @@ private fun LicensesCard() {
         }) { Text(stringResource(R.string.third_party_licenses)) }
     }
     text?.let { t ->
-        androidx.compose.material3.AlertDialog(
+        com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = { text = null },
             confirmButton = { androidx.compose.material3.TextButton(onClick = { text = null }) { Text("OK") } },
             title = { Text(stringResource(R.string.third_party_licenses)) },
@@ -431,7 +456,7 @@ fun formatBytes(bytes: Long): String = when {
 }
 
 @Composable
-fun WallpaperSettings(settings: ControlSettings) {
+fun WallpaperOption(settings: ControlSettings) {
     val context = LocalContext.current
     var path by remember { mutableStateOf(settings.wallpaper) }
     var galleryVersion by remember { mutableIntStateOf(0) }
@@ -447,9 +472,7 @@ fun WallpaperSettings(settings: ControlSettings) {
             }
             .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
     }
-    PojarushCard {
-        CardTitle(stringResource(R.string.wallpaper_title))
-        Hint(if (path.isEmpty()) stringResource(R.string.wallpaper_none) else stringResource(R.string.mouse_cursor_current, File(path).name))
+    ExpandableOption(stringResource(R.string.wallpaper_title), if (path.isEmpty()) stringResource(R.string.wallpaper_none_short) else File(path).nameWithoutExtension) {
         val wallpaperFiles = remember(galleryVersion) { ControlLayouts.history(ControlLayouts.wallpaperDir()) }
         if (wallpaperFiles.isNotEmpty()) {
             HistoryGallery(

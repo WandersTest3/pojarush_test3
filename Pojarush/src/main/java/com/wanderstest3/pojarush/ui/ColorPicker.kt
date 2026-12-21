@@ -118,7 +118,33 @@ fun ColorPanel(initial: Color, widthFraction: Float = PANEL_WIDTH, squareHeight:
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
             modifier = Modifier.width(118.dp),
         )
-        Text("R ${(current.red * 255).toInt()}  G ${(current.green * 255).toInt()}  B ${(current.blue * 255).toInt()}")
+    }
+    // Red, green and blue, each on a slider showing the colour it would give.
+    listOf(0, 1, 2).forEach { channel ->
+        val level = when (channel) { 0 -> current.red; 1 -> current.green; else -> current.blue }
+        fun with(v: Float) = when (channel) {
+            0 -> Color(v, current.green, current.blue)
+            1 -> Color(current.red, v, current.blue)
+            else -> Color(current.red, current.green, v)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(listOf("R", "G", "B")[channel], modifier = Modifier.width(14.dp), style = MaterialTheme.typography.bodyMedium, color = AccentText)
+            Canvas(
+                modifier = Modifier.fillMaxWidth(widthFraction).height(22.dp).clip(RoundedCornerShape(11.dp))
+                    .pointerInput(channel) {
+                        detectTapGestures { set(with((it.x / size.width).coerceIn(0f, 1f))) }
+                    }
+                    .pointerInput(channel) {
+                        detectDragGestures { change, _ -> set(with((change.position.x / size.width).coerceIn(0f, 1f))) }
+                    }
+            ) {
+                drawRect(Brush.horizontalGradient(listOf(with(0f), with(1f))))
+                val x = level * size.width
+                drawCircle(Color.Black, size.height / 2.2f, Offset(x, size.height / 2), style = Stroke(3.dp.toPx()))
+                drawCircle(Color.White, size.height / 2.6f, Offset(x, size.height / 2), style = Stroke(2.dp.toPx()))
+            }
+            Text("${(level * 255).toInt()}", style = MaterialTheme.typography.bodySmall, color = AccentText, modifier = Modifier.width(30.dp))
+        }
     }
     val context = LocalContext.current
     val store = remember { ControlSettings(context) }
@@ -133,7 +159,16 @@ fun ColorPanel(initial: Color, widthFraction: Float = PANEL_WIDTH, squareHeight:
                         store.savedColors = saved
                     },
                     contentAlignment = Alignment.Center,
-                ) { Text("+", color = Color.White.copy(alpha = 0.8f)) }
+                ) {
+                    Canvas(Modifier.size(12.dp)) {
+                        val w = 2.dp.toPx()
+                        val c = center
+                        val half = size.minDimension / 2f
+                        val ink = Color.White.copy(alpha = 0.85f)
+                        drawLine(ink, Offset(c.x - half, c.y), Offset(c.x + half, c.y), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                        drawLine(ink, Offset(c.x, c.y - half), Offset(c.x, c.y + half), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
+                }
             } else {
                 Box(
                     shape.background(Color(c)).border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
@@ -156,10 +191,9 @@ fun ColorPanel(initial: Color, widthFraction: Float = PANEL_WIDTH, squareHeight:
 private const val PANEL_WIDTH = 0.6f
 
 @Composable
-fun AccentSettings(settings: ControlSettings) {
+fun AccentOption(settings: ControlSettings) {
     var version by remember { mutableFloatStateOf(0f) }
-    PojarushCard {
-        CardTitle(stringResource(R.string.accent_title))
+    ExpandableOption(stringResource(R.string.accent_title), "#" + hex(UiPrefs.accent)) {
         Hint(stringResource(R.string.accent_desc))
         androidx.compose.runtime.key(version) {
             ColorPanel(UiPrefs.accent) { c ->

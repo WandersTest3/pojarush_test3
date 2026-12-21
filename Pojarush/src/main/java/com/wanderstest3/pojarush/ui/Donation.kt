@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -51,7 +50,7 @@ import com.wanderstest3.pojarush.horizon.HorizonManager
 import kotlinx.coroutines.delay
 
 object Donation {
-    const val PIX_URL = "https://pixgg.com/Wanders_Test3"
+    const val PIX_KEY = "uandersonmoney@gmail.com"
     const val PAYPAL_EMAIL = "leozingameplay2139@gmail.com"
 
     private const val PREFS = "pojarush_donation"
@@ -77,18 +76,18 @@ object Donation {
     fun buttonVisible(context: Context): Boolean = prefs(context).getBoolean(BUTTON, false)
     fun showButton(context: Context) = prefs(context).edit().putBoolean(BUTTON, true).apply()
 
-    fun openPix(context: Context) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PIX_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
+    fun copyEmail(context: Context) = copy(context, "PayPal", PAYPAL_EMAIL)
 
-    fun copyEmail(context: Context) {
+    fun copyPix(context: Context) = copy(context, "Pix", PIX_KEY)
+
+    private fun copy(context: Context, label: String, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText("PayPal", PAYPAL_EMAIL))
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         Toast.makeText(context, R.string.donation_copied, Toast.LENGTH_SHORT).show()
     }
 }
 
-private enum class DonationStep { Prompt, Methods, PayPal }
+private enum class DonationStep { Prompt, Methods, PayPal, Pix }
 
 val WideDialog = Modifier.fillMaxWidth(0.82f).widthIn(max = 760.dp)
 
@@ -143,7 +142,7 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         InfoChip(infoLabel, visible = false) {}
-        Box(Modifier.size(36.dp)) {
+        Box(Modifier.size(29.dp)) {
             if (buttonVisible && step == null) {
                 val hop = remember { androidx.compose.animation.core.Animatable(0f) }
                 LaunchedEffect(Unit) {
@@ -156,16 +155,21 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
                 Box(
                     modifier = Modifier
                         .graphicsLayer { translationY = hop.value * density }
-                        .size(36.dp)
-                        .liquidGlass(RoundedCornerShape(12.dp))
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(29.dp)
+                        .liquidGlass(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable {
                             automatic = false
                             step = DonationStep.Prompt
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("$", color = if (hop.isRunning || hop.value != 0f) Color(0xFFFFC83D) else Color(0xFF58D68D), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    androidx.compose.material3.Icon(
+                        androidx.compose.ui.res.painterResource(R.drawable.ic_px_dollar),
+                        contentDescription = null,
+                        tint = if (hop.isRunning || hop.value != 0f) Color(0xFFFFC83D) else Color(0xFF58D68D),
+                        modifier = Modifier.size(17.dp),
+                    )
                 }
             }
         }
@@ -181,7 +185,7 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
     }
 
     when (current) {
-        DonationStep.Prompt -> AlertDialog(
+        DonationStep.Prompt -> com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = { decline() },
             modifier = WideDialog,
             properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false),
@@ -209,7 +213,7 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
             },
             confirmButton = {},
         )
-        DonationStep.Methods -> AlertDialog(
+        DonationStep.Methods -> com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = { step = null },
             modifier = WideDialog,
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -217,10 +221,7 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
             text = {
                 Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(modifier = Modifier.weight(1f), onClick = {
-                            Donation.openPix(context)
-                            step = null
-                        }) {
+                        Button(modifier = Modifier.weight(1f), onClick = { step = DonationStep.Pix }) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(stringResource(R.string.donation_pix), fontWeight = FontWeight.Bold)
                                 Text(stringResource(R.string.donation_pix_desc), style = MaterialTheme.typography.bodySmall)
@@ -240,7 +241,33 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
             confirmButton = {},
             dismissButton = { TextButton(onClick = { step = null }) { Text(stringResource(R.string.donation_close)) } },
         )
-        DonationStep.PayPal -> AlertDialog(
+        DonationStep.Pix -> com.wanderstest3.pojarush.ui.PojarushAlert(
+            onDismissRequest = { step = null },
+            modifier = WideDialog,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            title = { Text(stringResource(R.string.donation_pix)) },
+            text = {
+                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.donation_pix_hint))
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .clickable { Donation.copyPix(context) }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(Donation.PIX_KEY, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    }
+                    Button(modifier = Modifier.fillMaxWidth(), onClick = { Donation.copyPix(context) }) { Text(stringResource(R.string.donation_copy_pix)) }
+                    Text(stringResource(R.string.donation_id_hint), style = MaterialTheme.typography.bodySmall)
+                    LauncherIdRow()
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { step = DonationStep.Methods }) { Text(stringResource(R.string.donation_back)) } },
+        )
+        DonationStep.PayPal -> com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = { step = null },
             modifier = WideDialog,
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -272,11 +299,13 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
 @Composable
 private fun InfoChip(label: String, visible: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = if (visible) Modifier.liquidGlass(shape).clip(shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp)
-        else Modifier.graphicsLayer { alpha = 0f }.padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
+    Row(
+        modifier = if (visible) Modifier.liquidGlass(shape).clip(shape).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp)
+        else Modifier.graphicsLayer { alpha = 0f }.padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text("ⓘ $label", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_px_info), contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
     }
 }

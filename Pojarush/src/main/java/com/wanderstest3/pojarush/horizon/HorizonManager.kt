@@ -48,10 +48,13 @@ object HorizonManager {
     private var job: Job? = null
     @Volatile private var process: Process? = null
     private val http get() = Http.client
+    /** No limit on a whole download (a big file on a slow connection takes long): only a
+     * connection that stops sending for a minute is dropped, and the next try resumes. */
     private val downloadClient: okhttp3.OkHttpClient by lazy {
         Http.client.newBuilder()
-            .callTimeout(10, java.util.concurrent.TimeUnit.MINUTES)
-            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }
@@ -69,15 +72,49 @@ object HorizonManager {
     val gameDir: File get() = File(publicRoot, "game")
     val homeDir: File get() = File(privateRoot, "home")
     val cacheRoot: File get() = File(privateRoot, "cache")
-    val modsDir: File get() = File(gameDir, "horizon-mods")
+    val modsDir: File get() = File(gameDir, "mods")
+    /** The mods' own data and settings (Zoom, Shaders, FPS, Voice Chat...): in the launcher's
+     * private storage, like the mods built into it, not in the game folder. */
+    val modDataDir: File get() = File(privateRoot, "mod-data")
     val nativeModsDir: File get() = File(gameDir, "horizon-native-mods")
     val resourcePacksDir: File get() = File(gameDir, "resourcepacks")
     val shaderPacksDir: File get() = File(gameDir, "shaderpacks")
     val modsFile: File get() = File(gameDir, "horizon-mods.txt")
 
     fun ensureFolders() {
-        listOf(gameDir, modsDir, nativeModsDir, resourcePacksDir, shaderPacksDir, File(gameDir, "saves"), File(gameDir, "screenshots"), logsDir)
+        moveOldModFolders()
+        listOf(gameDir, modsDir, nativeModsDir, resourcePacksDir, shaderPacksDir, File(gameDir, "saves"), File(gameDir, "screenshots"), logsDir, modDataDir)
             .forEach { runCatching { it.mkdirs() } }
+    }
+
+    /** `horizon-mods` became `mods`, and the mods' data left the game folder: what an older
+     * Pojarush kept there moves, without writing over anything already in the new place. */
+    private fun moveOldModFolders() {
+        runCatching {
+            val old = File(gameDir, "horizon-mods")
+            if (old.isDirectory) {
+                if (!modsDir.exists()) old.renameTo(modsDir)
+                else {
+                    mergeInto(old, modsDir)
+                    old.deleteRecursively()
+                }
+            }
+            listOf(File(modsDir, ".horizon-mod-data"), File(old, ".horizon-mod-data")).filter { it.isDirectory }.forEach { data ->
+                modDataDir.mkdirs()
+                mergeInto(data, modDataDir)
+                data.deleteRecursively()
+            }
+        }
+    }
+
+    private fun mergeInto(from: File, to: File) {
+        from.listFiles().orEmpty().forEach { f ->
+            val target = File(to, f.name)
+            when {
+                f.isDirectory -> { target.mkdirs(); mergeInto(f, target) }
+                !target.exists() -> if (!f.renameTo(target)) runCatching { f.copyTo(target) }
+            }
+        }
     }
     val resources: File get() = File(prepareRoot, ".local/horizon-client/$VERSION")
     val logsDir: File get() = File(gameDir, "logs")
@@ -158,8 +195,50 @@ object HorizonManager {
 
     @Volatile private var javaHeapMb = 0
 
+    /** On a 32-bit phone or one with little memory, the Java exporters run with the serial
+     * collector and the quick compiler only: less memory and less time spent compiling, which
+     * is most of a short run there. */
+    private fun weakDeviceJava(): String {
+        val total = runCatching {
+            val info = android.app.ActivityManager.MemoryInfo()
+            (appContext?.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.getMemoryInfo(info)
+            info.totalMem
+        }.getOrDefault(0L)
+        val small = total in 1 until 4L * 1024 * 1024 * 1024
+        return when {
+            !android.os.Process.is64Bit() -> " -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+            small -> " -XX:+UseSerialGC"
+            else -> ""
+        }
+    }
+
+    @Volatile private var appContext: Context? = null
+
+    /** Whether the last Prepare took the sounds, for trying it again the same way. */
+    fun lastSounds(context: Context): Boolean =
+        context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).getBoolean("sounds", true)
+
+    /** The reason of a crash the player has not answered yet ("" without one), or null when
+     * the game last closed normally or the crash was already answered. */
+    fun unseenCrash(context: Context): String? = runCatching {
+        val exit = File(homeDir, "exit-code")
+        if (!exit.isFile) return@runCatching null
+        val code = exit.readText().trim()
+        if (code.isEmpty() || code == "0") return@runCatching null
+        val seen = context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).getLong("crash_seen", 0L)
+        if (exit.lastModified() == seen) return@runCatching null
+        lastCrashReason().orEmpty()
+    }.getOrNull()
+
+    fun markCrashSeen(context: Context) {
+        val stamp = File(homeDir, "exit-code").lastModified()
+        context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).edit().putLong("crash_seen", stamp).apply()
+    }
+
     fun prepare(context: Context, withSounds: Boolean) {
         if (isBusy()) return
+        appContext = context.applicationContext
+        context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).edit().putBoolean("sounds", withSounds).apply()
         val chosen = com.wanderstest3.pojarush.controls.ControlSettings(context).javaHeapMb
         javaHeapMb = if (android.os.Process.is64Bit()) chosen else (if (chosen > 0) chosen else 1024).coerceAtMost(1024)
         _log.value = emptyList()
@@ -521,7 +600,9 @@ object HorizonManager {
 
     private data class Fetch(val url: String, val file: File, val sha1: String, val size: Long)
 
-    private suspend fun fetchAll(jobs: List<Fetch>, what: String) = coroutineScope {
+    private suspend fun fetchAll(all: List<Fetch>, what: String) = coroutineScope {
+        // Two entries for one file (assets with the same hash) would write the same partial file.
+        val jobs = all.distinctBy { it.file.absolutePath }
         val total = jobs.sumOf { it.size }.coerceAtLeast(1)
         val done = AtomicLong()
         val gate = Semaphore(8)
@@ -541,27 +622,42 @@ object HorizonManager {
         appendLog("Downloaded $what: ${jobs.size} files")
     }
 
+    /** Downloads [url] to [target], checked against [sha1]. A dropped connection resumes where
+     * it stopped (HTTP Range), on a later try or a later Prepare, so a slow or unstable
+     * connection gets there in the end instead of starting over. */
     private fun download(url: String, target: File, sha1: String) {
         target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, "${target.name}.${java.util.UUID.randomUUID()}.part")
+        val temp = File(target.parentFile, "${target.name}.part")
         var last: Exception? = null
-        repeat(5) { attempt ->
-            if (attempt > 0) Thread.sleep(1000L * attempt * attempt)
+        repeat(8) { attempt ->
+            if (attempt > 0) Thread.sleep((1500L * attempt * attempt).coerceAtMost(20_000L))
             try {
-                downloadClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    if (!response.isSuccessful) throw IOException("HTTP ${response.code} for $url")
-                    response.body.byteStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+                val have = if (temp.isFile) temp.length() else 0L
+                val request = Request.Builder().url(url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+                downloadClient.newCall(request).execute().use { response ->
+                    val append = have > 0 && response.code == 206
+                    if (!response.isSuccessful) {
+                        if (response.code == 416) temp.delete()
+                        throw IOException("HTTP ${response.code} for $url")
+                    }
+                    response.body.byteStream().use { input ->
+                        java.io.FileOutputStream(temp, append).use { input.copyTo(it, 1 shl 16) }
+                    }
                 }
                 val got = sha1(temp)
-                if (got != sha1) throw IOException("Checksum mismatch for $url ($got)")
+                if (got != sha1) {
+                    temp.delete()
+                    throw IOException("Checksum mismatch for $url ($got)")
+                }
                 if (!temp.renameTo(target)) {
                     temp.copyTo(target, overwrite = true)
                     temp.delete()
                 }
                 return
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 last = e
-                temp.delete()
             }
         }
         throw last ?: IOException("Download failed: $url")
@@ -595,7 +691,7 @@ object HorizonManager {
                     put("HOME", privateRoot.absolutePath)
                     put("TMPDIR", tmp.absolutePath)
                     val heap = javaHeapMb.takeIf { it > 0 }
-                    put("_JAVA_OPTIONS", "-Djava.io.tmpdir=${tmp.absolutePath} -Djava.awt.headless=true" + (heap?.let { " -Xmx${it}M" } ?: ""))
+                    put("_JAVA_OPTIONS", "-Djava.io.tmpdir=${tmp.absolutePath} -Djava.awt.headless=true" + (heap?.let { " -Xmx${it}M" } ?: "") + weakDeviceJava())
                     heap?.let { put("HORIZON_PREPARE_HEAP", "${it}M") }
                     remove("LD_LIBRARY_PATH")
                 }
@@ -694,7 +790,7 @@ object HorizonManager {
                 if (exiting) return@Thread
                 if (isGameRunning(app)) stopRunningGame(app)
                 lastPrewarm = 0L
-                restartHandler.post { prewarm(app, profile, force = true) }
+                prewarm(app, profile, force = true)
             }.start()
         }
         restartTask = task
@@ -705,7 +801,15 @@ object HorizonManager {
         File(homeDir, "exit-code").takeIf { it.isFile }?.readText()?.trim()?.let { it.isNotEmpty() && it != "0" } ?: false
     }.getOrDefault(false)
 
+    @Volatile private var lastPlay = 0L
+
     fun play(context: Context, profile: Profile?) {
+        // Taps close together (or a tap while the game comes forward) start it once.
+        val now = android.os.SystemClock.uptimeMillis()
+        synchronized(this) {
+            if (now - lastPlay < 3000) return
+            lastPlay = now
+        }
         val intent = launchIntent(context, profile)
         val warm = isGameRunning(context) && runCatching { prewarmKeyFile.readText() == keyOf(intent) }.getOrDefault(false)
         if (warm) {
@@ -738,6 +842,13 @@ object HorizonManager {
     private val publicBuiltinModsDir: File get() = File(modsDir, ".builtin")
 
     fun installBundledMods(context: Context) {
+        // The bundled mods change only with the app: once installed for this build, a start
+        // doesn't read them all again (it made Play stall for seconds on slow phones).
+        val prefs = context.getSharedPreferences("bundled_mods", Context.MODE_PRIVATE)
+        val build = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        val stamp = "${BuildConfig.VERSION_CODE}:$build"
+        val installed = builtinModsDir.listFiles { f -> f.isFile && f.name.endsWith(".hmod") }.orEmpty().size
+        if (prefs.getString("installed_build", "") == stamp && installed > 0) return
         runCatching {
             val names = context.assets.list("pojarush-mods").orEmpty().filter { it.endsWith(".hmod") }
             val bundled = names.associateWith { name -> context.assets.open("pojarush-mods/$name").use { it.readBytes() } }
@@ -754,6 +865,7 @@ object HorizonManager {
                 val same = target.isFile && target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)
                 if (!same) runCatching { target.writeBytes(bytes) }
             }
+            prefs.edit().putString("installed_build", stamp).apply()
         }
     }
 
@@ -842,6 +954,7 @@ object HorizonManager {
             .putExtra(HorizonActivity.EXTRA_CACHE, cacheRoot.apply { mkdirs() }.absolutePath)
             .putExtra(HorizonActivity.EXTRA_GRAPHICS_API, graphicsApi(context))
             .putExtra(HorizonActivity.EXTRA_SKIN_MODEL, com.wanderstest3.pojarush.controls.ControlSettings(context).skinModel)
+            .putExtra(HorizonActivity.EXTRA_SKIN_PATH, profile?.takeIf { !it.microsoft }?.let { com.wanderstest3.pojarush.Skins.localFile(it).absolutePath }.orEmpty())
             .putExtra(HorizonActivity.EXTRA_DATE, com.wanderstest3.pojarush.controls.ControlSettings(context).gameDate)
     }
 

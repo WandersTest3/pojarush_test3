@@ -354,7 +354,7 @@ class ControlsView(
         class Handle(val startX: Float, val startY: Float, val offX: Float, val offY: Float) : Role() {
             var moved = false
         }
-        class Drag(val target: Selection, val offX: Float, val offY: Float, val startX: Float, val startY: Float, val below: Selection?) : Role() {
+        class Drag(val target: Selection, val offX: Float, val offY: Float, val startX: Float, val startY: Float, val below: Selection?, val deselect: Boolean = false) : Role() {
             var moved = false
         }
         class Hotbar(val slot: Int) : Role() {
@@ -1073,12 +1073,6 @@ class ControlsView(
             val hits = selectionsAt(x, y)
             val current = selection
             val onCurrent = current != null && current in hits
-            if (onCurrent && time - lastSelectTapTime < 300) {
-                lastSelectTapTime = 0L
-                select(null)
-                roles[id] = Role.Ignore
-                return true
-            }
             val target = when {
                 onCurrent -> current
                 hits.isNotEmpty() -> hits[0]
@@ -1100,7 +1094,9 @@ class ControlsView(
                 is Selection.Button -> x - buttonRects[target.index].left to y - buttonRects[target.index].top
                 is Selection.Stick -> x - (stickCenters[target.index][0] - stickCenters[target.index][2]) to y - (stickCenters[target.index][1] - stickCenters[target.index][2])
             }
-            roles[id] = Role.Drag(target, ox, oy, x, y, below)
+            // One tap (without moving) on the selected control, or on empty space, unselects it.
+            val deselect = target == current && (hits.isEmpty() || (onCurrent && below == null))
+            roles[id] = Role.Drag(target, ox, oy, x, y, below, deselect)
             return true
         }
         val b = buttonAt(x, y)
@@ -1353,6 +1349,9 @@ class ControlsView(
                 if (!cancel && !role.moved && role.below != null && selection == role.target) {
                     lastSelectTapTime = 0L
                     select(role.below)
+                } else if (!cancel && !role.moved && role.deselect && selection == role.target) {
+                    lastSelectTapTime = 0L
+                    select(null)
                 }
                 invalidate()
             }
@@ -1458,6 +1457,7 @@ class ControlsView(
         val baseOpacity = if (editMode) settings.opacity.coerceAtLeast(0.60f) else settings.opacity
         if ((settings.controlsHidden || physicalInput) && !editMode) {
             drawMenuHandle(canvas, hidden = settings.controlsHidden)
+            if (settings.controlsHidden) drawHideButtonsPulse(canvas)
             if (!captured && (virtualMouse || physicalMouse)) drawCursor(canvas)
             return
         }
@@ -1556,6 +1556,35 @@ class ControlsView(
     }
 
     private val menuPath = Path()
+
+    /** With the controls hidden, the buttons that show them again fade in to at most half
+     * opacity every 10 seconds, stay so for 2 seconds and fade out: where they are is never lost. */
+    private fun drawHideButtonsPulse(canvas: Canvas) {
+        val hide = layout.buttons.indices.filter { i ->
+            val b = layout.buttons[i]
+            shown(b.layer, b.visibility) && Action.HideControls in (b.press + b.tap + b.toggle)
+        }
+        if (hide.isEmpty()) return
+        val period = 10_000L
+        val fade = 1_000L
+        val hold = 2_000L
+        val t = android.os.SystemClock.uptimeMillis() % period
+        val level = when {
+            t < fade -> t.toFloat() / fade
+            t < fade + hold -> 1f
+            t < 2 * fade + hold -> 1f - (t - fade - hold).toFloat() / fade
+            else -> 0f
+        }
+        if (level > 0f) {
+            hide.forEach { i ->
+                val st = layout.buttons[i].style ?: defaultStyle
+                val strength = 0.5f * level / st.opacity.coerceAtLeast(0.05f)
+                drawButton(canvas, layout.buttons[i], buttonRects[i], false, strength)
+            }
+        }
+        if (level > 0f || t >= period - 50L) postInvalidateOnAnimation()
+        else postInvalidateDelayed(period - t)
+    }
 
     private fun drawButton(canvas: Canvas, b: ControlButton, r: RectF, active: Boolean, baseOpacity: Float) {
         val st = b.style ?: defaultStyle

@@ -203,6 +203,57 @@ object HudImages {
         return images.size
     }
 
+    /** A layout with its icons, as one .zip: the layout at the top, each icon under images/ in
+     * its folder (an icon from elsewhere directly under images/). */
+    fun exportWithLayout(out: java.io.OutputStream, layoutName: String, layout: String, images: List<File>) {
+        val root = dir().canonicalFile
+        val names = HashSet<String>()
+        java.util.zip.ZipOutputStream(out.buffered()).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry(layoutName))
+            zip.write(layout.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            images.forEach { f ->
+                val c = f.canonicalFile
+                var path = "images/" + if (c.path.startsWith(root.path + File.separator)) c.relativeTo(root).invariantSeparatorsPath else c.name
+                var n = 2
+                while (!names.add(path)) path = path.substringBeforeLast('.') + "_" + n++ + "." + path.substringAfterLast('.')
+                zip.putNextEntry(java.util.zip.ZipEntry(path))
+                c.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+    }
+
+    /** A layout .zip's icons into the HUD images folder (keeping their folders under images/),
+     * and its layout's text; null without a .json in it. */
+    fun importLayoutZip(bytes: ByteArray): String? {
+        var json: String? = null
+        val images = ArrayList<Pair<String, ByteArray>>()
+        ZipInputStream(bytes.inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val path = entry.name.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
+                val base = path.lastOrNull() ?: continue
+                if (entry.isDirectory || path.any { it.startsWith(".") || it == "__MACOSX" }) continue
+                val ext = base.substringAfterLast('.', "").lowercase()
+                when {
+                    ext == "json" && json == null -> json = String(zip.readBytes(), Charsets.UTF_8)
+                    ext in IMAGE -> images += path.dropWhile { it.equals("images", true) }.joinToString("/").ifEmpty { base } to zip.readBytes()
+                }
+            }
+        }
+        val target = dir()
+        images.forEach { (path, data) ->
+            val out = File(target, path)
+            if (!out.isFile) {
+                out.parentFile?.mkdirs()
+                out.writeBytes(data)
+            }
+        }
+        if (images.isNotEmpty()) synchronized(this) { indexedAt = 0L }
+        return json
+    }
+
     fun import(context: Context, uri: Uri): Int {
         val resolver = context.contentResolver
         val type = resolver.getType(uri).orEmpty()

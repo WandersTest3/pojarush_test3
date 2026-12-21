@@ -48,10 +48,11 @@ import time
 import urllib.parse
 
 try:
-    from . import lab, oracle_harness as oh, test_rust_parity as base
+    from . import fast_bins, lab, oracle_harness as oh, test_rust_parity as base
     from .test_dedicated_server_parity import Server, free_port
     from .integration_env import run_game
 except ImportError:
+    import fast_bins
     import lab
     import oracle_harness as oh
     import test_rust_parity as base
@@ -121,8 +122,9 @@ class Services:
                         return self.reply(200, {'id': PLAYER_UUID, 'name': query['username'], 'properties': []})
                     return self.reply(204)
                 # A bare `GET /` is a local tool probing every new port (T3 Code does, on the Mac mini), not
-                # the game: none of the services has a root.
-                if url.path != '/':
+                # the game: none of the services has a root. `/publickeys` (getPublicKeys) is both servers
+                # fetching the services' keys in the background, at any moment of a scenario: no login step.
+                if url.path not in ('/', '/publickeys'):
                     with services.lock:
                         services.log.append(('unknown', url.path))
                 self.reply(404, {'error': 'NotFound', 'path': url.path})
@@ -307,7 +309,7 @@ def run_side(label, command, binary, build, services, discovery):
         server.wait_for(r'Failed to verify username', timeout=30)
         check('forgotten join: client message', got['error'], 'disconnected: Failed to verify username!')
         check('forgotten join: server verified and refused',
-              [(e[0], e[3]) for e in services.take_log()], [('join', True), ('verify', False)])
+              [(e[0], e[-1]) for e in services.take_log()], [('join', True), ('verify', False)])
 
         # 4. No account: refused by the client before anything is sent to the services.
         got = login('no-account', None)
@@ -322,7 +324,7 @@ def run_side(label, command, binary, build, services, discovery):
         got = login('not-whitelisted', GOOD)
         server.wait_for(r'Disconnecting Tester', timeout=30)
         check('not whitelisted: client message', got['error'], 'disconnected: You are not white-listed on this server!')
-        check('not whitelisted: verified first', [(e[0], e[3]) for e in services.take_log()],
+        check('not whitelisted: verified first', [(e[0], e[-1]) for e in services.take_log()],
               [('join', True), ('verify', True)])
 
         # 6. Whitelisted by name: the server knows the player from their first join (its name cache), so it
@@ -354,7 +356,7 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     report = build / 'report.json'
     report.unlink(missing_ok=True)
-    oh.run_logged(['cargo', 'build', '--profile', 'fast', '-p', 'horizon-client', '--bin', 'horizon-client'], build,
+    oh.run_logged(fast_bins.command('horizon-client'), build,
                   'compile-rust')
     metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--no-deps', '--format-version', '1'],
                                                   cwd=lab.ROOT, text=True))
@@ -365,7 +367,7 @@ def main():
     discovery = services.url + '/minecraft/client'
     vanilla = ['java', '-Xmx2g', '-Duser.timezone=UTC', f'-Dminecraft.api.discovery.host={discovery}',
                '-cp', dependencies, 'net.minecraft.server.Main', 'nogui']
-    horizon = [binary, '--resources', lab.LOCAL / 'horizon-client/26.3', '--dedicated', '--nogui']
+    horizon = [binary, '--resources', lab.RESOURCES, '--dedicated', '--nogui']
     checks, transcripts = [], {}
     try:
         for label, command in [('vanilla', vanilla), ('horizon', horizon)]:

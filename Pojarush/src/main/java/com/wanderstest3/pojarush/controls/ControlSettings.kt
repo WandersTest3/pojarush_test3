@@ -63,7 +63,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("menu_y", 0.00f)
         set(v) = prefs.edit().putFloat("menu_y", v).apply()
     var cursorImage: String
-        get() = prefs.getString("cursor_image", "").orEmpty()
+        get() = com.wanderstest3.pojarush.Media.relocated(prefs.getString("cursor_image", "").orEmpty(), "cursor_image")
         set(v) = prefs.edit().putString("cursor_image", v).apply()
     var javaHeapMb: Int
         get() = prefs.getInt("java_heap_mb", 0)
@@ -114,7 +114,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getInt("menu_color", 0xFF8F09E6.toInt())
         set(v) = prefs.edit().putInt("menu_color", v).apply()
     var menuIcon: String
-        get() = prefs.getString("menu_icon", "").orEmpty()
+        get() = com.wanderstest3.pojarush.Media.relocated(prefs.getString("menu_icon", "").orEmpty(), "menu-button")
         set(v) = prefs.edit().putString("menu_icon", v).apply()
     var menuBlur: Float
         get() = prefs.getFloat("menu_blur", 8f).coerceIn(0f, 10f)
@@ -172,7 +172,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getBoolean("mirror_size", false)
         set(v) = prefs.edit().putBoolean("mirror_size", v).apply()
     var wallpaper: String
-        get() = prefs.getString("wallpaper", "").orEmpty()
+        get() = com.wanderstest3.pojarush.Media.relocated(prefs.getString("wallpaper", "").orEmpty(), "wallpaper")
         set(v) = prefs.edit().putString("wallpaper", v).apply()
     var wallpaperDim: Float
         get() = prefs.getFloat("wallpaper_dim", 0.20f).coerceIn(0f, 0.90f)
@@ -264,8 +264,14 @@ object ControlLayouts {
     }.getOrNull()
 
     fun import(context: Context, uri: Uri): Entry {
-        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IllegalArgumentException("Empty file")
+        // A .zip holds the layout and the HUD icons it uses (as Pojarush and Cryogenic export it).
+        val text = if (bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+            HudImages.importLayoutZip(bytes) ?: throw IllegalArgumentException("No layout (.json) in the zip")
+        } else {
+            String(bytes, Charsets.UTF_8)
+        }
         val base = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')?.ifBlank { null } ?: "layout"
         val layout = ControlLayout.parse(text, base)
         dir.mkdirs()
@@ -277,18 +283,27 @@ object ControlLayouts {
         return Entry("file:${file.name}", layout.name, true)
     }
 
-    fun export(context: Context, id: String, defaultName: String, uri: Uri, target: ExportTarget = ExportTarget.POJARUSH) {
+    /** Writes the layout for [target]; with [withImages], a .zip of it and the HUD icons it
+     * uses (under images/, in their folders), which Pojarush and Cryogenic Launcher import whole. */
+    fun export(context: Context, id: String, defaultName: String, uri: Uri, target: ExportTarget = ExportTarget.POJARUSH, withImages: Boolean = false) {
+        val layout = load(context, id, defaultName)
         val text = when {
             target == ExportTarget.POJARUSH && id.startsWith("file:") -> File(dir, id.removePrefix("file:")).readText()
-            else -> ControlExport.write(load(context, id, defaultName), target)
+            else -> ControlExport.write(layout, target)
         }
-        context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(text) }
-            ?: throw IllegalArgumentException("Cannot write")
+        val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IllegalArgumentException("Cannot write")
+        if (!withImages) {
+            out.bufferedWriter().use { it.write(text) }
+            return
+        }
+        val base = fileName(context, id, defaultName, target).substringBeforeLast('.')
+        HudImages.exportWithLayout(out, "$base.json", text, HudImages.used(layout))
     }
 
-    fun fileName(context: Context, id: String, defaultName: String, target: ExportTarget = ExportTarget.POJARUSH): String {
+    fun fileName(context: Context, id: String, defaultName: String, target: ExportTarget = ExportTarget.POJARUSH, withImages: Boolean = false): String {
         val base = load(context, id, defaultName).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "layout" }
-        return if (target == ExportTarget.POJARUSH) "$base.json" else "$base (${target.title}).json"
+        val ext = if (withImages) "zip" else "json"
+        return if (target == ExportTarget.POJARUSH) "$base.$ext" else "$base (${target.title}).$ext"
     }
 
     /** Saves a layout file's name and details (author, description, version), in Pojarush's format. */
@@ -319,12 +334,12 @@ object ControlLayouts {
         return "file:${target.name}"
     }
 
-    fun cursorDir(): File = File(Paths.publicRoot, "cursor_image")
+    fun cursorDir(): File = com.wanderstest3.pojarush.Media.privateDir("cursor_image")
 
     fun importCursor(context: Context, uri: Uri): File = importMedia(context, uri, cursorDir(), "cursor")
 
-    fun menuIconDir(): File = File(Paths.publicRoot, "menu-button")
-    fun wallpaperDir(): File = File(Paths.publicRoot, "wallpaper")
+    fun menuIconDir(): File = com.wanderstest3.pojarush.Media.privateDir("menu-button")
+    fun wallpaperDir(): File = com.wanderstest3.pojarush.Media.privateDir("wallpaper")
 
     fun importMenuIcon(context: Context, uri: Uri): File = importMedia(context, uri, menuIconDir(), "icon")
 

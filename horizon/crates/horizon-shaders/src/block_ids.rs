@@ -1,7 +1,7 @@
 //! `block.properties` (spec 4.1): `block.<id>=<block> <block> ...`, each block
 //! `[namespace:]name` with optional state filters `:<property>=<v1>,<v2>`. Values in one filter
 //! are alternatives; separate filters must all match. Names the game does not know are simply
-//! never asked for. Block tags (`%tag`, tier E) are not read yet.
+//! never asked for. Block tags (`%tag`, tier E) resolve against the current world's tags.
 
 use crate::Properties;
 
@@ -11,14 +11,21 @@ struct Rule {
     /// `minecraft:stone`.
     name: String,
     filters: Vec<(String, Vec<String>)>,
+    from_tag: bool,
+    /// Its place in the file, a tag's members at the tag's.
+    order: usize,
 }
 
 /// The ids `block.properties` gives block states.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BlockIds {
     rules: Vec<Rule>,
+    /// Unexpanded declarations, retained so a reload can replace all tag members.
+    tags: Vec<Rule>,
     /// Lines skipped and why.
     pub notes: Vec<String>,
+    /// `id` takes the first matching rule in the file (`first_match`).
+    first_match: bool,
 }
 
 impl BlockIds {
@@ -40,16 +47,17 @@ impl BlockIds {
                 continue;
             };
             for word in e.value.split_whitespace() {
-                if word == "=" || word.starts_with('=') {
-                    continue;
-                }
-                if word.starts_with('%') {
-                    out.notes.push(format!(
-                        "line {}: block tags are not read yet: {word}",
-                        e.line
-                    ));
-                    continue;
-                }
+                let (word, from_tag) = match word.strip_prefix('%') {
+                    Some(tag) if kind == "block" => (tag, true),
+                    Some(_) => {
+                        out.notes.push(format!(
+                            "line {}: tags are only supported for blocks: {word}",
+                            e.line
+                        ));
+                        continue;
+                    }
+                    None => (word, false),
+                };
                 let (names, filters): (Vec<&str>, Vec<&str>) =
                     word.split(':').partition(|p| !p.contains('='));
                 let name = match names[..] {
@@ -66,25 +74,72 @@ impl BlockIds {
                     .filter_map(|f| f.split_once('='))
                     .map(|(k, v)| (k.to_owned(), v.split(',').map(str::to_owned).collect()))
                     .collect();
-                out.rules.push(Rule { id, name, filters });
+                let rule = Rule {
+                    id,
+                    name,
+                    filters,
+                    from_tag,
+                    order: out.rules.len() + out.tags.len(),
+                };
+                if from_tag {
+                    out.tags.push(rule);
+                } else {
+                    out.rules.push(rule);
+                }
             }
         }
         out
     }
 
+    /// Resolve `%tag` declarations against a world's current block tags. Re-resolving
+    /// replaces earlier members; missing tags contribute no assignments.
+    pub fn with_block_tags(
+        &self,
+        tags: &std::collections::HashMap<String, std::collections::HashSet<String>>,
+    ) -> Self {
+        let mut out = self.clone();
+        out.rules.retain(|r| !r.from_tag);
+        for rule in &self.tags {
+            for member in tags.get(&rule.name).into_iter().flatten() {
+                let mut expanded = rule.clone();
+                expanded.name.clone_from(member);
+                out.rules.push(expanded);
+            }
+        }
+        // In the file's order, a tag's members where it stands: `id` ranks them after the
+        // individual assignments all the same (`first_match` doesn't).
+        out.rules.sort_by_key(|r| r.order);
+        out
+    }
+
+    /// The same where the first entry that matches wins, filters or not, a tag's members where
+    /// the tag stands: a Horizon pack's `[[materials]] blocks` (`docs/api/shaders.md`), so an
+    /// earlier `#logs` beats a later `oak_log:axis=y`. `block.properties` keeps individual
+    /// assignments first, then the most filters.
+    pub fn first_match(mut self) -> Self {
+        self.first_match = true;
+        self
+    }
+
+    pub fn has_block_tags(&self) -> bool {
+        !self.tags.is_empty()
+    }
+
     /// The id of block `name` (`minecraft:stone`) in the state with `properties`. The rule with
-    /// the most filters that all match wins, then the first in the file (one name belongs to
-    /// one id; a filtered entry is the more specific one).
+    /// the most filters that all match wins, then the first in the file. Matching individual
+    /// assignments take priority over tag assignments, regardless of filter count. Under
+    /// `first_match`, the first matching rule in the file.
     pub fn id<'a>(&self, name: &str, properties: impl Fn(&str) -> Option<&'a str>) -> Option<i32> {
-        self.rules
-            .iter()
-            .filter(|r| r.name == name)
-            .filter(|r| {
-                r.filters
-                    .iter()
-                    .all(|(k, vs)| properties(k).is_some_and(|v| vs.iter().any(|x| x == v)))
-            })
-            .min_by_key(|r| std::cmp::Reverse(r.filters.len()))
+        let mut matching = self.rules.iter().filter(|r| r.name == name).filter(|r| {
+            r.filters
+                .iter()
+                .all(|(k, vs)| properties(k).is_some_and(|v| vs.iter().any(|x| x == v)))
+        });
+        if self.first_match {
+            return matching.next().map(|r| r.id);
+        }
+        matching
+            .min_by_key(|r| (r.from_tag, std::cmp::Reverse(r.filters.len())))
             .map(|r| r.id)
     }
 
@@ -99,142 +154,8 @@ impl BlockIds {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.rules.is_empty()
+        self.rules.is_empty() && self.tags.is_empty()
     }
-}
-
-const COLORS: [&str; 16] = [
-    "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray",
-    "cyan", "purple", "blue", "brown", "green", "red", "black",
-];
-const WOODS: [&str; 6] = ["oak", "spruce", "birch", "jungle", "acacia", "dark_oak"];
-
-/// The `block.properties` every pack without its own gets, as OptiFine and Iris give it: the
-/// block ids of Minecraft 1.12, which the old packs test (`mc_Entity.x == 8.0` is water),
-/// under the blocks' current names.
-pub fn legacy_block_properties() -> String {
-    let mut lines: Vec<(u32, Vec<String>)> = Vec::new();
-    let mut add = |id: u32, names: &[&str]| lines.push((id, names.iter().map(|n| (*n).to_owned()).collect()));
-    add(1, &["stone", "granite", "diorite", "andesite", "polished_granite", "polished_diorite", "polished_andesite"]);
-    add(2, &["grass_block"]);
-    add(3, &["dirt", "coarse_dirt", "podzol", "rooted_dirt"]);
-    add(4, &["cobblestone"]);
-    add(7, &["bedrock"]);
-    add(8, &["water"]);
-    add(10, &["lava"]);
-    add(12, &["sand", "red_sand"]);
-    add(13, &["gravel"]);
-    add(14, &["gold_ore"]);
-    add(15, &["iron_ore"]);
-    add(16, &["coal_ore"]);
-    add(19, &["sponge", "wet_sponge"]);
-    add(20, &["glass"]);
-    add(21, &["lapis_ore"]);
-    add(22, &["lapis_block"]);
-    add(24, &["sandstone", "chiseled_sandstone", "cut_sandstone", "smooth_sandstone"]);
-    add(25, &["note_block"]);
-    add(30, &["cobweb"]);
-    add(31, &["short_grass", "grass", "fern"]);
-    add(32, &["dead_bush"]);
-    add(37, &["dandelion"]);
-    add(38, &["poppy", "blue_orchid", "allium", "azure_bluet", "red_tulip", "orange_tulip", "white_tulip", "pink_tulip", "oxeye_daisy", "cornflower", "lily_of_the_valley"]);
-    add(39, &["brown_mushroom"]);
-    add(40, &["red_mushroom"]);
-    add(41, &["gold_block"]);
-    add(42, &["iron_block"]);
-    add(45, &["bricks"]);
-    add(46, &["tnt"]);
-    add(47, &["bookshelf"]);
-    add(48, &["mossy_cobblestone"]);
-    add(49, &["obsidian"]);
-    add(50, &["torch", "wall_torch"]);
-    add(51, &["fire"]);
-    add(52, &["spawner"]);
-    add(54, &["chest", "trapped_chest"]);
-    add(56, &["diamond_ore"]);
-    add(57, &["diamond_block"]);
-    add(58, &["crafting_table"]);
-    add(59, &["wheat"]);
-    add(60, &["farmland"]);
-    add(61, &["furnace"]);
-    add(62, &["furnace:lit=true"]);
-    add(73, &["redstone_ore"]);
-    add(74, &["redstone_ore:lit=true"]);
-    add(76, &["redstone_torch", "redstone_wall_torch"]);
-    add(78, &["snow"]);
-    add(79, &["ice", "frosted_ice"]);
-    add(80, &["snow_block"]);
-    add(81, &["cactus"]);
-    add(82, &["clay"]);
-    add(83, &["sugar_cane"]);
-    add(84, &["jukebox"]);
-    add(86, &["pumpkin", "carved_pumpkin"]);
-    add(87, &["netherrack"]);
-    add(88, &["soul_sand"]);
-    add(89, &["glowstone"]);
-    add(90, &["nether_portal"]);
-    add(91, &["jack_o_lantern"]);
-    add(95, &[]);
-    add(98, &["stone_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "chiseled_stone_bricks"]);
-    add(103, &["melon"]);
-    add(104, &["pumpkin_stem", "attached_pumpkin_stem"]);
-    add(105, &["melon_stem", "attached_melon_stem"]);
-    add(106, &["vine"]);
-    add(110, &["mycelium"]);
-    add(111, &["lily_pad"]);
-    add(112, &["nether_bricks"]);
-    add(115, &["nether_wart"]);
-    add(116, &["enchanting_table"]);
-    add(119, &["end_portal"]);
-    add(121, &["end_stone"]);
-    add(123, &["redstone_lamp"]);
-    add(124, &["redstone_lamp:lit=true"]);
-    add(129, &["emerald_ore"]);
-    add(133, &["emerald_block"]);
-    add(138, &["beacon"]);
-    add(141, &["carrots"]);
-    add(142, &["potatoes"]);
-    add(152, &["redstone_block"]);
-    add(153, &["nether_quartz_ore"]);
-    add(155, &["quartz_block", "chiseled_quartz_block", "quartz_pillar", "smooth_quartz"]);
-    add(165, &["slime_block"]);
-    add(169, &["sea_lantern"]);
-    add(170, &["hay_block"]);
-    add(173, &["coal_block"]);
-    add(174, &["packed_ice", "blue_ice"]);
-    add(175, &["sunflower", "lilac", "tall_grass", "large_fern", "rose_bush", "peony"]);
-    add(198, &["end_rod"]);
-    add(213, &["magma_block"]);
-    add(214, &["nether_wart_block"]);
-    add(215, &["red_nether_bricks"]);
-    add(216, &["bone_block"]);
-    let mut out = String::new();
-    for (id, names) in &lines {
-        if !names.is_empty() {
-            out.push_str(&format!("block.{id}={}\n", names.join(" ")));
-        }
-    }
-    let family = |id: u32, suffix: &str| -> String {
-        let names: Vec<String> = COLORS.iter().map(|c| format!("{c}_{suffix}")).collect();
-        format!("block.{id}={}\n", names.join(" "))
-    };
-    out.push_str(&family(35, "wool"));
-    out.push_str(&family(95, "stained_glass"));
-    out.push_str(&family(160, "stained_glass_pane"));
-    out.push_str(&family(159, "terracotta"));
-    out.push_str(&family(251, "concrete"));
-    let wood = |id: u32, kind: &str, of: &[&str]| -> String {
-        let names: Vec<String> = of.iter().map(|w| format!("{w}_{kind}")).collect();
-        format!("block.{id}={}\n", names.join(" "))
-    };
-    out.push_str(&wood(5, "planks", &WOODS));
-    out.push_str(&wood(6, "sapling", &WOODS));
-    out.push_str(&wood(17, "log", &WOODS[..4]));
-    out.push_str(&wood(18, "leaves", &WOODS[..4]));
-    out.push_str(&wood(161, "leaves", &WOODS[4..]));
-    out.push_str(&wood(162, "log", &WOODS[4..]));
-    out.push_str("block.102=glass_pane\n");
-    out
 }
 
 #[cfg(test)]
@@ -269,7 +190,96 @@ mod tests {
         );
         assert_eq!(ids.id("minecraft:oak_leaves", leaves("true", "3")), None);
         assert_eq!(ids.id("minecraft:oak_leaves", leaves("false", "1")), None);
-        assert_eq!(ids.notes.len(), 1, "{:?}", ids.notes);
+        assert!(ids.notes.is_empty(), "{:?}", ids.notes);
+    }
+
+    #[test]
+    fn block_tags_resolve_current_members_with_individual_priority() {
+        use std::collections::{HashMap, HashSet};
+
+        let parse = |text| BlockIds::parse(&Properties::parse(text, &Macros::standard()));
+        // A tag-only file is still an ID mapping file, even before its members are known.
+        assert!(!parse("block.20=%grove").is_empty());
+        let declared = parse(
+            "block.30=oak_log\n\
+            block.20=%grove:axis=y,z:waterlogged=false\n\
+            block.31=birch_log:axis=x\n\
+            block.21=%demo:grove\nblock.90=%missing\n",
+        );
+        assert!(declared.notes.is_empty(), "{:?}", declared.notes);
+        let mut tags: HashMap<String, HashSet<String>> = HashMap::from([
+            (
+                "minecraft:grove".into(),
+                HashSet::from(["minecraft:oak_log".into(), "minecraft:birch_log".into()]),
+            ),
+            ("demo:grove".into(), HashSet::from(["demo:stem".into()])),
+        ]);
+        let ids = declared.with_block_tags(&tags);
+        let state = |axis| {
+            move |key: &str| match key {
+                "axis" => Some(axis),
+                "waterlogged" => Some("false"),
+                _ => None,
+            }
+        };
+        // Individuals before and after tag declarations win when they match.
+        // The unfiltered individual also beats a tag with two matching filters.
+        assert_eq!(ids.id("minecraft:oak_log", state("y")), Some(30));
+        assert_eq!(ids.id("minecraft:birch_log", state("x")), Some(31));
+        assert_eq!(ids.id("minecraft:birch_log", state("z")), Some(20));
+        assert_eq!(ids.id("minecraft:birch_log", |_| None), None);
+        assert_eq!(
+            ids.id("minecraft:birch_log", |k| match k {
+                "axis" => Some("y"),
+                "waterlogged" => Some("true"),
+                _ => None,
+            }),
+            None
+        );
+        assert_eq!(ids.id("demo:stem", |_| None), Some(21));
+        assert_eq!(ids.id("minecraft:missing", |_| None), None);
+        assert_eq!(ids.id("minecraft:stone", |_| None), None);
+
+        // A datapack replacement removes old members as well as adding new ones.
+        tags.insert(
+            "minecraft:grove".into(),
+            HashSet::from(["minecraft:spruce_log".into()]),
+        );
+        tags.remove("demo:grove");
+        let reloaded = ids.with_block_tags(&tags);
+        assert_eq!(reloaded.id("minecraft:birch_log", state("y")), None);
+        assert_eq!(reloaded.id("minecraft:spruce_log", state("y")), Some(20));
+        assert_eq!(reloaded.id("demo:stem", |_| None), None);
+        assert_eq!(reloaded.id("minecraft:oak_log", state("y")), Some(30));
+        assert_eq!(reloaded.id("minecraft:birch_log", state("x")), Some(31));
+        assert_eq!(declared.id("minecraft:spruce_log", state("y")), None);
+    }
+
+    /// A Horizon pack's `[[materials]] blocks` take the first entry that matches, filters or
+    /// not, a tag's members as if written in its place; `block.properties` keeps the individual
+    /// first, then the most filters.
+    #[test]
+    fn first_match_ranks_by_the_file() {
+        use std::collections::{HashMap, HashSet};
+        let text = "block.3=%logs\nblock.4=oak_log\nblock.5=birch_log\nblock.6=%logs\n\
+                    block.7=birch_log:axis=y\n";
+        let ids = BlockIds::parse(&Properties::parse(text, &Macros::standard()));
+        let tags: HashMap<String, HashSet<String>> = HashMap::from([(
+            "minecraft:logs".into(),
+            HashSet::from(["minecraft:oak_log".into(), "minecraft:spruce_log".into()]),
+        )]);
+        let classic = ids.with_block_tags(&tags);
+        assert_eq!(classic.id("minecraft:oak_log", |_| None), Some(4));
+        assert_eq!(classic.id("minecraft:spruce_log", |_| None), Some(3));
+        let axis_y = |k: &str| (k == "axis").then_some("y");
+        assert_eq!(classic.id("minecraft:birch_log", axis_y), Some(7));
+        let native = classic.first_match();
+        assert_eq!(native.id("minecraft:oak_log", |_| None), Some(3));
+        assert_eq!(native.id("minecraft:spruce_log", |_| None), Some(3));
+        assert_eq!(native.id("minecraft:birch_log", |_| None), Some(5));
+        // A filtered entry after a matching one doesn't win by its filters.
+        assert_eq!(native.id("minecraft:birch_log", axis_y), Some(5));
+        assert_eq!(native.id("minecraft:oak_log", axis_y), Some(3));
     }
 
     #[test]
@@ -284,18 +294,5 @@ mod tests {
         assert_eq!(plain["minecraft:husk"], 10);
         assert_eq!(plain["mod:thing"], 11);
         assert!(!plain.contains_key("minecraft:stone"));
-    }
-
-    #[test]
-    fn legacy_ids_give_water_and_leaves() {
-        let ids = BlockIds::parse(&Properties::parse(&legacy_block_properties(), &Macros::standard()));
-        let none = |_: &str| None;
-        assert_eq!(ids.id("minecraft:water", none), Some(8));
-        assert_eq!(ids.id("minecraft:ice", none), Some(79));
-        assert_eq!(ids.id("minecraft:oak_leaves", none), Some(18));
-        assert_eq!(ids.id("minecraft:acacia_leaves", none), Some(161));
-        assert_eq!(ids.id("minecraft:tall_grass", none), Some(175));
-        assert_eq!(ids.id("minecraft:glowstone", none), Some(89));
-        assert!(ids.notes.is_empty(), "{:?}", ids.notes);
     }
 }

@@ -14,8 +14,8 @@ use super::{
     spawner::{self, SpawnData, SpawnDataExt, SpawnerLevel, SpawnerSpawn},
 };
 pub use crate::chunk::block_entity::{ConfigSlot, TrialConfig, TrialSpawner};
+use horizon_core::nbt::{Compound, JavaString, Tag};
 use horizon_core::{position::BlockPos, random::RandomSource};
-use horizon_world::nbt::{Compound, JavaString, Tag};
 use std::{collections::HashMap, path::Path, sync::OnceLock};
 
 /// An entity's UUID as its four ints (`UUIDUtil.CODEC`).
@@ -216,6 +216,14 @@ pub fn load_registry(root: &Path) {
 pub fn registry_config(id: &str) -> Option<TrialConfig> {
     REGISTRY.get()?.get(id).cloned()
 }
+/// The accepted, decoded trial-spawner registry identities, without cloning configurations.
+pub fn registry_contains(id: &str) -> Option<bool> {
+    Some(REGISTRY.get()?.contains_key(id))
+}
+/// The identities of the same immutable registry gameplay reads.
+pub fn registry_ids() -> Option<Vec<&'static str>> {
+    Some(REGISTRY.get()?.keys().map(String::as_str).collect())
+}
 
 fn float(t: &Tag) -> Option<f32> {
     Some(match t {
@@ -398,6 +406,11 @@ pub trait TrialSpawnerExt: Sized {
     /// and both configs spawn only `id` (`withSpawning`), saved inline as
     /// `Holder.direct`. The caller then sets the state to `inactive`.
     fn override_entity(&mut self, id: &str);
+    /// `overrideEntityToSpawn(TypedEntityData)` (an op's spawn egg with entity
+    /// data, `FullConfig.overrideEntityData`): as [`Self::override_entity`],
+    /// but each config's spawn data is `id` with `data` merged over it
+    /// (`TypedEntityData.loadInto`).
+    fn override_entity_data(&mut self, id: &str, data: &Compound);
     /// `resetStatistics`.
     fn reset_statistics(&mut self);
     /// `reset`.
@@ -463,7 +476,7 @@ pub trait TrialSpawnerExt: Sized {
         pos: [i32; 3],
         state: TrialState,
         ominous: bool,
-        spawn: &mut dyn FnMut(&L, &SpawnerSpawn) -> Option<Uuid>,
+        spawn: &mut dyn FnMut(&L, &mut R, &SpawnerSpawn) -> Option<Uuid>,
         eject: &mut dyn FnMut(&str, &mut R) -> bool,
         events: &mut Vec<TrialEvent>,
     ) -> TrialState;
@@ -475,7 +488,7 @@ pub trait TrialSpawnerExt: Sized {
         random: &mut R,
         pos: [i32; 3],
         state: TrialState,
-        spawn: &mut dyn FnMut(&L, &SpawnerSpawn) -> Option<Uuid>,
+        spawn: &mut dyn FnMut(&L, &mut R, &SpawnerSpawn) -> Option<Uuid>,
         eject: &mut dyn FnMut(&str, &mut R) -> bool,
         events: &mut Vec<TrialEvent>,
     ) -> TrialState;
@@ -485,7 +498,7 @@ pub trait TrialSpawnerExt: Sized {
         l: &L,
         random: &mut R,
         pos: [i32; 3],
-        spawn: &mut dyn FnMut(&L, &SpawnerSpawn) -> Option<Uuid>,
+        spawn: &mut dyn FnMut(&L, &mut R, &SpawnerSpawn) -> Option<Uuid>,
         events: &mut Vec<TrialEvent>,
     ) -> Option<Uuid>;
 }
@@ -511,19 +524,25 @@ impl TrialSpawnerExt for TrialSpawner {
             ..Self::default()
         };
         // FullConfig.MAP_CODEC, partial result kept: a field that fails to
-        // decode takes its default.
+        // decode takes its default, and an inline config equal to
+        // `TrialSpawnerConfig.DEFAULT` is omitted on save (`optionalFieldOf`).
         let slot = |k: &str| -> ConfigSlot {
-            let config = match tag.get(k) {
-                Some(Tag::String(id)) => {
-                    spawner::normalize_id(&id.to_string_lossy()).and_then(|id| registry(&id))
-                }
-                Some(t) => TrialConfig::decode(t),
-                None => None,
-            };
-            config.map_or_else(ConfigSlot::default, |config| ConfigSlot {
-                saved: tag.get(k).cloned(),
-                config,
-            })
+            match tag.get(k) {
+                Some(Tag::String(id)) => spawner::normalize_id(&id.to_string_lossy())
+                    .and_then(|id| {
+                        let config = registry(&id)?;
+                        Some(ConfigSlot {
+                            saved: Some(Tag::String(id.as_str().into())),
+                            config,
+                        })
+                    })
+                    .unwrap_or_default(),
+                Some(t) => TrialConfig::decode(t).map_or_else(ConfigSlot::default, |config| {
+                    let saved = (config != TrialConfig::default()).then(|| config.encode());
+                    ConfigSlot { saved, config }
+                }),
+                None => ConfigSlot::default(),
+            }
         };
         let int = |k: &str, default: i32, lo: i32, hi: i32| {
             spawner::number(tag.get(k))
@@ -617,6 +636,16 @@ impl TrialSpawnerExt for TrialSpawner {
         for slot in [&mut self.normal, &mut self.ominous] {
             let mut entity = Compound::new();
             entity.insert("id".into(), Tag::String(id.into()));
+            slot.config.spawn_potentials = vec![(SpawnData::new(entity, None, None), 1)];
+            slot.saved = Some(slot.config.encode());
+        }
+    }
+    fn override_entity_data(&mut self, id: &str, data: &Compound) {
+        self.reset();
+        for slot in [&mut self.normal, &mut self.ominous] {
+            let mut entity = Compound::new();
+            entity.insert("id".into(), Tag::String(id.into()));
+            crate::data_cmd::merge_compound(&mut entity, data);
             slot.config.spawn_potentials = vec![(SpawnData::new(entity, None, None), 1)];
             slot.saved = Some(slot.config.encode());
         }
@@ -872,7 +901,7 @@ impl TrialSpawnerExt for TrialSpawner {
         pos: [i32; 3],
         state: TrialState,
         ominous: bool,
-        spawn: &mut dyn FnMut(&L, &SpawnerSpawn) -> Option<Uuid>,
+        spawn: &mut dyn FnMut(&L, &mut R, &SpawnerSpawn) -> Option<Uuid>,
         eject: &mut dyn FnMut(&str, &mut R) -> bool,
         events: &mut Vec<TrialEvent>,
     ) -> TrialState {
@@ -898,7 +927,7 @@ impl TrialSpawnerExt for TrialSpawner {
         random: &mut R,
         pos: [i32; 3],
         state: TrialState,
-        spawn: &mut dyn FnMut(&L, &SpawnerSpawn) -> Option<Uuid>,
+        spawn: &mut dyn FnMut(&L, &mut R, &SpawnerSpawn) -> Option<Uuid>,
         eject: &mut dyn FnMut(&str, &mut R) -> bool,
         events: &mut Vec<TrialEvent>,
     ) -> TrialState {
@@ -1029,7 +1058,7 @@ impl TrialSpawnerExt for TrialSpawner {
         l: &L,
         random: &mut R,
         pos: [i32; 3],
-        spawn: &mut dyn FnMut(&L, &SpawnerSpawn) -> Option<Uuid>,
+        spawn: &mut dyn FnMut(&L, &mut R, &SpawnerSpawn) -> Option<Uuid>,
         events: &mut Vec<TrialEvent>,
     ) -> Option<Uuid> {
         let data = self.next_or_create(random, events).clone();
@@ -1047,22 +1076,29 @@ impl TrialSpawnerExt for TrialSpawner {
                 [x, y, z]
             }
         };
-        // Entity types Horizon cannot create spawn nothing.
-        let (species, width, height, _) = l.mob_type(&id)?;
-        let spawn_box = spawn_selection::spawn_aabb(species, at[0], at[1], at[2], width, height);
+        // A mob type's species and dimensions, else the registered entity
+        // dimensions: `TrialSpawner.spawnMob` spawns any entity type, with
+        // `getSpawnAABB` from its dimensions.
+        let (species, width, height) = match l.mob_type(&id) {
+            Some((s, w, h, _)) => (Some(s), w, h),
+            None => {
+                let [w, h] = l.entity_dimensions(&id).unwrap_or([1.0, 1.0]);
+                (None, w, h)
+            }
+        };
+        let spawn_box = match species {
+            Some(s) => spawn_selection::spawn_aabb(s, at[0], at[1], at[2], width, height),
+            None => spawn_selection::spawn_box(at[0], at[1], at[2], width, height),
+        };
         if !l.no_collision(spawn_box) || !in_line_of_sight(l, center(pos), at) {
             return None;
         }
         let block = at.map(|v| v.floor() as i32);
-        if !spawn_rules::check_spawn_rules(
-            species,
-            l,
-            Reason::TrialSpawner,
-            random,
-            block[0],
-            block[1],
-            block[2],
-        ) {
+        // `SpawnPlacements.checkSpawnRules`: no entry for a non-mob type, so
+        // it passes (peaceful is `canSpawnInLevel`'s refusal above this).
+        if let Some(s) = species
+            && !spawn_rules::check_spawn_rules(&id, s, l, Reason::TrialSpawner, random, block)
+        {
             return None;
         }
         if let Some(rules) = data.custom_spawn_rules
@@ -1071,37 +1107,40 @@ impl TrialSpawnerExt for TrialSpawner {
             return None;
         }
         let yaw = random.next_float() * 360.0;
-        let placed = spawner::entity_position(species, at);
-        let own = placed.map(|v| v.floor() as i32);
-        let scale = spawner::cube_scale(&id, &data.entity);
-        let bounds = spawn_selection::spawn_box(
-            placed[0],
-            placed[1],
-            placed[2],
-            width * scale,
-            height * scale,
-        );
-        if !spawn_selection::spawn_obstruction(
-            species,
-            l,
-            bounds,
-            Some(&[]),
-            own[0],
-            own[1],
-            own[2],
-        ) {
-            return None;
+        let placed = species.map_or(at, |s| spawner::entity_position(s, at));
+        if let Some(s) = species {
+            let own = placed.map(|v| v.floor() as i32);
+            let scale = spawner::cube_scale(&id, &data.entity);
+            let bounds = spawn_selection::spawn_box(
+                placed[0],
+                placed[1],
+                placed[2],
+                width * scale,
+                height * scale,
+            );
+            let pending = spawn_selection::Pending {
+                yaw,
+                fresh: data.unconfigured(),
+            };
+            // `Mob.checkSpawnObstruction`: a mob's alone; a non-mob entity
+            // is added as it loaded.
+            if !spawn_selection::position_ok(l, &id, Reason::TrialSpawner, placed, pending, || {
+                spawn_selection::spawn_obstruction(s, l, bounds, Some(&[]), own[0], own[1], own[2])
+            }) {
+                return None;
+            }
         }
         let request = SpawnerSpawn {
             entity: &data.entity,
             id: &id,
             position: placed,
             yaw,
-            finalize: data.unconfigured(),
+            // `finalizeSpawn` runs only on a mob (`hasNoConfiguration`).
+            finalize: species.is_some() && data.unconfigured(),
             equipment: data.equipment.as_ref(),
             trial: true,
         };
-        let uuid = spawn(l, &request)?;
+        let uuid = spawn(l, random, &request)?;
         let flame = i32::from(self.is_ominous);
         events.push(TrialEvent::LevelEvent(3011, pos, flame));
         events.push(TrialEvent::LevelEvent(3012, block, flame));
@@ -1145,7 +1184,7 @@ mod tests {
     use super::*;
 
     fn tag(snbt: &str) -> Tag {
-        horizon_world::nbt::parse_snbt(snbt).expect("snbt").0
+        horizon_core::nbt::parse_snbt(snbt).expect("snbt").0
     }
 
     #[test]
@@ -1224,6 +1263,26 @@ mod tests {
         assert_eq!(c.spawn_range, 4);
         assert_eq!(c.total_mobs, 3.0);
         assert_eq!(c.spawn_potentials.len(), 1);
+    }
+
+    #[test]
+    fn inline_config_omits_default_and_normalizes_non_default() {
+        let default_inline = TrialSpawner::load_with(
+            &tag(r#"{normal_config:{spawn_range:4,total_mobs:6.0f}}"#),
+            &|_| None,
+        );
+        assert_eq!(default_inline.normal, ConfigSlot::default());
+        assert!(default_inline.save().is_empty());
+
+        let custom_inline = TrialSpawner::load_with(
+            &tag(r#"{normal_config:{spawn_range:5,total_mobs:6.0f}}"#),
+            &|_| None,
+        );
+        assert_eq!(custom_inline.normal.config.spawn_range, 5);
+        assert_eq!(
+            custom_inline.save(),
+            vec![("normal_config", tag(r#"{spawn_range:5}"#))]
+        );
     }
 
     #[test]

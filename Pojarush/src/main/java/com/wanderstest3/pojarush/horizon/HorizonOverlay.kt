@@ -14,6 +14,9 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import com.wanderstest3.pojarush.ui.liquidGlass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -177,7 +180,7 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
             Panel.EDITOR -> ControlEditor(controls, settings) { closeEditor() }
         }
         if (confirmClose) {
-            androidx.compose.material3.AlertDialog(
+            com.wanderstest3.pojarush.ui.PojarushAlert(
                 onDismissRequest = { confirmClose = false },
                 title = { androidx.compose.material3.Text(stringResource(R.string.overlay_close_game)) },
                 text = { androidx.compose.material3.Text(stringResource(R.string.overlay_close_game_confirm)) },
@@ -198,12 +201,51 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
 
     @Composable
     private fun QuickChip(label: String, selected: Boolean = false, onClick: () -> Unit) {
-        FilterChip(selected = selected, onClick = onClick, label = { Text(label, maxLines = 1, modifier = Modifier.basicMarquee()) })
+        FilterChip(selected = selected, onClick = onClick, label = { Text(label, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee()) })
+    }
+
+    private enum class Tab(val label: Int, val icon: Int) {
+        Controls(R.string.nav_controls, R.drawable.ic_px_controls),
+        Mouse(R.string.nav_mouse, R.drawable.ic_px_mouse),
+        Graphics(R.string.nav_graphics, R.drawable.ic_px_graphics),
+        Music(R.string.nav_music, R.drawable.ic_px_music),
+    }
+
+    @Composable
+    private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
+        Row(
+            modifier = Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(14.dp), selected = selected).clickable(onClick = onClick)
+                .padding(horizontal = 8.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            androidx.compose.material3.Icon(
+                androidx.compose.ui.res.painterResource(tab.icon), contentDescription = null,
+                tint = if (selected) Color.White else com.wanderstest3.pojarush.ui.AccentText,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(stringResource(tab.label), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee(),
+                style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+
+    @Composable
+    private fun PanelButton(icon: Int, label: String, danger: Boolean = false, onClick: () -> Unit) {
+        val shape = RoundedCornerShape(12.dp)
+        val tint = if (danger) MaterialTheme.colorScheme.error else com.wanderstest3.pojarush.ui.AccentText
+        Row(
+            modifier = Modifier.width(150.dp).liquidGlass(shape).clip(shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            Text(label, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee(), style = MaterialTheme.typography.labelLarge, color = tint)
+        }
     }
 
     @Composable
     private fun SettingsPanel() {
-        var tab by remember { mutableIntStateOf(0) }
+        var tab by remember { mutableStateOf(Tab.Controls) }
         Box(
             modifier = Modifier.fillMaxSize().background(Color(0x99000000)).clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -211,63 +253,65 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
             ) {},
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(0.86f).fillMaxHeight(0.92f).clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.background).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            val shape = RoundedCornerShape(18.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.92f).clip(shape)
+                    .background(MaterialTheme.colorScheme.background)
+                    .border(1.5.dp, MaterialTheme.colorScheme.outline, shape)
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(R.string.nav_controls, R.string.nav_mouse, R.string.nav_graphics, R.string.nav_music).forEachIndexed { i, label ->
-                        FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(stringResource(label)) })
-                    }
-                    Box(modifier = Modifier.weight(1f))
-                    TextButton(onClick = { panel = Panel.NONE }) { Text(stringResource(R.string.overlay_close)) }
-                }
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuickChip(stringResource(if (mouseOn) R.string.overlay_mouse_on else R.string.overlay_mouse_off), mouseOn) {
-                        controls.setVirtualMouse(!controls.virtualMouse)
-                        mouseOn = controls.virtualMouse
-                    }
-                    QuickChip(stringResource(R.string.overlay_keyboard)) {
-                        panel = Panel.NONE
-                        toggleKeyboard()
-                    }
-                    QuickChip(stringResource(R.string.overlay_send_key)) {
-                        panel = Panel.SEND_KEY
-                    }
-                }
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    QuickChip(stringResource(R.string.overlay_close_game)) {
-                        confirmClose = true
-                    }
-                    QuickChip(stringResource(R.string.overlay_hide_controls), hiddenOn) {
-                        settings.controlsHidden = !settings.controlsHidden
-                        hiddenOn = settings.controlsHidden
-                        controls.invalidate()
-                    }
-                }
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.width(118.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    when (tab) {
-                        0 -> {
-                            LayoutSettings(settings, onEdit = { openEditor() }, onChange = ::apply)
-                            ControlsSettings(settings, ::apply)
-                            com.wanderstest3.pojarush.ui.MenuButtonSettings(settings, ::apply)
+                    Tab.entries.forEach { t -> TabItem(t, tab == t) { tab = t } }
+                }
+                Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            QuickChip(stringResource(R.string.overlay_send_key)) {
+                                panel = Panel.SEND_KEY
+                            }
+                            QuickChip(stringResource(R.string.overlay_hide_controls), hiddenOn) {
+                                settings.controlsHidden = !settings.controlsHidden
+                                hiddenOn = settings.controlsHidden
+                                controls.invalidate()
+                            }
+                            QuickChip(stringResource(if (mouseOn) R.string.overlay_mouse_on else R.string.overlay_mouse_off), mouseOn) {
+                                controls.setVirtualMouse(!controls.virtualMouse)
+                                mouseOn = controls.virtualMouse
+                            }
+                            QuickChip(stringResource(R.string.overlay_keyboard)) {
+                                panel = Panel.NONE
+                                toggleKeyboard()
+                            }
                         }
-                        1 -> MouseSettings(settings, ::apply)
-                        3 -> MusicSettings()
-                        else -> {
-                            ResolutionSettings(settings, ::apply)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
+                            PanelButton(R.drawable.ic_px_close, stringResource(R.string.overlay_close)) { panel = Panel.NONE }
+                            PanelButton(R.drawable.ic_px_close_game, stringResource(R.string.overlay_close_game), danger = true) { confirmClose = true }
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        when (tab) {
+                            Tab.Controls -> {
+                                LayoutSettings(settings, onEdit = { openEditor() }, onChange = ::apply)
+                                ControlsSettings(settings, ::apply)
+                                com.wanderstest3.pojarush.ui.MenuButtonSettings(settings, ::apply)
+                            }
+                            Tab.Mouse -> MouseSettings(settings, ::apply)
+                            Tab.Music -> {
+                                com.wanderstest3.pojarush.ui.PojarushCard { MusicSettings() }
+                                com.wanderstest3.pojarush.ui.MusicPage { activity.music.refresh() }
+                            }
+                            Tab.Graphics -> ResolutionSettings(settings, ::apply)
                         }
                     }
                 }

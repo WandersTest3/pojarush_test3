@@ -1,19 +1,15 @@
 //! Per-state gameplay facts exported from vanilla's own block-state accessors
 //! (`gameplay-facts.json`), indexed by registry state ID.
 mod decode;
+mod snapshot;
 use crate::Result;
+use horizon_world::level::removal::BreakExperience;
 use horizon_world::{
     level::{Behaviours, GameplayStateSource},
     registry::{BlockRegistry, BlockStateId},
 };
 use serde_json::Value;
-use std::{
-    collections::HashMap,
-    fs::{self, File},
-    io::BufReader,
-    path::Path,
-    sync::Arc,
-};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RenderShape {
@@ -26,6 +22,8 @@ pub enum Fluid {
     None,
     Water,
     Lava,
+    /// A mod's world fluid: a fluid to a bucket's ray, neither water nor lava to anything else.
+    Modded,
 }
 #[derive(Clone, Debug)]
 pub struct Sounds {
@@ -37,10 +35,19 @@ pub struct Sounds {
     pub hit: Arc<str>,
     pub fall: Arc<str>,
 }
+/// `SignBlockEntity.createDefaultSignText` of a content sign: the `DyeColor` id and glow.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SignTextDefaults {
+    pub color: u8,
+    pub glowing: bool,
+}
 #[derive(Clone, Debug)]
 pub struct StateFacts {
     pub name: Arc<str>,
     pub emission: u8,
+    /// The block declares `dynamic_light`: its parts' `light_emission` answers what a cell emits
+    /// (`IBlockExtension.hasDynamicLightEmission`); `emission` is the light of a cell without one.
+    pub dynamic_light: bool,
     pub dampening: u8,
     pub skylight_down: bool,
     pub shape_occlusion: bool,
@@ -52,10 +59,16 @@ pub struct StateFacts {
     pub random_ticks: bool,
     pub block_entity: bool,
     pub render_shape: RenderShape,
+    /// Whether the breaking crack is drawn on the block (`false`: a content
+    /// block declared `destroy_overlay: false`).
+    pub destroy_overlay: bool,
     pub full_collision: bool,
     pub friction: f32,
     pub explosion_resistance: f32,
     pub item: Arc<str>,
+    /// The item pick-block takes (`BlockState.getCloneItemStack`): `item` unless the block
+    /// declares its own, as a crop picks its seed.
+    pub pick_item: Arc<str>,
     pub sounds: Sounds,
     pub fluid: Fluid,
     /// Fluid amount 1..=8 (8 = source/falling surface), 0 when there is no fluid.
@@ -89,6 +102,20 @@ pub const MAP_COLORS: [u32; 62] = [
     9321518, 2430480, 12398641, 9715553, 6035741, 1474182, 3837580, 5647422, 1356933, 6579300,
     14200723, 8365974,
 ];
+/// `MapColor.getColorFromPackedId` as RGBA bytes (`[r, g, b, a]`), matching vanilla
+/// `MapColor.calculateARGBColor`. The upper 6 bits are the palette ID and the lower 2 bits are
+/// the shade index (180, 220, 255, or 135 out of 255). Palette ID 0 (`MapColor.NONE`) and
+/// undefined IDs decode to transparent black `[0, 0, 0, 0]`.
+pub fn map_color_rgba(packed: u8) -> [u8; 4] {
+    let id = usize::from(packed >> 2);
+    if id == 0 || id >= MAP_COLORS.len() {
+        return [0; 4];
+    }
+    let modifier = [180u32, 220, 255, 135][usize::from(packed & 3)];
+    let col = MAP_COLORS[id];
+    let ch = |s: u32| ((col >> s & 255) * modifier / 255) as u8;
+    [ch(16), ch(8), ch(0), 255]
+}
 /// The 12 edges of the unit cube (outline data predating the export).
 pub fn cube_edges() -> Vec<[f64; 6]> {
     let mut edges = Vec::new();
@@ -105,9 +132,74 @@ pub fn cube_edges() -> Vec<[f64; 6]> {
     }
     edges
 }
+/// Which of the four `SignBlock` subclasses a block is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignForm {
+    /// `CeilingHangingSignBlock` or `WallHangingSignBlock`.
+    pub hanging: bool,
+    /// `WallSignBlock` or `WallHangingSignBlock`.
+    pub wall: bool,
+}
+impl SignForm {
+    /// The block entity type its `newBlockEntity` makes.
+    pub fn block_entity_type(self) -> &'static str {
+        if self.hanging {
+            "minecraft:hanging_sign"
+        } else {
+            "minecraft:sign"
+        }
+    }
+}
 impl StateFacts {
     pub fn has_class(&self, name: &str) -> bool {
         self.classes.iter().any(|c| &**c == name)
+    }
+    /// `OffsetType.XZ`/`XYZ` with `getMaxHorizontalOffset` and
+    /// `getMaxVerticalOffset`, as (max horizontal, max vertical): vertical 0
+    /// for XZ. None without an offset function.
+    pub fn max_offset(&self) -> Option<(f32, f32)> {
+        self.random_offset.then(|| {
+            let horizontal = if self.has_class("SpeleothemBlock") {
+                0.125
+            } else {
+                0.25
+            };
+            let vertical = match self.name.strip_prefix("minecraft:").unwrap_or(&self.name) {
+                "small_dripleaf" => 0.1,
+                "short_grass" | "fern" | "short_dry_grass" | "tall_dry_grass" => 0.2,
+                _ => 0.0,
+            };
+            (horizontal, vertical)
+        })
+    }
+    /// `BlockState.getOffset(pos)`: the column's jitter, zero without an
+    /// offset function.
+    pub fn offset_at(&self, x: i32, z: i32) -> [f64; 3] {
+        self.max_offset()
+            .map_or([0.0; 3], |max| column_offset(max, x, z))
+    }
+}
+/// The `OffsetType.XZ`/`XYZ` jitter of column (x, z) from `Mth.getSeed(x, 0, z)`,
+/// for a block with `max` = (max horizontal, max vertical) offset.
+pub fn column_offset((horizontal, vertical): (f32, f32), x: i32, z: i32) -> [f64; 3] {
+    let seed = horizon_core::random::position_seed(horizon_core::position::BlockPos::new(x, 0, z));
+    let nibble = |shift: u32| ((seed >> shift) & 15) as f32 / 15.0;
+    let h = f64::from(horizontal);
+    [
+        ((f64::from(nibble(0)) - 0.5) * 0.5).clamp(-h, h),
+        (f64::from(nibble(4)) - 1.0) * f64::from(vertical),
+        ((f64::from(nibble(8)) - 0.5) * 0.5).clamp(-h, h),
+    ]
+}
+impl StateFacts {
+    /// A `SignBlock`'s form, by class: a mod's sign has its template's,
+    /// whatever its name.
+    pub fn sign_form(&self) -> Option<SignForm> {
+        self.has_class("SignBlock").then(|| SignForm {
+            hanging: self.has_class("CeilingHangingSignBlock")
+                || self.has_class("WallHangingSignBlock"),
+            wall: self.has_class("WallSignBlock") || self.has_class("WallHangingSignBlock"),
+        })
     }
 }
 /// Compact, owned behaviour inputs retained until the normal behaviour startup stage.
@@ -222,31 +314,78 @@ impl GameplayStateSource for GameplayProjection {
 pub struct BlockFacts {
     pub states: Vec<StateFacts>,
     pub air: BlockStateId,
+    /// Each sign block's `SignBlock.getWoodType` name.
+    pub woods: HashMap<Arc<str>, Arc<str>>,
+    /// The text a new sign of a content block starts with, for the signs that declare it.
+    pub sign_texts: HashMap<Arc<str>, SignTextDefaults>,
+    /// The experience each block drops when broken (`spawnAfterBreak`), from its class
+    /// chain and `xpRange`: a content block copying a template carries the template's.
+    pub experience: HashMap<Arc<str>, BreakExperience>,
 }
 impl BlockFacts {
     pub fn load(root: &Path, registry: &BlockRegistry) -> Result<Self> {
-        let behaviours: Value = serde_json::from_reader(BufReader::new(File::open(
-            root.join("block-behaviours.json"),
-        )?))?;
+        let behaviours: Value =
+            horizon_world::json_file::read(&root.join("block-behaviours.json"))?;
         Self::load_with_behaviour_json(root, registry, &behaviours)
+    }
+
+    /// The facts from the game folder's snapshot (`Behaviours::set_cache_dir`)
+    /// when one matches this build, the block sources under `root` and
+    /// `registry`; `None` otherwise, and the caller loads them from the sources.
+    pub fn load_snapshot(root: &Path, registry: &BlockRegistry) -> Option<Self> {
+        snapshot::load_in(
+            horizon_world::level::data::snapshots::dir()?,
+            root,
+            registry,
+        )
+    }
+
+    /// Keep these facts, loaded from `root` and `registry`, for
+    /// [`Self::load_snapshot`]: the copy now, the key, the compression and
+    /// the write on a thread of their own. `stamps_before` is
+    /// `snapshots::source_stamps(root)` taken before the facts were loaded;
+    /// if the sources changed since, nothing is written, so the snapshot's
+    /// key cannot describe other bytes than these facts came from. Without
+    /// a cache folder, or on any error, nothing is written either.
+    pub fn store_snapshot(
+        &self,
+        root: &Path,
+        registry: &'static BlockRegistry,
+        stamps_before: &horizon_world::level::data::snapshots::SourceStamps,
+    ) {
+        if let Some(dir) = horizon_world::level::data::snapshots::dir()
+            && let Err(error) =
+                snapshot::store_in_background(dir, root, registry, self, stamps_before)
+        {
+            log::debug!("block facts snapshot not written: {error}");
+        }
+    }
+
+    /// Block until every background snapshot write from [`Self::store_snapshot`]
+    /// has finished. The game never needs this (a later start either finds the
+    /// snapshot or loads from the sources); a short-lived tool warming the
+    /// cache does, so its exit cannot abandon the write.
+    pub fn wait_for_snapshot_writes() {
+        snapshot::wait_for_writes();
     }
 
     /// Load both tables from one resource root, sharing each JSON decode.
     /// No data is cached across calls: changes to prepared packs or mods are read again.
     pub fn load_pair(root: &Path, registry: &BlockRegistry) -> Result<(Self, Behaviours)> {
-        let behaviours: Value = serde_json::from_reader(BufReader::new(File::open(
-            root.join("block-behaviours.json"),
-        )?))?;
+        let behaviours: Value =
+            horizon_world::json_file::read(&root.join("block-behaviours.json"))?;
         Self::load_with_behaviours(root, registry, &behaviours)
     }
 
     /// Decode state facts once, retaining only the small owned fields needed later.
+    /// `parallel`: the JSON validation pass may run on a thread of its own.
     pub fn load_with_projection(
         root: &Path,
         registry: &BlockRegistry,
         behaviours: &Value,
+        parallel: bool,
     ) -> Result<(Self, Vec<GameplayProjection>)> {
-        Self::load_with_callback(root, registry, behaviours, |entries| {
+        Self::load_with_callback(root, registry, behaviours, parallel, |entries| {
             let mut strings = HashMap::new();
             Ok(entries
                 .iter()
@@ -260,7 +399,7 @@ impl BlockFacts {
         registry: &BlockRegistry,
         behaviours: &Value,
     ) -> Result<Self> {
-        Ok(Self::load_with_callback(root, registry, behaviours, |_| Ok(()))?.0)
+        Ok(Self::load_with_callback(root, registry, behaviours, true, |_| Ok(()))?.0)
     }
 
     /// Build both tables from the same behaviour document and gameplay decoder.
@@ -269,7 +408,7 @@ impl BlockFacts {
         registry: &BlockRegistry,
         behaviours: &Value,
     ) -> Result<(Self, Behaviours)> {
-        Self::load_with_callback(root, registry, behaviours, |entries| {
+        Self::load_with_callback(root, registry, behaviours, true, |entries| {
             Ok(Behaviours::load_with_gameplay(
                 registry, root, behaviours, entries,
             )?)
@@ -280,11 +419,37 @@ impl BlockFacts {
         root: &Path,
         registry: &BlockRegistry,
         behaviours: &Value,
+        parallel: bool,
         callback: impl FnOnce(&[decode::Entry<'_>]) -> Result<T>,
     ) -> Result<(Self, T)> {
-        let bytes = fs::read(root.join("gameplay-facts.json"))?;
-        serde_json::from_slice::<decode::Validate>(&bytes)?;
-        let raw: decode::Gameplay<'_> = serde_json::from_slice(&bytes)?;
+        let path = root.join("gameplay-facts.json");
+        let bytes = horizon_world::json_file::read_bytes(&path)?;
+        let validate =
+            || horizon_world::json_file::parse::<decode::Validate>(&path, &bytes).map(drop);
+        if !parallel {
+            validate()?;
+            return Self::decode_with_callback(&path, &bytes, registry, behaviours, callback);
+        }
+        // The validation pass (a third of the load) only reports errors: it
+        // reads the file beside the decode, and its error still wins.
+        std::thread::scope(|scope| {
+            let validated = scope.spawn(validate);
+            let decoded = Self::decode_with_callback(&path, &bytes, registry, behaviours, callback);
+            validated
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+            decoded
+        })
+    }
+
+    fn decode_with_callback<T>(
+        path: &Path,
+        bytes: &[u8],
+        registry: &BlockRegistry,
+        behaviours: &Value,
+        callback: impl FnOnce(&[decode::Entry<'_>]) -> Result<T>,
+    ) -> Result<(Self, T)> {
+        let raw: decode::Gameplay<'_> = horizon_world::json_file::parse(path, bytes)?;
         let entries = raw
             .states
             .0
@@ -317,6 +482,57 @@ impl BlockFacts {
                 Some((b["name"].as_str()?, chain.collect()))
             })
             .collect();
+        let experience = behaviours["blocks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|b| {
+                let chain: Vec<&str> = b["class"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                let range = &b["fields"]["xpRange"];
+                let uniform = range["minInclusive"]
+                    .as_i64()
+                    .zip(range["maxInclusive"].as_i64())
+                    .map(|(min, max)| (min as i32, max as i32));
+                let constant = range["value"].as_i64().map(|v| v as i32);
+                let kind = BreakExperience::from_behaviour(&chain, uniform, constant)?;
+                Some((Arc::from(b["name"].as_str()?), kind))
+            })
+            .collect();
+        let woods = behaviours["blocks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|b| {
+                b["class"]
+                    .as_array()
+                    .is_some_and(|chain| chain.iter().any(|c| c == "SignBlock"))
+            })
+            .filter_map(|b| {
+                Some((
+                    Arc::from(b["name"].as_str()?),
+                    Arc::from(b["fields"]["type"]["name"].as_str()?),
+                ))
+            })
+            .collect();
+        let sign_texts = behaviours["blocks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|b| {
+                let fields = &b["fields"];
+                Some((
+                    Arc::from(b["name"].as_str()?),
+                    SignTextDefaults {
+                        color: u8::try_from(fields["sign_text_color"].as_u64()?).ok()?,
+                        glowing: fields["sign_text_glow"].as_bool()?,
+                    },
+                ))
+            })
+            .collect();
         let mut names: HashMap<String, Arc<str>> = HashMap::new();
         let mut intern = |s: &str| -> Arc<str> {
             if let Some(name) = names.get(s) {
@@ -335,32 +551,7 @@ impl BlockFacts {
             }
             let state = registry.state(id).ok_or("missing registry state")?;
             let sound = &entry.sound;
-            let prop = |k: &str| state.properties.get(k).map(String::as_str);
-            let (fluid, fluid_level, fluid_falling) = match state.name.as_str() {
-                "minecraft:water" | "minecraft:lava" => {
-                    let level: u8 = prop("level").and_then(|v| v.parse().ok()).unwrap_or(0);
-                    let kind = if state.name == "minecraft:water" {
-                        Fluid::Water
-                    } else {
-                        Fluid::Lava
-                    };
-                    // LiquidBlock: level 0 is the source; 1..7 flowing; >=8 falling.
-                    if level == 0 {
-                        (kind, 8, false)
-                    } else if level >= 8 {
-                        (kind, 8, true)
-                    } else {
-                        (kind, 8 - level, false)
-                    }
-                }
-                "minecraft:bubble_column"
-                | "minecraft:kelp"
-                | "minecraft:kelp_plant"
-                | "minecraft:seagrass"
-                | "minecraft:tall_seagrass" => (Fluid::Water, 8, false),
-                _ if prop("waterlogged") == Some("true") => (Fluid::Water, 8, false),
-                _ => (Fluid::None, 0, false),
-            };
+            let (fluid, fluid_level, fluid_falling) = fluid_of(state);
             let air = matches!(
                 state.name.as_str(),
                 "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
@@ -388,6 +579,7 @@ impl BlockFacts {
                 outline_edges,
                 name: intern(&state.name),
                 emission: entry.emission.as_f64().unwrap_or(0.0) as u8,
+                dynamic_light: entry.dynamic_light,
                 dampening: entry.dampening.as_f64().unwrap_or(0.0) as u8,
                 skylight_down: entry.skylight_down,
                 shape_occlusion: entry.shape_occlusion,
@@ -403,10 +595,18 @@ impl BlockFacts {
                     Some("ENTITYBLOCK_ANIMATED") => RenderShape::Animated,
                     _ => RenderShape::Model,
                 },
+                destroy_overlay: !entry.no_destroy_overlay,
                 full_collision: entry.full_collision,
                 friction: entry.friction as f32,
                 explosion_resistance: entry.explosion_resistance as f32,
                 item: intern(entry.item.as_deref().unwrap_or("minecraft:air")),
+                pick_item: intern(
+                    entry
+                        .pick_item
+                        .as_deref()
+                        .or(entry.item.as_deref())
+                        .unwrap_or("minecraft:air"),
+                ),
                 sounds: Sounds {
                     volume: sound.volume as f32,
                     pitch: sound.pitch as f32,
@@ -419,7 +619,7 @@ impl BlockFacts {
                 fluid,
                 fluid_level,
                 fluid_falling,
-                waterlogged: prop("waterlogged") == Some("true"),
+                waterlogged: is_waterlogged(state),
                 random_offset: entry.offset,
                 outline_offset: entry.outline_offset.unwrap_or(entry.offset),
                 legacy_solid: behaviour_states[index][1].as_u64().unwrap_or(0) & 1 != 0,
@@ -437,19 +637,82 @@ impl BlockFacts {
                 air: registry
                     .default_state("minecraft:air")
                     .ok_or("missing air")?,
+                woods,
+                sign_texts,
+                experience,
             },
             extra,
         ))
     }
+    /// A state the registry doesn't have (a server with mods we lack sent it)
+    /// has air's facts.
+    #[inline]
     pub fn get(&self, id: BlockStateId) -> &StateFacts {
-        &self.states[id.0 as usize]
+        self.states
+            .get(id.0 as usize)
+            .unwrap_or_else(|| &self.states[self.air.0 as usize])
+    }
+    /// `SignBlock.getWoodType`'s name for a sign block.
+    pub fn wood_type(&self, block: &str) -> Option<&str> {
+        self.woods.get(block).map(|wood| &**wood)
+    }
+    /// What `block` drops as experience when broken, if anything.
+    pub fn experience(&self, block: &str) -> Option<BreakExperience> {
+        self.experience.get(block).copied()
+    }
+    /// A content sign's default text, when it declares one.
+    pub fn sign_text(&self, block: &str) -> Option<SignTextDefaults> {
+        self.sign_texts.get(block).copied()
     }
     pub fn is_air(&self, id: BlockStateId) -> bool {
         matches!(
-            &*self.states[id.0 as usize].name,
+            &*self.get(id).name,
             "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
         )
     }
+}
+
+/// A state's fluid, its amount and whether it falls. Read from the state
+/// and the mod fluids registered now, never kept in the facts snapshot.
+fn fluid_of(state: &horizon_world::chunk::BlockState) -> (Fluid, u8, bool) {
+    let prop = |k: &str| state.properties.get(k).map(String::as_str);
+    match state.name.as_str() {
+        "minecraft:water" | "minecraft:lava" => {
+            let level: u8 = prop("level").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let kind = if state.name == "minecraft:water" {
+                Fluid::Water
+            } else {
+                Fluid::Lava
+            };
+            // LiquidBlock: level 0 is the source; 1..7 flowing; >=8 falling.
+            if level == 0 {
+                (kind, 8, false)
+            } else if level >= 8 {
+                (kind, 8, true)
+            } else {
+                (kind, 8 - level, false)
+            }
+        }
+        "minecraft:bubble_column"
+        | "minecraft:kelp"
+        | "minecraft:kelp_plant"
+        | "minecraft:seagrass"
+        | "minecraft:tall_seagrass" => (Fluid::Water, 8, false),
+        _ if prop("waterlogged") == Some("true") => (Fluid::Water, 8, false),
+        name if horizon_world::fluid::mod_fluid_named(name).is_some() => {
+            let level: u8 = prop("level").and_then(|v| v.parse().ok()).unwrap_or(0);
+            match level {
+                0 => (Fluid::Modded, 8, false),
+                1..=7 => (Fluid::Modded, 8 - level, false),
+                _ => (Fluid::Modded, 8, true),
+            }
+        }
+        _ => (Fluid::None, 0, false),
+    }
+}
+
+fn is_waterlogged(state: &horizon_world::chunk::BlockState) -> bool {
+    state.properties.get("waterlogged").map(String::as_str) == Some("true")
 }
 
 impl GameplayStateSource for decode::Entry<'_> {
@@ -501,6 +764,40 @@ impl GameplayStateSource for decode::Entry<'_> {
             "break" => self.sound.r#break.id.as_deref().unwrap_or(""),
             "fall" => self.sound.fall.id.as_deref().unwrap_or(""),
             _ => "",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::map_color_rgba;
+
+    #[test]
+    fn map_color_rgba_decodes_palette_and_shades() {
+        // Palette ID 0 (MapColor.NONE): transparent black for all four shades.
+        for shade in 0..4u8 {
+            assert_eq!(map_color_rgba(shade), [0, 0, 0, 0]);
+        }
+        // Palette ID 1 (MapColor.GRASS, 0x7FB238 = 127, 178, 56).
+        assert_eq!(map_color_rgba(1 << 2), [89, 125, 39, 255]);
+        assert_eq!(map_color_rgba((1 << 2) | 1), [109, 153, 48, 255]);
+        assert_eq!(map_color_rgba((1 << 2) | 2), [127, 178, 56, 255]);
+        assert_eq!(map_color_rgba((1 << 2) | 3), [67, 94, 29, 255]);
+        // Palette ID 12 (MapColor.WATER, 0x4040FF = 64, 64, 255).
+        assert_eq!(map_color_rgba(12 << 2), [45, 45, 180, 255]);
+        assert_eq!(map_color_rgba((12 << 2) | 1), [55, 55, 220, 255]);
+        assert_eq!(map_color_rgba((12 << 2) | 2), [64, 64, 255, 255]);
+        assert_eq!(map_color_rgba((12 << 2) | 3), [33, 33, 135, 255]);
+        // Palette ID 61 (MapColor.GLOW_LICHEN, last defined entry, 0x7FA796 = 127, 167, 150).
+        assert_eq!(map_color_rgba(61 << 2), [89, 117, 105, 255]);
+        assert_eq!(map_color_rgba((61 << 2) | 1), [109, 144, 129, 255]);
+        assert_eq!(map_color_rgba((61 << 2) | 2), [127, 167, 150, 255]);
+        assert_eq!(map_color_rgba((61 << 2) | 3), [67, 88, 79, 255]);
+        // Reserved/undefined palette IDs 62 and 63: transparent black for all four shades.
+        for id in [62u8, 63u8] {
+            for shade in 0..4u8 {
+                assert_eq!(map_color_rgba((id << 2) | shade), [0, 0, 0, 0]);
+            }
         }
     }
 }

@@ -35,8 +35,17 @@ enum class SkinAction(val label: Int) {
 }
 
 @Composable
-fun SkinViewer(data: SkinData, modifier: Modifier = Modifier, headOnly: Boolean = false, action: SkinAction = SkinAction.Idle) {
-    var angle by remember { mutableFloatStateOf(25f) }
+fun SkinViewer(
+    data: SkinData,
+    modifier: Modifier = Modifier,
+    headOnly: Boolean = false,
+    action: SkinAction = SkinAction.Idle,
+    spin: Boolean = true,
+    startAngle: Float = 25f,
+    headYaw: Float = 0f,
+    headPitch: Float = 0f,
+) {
+    var angle by remember { mutableFloatStateOf(startAngle) }
     var ticks by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -46,7 +55,8 @@ fun SkinViewer(data: SkinData, modifier: Modifier = Modifier, headOnly: Boolean 
             val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
             last = now
             if (!headOnly) ticks += dt * 20f
-            if (!dragging) angle = (angle + dt * 37.5f) % 360f
+            if (spin && !dragging) angle = (angle + dt * 37.5f) % 360f
+            if (!spin && headOnly) break
         }
     }
     val paint = remember { Paint().apply { isFilterBitmap = false; isAntiAlias = false } }
@@ -65,7 +75,7 @@ fun SkinViewer(data: SkinData, modifier: Modifier = Modifier, headOnly: Boolean 
     ) {
         val a = angle
         val t = ticks
-        drawIntoCanvas { c -> drawModel(c.nativeCanvas, size.width, size.height, data, a, t, if (headOnly) SkinAction.Idle else action, paint, headOnly, raster) }
+        drawIntoCanvas { c -> drawModel(c.nativeCanvas, size.width, size.height, data, a, t, if (headOnly) SkinAction.Idle else action, paint, headOnly, raster, headYaw, headPitch) }
     }
 }
 
@@ -108,7 +118,7 @@ private class Raster {
     val bitmap: Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
 }
 
-private class Part(var x: Float = 0f, var y: Float = 0f, var z: Float = 0f, var xRot: Float = 0f, var zRot: Float = 0f)
+private class Part(var x: Float = 0f, var y: Float = 0f, var z: Float = 0f, var xRot: Float = 0f, var zRot: Float = 0f, var yRot: Float = 0f)
 
 private class View(angle: Float, pitch: Float) {
     private val cs = cos(Math.toRadians(angle.toDouble())).toFloat()
@@ -163,6 +173,14 @@ private class Painter(val r: Raster, val view: View) {
         val z1 = py * sxr + pz * cx
         py = y1
         pz = z1
+        if (part.yRot != 0f) {
+            val cy = cos(part.yRot)
+            val sy = sin(part.yRot)
+            val x1 = px * cy + pz * sy
+            val z2 = -px * sy + pz * cy
+            px = x1
+            pz = z2
+        }
         val cz = cos(part.zRot)
         val szr = sin(part.zRot)
         val x2 = px * cz - py * szr
@@ -270,7 +288,7 @@ private class Rig {
 
 private fun pose(rig: Rig, action: SkinAction, ticks: Float, slim: Boolean) {
     val armY = if (slim) 2.5f else 2f
-    rig.head.apply { x = 0f; y = 0f; z = 0f; xRot = 0f; zRot = 0f }
+    rig.head.apply { x = 0f; y = 0f; z = 0f; xRot = 0f; zRot = 0f; yRot = 0f }
     rig.body.apply { x = 0f; y = 0f; z = 0f; xRot = 0f; zRot = 0f }
     rig.rightArm.apply { x = -5f; y = armY; z = 0f; xRot = 0f; zRot = 0f }
     rig.leftArm.apply { x = 5f; y = armY; z = 0f; xRot = 0f; zRot = 0f }
@@ -336,6 +354,7 @@ private val rigs = java.util.WeakHashMap<Raster, Rig>()
 private fun drawModel(
     canvas: android.graphics.Canvas, w: Float, h: Float, data: SkinData, angle: Float, ticks: Float,
     action: SkinAction, paint: Paint, headOnly: Boolean, r: Raster,
+    headYaw: Float = 0f, headPitch: Float = 0f,
 ) {
     val skin = data.skin ?: return
     java.util.Arrays.fill(r.color, 0)
@@ -347,6 +366,8 @@ private fun drawModel(
     val armW = if (data.slim) 3f else 4f
     val rig = synchronized(rigs) { rigs.getOrPut(r) { Rig() } }
     pose(rig, action, ticks, data.slim)
+    rig.head.xRot += headPitch
+    rig.head.yRot += headYaw
     p.tex = tex
     p.k = skin.width / 64f
 

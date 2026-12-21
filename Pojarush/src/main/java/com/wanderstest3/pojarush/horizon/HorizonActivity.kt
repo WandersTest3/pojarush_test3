@@ -43,6 +43,7 @@ class HorizonActivity : GameActivity() {
         const val EXTRA_PREWARM = "horizon_prewarm"
         const val EXTRA_GRAPHICS_API = "horizon_graphics_api"
         const val EXTRA_SKIN_MODEL = "horizon_skin_model"
+        const val EXTRA_SKIN_PATH = "horizon_skin_path"
         const val EXTRA_DATE = "horizon_date"
     }
 
@@ -99,6 +100,13 @@ class HorizonActivity : GameActivity() {
         Os.setenv("POJARUSH_EXIT_FILE", File(home, "exit-code").absolutePath, true)
         Os.setenv("HORIZON_HOME", home, true)
         Os.setenv("POJARUSH_SKIN_MODEL", intent.getStringExtra(EXTRA_SKIN_MODEL) ?: settings.skinModel, true)
+        // The offline skin the game draws for the local player, read again when it changes,
+        // with its arms next to it (`<skin>.model`, Skins.writeModel).
+        val skinModel = intent.getStringExtra(EXTRA_SKIN_MODEL) ?: settings.skinModel
+        intent.getStringExtra(EXTRA_SKIN_PATH)?.takeIf { it.isNotEmpty() }?.let {
+            Os.setenv("HORIZON_OFFLINE_SKIN", it, true)
+            Os.setenv("HORIZON_OFFLINE_SKIN_MODEL", if (skinModel == "slim") "slim" else "classic", true)
+        } ?: Os.unsetenv("HORIZON_OFFLINE_SKIN")
         intent.getStringExtra(EXTRA_CACHE)?.takeIf { it.isNotEmpty() }?.let {
             File(it).mkdirs()
             Os.setenv("HORIZON_CACHE_DIR", it, true)
@@ -126,6 +134,8 @@ class HorizonActivity : GameActivity() {
         }
         Os.setenv("POJARUSH_BUILTIN_MODS", HorizonManager.builtinModsDir.absolutePath, true)
         Os.setenv("POJARUSH_MODS_DIR", HorizonManager.modsDir.absolutePath, true)
+        HorizonManager.modDataDir.mkdirs()
+        Os.setenv("POJARUSH_MOD_DATA_DIR", HorizonManager.modDataDir.absolutePath, true)
         File(home, "exit-code").delete()
         if (com.wanderstest3.pojarush.BuildConfig.STARLING) {
             runCatching { Os.setenv("STARLING_APK", packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString(), true) }
@@ -212,9 +222,10 @@ class HorizonActivity : GameActivity() {
         if (!prewarmed || !HorizonManager.consumeReveal()) return
         prewarmed = false
         hide(false)
-        makeOpaque()
-        coverIfLoading()
         HorizonBridge.setMuted(false)
+        coverIfLoading()
+        // Turning the window opaque re-lays it out: after the first frame shown, not before it.
+        window.decorView.post { makeOpaque() }
     }
 
     private fun hide(hidden: Boolean) {

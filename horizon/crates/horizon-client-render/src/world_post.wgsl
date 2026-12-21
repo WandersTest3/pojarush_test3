@@ -17,45 +17,8 @@ struct PostOut {
     return out;
 }
 
-override STEPS: f32 = 0.0;
-
-fn posterize(c: vec4<f32>) -> vec4<f32> {
-    if STEPS < 2.0 {
-        return c;
-    }
-    let n = STEPS - 1.0;
-    return vec4(floor(clamp(c.rgb, vec3(0.0), vec3(1.0)) * n + 0.5) / n, c.a);
-}
-
-// Sharpening after the world is scaled to the screen (PR GGTU), 0 to 1: off at 0.
-override SHARP: f32 = 0.0;
-
 @fragment fn fs_copy(in: PostOut) -> @location(0) vec4<f32> {
-    // One screen pixel in uv: the pass covers the screen with one triangle.
-    let px = vec2(abs(dpdx(in.uv.x)), abs(dpdy(in.uv.y)));
-    // The alpha carries the emissive mark through to HDR output (hdr.wgsl).
-    let c = textureSampleLevel(world, world_sampler, in.uv, 0.0);
-    if SHARP <= 0.0 {
-        return posterize(c);
-    }
-    return posterize(sharpen(in.uv, px, c));
-}
-
-// Lifts what sets a pixel apart from its four neighbours, less where the
-// neighbourhood already holds a hard edge (no halos), and never by more than
-// half of the neighbourhood's own range (no ringing).
-fn sharpen(uv: vec2<f32>, px: vec2<f32>, c: vec4<f32>) -> vec4<f32> {
-    let n = textureSampleLevel(world, world_sampler, uv - vec2(0.0, px.y), 0.0).rgb;
-    let s = textureSampleLevel(world, world_sampler, uv + vec2(0.0, px.y), 0.0).rgb;
-    let w = textureSampleLevel(world, world_sampler, uv - vec2(px.x, 0.0), 0.0).rgb;
-    let e = textureSampleLevel(world, world_sampler, uv + vec2(px.x, 0.0), 0.0).rgb;
-    let lo = min(c.rgb, min(min(n, s), min(w, e)));
-    let hi = max(c.rgb, max(max(n, s), max(w, e)));
-    let detail = c.rgb - 0.25 * (n + s + w + e);
-    let edge = smoothstep(0.08, 0.45, luma(hi) - luma(lo));
-    let amount = SHARP * 1.75 * (1.0 - 0.7 * edge);
-    let limit = 0.5 * (hi - lo);
-    return vec4(max(c.rgb + clamp(detail * amount, -limit, limit), vec3(0.0)), c.a);
+    return textureSampleLevel(world, world_sampler, in.uv, 0.0);
 }
 
 fn luma(c: vec3<f32>) -> f32 {
@@ -64,10 +27,6 @@ fn luma(c: vec3<f32>) -> f32 {
 
 // FXAA 3.11 (console quality): blend along the local edge direction.
 @fragment fn fs_fxaa(in: PostOut) -> @location(0) vec4<f32> {
-    return posterize(fxaa(in));
-}
-
-fn fxaa(in: PostOut) -> vec4<f32> {
     let texel = 1.0 / vec2<f32>(textureDimensions(world));
     let centre = textureSampleLevel(world, world_sampler, in.uv, 0.0);
     let rgb_m = centre.rgb;
@@ -96,6 +55,31 @@ fn fxaa(in: PostOut) -> vec4<f32> {
     return vec4(b, centre.a);
 }
 
+// Contrast-adaptive sharpening (after AMD's CAS) of TAA's upscaled picture: each
+// pixel pushed away from its four neighbours, less where they already differ a lot,
+// so edges get their crispness back without halos or lifted grain.
+// The Upscaling Sharpness setting, 0..1.
+override sharpness: f32 = 0.85;
+
+@fragment fn fs_sharpen(in: PostOut) -> @location(0) vec4<f32> {
+    let size = vec2<i32>(textureDimensions(world));
+    let p = clamp(vec2<i32>(in.uv * vec2<f32>(size)), vec2(0), size - 1);
+    let centre = textureLoad(world, p, 0);
+    let c = centre.rgb;
+    let n = textureLoad(world, clamp(p + vec2(0, -1), vec2(0), size - 1), 0).rgb;
+    let s = textureLoad(world, clamp(p + vec2(0, 1), vec2(0), size - 1), 0).rgb;
+    let w = textureLoad(world, clamp(p + vec2(-1, 0), vec2(0), size - 1), 0).rgb;
+    let e = textureLoad(world, clamp(p + vec2(1, 0), vec2(0), size - 1), 0).rgb;
+    let lo = min(c, min(min(n, s), min(w, e)));
+    let hi = max(c, max(max(n, s), max(w, e)));
+    // How much room there is before clipping, per channel: little at strong edges.
+    let room = clamp(min(lo, 2.0 - hi) / max(hi, vec3(0.0001)), vec3(0.0), vec3(1.0));
+    // Up to -1/5, the most CAS allows (the Upscaling Sharpness setting's 100%).
+    let lobe = -sqrt(room) * 0.2 * sharpness;
+    let sharp = (c + lobe * (n + s + w + e)) / (1.0 + 4.0 * lobe);
+    return vec4(clamp(sharp, lo, hi), centre.a);
+}
+
 // TAA (`world_post.rs`): blend this frame into the history, reprojected from the
 // depth buffer through the camera's motion and clamped to this frame's 3x3
 // neighbourhood so that what moved or appeared does not ghost.
@@ -103,10 +87,29 @@ struct Taa {
     reproject: mat4x4<f32>,
     // xy: this frame's jitter in clip space; z: 1 when the history is unusable.
     jitter: vec4<f32>,
+    // The camera motion through a world warp (gfx/world_warp.rs `WarpedMotion`), when either
+    // frame is bent: `reproject` is a flat world's.
+    unproject: mat4x4<f32>,
+    previous: mat4x4<f32>,
+    offset: vec4<f32>,
+    warp: array<vec4<f32>, 2>,
+    previous_warp: array<vec4<f32>, 2>,
 };
 @group(0) @binding(2) var history: texture_2d<f32>;
+// The world's depth as an unfilterable float texture: naga's GLSL backend
+// cannot emit `textureLoad` from a depth texture, and a depth view bound as
+// `TextureSampleType::Float { filterable: false }` gives the same texel on
+// every backend.
 @group(0) @binding(3) var depth: texture_2d<f32>;
 @group(0) @binding(4) var<uniform> taa: Taa;
+
+// Where last frame drew the point this frame draws at `ndc` and `depth` (`WarpedMotion::
+// reproject`): unbent from this frame, moved to the previous camera, bent as it drew it.
+fn taa_warped_reproject(ndc: vec2<f32>, depth: f32) -> vec4<f32> {
+    let q = taa.unproject * vec4(ndc, depth, 1.0);
+    let flat = horizon_unwarp(q.xyz / q.w, taa.warp) + taa.offset.xyz;
+    return taa.previous * vec4(horizon_warp(flat, taa.previous_warp), 1.0);
+}
 
 // Catmull-Rom over the history in 5 bilinear taps: sharper than one under motion.
 fn sample_history(uv: vec2<f32>) -> vec3<f32> {
@@ -132,38 +135,30 @@ fn sample_history(uv: vec2<f32>) -> vec3<f32> {
 }
 
 fn to_ycocg(c: vec3<f32>) -> vec3<f32> {
-    return vec3(
-        0.25 * c.r + 0.5 * c.g + 0.25 * c.b,
-        0.5 * c.r - 0.5 * c.b,
-        -0.25 * c.r + 0.5 * c.g - 0.25 * c.b,
-    );
+    return vec3(0.25 * (c.r + 2.0 * c.g + c.b), 0.5 * (c.r - c.b), 0.25 * (2.0 * c.g - c.r - c.b));
 }
 
 fn from_ycocg(c: vec3<f32>) -> vec3<f32> {
-    return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
+    return max(vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z), vec3(0.0));
 }
 
-// Pulls `p` along the line to the box's centre until it is inside the box:
-// unlike a per-channel clamp, the colour keeps its hue.
-fn clip_to_box(lo: vec3<f32>, hi: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
-    let centre = 0.5 * (lo + hi);
-    let half = 0.5 * (hi - lo) + vec3(1e-5);
-    let v = p - centre;
-    let a = abs(v / half);
-    let m = max(a.x, max(a.y, a.z));
-    if m > 1.0 {
-        return centre + v / m;
+// Moves `c` toward the box's centre until it lies inside (clipping keeps the
+// colour's hue where a per-channel clamp would shift it).
+fn clip_box(c: vec3<f32>, lo: vec3<f32>, hi: vec3<f32>) -> vec3<f32> {
+    let mid = 0.5 * (hi + lo);
+    let half_size = max(0.5 * (hi - lo), vec3(0.0001));
+    let d = c - mid;
+    let unit = abs(d / half_size);
+    let far = max(unit.x, max(unit.y, unit.z));
+    if far > 1.0 {
+        return mid + d / far;
     }
-    return p;
+    return c;
 }
 
 // It runs at the history's size, which upscaling makes larger than the world's.
 // The history is unjittered: each output pixel takes the world pixel whose
 // jittered sample lands nearest its centre, weighted by how near it lands.
-// The history is clipped to a box around the 3x3 neighbourhood's mean, as wide
-// as its spread allows: wider while the view holds still (no flicker), tighter
-// while it moves (no ghosts). Both are mixed with weights that shrink with
-// brightness, so that one bright pixel does not flash in and out.
 @fragment fn fs_taa(in: PostOut) -> @location(0) vec4<f32> {
     let size = vec2<f32>(textureDimensions(world));
     // The jitter moved the scene by `jitter` in clip space: where this pixel's
@@ -172,11 +167,13 @@ fn clip_to_box(lo: vec3<f32>, hi: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
     let last = vec2<i32>(size) - 1;
     let p = clamp(vec2<i32>(floor(drawn)), vec2(0), last);
     let centre = textureLoad(world, p, 0);
-    let current = to_ycocg(centre.rgb);
-    var lo = current;
-    var hi = current;
-    var sum = vec3(0.0);
-    var squares = vec3(0.0);
+    var lo = to_ycocg(centre.rgb);
+    var hi = lo;
+    // Mean and spread of the 3x3 (YCoCg): the history is clipped to a box around
+    // the mean a few deviations wide, tighter than min..max, so that what changed
+    // does not linger as a smear.
+    var m1 = vec3(0.0);
+    var m2 = vec3(0.0);
     // Reversed depth: the nearest of the 3x3 is the largest, and its motion keeps
     // the edges of what is in front from trailing.
     var near = 0.0;
@@ -186,35 +183,32 @@ fn clip_to_box(lo: vec3<f32>, hi: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
             let c = to_ycocg(textureLoad(world, q, 0).rgb);
             lo = min(lo, c);
             hi = max(hi, c);
-            sum += c;
-            squares += c * c;
-            near = max(near, textureLoad(depth, q, 0).x);
+            m1 += c;
+            m2 += c * c;
+            near = max(near, textureLoad(depth, q, 0).r);
         }
     }
     let ndc = vec2(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
-    let previous = taa.reproject * vec4(ndc, near, 1.0);
+    var previous = taa.reproject * vec4(ndc, near, 1.0);
+    if taa.warp[0].x != 0.0 || taa.previous_warp[0].x != 0.0 {
+        previous = taa_warped_reproject(ndc, near);
+    }
     let uv = vec2(0.5, -0.5) * previous.xy / previous.w + 0.5;
     if taa.jitter.z > 0.0 || any(uv != clamp(uv, vec2(0.0), vec2(1.0))) {
         return vec4(centre.rgb, centre.a);
     }
-    let output = vec2<f32>(textureDimensions(history));
-    let motion = length((uv - in.uv) * output);
-    let moving = saturate(motion / 4.0);
-    let mean = sum / 9.0;
-    let spread = sqrt(max(squares / 9.0 - mean * mean, vec3(0.0)));
-    let gamma = mix(1.25, 0.75, moving);
-    let box_lo = max(mean - gamma * spread, lo);
-    let box_hi = min(mean + gamma * spread, hi);
-    let past = clip_to_box(box_lo, box_hi, to_ycocg(sample_history(uv)));
+    // How far this pixel moved since the last frame, in output pixels.
+    let speed = length((uv - in.uv) * vec2<f32>(textureDimensions(history)));
+    let moving = clamp(speed / 6.0, 0.0, 1.0);
+    let mean = m1 / 9.0;
+    let sigma = sqrt(max(m2 / 9.0 - mean * mean, vec3(0.0)));
+    let wide = mix(1.25, 0.75, moving) * sigma;
+    let past = from_ycocg(clip_box(to_ycocg(sample_history(uv)), max(lo, mean - wide), min(hi, mean + wide)));
     // How far the sample landed from this pixel's centre, in output pixels: a
     // Gaussian of it scales the new frame's share, so that frames whose sample
-    // fell far away (most of them when upscaling) barely move the pixel. What
-    // moves takes a little more of the new frame, so it blurs less.
-    let off = (drawn - (vec2<f32>(p) + 0.5)) * output / size;
-    let share = mix(0.1, 0.18, saturate(motion / 8.0)) * exp(-2.0 * dot(off, off));
-    let w_new = share / (1.0 + max(current.x, 0.0));
-    let w_past = (1.0 - share) / (1.0 + max(past.x, 0.0));
-    let mixed = (current * w_new + past * w_past) / (w_new + w_past);
-    // The alpha carries the emissive mark through to HDR output (hdr.wgsl).
-    return vec4(max(from_ycocg(mixed), vec3(0.0)), centre.a);
+    // fell far away (most of them when upscaling) barely move the pixel. Under
+    // motion the history is resampled every frame and blurs, so new frames weigh more.
+    let off = (drawn - (vec2<f32>(p) + 0.5)) * vec2<f32>(textureDimensions(history)) / size;
+    let share = mix(0.1, 0.3, moving) * exp(-2.0 * dot(off, off));
+    return vec4(mix(past, centre.rgb, share), centre.a);
 }

@@ -1,8 +1,10 @@
 //! Exposed voxel-column faces, merged without changing their block-scale UVs.
-use super::{Column, Span, TileKey};
+#[cfg(test)]
+use super::Column;
+use super::{Span, Spans, TileKey};
 use crate::{
     fast_hash::{FxHashMap, FxHashSet},
-    mesher::{OPAQUE_LAYER, SectionMesh, TerrainVertex},
+    mesher::{OPAQUE_LAYER, SectionMesh, TerrainVertex, as_fluid},
     streaming::WorkerContext,
 };
 use horizon_assets::model::Direction;
@@ -12,10 +14,13 @@ use std::collections::BTreeMap;
 
 const CELLS: usize = 16;
 
-pub(super) struct EdgeColumn {
+pub(super) struct EdgeColumn<'a> {
     pub start: i32,
     pub end: i32,
-    pub column: Column,
+    pub spans: &'a [Span],
+    /// The neighbour is planned but not drawn yet: its terrain is not known
+    /// to be empty, so the sides facing it are left out, not drawn as walls.
+    pub unknown: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -40,44 +45,84 @@ struct Styles {
     opaque: bool,
 }
 #[derive(Clone, Copy)]
-struct Paint {
+struct Paint<L> {
     layer: u16,
     light: u16,
     color: u32,
     translucent: bool,
+    /// The quad's look (`Look`): its `QuadLook`'s words while the pack reads them
+    /// (`Mesher::looks`), else nothing.
+    look: L,
 }
 #[derive(Clone, Copy)]
-struct Material {
-    faces: [Option<Paint>; 2],
+struct Material<L> {
+    faces: [Option<Paint<L>>; 2],
     fluid: u8,
     opaque: bool,
+}
+/// What a far face carries of its quad's look, chosen once per tile: nothing (`()`) where tiles
+/// carry no looks, so the paints, materials and segments a tile keeps and the key its faces
+/// merge by have their sizes before looks; the `QuadLook`'s words (`[u32; 2]`) where they do.
+trait Look: Copy + Ord {
+    fn make(look: impl FnOnce() -> [u32; 2]) -> Self;
+    fn words(self) -> [u32; 2];
+}
+impl Look for () {
+    fn make(_: impl FnOnce() -> [u32; 2]) -> Self {}
+    fn words(self) -> [u32; 2] {
+        [0; 2]
+    }
+}
+impl Look for [u32; 2] {
+    fn make(look: impl FnOnce() -> [u32; 2]) -> Self {
+        look()
+    }
+    fn words(self) -> [u32; 2] {
+        self
+    }
 }
 #[derive(Default)]
 pub(super) struct Mesher {
     styles: FxHashMap<(BlockStateId, u8), Styles>,
+    /// Whether quads get their looks (`crate::mesher::QuadLook`), as the section mesher's
+    /// `looks`: 0 not, 1 with the Overworld's face shades, 2 with the Nether's.
+    pub(super) looks: u8,
+    /// A `shaders/` pack draws the terrain: the vertex alpha as the section mesher's
+    /// `shader_pack` gives it (`crate::mesher::for_shaders_format`).
+    pub(super) shader_pack: bool,
 }
 impl Mesher {
     pub(super) fn mesh(
         &mut self,
         key: TileKey,
-        columns: &[Column],
+        columns: &[&[Span]],
         covered: &FxHashSet<(i32, i32)>,
         covered_bounds: Option<[i32; 4]>,
         context: &WorkerContext,
-        neighbors: &[Vec<EdgeColumn>; 4],
+        neighbors: &[Vec<EdgeColumn<'_>>; 4],
         finer: &[TileKey],
     ) -> SectionMesh {
-        mesh_columns_with_edges(
-            key,
-            columns,
-            covered,
-            covered_bounds,
-            neighbors,
-            finer,
-            |span, direction| self.material(span, direction, context),
-        )
+        let (c, b) = (covered, covered_bounds);
+        match self.looks != 0 {
+            false => {
+                let material = |s: &Span, d, at| self.material(s, d, at, context);
+                mesh_columns_with_edges::<()>(key, columns, c, b, neighbors, finer, material)
+            }
+            true => {
+                let material = |s: &Span, d, at| self.material(s, d, at, context);
+                mesh_columns_with_edges::<[u32; 2]>(key, columns, c, b, neighbors, finer, material)
+            }
+        }
     }
-    fn material(&mut self, span: &Span, direction: Direction, context: &WorkerContext) -> Material {
+    /// `at`: the block column the face covers, for the grass colours that
+    /// change across a biome (swamps).
+    fn material<L: Look>(
+        &mut self,
+        span: &Span,
+        direction: Direction,
+        at: [i32; 2],
+        context: &WorkerContext,
+    ) -> Material<L> {
         let styles = *self
             .styles
             .entry((span.state, direction as u8))
@@ -122,6 +167,12 @@ impl Mesher {
                 let tint = match name.strip_prefix("minecraft:").unwrap_or(name) {
                     "spruce_leaves" => Tint::Constant(0x61_9961),
                     "birch_leaves" => Tint::Constant(0x80_A755),
+                    // Cherry (and other pre-coloured) leaves: the texture is
+                    // already pink; biome foliage tint turns a grove yellow (#4688).
+                    "cherry_leaves"
+                    | "azalea_leaves"
+                    | "flowering_azalea_leaves"
+                    | "pale_oak_leaves" => Tint::None,
                     "leaf_litter" => Tint::Dry,
                     _ if leaves => Tint::Foliage,
                     _ => Tint::Grass,
@@ -146,7 +197,14 @@ impl Mesher {
                 for slot in &mut faces {
                     let Some(face) = matching.next() else { break };
                     *slot = Some(Style {
-                        layer: face.layer as u16 | if leaves { OPAQUE_LAYER } else { 0 },
+                        // As the mesher marks them: opaque leaves and faces over opaque
+                        // texels skip the cutout and draw in the opaque pass.
+                        layer: face.layer as u16
+                            | if leaves || face.opaque {
+                                OPAQUE_LAYER
+                            } else {
+                                0
+                            },
                         tint: if face.quad.tint_index >= 0 {
                             tint
                         } else {
@@ -168,6 +226,8 @@ impl Mesher {
                 }
             });
         let biome = context.biomes.get(span.biome);
+        let looks = self.looks;
+        let fluid = styles.fluid != 0;
         let shade = match direction {
             Direction::Up => 1.0,
             Direction::Down => 0.5,
@@ -179,17 +239,29 @@ impl Mesher {
                 face.map(|face| {
                     let rgb = match face.tint {
                         Tint::None => 0xffffff,
-                        Tint::Grass => biome.grass,
+                        Tint::Grass => {
+                            context
+                                .biomes
+                                .grass(span.biome, f64::from(at[0]), f64::from(at[1]))
+                        }
                         Tint::Foliage => biome.foliage,
                         Tint::Dry => biome.dry_foliage,
                         Tint::Water => biome.water,
                         Tint::Constant(color) => color,
                     };
-                    let channel = |shift: u32| (((rgb >> shift) & 255u32) as f32 * shade) as u32;
+                    let level = context.tables.facts(span.state).map_or(0, |f| f.emission);
+                    let color = far_color(
+                        rgb,
+                        shade,
+                        (context.tables.hdr_tier(span.state), level),
+                        fluid.then_some(direction),
+                        self.shader_pack,
+                    );
                     Paint {
+                        look: L::make(|| far_look(looks, rgb, direction, fluid)),
                         layer: face.layer,
                         light: span.light,
-                        color: channel(16) | channel(8) << 8 | channel(0) << 16 | 0xff000000,
+                        color,
                         translucent: face.translucent,
                     }
                 })
@@ -200,20 +272,115 @@ impl Mesher {
     }
 }
 
-struct Segment<'a> {
+/// A far face's vertex colour: tint 0xRRGGBB times `shade`, with its block's HDR tier and light
+/// level (`light`, from `MeshTables::hdr_tier` and the block's emission) as the section mesher
+/// writes them, so a light source keeps shining across the LOD boundary; and the same fluid flag
+/// on a `fluid` face, so the material stage's water reaches the distant tiles too. A
+/// `shader_pack` takes the `shaders/` format (`crate::mesher::for_shaders_format`).
+fn far_color(
+    rgb: u32,
+    shade: f32,
+    light: (u8, u8),
+    fluid: Option<Direction>,
+    shader_pack: bool,
+) -> u32 {
+    // The colour keeps the Overworld's shades in every dimension; a shader pack's `shade` is the
+    // dimension's.
+    let channel = |shift: u32| (((rgb >> shift) & 255u32) as f32 * shade) as u32;
+    let color = crate::mesher::giving_off(
+        crate::mesher::emitting(
+            channel(16) | channel(8) << 8 | channel(0) << 16 | 0xff000000,
+            light.0,
+        ),
+        light.1,
+    );
+    if shader_pack {
+        crate::mesher::for_shaders_format(color, fluid.map(|d| d as usize))
+    } else if fluid.is_some() {
+        as_fluid(color)
+    } else {
+        color
+    }
+}
+
+/// The top vertex of a far tile of one block whose HDR tier and light level are `light`, on
+/// sprite `layer`, as the LOD mesher emits it for a pack that isn't `shaders/`.
+#[cfg(test)]
+pub(crate) fn far_top_vertex(light: (u8, u8), layer: u16) -> TerrainVertex {
+    let span = Span {
+        min: 0,
+        max: 4,
+        state: BlockStateId(1),
+        biome: 0,
+        light: 240,
+    };
+    let columns: Vec<[Span; 1]> = vec![[span]; CELLS * CELLS];
+    let refs: Vec<&[Span]> = columns.iter().map(|s| s.as_slice()).collect();
+    let key = TileKey {
+        x: 0,
+        z: 0,
+        level: 0,
+    };
+    let paint = |s: &Span, _, _| Material::<()> {
+        faces: [
+            Some(Paint {
+                layer,
+                light: s.light,
+                color: far_color(0xffffff, 1.0, light, None, false),
+                translucent: false,
+                look: (),
+            }),
+            None,
+        ],
+        fluid: 0,
+        opaque: true,
+    };
+    let (no_edges, covered) = (Default::default(), FxHashSet::default());
+    let mesh = mesh_columns_with_edges(key, &refs, &covered, None, &no_edges, &[], paint);
+    let top = mesh.solid.iter().map(|v| v.pos[1]).fold(f32::MIN, f32::max);
+    let quads = mesh.solid.as_chunks::<4>().0;
+    quads
+        .iter()
+        .find(|q| q.iter().all(|v| v.pos[1] == top))
+        .unwrap()[0]
+}
+
+/// A far face's `QuadLook` words (`Mesher::looks`: 0 none, 1 the Overworld's shades, 2 the
+/// Nether's) for its tint 0xRRGGBB: no ambient occlusion. A `fluid`'s side has the top's shade
+/// times the side's, as the section mesher gives it.
+pub(crate) fn far_look(looks: u8, rgb: u32, direction: Direction, fluid: bool) -> [u32; 2] {
+    if looks == 0 {
+        return [0; 2];
+    }
+    let nether = looks == 2;
+    let mut shade = crate::mesher::cardinal_shade(nether, direction);
+    if fluid && !matches!(direction, Direction::Up | Direction::Down) {
+        shade *= crate::mesher::cardinal_shade(nether, Direction::Up);
+    }
+    crate::mesher::QuadLook::new(rgb, shade, direction as u32, [1.0; 4]).0
+}
+
+struct Segment<'a, L> {
     span: &'a Span,
     min: f32,
     max: f32,
-    material: Material,
+    material: Material<L>,
     top: bool,
     bottom: bool,
 }
-fn hides(neighbor: &Span, material: Material, current: &Span, current_material: Material) -> bool {
+fn hides<L>(
+    neighbor: &Span,
+    material: Material<L>,
+    current: &Span,
+    current_material: Material<L>,
+) -> bool {
     material.opaque
         || neighbor.state == current.state
         || (material.fluid != 0 && material.fluid == current_material.fluid)
 }
 
+/// What faces merge by. The colour's alpha holds the HDR class and the block's light level
+/// (`mesher::giving_off`), which a pack's `emission` reads, so faces of other levels stay apart.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct FaceKey {
     direction: Direction,
@@ -231,22 +398,27 @@ struct Rect {
     u1: f32,
     v1: f32,
 }
-type Faces = BTreeMap<FaceKey, Vec<Rect>>;
-fn add_face(faces: &mut Faces, direction: Direction, plane: f32, rect: Rect, material: Material) {
+/// Faces by what they merge by: their key and their look (`Look`).
+type Faces<L> = BTreeMap<(FaceKey, L), Vec<Rect>>;
+fn add_face<L: Look>(
+    faces: &mut Faces<L>,
+    direction: Direction,
+    plane: f32,
+    rect: Rect,
+    material: Material<L>,
+) {
     for (overlay, paint) in material.faces.into_iter().enumerate() {
         let Some(paint) = paint else { continue };
-        faces
-            .entry(FaceKey {
-                direction,
-                plane: plane.to_bits(),
-                overlay: overlay as u8,
-                layer: paint.layer,
-                light: paint.light,
-                color: paint.color,
-                translucent: paint.translucent,
-            })
-            .or_default()
-            .push(rect);
+        let key = FaceKey {
+            direction,
+            plane: plane.to_bits(),
+            overlay: overlay as u8,
+            layer: paint.layer,
+            light: paint.light,
+            color: paint.color,
+            translucent: paint.translucent,
+        };
+        faces.entry((key, paint.look)).or_default().push(rect);
     }
 }
 
@@ -256,7 +428,7 @@ fn mesh_columns(
     columns: &[Column],
     covered: &FxHashSet<(i32, i32)>,
     covered_bounds: Option<[i32; 4]>,
-    material: impl FnMut(&Span, Direction) -> Material,
+    material: impl FnMut(&Span, Direction, [i32; 2]) -> Material<()>,
 ) -> SectionMesh {
     mesh_columns_with_neighbors(key, columns, covered, covered_bounds, &[], material)
 }
@@ -267,10 +439,11 @@ fn mesh_columns_with_neighbors(
     covered: &FxHashSet<(i32, i32)>,
     covered_bounds: Option<[i32; 4]>,
     neighbors: &[Column],
-    material: impl FnMut(&Span, Direction) -> Material,
+    material: impl FnMut(&Span, Direction, [i32; 2]) -> Material<()>,
 ) -> SectionMesh {
     assert!(neighbors.is_empty() || neighbors.len() == 4 * CELLS);
     let stride = key.size() / CELLS as i32;
+    let columns: Vec<&[Span]> = columns.iter().map(|c| c.spans.as_slice()).collect();
     let edges = std::array::from_fn(|side| {
         neighbors
             .get(side * CELLS..(side + 1) * CELLS)
@@ -280,22 +453,96 @@ fn mesh_columns_with_neighbors(
             .map(|(row, column)| EdgeColumn {
                 start: row as i32 * stride,
                 end: (row as i32 + 1) * stride,
-                column: column.clone(),
+                spans: column.spans.as_slice(),
+                unknown: false,
             })
             .collect()
     });
-    mesh_columns_with_edges(key, columns, covered, covered_bounds, &edges, &[], material)
+    mesh_columns_with_edges::<()>(
+        key,
+        &columns,
+        covered,
+        covered_bounds,
+        &edges,
+        &[],
+        material,
+    )
 }
-fn mesh_columns_with_edges(
+/// From this tile level up a cell is 64 blocks wide or more: the strata
+/// inside the ground cannot be told apart, so a column is its surface.
+const HEIGHTMAP_LEVEL: u8 = 6;
+/// `column` as a heightmap: its top solid span reaching down to the bottom of
+/// the world (so the walls toward lower neighbours are one face of the
+/// surface's material, merged along the cliff), and the fluid over it.
+fn heightmap(column: &[Span], mut fluid: impl FnMut(&Span) -> bool) -> Spans {
+    let Some((top, below)) = column.split_last() else {
+        return Spans::new();
+    };
+    let ground = |span: &Span| Span {
+        min: crate::chunk::MIN_Y as i16,
+        ..*span
+    };
+    let mut spans = Spans::with_capacity(2);
+    if !fluid(top) {
+        spans.push(ground(top));
+    } else if let Some(under) = below.iter().rev().find(|&span| !fluid(span)) {
+        // The bed is under all of the water, however many spans the water
+        // takes: a chunk's own columns shade it a span a light level, a
+        // previewed far column one span for the run.
+        spans.push(ground(under));
+        spans.push(Span {
+            min: under.max,
+            ..*top
+        });
+    } else {
+        spans.push(*top);
+    }
+    spans
+}
+fn mesh_columns_with_edges<L: Look>(
     key: TileKey,
-    columns: &[Column],
+    columns: &[&[Span]],
     covered: &FxHashSet<(i32, i32)>,
     covered_bounds: Option<[i32; 4]>,
-    neighbors: &[Vec<EdgeColumn>; 4],
+    neighbors: &[Vec<EdgeColumn<'_>>; 4],
     finer: &[TileKey],
-    mut material: impl FnMut(&Span, Direction) -> Material,
+    mut material: impl FnMut(&Span, Direction, [i32; 2]) -> Material<L>,
 ) -> SectionMesh {
     assert_eq!(columns.len(), CELLS * CELLS);
+    // The heightmap columns are built here and borrowed like the tile's own.
+    let heightmap_columns: Vec<Spans>;
+    let heightmap_refs: Vec<&[Span]>;
+    let heightmap_edges: [Vec<Spans>; 4];
+    let heightmap_neighbors: [Vec<EdgeColumn<'_>>; 4];
+    let (columns, neighbors) = if key.level >= HEIGHTMAP_LEVEL {
+        let [ox, _, oz] = key.origin();
+        let mut fluid = |span: &Span| material(span, Direction::Up, [ox, oz]).fluid != 0;
+        heightmap_columns = columns
+            .iter()
+            .map(|column| heightmap(column, &mut fluid))
+            .collect();
+        heightmap_edges = neighbors.each_ref().map(|side| {
+            side.iter()
+                .map(|edge| heightmap(edge.spans, &mut fluid))
+                .collect()
+        });
+        heightmap_refs = heightmap_columns.iter().map(Spans::as_slice).collect();
+        heightmap_neighbors = std::array::from_fn(|side| {
+            neighbors[side]
+                .iter()
+                .zip(&heightmap_edges[side])
+                .map(|(edge, spans)| EdgeColumn {
+                    start: edge.start,
+                    end: edge.end,
+                    spans: spans.as_slice(),
+                    unknown: edge.unknown,
+                })
+                .collect()
+        });
+        (&heightmap_refs[..], &heightmap_neighbors)
+    } else {
+        (columns, neighbors)
+    };
     let mut count = CELLS * CELLS;
     let edge_offsets = std::array::from_fn::<_, 4, _>(|side| {
         let start = count;
@@ -318,38 +565,52 @@ fn mesh_columns_with_edges(
                 step = step.min(other.size());
             }
         }
-        step
+        // The cells of the coarsest tiles are thousands of blocks wide: a
+        // few steps each keep the work bounded, the cut around finer terrain
+        // coarse for as long as such a tile stands in for its children.
+        step.max(stride / MAX_STEPS)
     };
     let filled = fill_buried_gaps(
         columns,
         neighbors,
         stride,
         |x, z| cell_step(x, z) == stride,
-        |span| material(span, Direction::Up).fluid != 0,
+        |span| material(span, Direction::Up, [ox, oz]).fluid != 0,
     );
-    let prepared: Vec<Vec<Segment<'_>>> = filled
+    // A cell's faces take the colours at its centre. The tile's neighbours'
+    // columns only hide faces, so their colours never show.
+    let centre = |i: usize| {
+        if i < CELLS * CELLS {
+            [
+                ox + (i % CELLS) as i32 * stride + stride / 2,
+                oz + (i / CELLS) as i32 * stride + stride / 2,
+            ]
+        } else {
+            [ox, oz]
+        }
+    };
+    let mut materials = Vec::new();
+    let prepared: Vec<Vec<Segment<'_, L>>> = filled
         .iter()
-        .map(|column| &**column)
-        .chain(neighbors.iter().flatten().map(|edge| &edge.column))
-        .map(|column| {
-            let materials: Vec<_> = column
-                .spans
-                .iter()
-                .map(|s| material(s, Direction::Up))
-                .collect();
+        .map(FilledSpans::as_slice)
+        .chain(neighbors.iter().flatten().map(|edge| edge.spans))
+        .enumerate()
+        .map(|(index, column)| {
+            let at = centre(index);
+            materials.clear();
+            materials.extend(column.iter().map(|s| material(s, Direction::Up, at)));
             column
-                .spans
                 .iter()
                 .enumerate()
                 .filter(|(_, span)| span.min < span.max)
                 .map(|(i, span)| {
                     let current = materials[i];
-                    let top = !column.spans.get(i + 1).is_some_and(|next| {
+                    let top = !column.get(i + 1).is_some_and(|next| {
                         next.min == span.max && hides(next, materials[i + 1], span, current)
                     });
                     let bottom = i == 0
-                        || !(column.spans[i - 1].max == span.min
-                            && hides(&column.spans[i - 1], materials[i - 1], span, current));
+                        || !(column[i - 1].max == span.min
+                            && hides(&column[i - 1], materials[i - 1], span, current));
                     Segment {
                         span,
                         min: f32::from(span.min),
@@ -367,7 +628,7 @@ fn mesh_columns_with_edges(
                 .collect()
         })
         .collect();
-    let mut faces = Faces::new();
+    let mut faces = Faces::<L>::new();
     let finer_keys: FxHashSet<_> = finer.iter().copied().collect();
     let mut finer_levels: Vec<_> = finer.iter().map(|key| key.level).collect();
     finer_levels.sort_unstable();
@@ -425,7 +686,7 @@ fn mesh_columns_with_edges(
                                     u1: x1,
                                     v1: z1,
                                 },
-                                material(segment.span, Direction::Down),
+                                material(segment.span, Direction::Down, centre(z * CELLS + x)),
                             );
                         }
                         for (direction, nx, nz, edge, nw, plane, u0, u1) in [
@@ -470,10 +731,25 @@ fn mesh_columns_with_edges(
                                 x1,
                             ),
                         ] {
-                            let side = material(segment.span, direction);
                             // Near meshes may have culled against the real neighbor.
-                            // Keep a finite seal where their full-detail area begins.
+                            // Keep a finite seal where their full-detail area begins:
+                            // opaque only, as the near water carries on into the far
+                            // water and a seal shows through it as a wall.
                             if is_covered(nw[0], nw[1]) {
+                                if segment.material.opaque {
+                                    add_side(
+                                        &mut faces,
+                                        direction,
+                                        plane,
+                                        u0,
+                                        u1,
+                                        segment,
+                                        &[],
+                                        || material(segment.span, direction, centre(z * CELLS + x)),
+                                        own_sky,
+                                    );
+                                }
+                            } else if !edge {
                                 add_side(
                                     &mut faces,
                                     direction,
@@ -481,13 +757,8 @@ fn mesh_columns_with_edges(
                                     u0,
                                     u1,
                                     segment,
-                                    &[],
-                                    side,
-                                    own_sky,
-                                );
-                            } else if !edge {
-                                add_side(
-                                    &mut faces, direction, plane, u0, u1, segment, column, side,
+                                    column,
+                                    || material(segment.span, direction, centre(z * CELLS + x)),
                                     own_sky,
                                 );
                             } else if (0..CELLS as i32).contains(&nx)
@@ -501,7 +772,7 @@ fn mesh_columns_with_edges(
                                     u1,
                                     segment,
                                     &prepared[nz as usize * CELLS + nx as usize],
-                                    side,
+                                    || material(segment.span, direction, centre(z * CELLS + x)),
                                     own_sky,
                                 );
                             } else {
@@ -521,13 +792,16 @@ fn mesh_columns_with_edges(
                                         u1,
                                         segment,
                                         &[],
-                                        side,
+                                        || material(segment.span, direction, centre(z * CELLS + x)),
                                         own_sky,
                                     );
                                 }
                                 // A coarse face can meet several finer columns.
                                 // Clip each interval independently to avoid missing walls.
                                 for (i, edge) in neighbors[edge_side].iter().enumerate() {
+                                    if edge.unknown {
+                                        continue;
+                                    }
                                     let start = u0.max(edge.start as f32);
                                     let end = u1.min(edge.end as f32);
                                     if start < end {
@@ -539,7 +813,13 @@ fn mesh_columns_with_edges(
                                             end,
                                             segment,
                                             &prepared[edge_offsets[edge_side] + i],
-                                            side,
+                                            || {
+                                                material(
+                                                    segment.span,
+                                                    direction,
+                                                    centre(z * CELLS + x),
+                                                )
+                                            },
                                             own_sky,
                                         );
                                     }
@@ -558,6 +838,7 @@ fn mesh_columns_with_edges(
             emit(&mut mesh, key, rect)
         }
     }
+    mesh.finish_sprite_layers();
     mesh
 }
 
@@ -587,23 +868,26 @@ mod refinement_tests {
                     biome: 0,
                     light: 240,
                 }]
+                .into()
             };
             256
         ];
-        let mesh = mesh_columns_with_edges(
+        let columns: Vec<&[Span]> = columns.iter().map(|c| c.spans.as_slice()).collect();
+        let mesh = mesh_columns_with_edges::<()>(
             parent,
             &columns,
             &FxHashSet::default(),
             None,
-            &std::array::from_fn(|_| Vec::new()),
+            &[Vec::new(), Vec::new(), Vec::new(), Vec::new()],
             &[fine],
-            |_, _| Material {
+            |_, _, _| Material {
                 faces: [
                     Some(Paint {
                         layer: 1,
                         light: 240,
                         color: u32::MAX,
                         translucent: false,
+                        look: (),
                     }),
                     None,
                 ],
@@ -644,100 +928,249 @@ mod refinement_tests {
         }
         assert_eq!(area, (parent.size() * parent.size() - 256) as f32);
     }
+    /// A neighbour that is still to come draws no wall against it; an empty
+    /// one (out of range) does.
+    #[test]
+    fn unknown_neighbor_leaves_its_side_out() {
+        let key = TileKey {
+            x: 0,
+            z: 0,
+            level: 0,
+        };
+        let columns = vec![
+            Column {
+                surface: None,
+                spans: vec![Span {
+                    min: 0,
+                    max: 8,
+                    state: BlockStateId(1),
+                    biome: 0,
+                    light: 240,
+                }]
+                .into()
+            };
+            256
+        ];
+        let columns: Vec<&[Span]> = columns.iter().map(|c| c.spans.as_slice()).collect();
+        let empty = Column::default();
+        let east_quads = |unknown: bool| {
+            let edge = EdgeColumn {
+                start: 0,
+                end: 16,
+                spans: empty.spans.as_slice(),
+                unknown,
+            };
+            let neighbors = [Vec::new(), vec![edge], Vec::new(), Vec::new()];
+            let mesh = mesh_columns_with_edges::<()>(
+                key,
+                &columns,
+                &FxHashSet::default(),
+                None,
+                &neighbors,
+                &[],
+                |_, _, _| Material {
+                    faces: [
+                        Some(Paint {
+                            layer: 1,
+                            light: 240,
+                            color: u32::MAX,
+                            translucent: false,
+                            look: (),
+                        }),
+                        None,
+                    ],
+                    fluid: 0,
+                    opaque: true,
+                },
+            );
+            mesh.solid
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|quad| quad.iter().all(|v| v.pos[0] == 16.0))
+                .count()
+        };
+        assert!(east_quads(false) > 0, "a wall faces the empty neighbour");
+        assert_eq!(east_quads(true), 0, "none faces the unknown one");
+    }
 }
 
-/// The tile's columns with the gaps no neighbour's open air reaches filled
-/// with the material below them, or the fluid above them (kelp and seagrass
-/// leave gaps in water): a cave seen from nowhere adds no faces. A
-/// gap is open when a neighbouring column's top lies below the gap's top, so
-/// that column's open air looks into it. Unknown neighbours, and cells that
-/// `whole` rejects (they meet full-detail or finer terrain), count as open;
-/// those cells keep their gaps.
+/// Result of [`fill_buried_gaps`]: borrows unchanged columns directly and
+/// keeps changed short columns in inline [`Spans`] without per-column `Vec`
+/// allocations.
+enum FilledSpans<'a> {
+    Borrowed(&'a [Span]),
+    Owned(Spans),
+}
+impl FilledSpans<'_> {
+    #[inline]
+    fn as_slice(&self) -> &[Span] {
+        match self {
+            Self::Borrowed(spans) => spans,
+            Self::Owned(spans) => spans.as_slice(),
+        }
+    }
+}
+/// The tile's columns with the gaps no open air reaches filled with the
+/// material below them, or the fluid above them (kelp and seagrass leave gaps
+/// in water): a cave seen from nowhere adds no faces. A gap is open when a
+/// neighbouring column's top lies below the gap's top, so that column's open
+/// air looks into it, when a gap of the tile's neighbour meets it, or when it
+/// meets an open gap of a neighbouring column: the air under a canopy reaches
+/// the sky through any clearing, where filling it raised pillars of the floor
+/// block. Unknown neighbours, and cells that `whole` rejects (they meet
+/// full-detail or finer terrain), count as open; those cells keep their gaps.
 fn fill_buried_gaps<'a>(
-    columns: &'a [Column],
-    neighbors: &[Vec<EdgeColumn>; 4],
+    columns: &'a [&'a [Span]],
+    neighbors: &'a [Vec<EdgeColumn<'a>>; 4],
     stride: i32,
     whole: impl Fn(usize, usize) -> bool,
     mut fluid: impl FnMut(&Span) -> bool,
-) -> Vec<std::borrow::Cow<'a, Column>> {
-    use std::borrow::Cow;
-    let top = |column: &Column| {
-        column
-            .spans
+) -> Vec<FilledSpans<'a>> {
+    let top = |spans: &[Span]| {
+        spans
             .iter()
             .rev()
             .find(|span| span.min < span.max)
             .map_or(i16::MIN, |span| span.max)
     };
-    let tops: Vec<_> = (0..CELLS * CELLS)
+    // Each column's gaps: the index of the span above, the gap's bottom and top.
+    let gaps_of = |spans: &[Span]| -> Vec<(usize, i16, i16)> {
+        spans
+            .windows(2)
+            .enumerate()
+            .filter(|(_, pair)| pair[0].max < pair[1].min)
+            .map(|(k, pair)| (k + 1, pair[0].max, pair[1].min))
+            .collect()
+    };
+    let meets =
+        |(lo, hi): (i16, i16), (other_lo, other_hi): (i16, i16)| lo < other_hi && other_lo < hi;
+    let tops: [i16; CELLS * CELLS] = std::array::from_fn(|i| {
+        if whole(i % CELLS, i / CELLS) {
+            top(columns[i])
+        } else {
+            i16::MIN
+        }
+    });
+    let gaps: Vec<Vec<(usize, i16, i16)>> = (0..CELLS * CELLS)
         .map(|i| {
             if whole(i % CELLS, i / CELLS) {
-                top(&columns[i])
+                gaps_of(columns[i])
             } else {
-                i16::MIN
+                Vec::new()
             }
         })
         .collect();
-    let edge = |side: usize, cell: usize| {
+    let touching = |side: usize, cell: usize| {
         let (start, end) = (cell as i32 * stride, (cell as i32 + 1) * stride);
         neighbors[side]
             .iter()
-            .filter(|edge| edge.start < end && start < edge.end)
-            .map(|edge| top(&edge.column))
+            .filter(move |edge| edge.start < end && start < edge.end)
+    };
+    let edge = |side: usize, cell: usize| {
+        touching(side, cell)
+            .map(|edge| top(edge.spans))
             .min()
             .unwrap_or(i16::MIN)
     };
+    // A gap of the tile's neighbour may be open through tiles this one can't
+    // see: it counts as open.
+    let edge_gap = |side: usize, cell: usize, gap: (i16, i16)| {
+        touching(side, cell).any(|edge| {
+            gaps_of(edge.spans)
+                .iter()
+                .any(|&(_, lo, hi)| meets((lo, hi), gap))
+        })
+    };
+    let around = |i: usize| {
+        let (x, z) = (i % CELLS, i / CELLS);
+        [
+            (x > 0).then(|| i - 1),
+            (x + 1 < CELLS).then(|| i + 1),
+            (z > 0).then(|| i - CELLS),
+            (z + 1 < CELLS).then(|| i + CELLS),
+        ]
+        .into_iter()
+        .flatten()
+    };
+    let mut open: Vec<Vec<bool>> = gaps.iter().map(|g| vec![false; g.len()]).collect();
+    let mut reached = Vec::new();
+    for i in 0..CELLS * CELLS {
+        let (x, z) = (i % CELLS, i / CELLS);
+        let lowest = [
+            if x > 0 { tops[i - 1] } else { edge(0, z) },
+            if x + 1 < CELLS {
+                tops[i + 1]
+            } else {
+                edge(1, z)
+            },
+            if z > 0 { tops[i - CELLS] } else { edge(2, x) },
+            if z + 1 < CELLS {
+                tops[i + CELLS]
+            } else {
+                edge(3, x)
+            },
+        ]
+        .into_iter()
+        .min()
+        .unwrap_or(i16::MIN);
+        for (g, &(_, lo, hi)) in gaps[i].iter().enumerate() {
+            let gap = (lo, hi);
+            if hi > lowest
+                || (x == 0 && edge_gap(0, z, gap))
+                || (x + 1 == CELLS && edge_gap(1, z, gap))
+                || (z == 0 && edge_gap(2, x, gap))
+                || (z + 1 == CELLS && edge_gap(3, x, gap))
+            {
+                open[i][g] = true;
+                reached.push((i, g));
+            }
+        }
+    }
+    while let Some((i, g)) = reached.pop() {
+        let (_, lo, hi) = gaps[i][g];
+        for j in around(i) {
+            for (h, &(_, other_lo, other_hi)) in gaps[j].iter().enumerate() {
+                if !open[j][h] && meets((lo, hi), (other_lo, other_hi)) {
+                    open[j][h] = true;
+                    reached.push((j, h));
+                }
+            }
+        }
+    }
     columns
         .iter()
         .enumerate()
-        .map(|(i, column)| {
-            let (x, z) = (i % CELLS, i / CELLS);
-            if column.spans.len() < 2 || !whole(x, z) {
-                return Cow::Borrowed(column);
+        .map(|(i, &spans)| {
+            if open[i].iter().all(|&open| open) {
+                return FilledSpans::Borrowed(spans);
             }
-            let open = [
-                if x > 0 { tops[i - 1] } else { edge(0, z) },
-                if x + 1 < CELLS {
-                    tops[i + 1]
-                } else {
-                    edge(1, z)
-                },
-                if z > 0 { tops[i - CELLS] } else { edge(2, x) },
-                if z + 1 < CELLS {
-                    tops[i + CELLS]
-                } else {
-                    edge(3, x)
-                },
-            ]
-            .into_iter()
-            .min()
-            .unwrap_or(i16::MIN);
-            let buried = |below: &Span, above: &Span| below.max < above.min && above.min <= open;
-            if !column
-                .spans
-                .windows(2)
-                .any(|pair| buried(&pair[0], &pair[1]))
-            {
-                return Cow::Borrowed(column);
-            }
-            let mut filled = Column {
-                surface: column.surface,
-                spans: Vec::with_capacity(column.spans.len()),
-            };
-            for &span in &column.spans {
+            let mut filled = Spans::with_capacity(spans.len());
+            for (k, &span) in spans.iter().enumerate() {
                 let mut span = span;
-                if let Some(below) = filled.spans.last_mut()
-                    && buried(below, &span)
-                {
+                let buried = gaps[i]
+                    .iter()
+                    .zip(&open[i])
+                    .any(|(&(above, _, _), &open)| above == k && !open);
+                if buried && let Some(below) = filled.last_mut() {
                     if fluid(&span) {
                         span.min = below.max;
                     } else {
                         below.max = span.min;
                     }
                 }
-                filled.push(span);
+                if let Some(last) = filled.last_mut()
+                    && last.max == span.min
+                    && last.state == span.state
+                    && last.biome == span.biome
+                    && last.light == span.light
+                {
+                    last.max = span.max;
+                } else {
+                    filled.push(span);
+                }
             }
-            Cow::Owned(filled)
+            FilledSpans::Owned(filled)
         })
         .collect()
 }
@@ -747,21 +1180,30 @@ fn fill_buried_gaps<'a>(
 /// and the seals at full-detail edges expose sides that were buried (their
 /// recorded light is a cave's or none), so those take at least the sky light
 /// over the top of the neighbour (or of this column, with no neighbour).
-fn add_side(
-    faces: &mut Faces,
+fn add_side<L: Look>(
+    faces: &mut Faces<L>,
     direction: Direction,
     plane: f32,
     u0: f32,
     u1: f32,
-    segment: &Segment<'_>,
-    neighbor: &[Segment<'_>],
-    side: Material,
+    segment: &Segment<'_, L>,
+    neighbor: &[Segment<'_, L>],
+    mut side: impl FnMut() -> Material<L>,
     own_sky: u16,
 ) {
     let (open, sky) = neighbor.last().map_or((f32::NEG_INFINITY, own_sky), |top| {
         (f32::from(top.span.max), top.span.light & 0xff)
     });
+    let mut cached = None;
     let mut add = |v0: f32, v1: f32| {
+        let side = match cached {
+            Some(side) => side,
+            None => {
+                let side = side();
+                cached = Some(side);
+                side
+            }
+        };
         let mut lit = side;
         for paint in lit.faces.iter_mut().flatten() {
             paint.light = (paint.light & 0xff00) | (paint.light & 0xff).max(sky);
@@ -841,20 +1283,37 @@ fn merge(rects: &mut Vec<Rect>) {
 /// The widest face `emit` writes, in blocks: its UVs, counted from the face's
 /// corner, must stay within `TerrainVertex::tiled`'s range.
 const MAX_FACE: f32 = 1024.0;
-fn emit(mesh: &mut SectionMesh, key: FaceKey, rect: Rect) {
+/// A face that would be more than this many `MAX_FACE` pieces is one quad
+/// whose UVs are scaled to fit: a cell of the coarsest tiles is thousands to
+/// millions of blocks wide, and the texture repeats within it are far below a
+/// pixel.
+const MAX_PIECES: f32 = 4.0;
+/// Steps along a cell of a tile cut around finer terrain, at most.
+const MAX_STEPS: i32 = 32;
+fn emit(mesh: &mut SectionMesh, key: (FaceKey, impl Look), rect: Rect) {
+    let pieces = ((rect.u1 - rect.u0) / MAX_FACE).ceil() * ((rect.v1 - rect.v0) / MAX_FACE).ceil();
+    if pieces > MAX_PIECES {
+        let extent = (rect.u1 - rect.u0).max(rect.v1 - rect.v0);
+        emit_quad(mesh, key, rect, (MAX_FACE / extent).min(1.0));
+        return;
+    }
     let mut u0 = rect.u0;
     while u0 < rect.u1 {
         let u1 = rect.u1.min(u0 + MAX_FACE);
         let mut v0 = rect.v0;
         while v0 < rect.v1 {
             let v1 = rect.v1.min(v0 + MAX_FACE);
-            emit_quad(mesh, key, Rect { u0, v0, u1, v1 });
+            emit_quad(mesh, key, Rect { u0, v0, u1, v1 }, 1.0);
             v0 = v1;
         }
         u0 = u1;
     }
 }
-fn emit_quad(mesh: &mut SectionMesh, key: FaceKey, rect: Rect) {
+/// `uv_scale` shrinks the UVs, in blocks from the face's corner, of a face
+/// too wide for them.
+fn emit_quad(mesh: &mut SectionMesh, grouped: (FaceKey, impl Look), rect: Rect, uv_scale: f32) {
+    let (key, look) = (grouped.0, grouped.1.words());
+    mesh.note_sprite_layer(key.layer);
     let Rect { u0, v0, u1, v1 } = rect;
     let p = f32::from_bits(key.plane);
     let mut points = match key.direction {
@@ -868,6 +1327,14 @@ fn emit_quad(mesh: &mut SectionMesh, key: FaceKey, rect: Rect) {
     ) {
         points.reverse()
     }
+    if look != [0; 2] {
+        let (looks, quads) = match key.translucent {
+            true => (&mut mesh.translucent_looks, mesh.translucent.len() / 4),
+            false => (&mut mesh.solid_looks, mesh.solid.len() / 4),
+        };
+        looks.resize(quads, crate::mesher::QuadLook::default());
+        looks.push(crate::mesher::QuadLook(look));
+    }
     let out = if key.translucent {
         &mut mesh.translucent
     } else {
@@ -875,8 +1342,8 @@ fn emit_quad(mesh: &mut SectionMesh, key: FaceKey, rect: Rect) {
     };
     // Tile origins are integer multiples of a block, so local coordinates
     // retain the world texture phase without distant-coordinate precision loss;
-    // a whole number of blocks off each UV keeps it (the sampler repeats) and
-    // counts it from the face's corner.
+    // a whole number of blocks off each UV keeps it (terrain.wgsl's `tile_uv`
+    // repeats the sprite per block) and counts it from the face's corner.
     let uvs = points.map(|pos| match key.direction {
         Direction::Up | Direction::Down => [pos[0], -pos[2]],
         Direction::North | Direction::South => [pos[0], -pos[1]],
@@ -891,7 +1358,10 @@ fn emit_quad(mesh: &mut SectionMesh, key: FaceKey, rect: Rect) {
     out.extend(points.into_iter().zip(uvs).map(|(pos, uv)| {
         TerrainVertex::tiled(
             pos,
-            [uv[0] - corner[0], uv[1] - corner[1]],
+            [
+                (uv[0] - corner[0]) * uv_scale,
+                (uv[1] - corner[1]) * uv_scale,
+            ],
             key.layer,
             key.color,
             key.light,
@@ -915,11 +1385,11 @@ mod tests {
         (0..CELLS * CELLS)
             .map(|_| Column {
                 surface: None,
-                spans: Vec::new(),
+                spans: Spans::new(),
             })
             .collect()
     }
-    fn material(span: &Span, _: Direction) -> Material {
+    fn material(span: &Span, _: Direction, _: [i32; 2]) -> Material<()> {
         let water = span.state.0 == 2;
         Material {
             faces: [
@@ -928,6 +1398,7 @@ mod tests {
                     light: span.light,
                     color: u32::MAX,
                     translucent: water,
+                    look: (),
                 }),
                 None,
             ],
@@ -965,7 +1436,7 @@ mod tests {
         };
         emit(
             &mut mesh,
-            key,
+            (key, ()),
             Rect {
                 u0: 0.0,
                 v0: 0.5,
@@ -990,15 +1461,398 @@ mod tests {
         }
         assert_eq!(area, 2500.0 * 15.5);
     }
+    #[test]
+    fn far_columns_are_heightmaps_of_their_surface_and_water() {
+        let fluid = |s: &Span| s.state.0 == 2;
+        let strata = Column {
+            surface: None,
+            spans: vec![span(0, 60, 1), span(60, 63, 3), span(63, 64, 4)].into(),
+        };
+        let flat = heightmap(&strata.spans, fluid);
+        assert_eq!(flat, [span(-64, 64, 4)]);
+        let sea = Column {
+            surface: None,
+            spans: vec![span(0, 50, 1), span(50, 62, 2)].into(),
+        };
+        let flat = heightmap(&sea.spans, fluid);
+        assert_eq!(flat, [span(-64, 50, 1), span(50, 62, 2)]);
+        assert!(heightmap(&columns()[0].spans, fluid).is_empty());
+        // A rolling landscape of strata: far tiles need a fraction of the quads.
+        let rolling: Vec<Column> = (0..CELLS * CELLS)
+            .map(|i| {
+                let top = 64 + (i * 7 % 5) as i16;
+                Column {
+                    surface: None,
+                    spans: vec![
+                        span(0, top - 4, 1),
+                        span(top - 4, top - 1, 3),
+                        span(top - 1, top, 4),
+                    ]
+                    .into(),
+                }
+            })
+            .collect();
+        let quads = |level| {
+            let key = TileKey { x: 0, z: 0, level };
+            let mesh = mesh_columns(key, &rolling, &FxHashSet::default(), None, material);
+            mesh.solid.len() / 4
+        };
+        let (voxel, height) = (quads(HEIGHTMAP_LEVEL - 1), quads(HEIGHTMAP_LEVEL));
+        assert!(height * 3 < voxel * 2, "{height} quads against {voxel}");
+    }
+    #[test]
+    fn world_sized_faces_are_one_quad_with_uvs_that_fit() {
+        let mut mesh = SectionMesh::default();
+        let key = FaceKey {
+            direction: Direction::Up,
+            plane: 64.0f32.to_bits(),
+            overlay: 0,
+            layer: 1,
+            light: 0,
+            color: 0,
+            translucent: false,
+        };
+        let size = 4_194_304.0;
+        emit(
+            &mut mesh,
+            (key, ()),
+            Rect {
+                u0: 0.0,
+                v0: 0.0,
+                u1: size,
+                v1: size / 2.0,
+            },
+        );
+        assert_eq!(mesh.solid.len(), 4);
+        let corners: Vec<[f32; 3]> = mesh.solid.iter().map(|v| v.pos).collect();
+        assert!(
+            corners.iter().any(|p| p[0] == size && p[2] == size / 2.0),
+            "{corners:?}"
+        );
+        let top = mesh
+            .solid
+            .iter()
+            .map(tiled_uv)
+            .fold(0.0f32, |m, uv| m.max(uv[0]).max(uv[1]));
+        assert!(top <= MAX_FACE + 1.0, "UV reaches {top}");
+        assert!(
+            top > MAX_FACE / 4.0,
+            "the texture still repeats across the face"
+        );
+    }
     fn normal(q: &[TerrainVertex; 4]) -> glam::Vec3 {
         let p = |i: usize| glam::Vec3::from(q[i].pos);
         (p(1) - p(0)).cross(p(2) - p(0))
     }
+    /// Far faces that differ only in their block's light level stay apart, each keeping its own:
+    /// the level is in the vertex colour, where a pack reads `emission` with no looks.
+    #[test]
+    fn far_faces_of_other_light_levels_stay_apart() {
+        // A checkerboard of states 1 and 3: the same face, giving off `levels` by state.
+        fn painted(span: &Span, levels: [u8; 2]) -> Material<()> {
+            let level = levels[usize::from(span.state.0 == 3)];
+            let paint = Paint {
+                layer: 1,
+                light: span.light,
+                color: crate::mesher::giving_off(u32::MAX, level),
+                translucent: false,
+                look: (),
+            };
+            Material {
+                faces: [Some(paint), None],
+                fluid: 0,
+                opaque: true,
+            }
+        }
+        let mut columns = columns();
+        for (i, column) in columns.iter_mut().enumerate() {
+            let state = if (i % CELLS + i / CELLS).is_multiple_of(2) {
+                3
+            } else {
+                1
+            };
+            column.spans = vec![span(0, 4, state)].into();
+        }
+        let refs: Vec<&[Span]> = columns.iter().map(|c| c.spans.as_slice()).collect();
+        let key = TileKey {
+            x: 0,
+            z: 0,
+            level: 0,
+        };
+        let (no_edges, set) = (Default::default(), FxHashSet::default());
+        let mesh = |levels: [u8; 2]| {
+            mesh_columns_with_edges::<()>(key, &refs, &set, None, &no_edges, &[], |s, _, _| {
+                painted(s, levels)
+            })
+        };
+        // The top faces: each one's cell (from its centre) and level.
+        let tops = |mesh: &SectionMesh| {
+            let top = mesh.solid.iter().map(|v| v.pos[1]).fold(f32::MIN, f32::max);
+            let (lo, hi) = mesh.solid.iter().fold((f32::MAX, f32::MIN), |(lo, hi), v| {
+                (
+                    lo.min(v.pos[0]).min(v.pos[2]),
+                    hi.max(v.pos[0]).max(v.pos[2]),
+                )
+            });
+            let cell = (hi - lo) / CELLS as f32;
+            let quads = mesh.solid.as_chunks::<4>().0;
+            quads
+                .iter()
+                .filter(|q| q.iter().all(|v| v.pos[1] == top))
+                .map(|q| {
+                    let centre = |k: usize| q.iter().map(|v| v.pos[k]).sum::<f32>() / 4.0;
+                    let at = |k: usize| ((centre(k) - lo) / cell) as i32;
+                    ((at(0), at(2)), 15 - (q[0].color >> 28))
+                })
+                .collect::<FxHashMap<(i32, i32), u32>>()
+        };
+        // Both states at one level, unlit or lit, the top merges and keeps that level; at two,
+        // every cell is its own face with its own state's: state 3's (x + z even) 12, state 1's 0.
+        for level in [0, 5] {
+            let alike = tops(&mesh([level, level]));
+            assert!(alike.len() < CELLS * CELLS, "{level}: {alike:?}");
+            assert!(
+                alike.values().all(|&l| l == u32::from(level)),
+                "{level}: {alike:?}"
+            );
+        }
+        let lit = tops(&mesh([0, 12]));
+        assert_eq!(lit.len(), CELLS * CELLS, "{lit:?}");
+        for (&(x, z), &level) in &lit {
+            let want = if (x + z) % 2 == 0 { 12 } else { 0 };
+            assert_eq!(level, want, "cell {:?}", (x, z));
+        }
+    }
+    /// A far tile's looks: each face's look gives back its vertex colour (the Overworld's
+    /// shades, no ambient occlusion; the Nether's shades differ only in its look), and the
+    /// looks stay with their quads through the merge, the solid sort and the compact layout.
+    #[test]
+    fn far_looks_follow_their_quads_and_give_back_their_colour() {
+        let shade = |d: Direction| match d {
+            Direction::Up => 1.0,
+            Direction::Down => 0.5,
+            Direction::North | Direction::South => 0.8,
+            Direction::West | Direction::East => 0.6,
+        };
+        for rgb in [0xffffff, 0x91bd59, 0x3f76e4, 0x010203] {
+            for d in Direction::ALL {
+                let [a, ao] = far_look(1, rgb, d, false);
+                assert_eq!((ao, a >> 27 & 7), (u32::MAX, d as u32));
+                let s = crate::mesher::SHADES[(a >> 24 & 7) as usize - 1];
+                let nether = far_look(2, rgb, d, false)[0];
+                let n = crate::mesher::SHADES[(nether >> 24 & 7) as usize - 1];
+                assert_eq!(n, crate::mesher::cardinal_shade(true, d));
+                for shift in [0, 8, 16] {
+                    let vertex = (((rgb >> (16 - shift)) & 255) as f32 * shade(d)) as u32;
+                    let look = ((255.0 * s) as u32) * (a >> shift & 255) / 255;
+                    assert!(
+                        vertex.abs_diff(look) <= 1,
+                        "{rgb:06x} {d:?}: {vertex} {look}"
+                    );
+                }
+            }
+            assert_eq!(far_look(0, rgb, Direction::Up, false), [0; 2]);
+        }
+        // Each paint's look names its layer and face.
+        let looked = |span: &Span, direction: Direction, _: [i32; 2]| {
+            let water = span.state.0 == 2;
+            let paint = Paint {
+                layer: span.state.0 as u16,
+                light: span.light,
+                color: u32::MAX,
+                translucent: water,
+                look: [span.state.0, direction as u32],
+            };
+            Material {
+                faces: [Some(paint), None],
+                fluid: u8::from(water),
+                opaque: !water,
+            }
+        };
+        let mut columns = columns();
+        for (i, column) in columns.iter_mut().enumerate() {
+            let (x, z) = (i % CELLS, i / CELLS);
+            let top = 4 + (x as i16 % 5) * 2 + (z as i16 % 3);
+            let state = if (x + z) % 7 == 0 { 3 } else { 1 };
+            let light = if x % 4 == 0 { 16 } else { 240 };
+            column.spans = vec![
+                Span {
+                    light,
+                    ..span(0, top, state)
+                },
+                span(top, 12.max(top + 1), 2),
+            ]
+            .into();
+        }
+        let key = TileKey {
+            x: 0,
+            z: 0,
+            level: 0,
+        };
+        let refs: Vec<&[Span]> = columns.iter().map(|c| c.spans.as_slice()).collect();
+        let no_edges = Default::default();
+        let mut mesh = mesh_columns_with_edges::<[u32; 2]>(
+            key,
+            &refs,
+            &FxHashSet::default(),
+            None,
+            &no_edges,
+            &[],
+            looked,
+        );
+        mesh.sort_solid();
+        // As `lod::packed::lay_out` lays a tile out, whatever the switches here.
+        let packed = crate::lod::packed::layout(&mesh.solid);
+        let face = |q: &[TerrainVertex; 4]| {
+            let n = normal(q);
+            let d = [
+                (n.y < 0.0, Direction::Down),
+                (n.y > 0.0, Direction::Up),
+                (n.z < 0.0, Direction::North),
+                (n.z > 0.0, Direction::South),
+                (n.x < 0.0, Direction::West),
+                (n.x > 0.0, Direction::East),
+            ];
+            d.into_iter().find(|(on, _)| *on).unwrap().1 as u32
+        };
+        for (vertices, looks) in [
+            (&mesh.solid, &mesh.solid_looks),
+            (&mesh.translucent, &mesh.translucent_looks),
+        ] {
+            let quads = vertices.as_chunks::<4>().0;
+            assert!(quads.len() > 20 && looks.len() == quads.len());
+            for (q, look) in quads.iter().zip(looks) {
+                let [layer, direction] = look.0;
+                assert_eq!(layer, u32::from(q[0].layer));
+                // A quad's winding gives its normal against the face it shows.
+                let n = face(q);
+                assert!(n == direction || n == direction ^ 1, "{n} {direction}");
+            }
+        }
+        // Record r of the compact layout is quad r, which puts quad r's look at slot r.
+        assert!(!packed.is_empty());
+        for (r, words) in packed.iter().take(mesh.solid_looks.len()).enumerate() {
+            if let Some(corners) = crate::lod::packed::corners(*words) {
+                let quad = mesh.solid.as_chunks::<4>().0[r];
+                assert_eq!(
+                    bytemuck::cast::<_, [[u32; 6]; 4]>(corners),
+                    bytemuck::cast::<_, [[u32; 6]; 4]>(quad)
+                );
+            }
+        }
+    }
+    /// Tiles without looks keep their paints, materials, segments and face keys at their sizes
+    /// before looks (6904ad3cd5: 12, 28, 48 and 16 bytes), and mesh as they did: the same quads
+    /// as grouped with a look that is none, and no looks.
+    #[test]
+    fn tiles_without_looks_keep_their_sizes_and_their_mesh() {
+        use std::mem::size_of;
+        let sizes = [
+            size_of::<Paint<()>>(),
+            size_of::<Material<()>>(),
+            size_of::<Segment<'_, ()>>(),
+            size_of::<(FaceKey, ())>(),
+        ];
+        assert_eq!(sizes, [12, 28, 48, 16]);
+        fn plain<L: Look>(span: &Span, _: Direction, _: [i32; 2]) -> Material<L> {
+            let water = span.state.0 == 2;
+            let paint = Paint {
+                layer: span.state.0 as u16,
+                light: span.light,
+                color: u32::MAX,
+                translucent: water,
+                look: L::make(|| [0; 2]),
+            };
+            Material {
+                faces: [Some(paint), None],
+                fluid: u8::from(water),
+                opaque: !water,
+            }
+        }
+        let mut columns = columns();
+        for (i, column) in columns.iter_mut().enumerate() {
+            let top = 4 + (i as i16 % 5) * 2 + (i as i16 / 16 % 3);
+            column.spans = vec![
+                span(0, top, 1 + (i % 7 == 0) as u32),
+                span(top, 12.max(top + 1), 2),
+            ]
+            .into();
+        }
+        let key = TileKey {
+            x: 0,
+            z: 0,
+            level: 0,
+        };
+        let refs: Vec<&[Span]> = columns.iter().map(|c| c.spans.as_slice()).collect();
+        let no_edges = Default::default();
+        let set = FxHashSet::default();
+        let plain_mesh =
+            mesh_columns_with_edges::<()>(key, &refs, &set, None, &no_edges, &[], plain);
+        let looked =
+            mesh_columns_with_edges::<[u32; 2]>(key, &refs, &set, None, &no_edges, &[], plain);
+        assert!(plain_mesh.solid.len() > 80 && !plain_mesh.translucent.is_empty());
+        for (a, b) in [
+            (&plain_mesh.solid, &looked.solid),
+            (&plain_mesh.translucent, &looked.translucent),
+        ] {
+            assert_eq!(
+                bytemuck::cast_slice::<_, u8>(a),
+                bytemuck::cast_slice::<_, u8>(b)
+            );
+        }
+        assert!(plain_mesh.solid_looks.is_empty() && plain_mesh.translucent_looks.is_empty());
+    }
+    /// Every solid quad the mesher emits packs into a far record, and the
+    /// record gives the quad back bit for bit (`lod::packed`).
+    ///
+    /// `lod::packed`'s own tests check its records against its own copy of what
+    /// `emit_quad` does, which would pass just as well if the two had drifted
+    /// apart. This checks them against the real mesher, over terrain that makes
+    /// faces of every axis and winding: a hill of varied heights, a material
+    /// boundary, a light boundary and water.
+    #[test]
+    fn every_quad_the_mesher_emits_packs_and_comes_back() {
+        let mut columns = columns();
+        for (i, column) in columns.iter_mut().enumerate() {
+            let (x, z) = (i % CELLS, i / CELLS);
+            let top = 4 + (x as i16 % 5) * 2 + (z as i16 % 3);
+            let state = if (x + z) % 7 == 0 { 3 } else { 1 };
+            let light = if x % 4 == 0 { 16 } else { 240 };
+            column.spans = vec![
+                Span {
+                    light,
+                    ..span(0, top, state)
+                },
+                // Water over the lower ground, for the fluid faces too.
+                span(top, 12.max(top + 1), 2),
+            ]
+            .into();
+        }
+        let mesh = mesh(&columns);
+        let quads = mesh.solid.as_chunks::<4>().0;
+        assert!(
+            quads.len() > 50,
+            "{} quads is too few to say much",
+            quads.len()
+        );
+        for (i, quad) in quads.iter().enumerate() {
+            let words = crate::lod::packed::pack(quad)
+                .unwrap_or_else(|| panic!("quad {i} of {} did not pack", quads.len()));
+            let back = crate::lod::packed::corners(words)
+                .unwrap_or_else(|| panic!("quad {i}'s record names no face"));
+            assert_eq!(
+                bytemuck::cast::<_, [[u32; 6]; 4]>(back),
+                bytemuck::cast::<_, [[u32; 6]; 4]>(*quad),
+                "quad {i} came back changed"
+            );
+        }
+    }
+
     #[test]
     fn flat_solid_cube_merges_to_six_faces_with_block_scaled_uvs() {
         let mut columns = columns();
         for column in &mut columns {
-            column.spans = vec![span(0, 16, 1)]
+            column.spans = vec![span(0, 16, 1)].into()
         }
         let mesh = mesh(&columns);
         assert_eq!(mesh.solid.len(), 6 * 4);
@@ -1033,7 +1887,7 @@ mod tests {
     #[test]
     fn gaps_and_real_bottoms_remain_open_without_floor_curtains() {
         let mut columns = columns();
-        columns[0].spans = vec![span(3, 5, 1), span(8, 9, 1)];
+        columns[0].spans = vec![span(3, 5, 1), span(8, 9, 1)].into();
         let mesh = mesh(&columns);
         assert_eq!(mesh.solid.len(), 12 * 4);
         assert!(
@@ -1052,8 +1906,8 @@ mod tests {
     #[test]
     fn neighbor_hides_only_its_occupied_side_intervals() {
         let mut columns = columns();
-        columns[0].spans = vec![span(0, 10, 1)];
-        columns[1].spans = vec![span(0, 3, 1), span(7, 10, 1)];
+        columns[0].spans = vec![span(0, 10, 1)].into();
+        columns[1].spans = vec![span(0, 3, 1), span(7, 10, 1)].into();
         let mesh = mesh(&columns);
         let opening: Vec<_> = mesh
             .solid
@@ -1087,9 +1941,9 @@ mod tests {
         };
         // A reduced column whose lower blocks were buried (no light), next to
         // a lower column, and to one with a cave below its top.
-        columns[0].spans = vec![dark(0, 9), span(9, 10, 1)];
-        columns[1].spans = vec![span(0, 4, 1)];
-        columns[CELLS].spans = vec![span(0, 2, 1), span(6, 12, 1)];
+        columns[0].spans = vec![dark(0, 9), span(9, 10, 1)].into();
+        columns[1].spans = vec![span(0, 4, 1)].into();
+        columns[CELLS].spans = vec![span(0, 2, 1), span(6, 12, 1)].into();
         let mesh = mesh(&columns);
         let quads = mesh.solid.as_chunks::<4>().0;
         let bounds = |q: &[TerrainVertex; 4]| {
@@ -1117,13 +1971,56 @@ mod tests {
         assert!(cave[0].iter().all(|v| v.light == 0));
     }
     #[test]
+    fn air_under_a_canopy_stays_open_through_a_clearing() {
+        let column = |spans: Vec<Span>| Column {
+            surface: None,
+            spans: spans.into(),
+        };
+        // The tile's neighbours are solid hills: no open air from the sides.
+        let hill_column = column(vec![span(0, 20, 1)]);
+        let hill = || EdgeColumn {
+            start: 0,
+            end: CELLS as i32,
+            spans: hill_column.spans.as_slice(),
+            unknown: false,
+        };
+        let neighbors = [vec![hill()], vec![hill()], vec![hill()], vec![hill()]];
+        let fill = |columns: &[Column]| -> Vec<Vec<Span>> {
+            let columns: Vec<&[Span]> = columns.iter().map(|c| c.spans.as_slice()).collect();
+            fill_buried_gaps(&columns, &neighbors, 1, |_, _| true, |_| false)
+                .iter()
+                .map(|filled| filled.as_slice().to_vec())
+                .collect()
+        };
+        let mut forest = vec![column(vec![span(0, 5, 1), span(10, 14, 3)]); CELLS * CELLS];
+        // A closed canopy hides the floor: filling it under there shows nowhere.
+        assert!(fill(&forest).iter().all(|spans| spans[0].max == 10));
+        // One clearing lets the sky in: the air under every tree stays air,
+        // not a pillar of the floor block up to the leaves.
+        forest[5 * CELLS + 5] = column(vec![span(0, 5, 1)]);
+        let filled = fill(&forest);
+        for (filled, column) in filled.iter().zip(&forest) {
+            assert_eq!(filled.as_slice(), column.spans.as_slice());
+        }
+        // A cave two columns wide sealed in rock is still filled.
+        let mut rock = vec![column(vec![span(0, 20, 1)]); CELLS * CELLS];
+        for cave in [5 * CELLS + 5, 5 * CELLS + 6] {
+            rock[cave] = column(vec![span(0, 8, 1), span(12, 20, 1)]);
+        }
+        assert!(
+            fill(&rock)
+                .iter()
+                .all(|spans| spans.as_slice() == [span(0, 20, 1)])
+        );
+    }
+    #[test]
     fn caves_no_neighbor_sees_into_add_no_faces() {
         let mut columns = columns();
         for column in &mut columns {
-            column.spans = vec![span(0, 20, 1)];
+            column.spans = vec![span(0, 20, 1)].into();
         }
         let cave = 5 * CELLS + 5;
-        columns[cave].spans = vec![span(0, 8, 1), span(12, 20, 1)];
+        columns[cave].spans = vec![span(0, 8, 1), span(12, 20, 1)].into();
         let at = |mesh: &SectionMesh, y: f32| {
             mesh.solid
                 .as_chunks::<4>()
@@ -1142,14 +2039,14 @@ mod tests {
                 .all(|v| v.pos[1] == 0.0 || v.pos[1] == 20.0)
         );
         // A lower neighbour's open air looks in: the cave stays.
-        columns[cave + 1].spans = vec![span(0, 10, 1)];
+        columns[cave + 1].spans = vec![span(0, 10, 1)].into();
         let open = mesh(&columns);
         assert_eq!((at(&open, 8.0), at(&open, 12.0)), (1, 1));
         // Kelp leaves a gap in water: water fills it, without inner faces.
         for column in &mut columns {
-            column.spans = vec![span(0, 5, 1), span(5, 10, 2)];
+            column.spans = vec![span(0, 5, 1), span(5, 10, 2)].into();
         }
-        columns[cave].spans = vec![span(0, 5, 1), span(5, 7, 2), span(8, 10, 2)];
+        columns[cave].spans = vec![span(0, 5, 1), span(5, 7, 2), span(8, 10, 2)].into();
         let water = mesh(&columns);
         assert!(
             water
@@ -1163,12 +2060,13 @@ mod tests {
     #[test]
     fn greedy_faces_preserve_material_and_light_boundaries() {
         let mut columns = columns();
-        columns[0].spans = vec![span(0, 1, 1)];
-        columns[1].spans = vec![span(0, 1, 3)];
+        columns[0].spans = vec![span(0, 1, 1)].into();
+        columns[1].spans = vec![span(0, 1, 3)].into();
         columns[2].spans = vec![Span {
             light: 16,
             ..span(0, 1, 3)
-        }];
+        }]
+        .into();
         let mesh = mesh(&columns);
         let tops: Vec<_> = mesh
             .solid
@@ -1187,7 +2085,7 @@ mod tests {
     #[test]
     fn water_keeps_ground_surface_and_culls_shared_fluid_faces() {
         let mut columns = columns();
-        columns[0].spans = vec![span(0, 3, 1), span(3, 6, 2)];
+        columns[0].spans = vec![span(0, 3, 1), span(3, 6, 2)].into();
         columns[1].spans = columns[0].spans.clone();
         let mesh = mesh(&columns);
         assert!(
@@ -1214,43 +2112,49 @@ mod tests {
     fn coarse_edge_clips_separate_fine_neighbor_heights() {
         let mut columns = columns();
         for column in &mut columns {
-            column.spans = vec![span(0, 16, 1)];
+            column.spans = vec![span(0, 16, 1)].into();
         }
         let key = TileKey {
             x: -1,
             z: -1,
             level: 1,
         };
-        let mut neighbors: [Vec<EdgeColumn>; 4] = std::array::from_fn(|_| {
+        let mut neighbors: [Vec<EdgeColumn<'_>>; 4] = std::array::from_fn(|_| {
             vec![EdgeColumn {
                 start: 0,
                 end: 32,
-                column: columns[0].clone(),
+                spans: columns[0].spans.as_slice(),
+                unknown: false,
             }]
         });
         // One fine column is lower than both the coarse cell and its sibling.
         // Sampling only the first neighbor would incorrectly hide this wall.
+        let low = Column {
+            surface: None,
+            spans: vec![span(0, 8, 1)].into(),
+        };
         neighbors[0] = vec![
             EdgeColumn {
                 start: 0,
                 end: 1,
-                column: columns[0].clone(),
+                spans: columns[0].spans.as_slice(),
+                unknown: false,
             },
             EdgeColumn {
                 start: 1,
                 end: 2,
-                column: Column {
-                    surface: None,
-                    spans: vec![span(0, 8, 1)],
-                },
+                spans: low.spans.as_slice(),
+                unknown: false,
             },
             EdgeColumn {
                 start: 2,
                 end: 32,
-                column: columns[0].clone(),
+                spans: columns[0].spans.as_slice(),
+                unknown: false,
             },
         ];
-        let mesh = mesh_columns_with_edges(
+        let columns: Vec<&[Span]> = columns.iter().map(|c| c.spans.as_slice()).collect();
+        let mesh = mesh_columns_with_edges::<()>(
             key,
             &columns,
             &FxHashSet::default(),
@@ -1277,7 +2181,7 @@ mod tests {
     fn tile_halo_culls_shared_walls_but_keeps_steps_and_gaps() {
         let mut columns = columns();
         for column in &mut columns {
-            column.spans = vec![span(0, 16, 1)];
+            column.spans = vec![span(0, 16, 1)].into();
         }
         let mut neighbors = columns[..4 * CELLS].to_vec();
         let key = TileKey {
@@ -1301,10 +2205,10 @@ mod tests {
         );
 
         for column in &mut neighbors[CELLS..2 * CELLS] {
-            column.spans = vec![span(0, 8, 1)];
+            column.spans = vec![span(0, 8, 1)].into();
         }
         for column in &mut neighbors[..CELLS] {
-            column.spans = vec![span(0, 3, 1), span(7, 16, 1)];
+            column.spans = vec![span(0, 3, 1), span(7, 16, 1)].into();
         }
         let mesh = mesh_columns_with_neighbors(key, &columns, &covered, None, &neighbors, material);
         assert_eq!(mesh.solid.len(), 4 * 4);
@@ -1331,7 +2235,7 @@ mod tests {
     fn negative_parent_clips_chunks_without_internal_piece_walls() {
         let mut columns = columns();
         for column in &mut columns {
-            column.spans = vec![span(10, 12, 1)]
+            column.spans = vec![span(10, 12, 1)].into()
         }
         let key = TileKey {
             x: -1,

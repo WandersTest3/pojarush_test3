@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -46,6 +45,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -236,7 +236,7 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
     }
 
     pendingImport?.let { b ->
-        AlertDialog(
+        com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = { pendingImport = null; controls.select(null) },
             title = { Text(stringResource(R.string.editor_import_confirm)) },
             text = { ImportPreview(b) },
@@ -246,7 +246,16 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
     }
 
     var toolbarHidden by rememberSaveable { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxSize()) {
+    var areaSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var barSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    // The toolbar never leaves the screen: kept inside it however far it is dragged (it starts
+    // at the top centre, so it can go half the free width either way).
+    fun clampBar() {
+        val halfFree = ((areaSize.width - barSize.width) / 2f).coerceAtLeast(0f)
+        panelX = panelX.coerceIn(-halfFree, halfFree)
+        panelY = panelY.coerceIn(0f, (areaSize.height - barSize.height - 6f).coerceAtLeast(0f))
+    }
+    Box(modifier = Modifier.fillMaxSize().onSizeChanged { areaSize = it; clampBar() }) {
         if (importing != null) {
             TextButton(
                 onClick = { finishImport(null) },
@@ -262,23 +271,24 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
                 .align(Alignment.TopCenter)
                 .padding(top = 6.dp)
                 .offset { androidx.compose.ui.unit.IntOffset(panelX.toInt(), panelY.toInt()) }
+                .onSizeChanged { barSize = it; clampBar() }
                 .pointerInput(Unit) {
                     detectDragGestures { change, drag ->
                         change.consume()
                         panelX += drag.x
                         panelY += drag.y
+                        clampBar()
                     }
                 }
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(Color(0xDD1E1129))
-                .padding(horizontal = 6.dp),
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                .padding(horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("⠿", color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(horizontal = 4.dp))
-                TextButton(onClick = { toolbarHidden = !toolbarHidden }) {
-                    Text(if (toolbarHidden) "▼" else "▲", color = Color.White.copy(alpha = 0.8f))
-                }
+            androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.labelMedium) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                IconAction(if (toolbarHidden) R.drawable.ic_px_chevron_down else R.drawable.ic_px_chevron_up, "", size = 26.dp) { toolbarHidden = !toolbarHidden }
                 if (!toolbarHidden) {
                     TextButton(onClick = {
                         val (l, layer) = layerId(controls.layout)
@@ -303,7 +313,8 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
                     TextButton(onClick = { pickingImport = true }) { Text(stringResource(R.string.editor_import)) }
                 }
             }
-            if (!toolbarHidden) {
+            }
+            if (!toolbarHidden) androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.labelMedium) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     TextButton(enabled = canUndo, onClick = {
                         val prev = history.removeLastOrNull() ?: return@TextButton
@@ -311,7 +322,10 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
                         controls.editLayout(prev, controls.selection)
                         undoing = false
                         canUndo = history.isNotEmpty()
-                    }) { Text("↶ " + stringResource(R.string.editor_undo)) }
+                    }) {
+                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_px_undo), contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text(" " + stringResource(R.string.editor_undo))
+                    }
                     if (dirty) {
                         Text(stringResource(R.string.editor_modified), color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                     }
@@ -323,7 +337,7 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
             }
         }
         if (confirmExit) {
-            AlertDialog(
+            com.wanderstest3.pojarush.ui.PojarushAlert(
                 onDismissRequest = { confirmExit = false },
                 title = { Text(stringResource(R.string.editor_unsaved_title)) },
                 text = { Text(stringResource(R.string.editor_unsaved_text)) },
@@ -358,19 +372,13 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { onLeft = !onLeft }) { Text("⇆") }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconAction(R.drawable.ic_px_swap, stringResource(R.string.editor_switch_side), size = 40.dp) { onLeft = !onLeft }
                     Box(modifier = Modifier.weight(1f))
                     if (current is Selection.Button) {
-                        TextButton(onClick = { exportButton = controls.layout.buttons.getOrNull(current.index) }) { Text(stringResource(R.string.editor_export)) }
+                        AreaButton(stringResource(R.string.editor_export)) { exportButton = controls.layout.buttons.getOrNull(current.index) }
                     }
-                    Box(
-                        modifier = Modifier
-                            .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                            .clip(RoundedCornerShape(6.dp))
-                    ) {
-                        TextButton(onClick = { controls.select(null) }) { Text("✕") }
-                    }
+                    IconAction(R.drawable.ic_px_close, stringResource(R.string.cancel), size = 40.dp) { controls.select(null) }
                 }
                 Column(
                     modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
@@ -405,7 +413,7 @@ private fun VisibilityChips(value: Visibility, onChange: (Visibility) -> Unit) {
     Text(stringResource(R.string.editor_visibility), style = MaterialTheme.typography.bodyMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(Visibility.ALWAYS to R.string.vis_always, Visibility.IN_GAME to R.string.vis_game, Visibility.IN_MENU to R.string.vis_menu).forEach { (v, label) ->
-            FilterChip(selected = value == v, onClick = { onChange(v) }, label = { Text(stringResource(label)) })
+            FilterChip(selected = value == v, onClick = { onChange(v) }, label = { OneLine(stringResource(label)) }, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -489,8 +497,8 @@ private fun ButtonEditor(
     val screenW = remember { context.resources.displayMetrics.widthPixels }
     val screenH = remember { context.resources.displayMetrics.heightPixels }
     val density = remember { context.resources.displayMetrics.density }
-    var xText by remember(b.id) { mutableStateOf(kotlin.math.round(b.x * screenW / density).toString()) }
-    var yText by remember(b.id) { mutableStateOf(kotlin.math.round(b.y * screenH / density).toString()) }
+    var xText by remember(b.id) { mutableStateOf(kotlin.math.round(b.x * screenW / density).toInt().toString()) }
+    var yText by remember(b.id) { mutableStateOf(kotlin.math.round(b.y * screenH / density).toInt().toString()) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = xText,
@@ -521,11 +529,19 @@ private fun ButtonEditor(
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done)
         )
     }
+    SettingSlider(
+        stringResource(R.string.editor_opacity),
+        (b.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).opacity,
+        0f..1f, 0.05f, { "${Math.round(it * 100)}%" },
+        default = com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE.opacity,
+    ) { v ->
+        onChange { it.copy(style = (it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).copy(opacity = v)) }
+    }
     EditorSection(stringResource(R.string.editor_section_actions)) {
         Text(stringResource(R.string.editor_mode), style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(Mode.HOLD to R.string.editor_mode_hold, Mode.TOGGLE to R.string.editor_mode_toggle).forEach { (m, label) ->
-                FilterChip(selected = mode == m, onClick = { onChange(withActions(all, m)) }, label = { Text(stringResource(label)) })
+                FilterChip(selected = mode == m, onClick = { onChange(withActions(all, m)) }, label = { OneLine(stringResource(label)) })
             }
         }
         Text(stringResource(R.string.editor_actions), style = MaterialTheme.typography.bodyMedium)
@@ -542,24 +558,16 @@ private fun ButtonEditor(
             }
         }
     }
-    VisibilityChips(b.visibility) { v -> onChange { it.copy(visibility = v) } }
     EditorSection(stringResource(R.string.editor_section_icons)) {
         HudImageSlots(listOf(stringResource(R.string.hud_image) to b.style?.image.orEmpty(), stringResource(R.string.hud_image_pressed) to b.style?.imagePressed.orEmpty())) { i, ref ->
             onChange { val st = it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE; it.copy(style = if (i == 0) st.copy(image = ref) else st.copy(imagePressed = ref)) }
         }
     }
+    VisibilityChips(b.visibility) { v -> onChange { it.copy(visibility = v) } }
     EditorSection(stringResource(R.string.editor_button_color)) {
         ButtonColorPicker(b.id, b.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE) { f ->
             onChange { it.copy(style = f(it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE)) }
         }
-    }
-    SettingSlider(
-        stringResource(R.string.editor_opacity),
-        (b.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).opacity,
-        0f..1f, 0.05f, { "${Math.round(it * 100)}%" },
-        default = com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE.opacity,
-    ) { v ->
-        onChange { it.copy(style = (it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).copy(opacity = v)) }
     }
     SettingSwitch(stringResource(R.string.editor_swipe), b.swipe) { v -> onChange { it.copy(swipe = v) } }
     SettingSwitch(stringResource(R.string.editor_penetrable), b.penetrable) { v -> onChange { it.copy(penetrable = v) } }
@@ -569,8 +577,10 @@ private fun ButtonEditor(
     }
     SettingSwitch(stringResource(R.string.editor_stun_slam), b.stunSlam, stringResource(R.string.editor_stun_slam_desc)) { v -> onChange { it.copy(stunSlam = v) } }
     if (b.stunSlam) {
-        SettingSlider(stringResource(R.string.editor_slam_breaker), b.slamBreaker.toFloat(), 1f..9f, 1f, { "${Math.round(it)}" }, default = 1f) { v -> onChange { it.copy(slamBreaker = Math.round(v)) } }
-        SettingSlider(stringResource(R.string.editor_slam_mace), b.slamMace.toFloat(), 1f..9f, 1f, { "${Math.round(it)}" }, default = 2f) { v -> onChange { it.copy(slamMace = Math.round(v)) } }
+        // The spear's and the mace's slots are never the same: a value landing on the other's
+        // slot skips past it, the way the slider or its + and - went.
+        SlotSlider(stringResource(R.string.editor_slam_breaker), b.slamBreaker, b.slamMace, 1) { v -> onChange { it.copy(slamBreaker = v) } }
+        SlotSlider(stringResource(R.string.editor_slam_mace), b.slamMace, b.slamBreaker, 2) { v -> onChange { it.copy(slamMace = v) } }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onDuplicate) { Text(stringResource(R.string.editor_duplicate)) }
@@ -578,18 +588,43 @@ private fun ButtonEditor(
     }
 }
 
+/** A section of the button's settings that opens on a touch; open, it is outlined. */
 @Composable
 private fun EditorSection(title: String, content: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
-            .clickable { open = !open }.padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth().then(if (open) Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, shape) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text(if (open) "▾" else "▸")
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = 0.08f))
+                .clickable { open = !open }.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OneLine(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            androidx.compose.material3.Icon(
+                androidx.compose.ui.res.painterResource(if (open) R.drawable.ic_px_chevron_down else R.drawable.ic_px_chevron_right),
+                contentDescription = null,
+                tint = AccentText,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        if (open) Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
-    if (open) Column(Modifier.padding(start = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+}
+
+/** A hotbar slot (1 to 9) that skips [other]'s. */
+@Composable
+private fun SlotSlider(label: String, value: Int, other: Int, default: Int, onChange: (Int) -> Unit) {
+    SettingSlider(label, value.toFloat(), 1f..9f, 1f, { "${Math.round(it)}" }, default = default.toFloat().takeIf { default != other }) { v ->
+        var next = Math.round(v).coerceIn(1, 9)
+        if (next == other) {
+            next = if (next > value) next + 1 else next - 1
+            if (next !in 1..9) next = if (next < 1) other + 1 else other - 1
+        }
+        onChange(next.coerceIn(1, 9))
+    }
 }
 
 @Composable
@@ -671,7 +706,7 @@ private fun ButtonColorPicker(id: String, style: com.wanderstest3.pojarush.contr
 
 @Composable
 private fun LayoutPickerDialog(title: String, entries: List<ControlLayouts.Entry>, onDismiss: () -> Unit, onPick: (ControlLayouts.Entry) -> Unit) {
-    AlertDialog(
+    com.wanderstest3.pojarush.ui.PojarushAlert(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

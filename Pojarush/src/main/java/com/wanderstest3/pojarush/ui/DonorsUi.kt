@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -109,7 +108,7 @@ fun DonorHost() {
     }
     val current = grant ?: return
     when (step) {
-        DonorStep.Thanks -> AlertDialog(
+        DonorStep.Thanks -> com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = {},
             modifier = WideDialog,
             properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false),
@@ -127,11 +126,11 @@ fun DonorHost() {
             published = it
             step = DonorStep.Done
         }
-        DonorStep.Done -> AlertDialog(
+        DonorStep.Done -> com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = { step = null },
             modifier = WideDialog,
             properties = DialogProperties(usePlatformDefaultWidth = false),
-            title = { Text("✔︎ " + stringResource(R.string.donor_thanks_title)) },
+            title = { Text(stringResource(R.string.donor_thanks_title)) },
             text = {
                 val until = published?.end?.let { DateFormat.getDateInstance(DateFormat.LONG).format(Date(it)) }.orEmpty()
                 Text(stringResource(R.string.donor_published, until))
@@ -180,7 +179,7 @@ private fun DonorForm(grant: Grant, onDismiss: () -> Unit, onPublished: (Donor) 
     }
     val nameOk = name.trim().isNotEmpty()
     val messageOk = message.trim().isNotEmpty()
-    AlertDialog(
+    com.wanderstest3.pojarush.ui.PojarushAlert(
         onDismissRequest = { if (!busy) onDismiss() },
         modifier = WideDialog,
         properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false),
