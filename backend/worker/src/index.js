@@ -286,6 +286,14 @@ function github(env) {
   };
 }
 
+async function githubError(res) {
+  const detail = String((await res.json().catch(() => ({}))).message || "").slice(0, 120);
+  if (res.status === 401 || res.status === 403) {
+    return `github ${res.status}: the donations token cannot write to the repository (DONORS_TOKEN needs Contents: Read and write)` + (detail ? ` [${detail}]` : "");
+  }
+  return `github ${res.status}` + (detail ? `: ${detail}` : "");
+}
+
 function utf8Base64(text) {
   return bytesToBase64(new TextEncoder().encode(text));
 }
@@ -298,7 +306,7 @@ async function update(gh, path, empty, change, message) {
     if (result !== undefined) return result;
     const res = await gh.put(path, utf8Base64(JSON.stringify(data, null, 2) + "\n"), file && file.sha, message);
     if (res.ok) return undefined;
-    if (res.status !== 409 && res.status !== 422) throw new Error("github " + res.status);
+    if (res.status !== 409 && res.status !== 422) throw new Error(await githubError(res));
   }
   throw new Error("github is busy, try again");
 }
@@ -346,7 +354,7 @@ async function publishDonor(request, env) {
   const day = iso(now).slice(0, 10).replace(/-/g, "");
   const skin = `skins/${hash.slice(0, 12)}-${now.toString(36)}.png`;
   const stored = await gh.put(skin, bytesToBase64(png), null, `Donor skin: ${name}`);
-  if (!stored.ok) throw new Error("github " + stored.status);
+  if (!stored.ok) throw new Error(await githubError(stored));
   const entry = {
     id: `${slug(name)}-${day}`,
     grant: grant.id,
