@@ -133,7 +133,8 @@ data class ControlLayout(
                 json.has("pojarush") -> PojarushFormat.parse(json, fallbackName)
                 json.has("editorVersion") -> Zalith.parse(json, fallbackName)
                 json.has("viewGroups") -> FoldCraft.parse(json, fallbackName)
-                json.has("mControlDataList") -> Pojav.parse(json, fallbackName)
+                json.has("mControlDataList") || json.has("mJoystickDataList") || json.has("mDrawerDataList") -> Pojav.parse(json, fallbackName)
+                json.optString("format") == DroidBridgeFormat.FORMAT || json.has("controls") -> DroidBridgeFormat.parse(json, fallbackName)
                 else -> throw IllegalArgumentException("Unknown control layout format")
             }
         }
@@ -279,7 +280,21 @@ private object Zalith {
             swipe = b.optBoolean("isSwipple", false),
             penetrable = b.optBoolean("isPenetrable", false),
             interactive = interactive,
-            style = styles[b.optString("buttonStyle")],
+            style = cryoImages(styles[b.optString("buttonStyle")], b),
+        )
+    }
+
+    /** Cryogenic Launcher keeps a button's pictures in the Zalith format as `cryoImage` and
+     * `cryoImagePressed`, file names in its HUD images folder. */
+    private fun cryoImages(style: Style?, b: JSONObject): Style? {
+        val image = b.optString("cryoImage").takeIf { it.isNotBlank() && it != "null" }
+        val pressed = b.optString("cryoImagePressed").takeIf { it.isNotBlank() && it != "null" }
+        if (image == null && pressed == null) return style
+        val base = style ?: HudImages.DEFAULT_STYLE
+        return base.copy(
+            image = image?.substringBeforeLast('.') ?: base.image,
+            imagePressed = pressed?.substringBeforeLast('.') ?: base.imagePressed,
+            opacity = base.opacity,
         )
     }
 
@@ -618,7 +633,8 @@ private object Pojav {
     private fun button(b: JSONObject, id: String, layer: String, screen: Screen, at: Pair<Float, Float>? = null): ControlButton {
         val (w, h) = size(b, screen)
         val (left, top) = at ?: position(b, screen)
-        val codes = b.optJSONArray("keycodes").ints()
+        // Old PojavLauncher files (format 1 to 3) have one `keycode` instead of `keycodes`.
+        val codes = b.optJSONArray("keycodes").ints().ifEmpty { listOfNotNull(b.optInt("keycode", 0).takeIf { it != 0 }) }
         val all = actions(codes)
         val holdable = all.filter { it is Action.Key || it is Action.Mouse }
         val instant = all - holdable.toSet()
@@ -722,6 +738,205 @@ internal class Expression(text: String, vars: Map<String, Float>, private val de
     }
 }
 
+/** DroidBridge Launcher's touch controls ("JavaLauncherTouchControls"): one list of
+ * controls, each a button or a joystick, at x/y with a width and height in dp (or in the
+ * pixels of a source screen), keys as GLFW codes with PojavLauncher's special codes. */
+internal object DroidBridgeFormat {
+    const val FORMAT = "JavaLauncherTouchControls"
+    private const val VERSION = 4
+
+    private fun screenDp(): Pair<Float, Float> {
+        val m = android.content.res.Resources.getSystem().displayMetrics
+        val d = m.density.takeIf { it > 0f } ?: 1f
+        return maxOf(m.widthPixels, m.heightPixels) / d to minOf(m.widthPixels, m.heightPixels) / d
+    }
+
+    private fun actionsOf(c: JSONObject): List<Action> {
+        val slots = c.optJSONArray("keySlots").ints().ifEmpty { c.optJSONArray("keyCodes").ints() }
+        val codes = slots.ifEmpty { listOfNotNull(c.optInt("keyCode", 0).takeIf { it != 0 }) }.filter { it != 0 }
+        val fromCodes = codes.mapNotNull { code ->
+            when (code) {
+                -1 -> Action.Keyboard
+                -2 -> Action.HideControls
+                -3 -> Action.Mouse(0)
+                -4 -> Action.Mouse(1)
+                -5 -> Action.ToggleMouse
+                -6 -> Action.Mouse(2)
+                -7 -> Action.Scroll(1f, false)
+                -8 -> Action.Scroll(-1f, false)
+                -9 -> Action.Menu
+                else -> Keycodes.fromGlfwCode(code)?.let { Action.Key(it) }
+            }
+        }
+        return when (c.optString("action")) {
+            "mouse" -> listOf(Action.Mouse(c.optInt("mouseButton", 0).coerceIn(0, 2)))
+            "scroll" -> listOf(Action.Scroll(if (c.optInt("scrollY", 1) >= 0) 1f else -1f, false))
+            "menu" -> listOf(Action.Menu)
+            "toggle_controls" -> listOf(Action.HideControls)
+            "keyboard" -> listOf(Action.Keyboard)
+            "virtual_mouse" -> listOf(Action.ToggleMouse)
+            else -> fromCodes
+        }
+    }
+
+    fun parse(json: JSONObject, fallbackName: String): ControlLayout {
+        val (sw, sh) = screenDp()
+        val px = json.optString("coordinateUnit") == "px"
+        val srcW = json.optDouble("sourceWidth", 0.0).toFloat().takeIf { it > 0f }
+        val srcH = json.optDouble("sourceHeight", 0.0).toFloat().takeIf { it > 0f }
+        val controls = json.list("controls").ifEmpty { json.list("buttons") }
+        // Pixel layouts are laid out on their source screen; without one, on the largest
+        // extent their controls reach (the format's own fallback is an 854x480 canvas).
+        val canvasW = srcW ?: if (px) maxOf(854f, controls.maxOfOrNull { (it.optDouble("x", 0.0) + it.optDouble("width", 64.0)).toFloat() } ?: 854f) else sw
+        val canvasH = srcH ?: if (px) maxOf(480f, controls.maxOfOrNull { (it.optDouble("y", 0.0) + it.optDouble("height", 48.0)).toFloat() } ?: 480f) else sh
+        val scale = if (px) minOf(sw / canvasW, sh / canvasH) else 1f
+        val layer = "droidbridge"
+        val buttons = mutableListOf<ControlButton>()
+        val sticks = mutableListOf<ControlStick>()
+        controls.forEachIndexed { i, c ->
+            val w = (c.optDouble("width", 64.0).toFloat() * c.optDouble("sizePercent", 100.0).toFloat() / 100f * scale).coerceAtLeast(8f)
+            val h = (c.optDouble("height", 48.0).toFloat() * c.optDouble("sizePercent", 100.0).toFloat() / 100f * scale).coerceAtLeast(8f)
+            val left = c.optDouble("x", 0.0).toFloat() / canvasW * sw
+            val top = c.optDouble("y", 0.0).toFloat() / canvasH * sh
+            val fx = if (sw - w > 0f) (left / (sw - w)).coerceIn(0f, 1f) else 0f
+            val fy = if (sh - h > 0f) (top / (sh - h)).coerceIn(0f, 1f) else 0f
+            val game = c.optBoolean("visibleInGame", c.optBoolean("displayInGame", true))
+            val menu = c.optBoolean("visibleInMenu", c.optBoolean("displayInMenu", true))
+            val vis = when {
+                game && !menu -> Visibility.IN_GAME
+                menu && !game -> Visibility.IN_MENU
+                else -> Visibility.ALWAYS
+            }
+            val opacity = c.optDouble("opacity", 0.72).toFloat().coerceIn(0f, 1f)
+            val bg = c.optLong("backgroundColor", 0x66000000).toInt()
+            val stroke = c.optLong("strokeColor", 0x99FFFFFF).toInt()
+            val style = Style(
+                fill = bg,
+                fillPressed = Color.argb((Color.alpha(bg) + 90).coerceAtMost(255), (Color.red(bg) + 60).coerceAtMost(255), (Color.green(bg) + 60).coerceAtMost(255), (Color.blue(bg) + 60).coerceAtMost(255)),
+                text = Color.WHITE,
+                textPressed = Color.WHITE,
+                stroke = stroke,
+                strokeDp = c.optDouble("strokeWidth", 2.0).toFloat(),
+                radiusDp = c.optDouble("cornerRadius", 16.0).toFloat(),
+                textSp = 13f,
+                opacity = opacity,
+            )
+            if (c.optString("action") == "joystick") {
+                val size = maxOf(w, h)
+                sticks += ControlStick(
+                    id = c.optString("id").ifEmpty { "j$i" },
+                    layer = layer,
+                    x = if (sw - size > 0f) (left / (sw - size)).coerceIn(0f, 1f) else 0f,
+                    y = if (sh - size > 0f) (top / (sh - size)).coerceIn(0f, 1f) else 0f,
+                    size = Size(size),
+                    visibility = vis,
+                    directions = ControlLayout.wasd(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_D),
+                    lock = listOf(Action.Key(KeyEvent.KEYCODE_CTRL_LEFT)),
+                    canLock = c.optBoolean("joystickForwardLock", false),
+                    lockThreshold = 0.25f,
+                    deadZone = 0.15f,
+                    style = style,
+                )
+                return@forEachIndexed
+            }
+            val all = actionsOf(c)
+            val holdable = all.filter { it is Action.Key || it is Action.Mouse }
+            val toggle = c.optBoolean("toggle", c.optBoolean("isToggle", false))
+            buttons += ControlButton(
+                id = c.optString("id").ifEmpty { "b$i" },
+                text = c.optString("label", c.optString("name")).takeIf { it != "null" }.orEmpty(),
+                layer = layer,
+                x = fx,
+                y = fy,
+                width = Size(w),
+                height = Size(h),
+                visibility = vis,
+                press = if (toggle) emptyList() else holdable,
+                tap = all - holdable.toSet(),
+                toggle = if (toggle) holdable else emptyList(),
+                style = style,
+            )
+        }
+        val name = json.optString("name").takeIf { it.isNotBlank() && it != "null" } ?: fallbackName
+        return ControlLayout(name, listOf(ControlLayer(layer, true, Visibility.ALWAYS)), buttons, sticks)
+    }
+
+    private fun code(a: Action): Int? = when (a) {
+        is Action.Key -> Keycodes.glfwCode(a.code)
+        is Action.Mouse -> when (a.button) { 1 -> -4; 2 -> -6; else -> -3 }
+        is Action.Scroll -> if (a.lines >= 0f) -7 else -8
+        Action.Keyboard -> -1
+        Action.ToggleMouse -> -5
+        Action.Menu -> -9
+        Action.HideControls -> -2
+        else -> null
+    }
+
+    fun write(l: ControlLayout, screenW: Float, screenH: Float, density: Float): JSONObject {
+        val sw = screenW / density
+        val sh = screenH / density
+        val hidden = l.layers.filter { !it.visible }.map { it.id }.toSet()
+        val out = JSONArray()
+        fun base(id: String, x: Float, y: Float, w: Float, h: Float, vis: Visibility, style: Style?) = JSONObject()
+            .put("id", id)
+            .put("x", (x.coerceIn(0f, 1f) * (sw - w)).toDouble())
+            .put("y", (y.coerceIn(0f, 1f) * (sh - h)).toDouble())
+            .put("width", w.toDouble())
+            .put("height", h.toDouble())
+            .put("sizePercent", 100.0)
+            .put("opacity", (style ?: HudImages.DEFAULT_STYLE).opacity.coerceIn(0f, 1f).toDouble())
+            .put("cornerRadius", ((style ?: HudImages.DEFAULT_STYLE).let { if (it.radiusInPx) it.radiusDp / density else it.radiusDp }).toDouble())
+            .put("strokeWidth", (style ?: HudImages.DEFAULT_STYLE).strokeDp.toDouble())
+            .put("strokeColor", (style ?: HudImages.DEFAULT_STYLE).stroke)
+            .put("backgroundColor", (style ?: HudImages.DEFAULT_STYLE).fill)
+            .put("visibleInGame", vis != Visibility.IN_MENU)
+            .put("visibleInMenu", vis != Visibility.IN_GAME)
+        l.buttons.filter { it.layer !in hidden && it.interactive }.forEach { b ->
+            val w = b.width.px(screenW.toInt(), screenH.toInt(), density) / density
+            val h = b.height.px(screenW.toInt(), screenH.toInt(), density) / density
+            val actions = b.toggle + b.press + b.tap
+            val codes = actions.mapNotNull(::code).distinct().take(4)
+            val o = base(b.id, b.x, b.y, w, h, b.visibility, b.style)
+                .put("label", b.text)
+                .put("toggle", b.toggle.isNotEmpty())
+                .put("visibleWhenControlsHidden", Action.HideControls in actions)
+            val single = actions.singleOrNull()
+            when {
+                single is Action.Mouse -> o.put("action", "mouse").put("mouseButton", single.button)
+                single is Action.Scroll -> o.put("action", "scroll").put("scrollY", if (single.lines >= 0f) 1 else -1)
+                single == Action.Menu -> o.put("action", "menu")
+                single == Action.HideControls -> o.put("action", "toggle_controls")
+                single == Action.Keyboard -> o.put("action", "keyboard")
+                single == Action.ToggleMouse -> o.put("action", "virtual_mouse")
+                else -> o.put("action", "key")
+            }
+            o.put("keyCode", codes.firstOrNull { it > 0 } ?: 0)
+            o.put("keyCodes", JSONArray(codes))
+            o.put("keySlots", JSONArray(codes + List(4 - codes.size) { 0 }))
+            out.put(o)
+        }
+        l.sticks.filter { it.layer !in hidden }.forEach { st ->
+            val size = st.size.px(screenW.toInt(), screenH.toInt(), density) / density
+            out.put(
+                base(st.id, st.x, st.y, size, size, st.visibility, st.style)
+                    .put("label", "")
+                    .put("action", "joystick")
+                    .put("joystickForwardLock", st.canLock)
+                    .put("joystickAbsolute", false)
+            )
+        }
+        return JSONObject()
+            .put("format", FORMAT)
+            .put("version", VERSION)
+            .put("name", l.name)
+            .put("preferredScale", 100.0)
+            .put("coordinateUnit", "dp")
+            .put("sourceWidth", sw.toDouble())
+            .put("sourceHeight", sh.toDouble())
+            .put("controls", out)
+    }
+}
+
 object DefaultLayout {
     const val ID = "builtin:pojarush"
 
@@ -730,7 +945,7 @@ object DefaultLayout {
         val always = "always"
         fun key(code: Int) = listOf(Action.Key(code))
         fun btn(id: String, text: String, layer: String, x: Float, y: Float, size: Float, vis: Visibility, press: List<Action> = emptyList(), tap: List<Action> = emptyList(), toggle: List<Action> = emptyList(), swipe: Boolean = false) =
-            ControlButton(id, text, layer, x, y, Size(size), Size(size), vis, press, tap, toggle, swipe)
+            ControlButton(id, text, layer, x, y, Size(size), Size(size), vis, press, tap, toggle, swipe, style = HudImages.DEFAULT_STYLE.copy(opacity = 0.5f))
         val buttons = listOf(
             btn("jump", "⤒", play, 0.965f, 0.90f, 64f, Visibility.IN_GAME, press = key(KeyEvent.KEYCODE_SPACE), swipe = true),
             btn("sneak", "⇩", play, 0.965f, 0.62f, 56f, Visibility.IN_GAME, toggle = key(KeyEvent.KEYCODE_SHIFT_LEFT)),
@@ -784,6 +999,7 @@ object BedrockLayout {
             strokeDp = 2f,
             radiusDp = 2f,
             textSp = 15f,
+            opacity = 0.5f,
         )
         fun look(image: String, pressed: String = "${image}_pressed") = gray.copy(image = image, imagePressed = pressed)
         fun key(code: Int) = listOf(Action.Key(code))

@@ -1,833 +1,989 @@
-//! OptiFine Custom Entity Models: `assets/minecraft/optifine/cem/<entity>.jem` in a resource
-//! pack replaces or extends a mob's model parts (`.jpm` part files included) and animates them
-//! with expressions, as `cem_model.txt`, `cem_part.txt` and `cem_animation.txt` define.
+//! OptiFine custom entity models over Horizon's mob model layers: `optifine/cem/<name>.jem` (or
+//! `cem/<name>/<name>.jem`, and Entity Model Features' `emf/cem/`, which wins) maps to one layer
+//! (`zombie.jem` to `zombie#main`, `sheep_wool.jem` to `sheep#wool`), its parts to the layer's
+//! vanilla parts, and its boxes join or replace theirs. A layer without its own model takes the
+//! one it falls back to: a baby's adult (OptiFine's fallbacks, and Entity Model Features' for
+//! horses too), and the few of [`FALLBACKS`], following their chains (`cat_baby_collar` to
+//! `cat_collar` to `cat`).
 //!
-//! As OptiFine does, a replaced part keeps its vanilla pivot and animation and loses its own
-//! cubes; the pack's model hangs under it as a child whose rotation point is the inverted
-//! `translate`, and whose boxes are given in the inverted axes (`invertAxis`, usually `xy`).
-use super::{Part, Polygon, anim::Poses};
-use serde_json::Value;
+//! An armour model (`zombie_outer_armor`, `zombie_inner_armor`) reshapes the layers 26.3 draws a
+//! humanoid's equipment on: the outer one its helmet, chestplate and boots, the inner one its
+//! leggings.
+//!
+//! Random models: a `.properties` beside the `.jem` (`creeper.properties`) holds OptiFine's
+//! `models.<n>` rules, which pick one of the numbered files beside it for each mob (1 is
+//! `creeper.jem`, 2 `creeper2.jem`), as random textures pick a texture: when the mob is first
+//! seen, from its UUID and surroundings ([`super::random_textures::choose`]). Each variant is a
+//! layer of its own; [`CemModels::layer_of`] draws the one the mob picked.
+//!
+//! Built when the packs load; a mob's draw only swaps the layer's part tree. Without CEM files
+//! or old mob textures ([`LEGACY`]) every model stays vanilla's, and a file no layer uses isn't parsed.
+//!
+//! The seam with random entity textures (ETF): a `.jem`'s own `texture` replaces the layer's
+//! vanilla texture name, and the random texture lookup then gets that name. Variants without
+//! rules (`green2.png` beside `green.png`) follow it; a `.properties` with rules for it is not
+//! matched yet, because the random-texture picks are made for the vanilla names. That half
+//! belongs with random textures. The `.jem` texture paints the layer the file is for, not the overlays drawn on that layer's model (a wolf's
+//! collar, a spider's eyes, the cracks on a wolf's armour): those keep their textures over the
+//! new geometry.
+
+use super::{Mob, MobType, Part, Polygon, Species};
+use horizon_assets::resource_source::ResourceSource;
+use horizon_optifine::cem::{
+    files::{atlas_name, jem_files, load_jem},
+    model::{Bone, EntityModel, MAX_BYTES},
+};
+use horizon_optifine::properties::Properties;
+use horizon_optifine::random::{MAX_INDEX, Rules};
 use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError, RwLock},
-    time::Instant,
+    collections::{BTreeMap, BTreeSet, HashMap},
+    sync::Arc,
 };
 
-/// A jem read keeping the order of every animation block's entries (a block is evaluated top to
-/// bottom, and serde_json's maps sort their keys): each block becomes an array of `[key, value]`.
-pub fn parse_jem(bytes: &[u8]) -> Option<Value> {
-    use serde::de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
-    struct Tree;
-    struct Blocks;
-    struct Block;
-    impl<'de> DeserializeSeed<'de> for Tree {
-        type Value = Value;
-        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
-            d.deserialize_any(Tree)
-        }
-    }
-    impl<'de> Visitor<'de> for Tree {
-        type Value = Value;
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            f.write_str("any JSON value")
-        }
-        fn visit_bool<E>(self, v: bool) -> Result<Value, E> {
-            Ok(Value::Bool(v))
-        }
-        fn visit_i64<E>(self, v: i64) -> Result<Value, E> {
-            Ok(v.into())
-        }
-        fn visit_u64<E>(self, v: u64) -> Result<Value, E> {
-            Ok(v.into())
-        }
-        fn visit_f64<E>(self, v: f64) -> Result<Value, E> {
-            Ok(serde_json::Number::from_f64(v).map_or(Value::Null, Value::Number))
-        }
-        fn visit_str<E>(self, v: &str) -> Result<Value, E> {
-            Ok(Value::String(v.to_owned()))
-        }
-        fn visit_unit<E>(self) -> Result<Value, E> {
-            Ok(Value::Null)
-        }
-        fn visit_none<E>(self) -> Result<Value, E> {
-            Ok(Value::Null)
-        }
-        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
-            let mut out = Vec::new();
-            while let Some(v) = seq.next_element_seed(Tree)? {
-                out.push(v);
-            }
-            Ok(Value::Array(out))
-        }
-        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
-            let mut out = serde_json::Map::new();
-            while let Some(k) = map.next_key::<String>()? {
-                let v = if k == "animations" { map.next_value_seed(Blocks)? } else { map.next_value_seed(Tree)? };
-                out.insert(k, v);
-            }
-            Ok(Value::Object(out))
-        }
-    }
-    impl<'de> DeserializeSeed<'de> for Blocks {
-        type Value = Value;
-        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
-            d.deserialize_any(self)
-        }
-    }
-    impl<'de> Visitor<'de> for Blocks {
-        type Value = Value;
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            f.write_str("a list of animation blocks")
-        }
-        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
-            let mut out = Vec::new();
-            while let Some(v) = seq.next_element_seed(Block)? {
-                out.push(v);
-            }
-            Ok(Value::Array(out))
-        }
-    }
-    impl<'de> DeserializeSeed<'de> for Block {
-        type Value = Value;
-        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
-            d.deserialize_any(self)
-        }
-    }
-    impl<'de> Visitor<'de> for Block {
-        type Value = Value;
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            f.write_str("an animation block")
-        }
-        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
-            let mut out = Vec::new();
-            while let Some((k, v)) = map.next_entry::<String, Value>()? {
-                out.push(Value::Array(vec![Value::String(k), v]));
-            }
-            Ok(Value::Array(out))
-        }
-    }
-    let mut de = serde_json::Deserializer::from_slice(bytes);
-    let v = Tree.deserialize(&mut de).ok()?;
-    de.end().ok()?;
-    Some(v)
+/// The CEM models of the enabled packs, by model layer (`zombie#main`).
+#[derive(Default)]
+pub struct CemModels {
+    layers: HashMap<String, CemLayer>,
 }
 
-/// The entries of one animation block of a [`parse_jem`] value, in the file's order.
-fn block_entries(block: &Value) -> Vec<(String, &Value)> {
-    if let Some(map) = block.as_object() {
-        return map.iter().map(|(k, v)| (k.clone(), v)).collect();
+/// A model layer as a `.jem` reshapes it, or as a pack's pre-1.21.5 mob texture needs it.
+pub struct CemLayer {
+    pub model: Arc<Part>,
+    /// The `.jem`'s animations, run after the vanilla animation.
+    pub animation: Option<super::cem_anim::Animation>,
+    /// The atlas name of the `.jem`'s texture (`entity/zombie/zombie_green`), drawn instead of
+    /// the layer's vanilla texture.
+    pub texture: Option<String>,
+    /// The `attachments` the pack's bones declare, by the bone's `cem#<n>` name: the item
+    /// anchors a renderer looks up (`right_handheld_item`, `left_handheld_item`, `fox_item`).
+    pub anchors: Vec<(String, String, [f32; 3])>,
+    /// The bones that name a `texture` of their own, by their `cem#<n>` name, with the
+    /// atlas name of that texture: each draws it, and so do the bones below it up to one
+    /// naming another (EMF's `textureOverride`).
+    pub part_textures: Vec<(String, String)>,
+    /// Whether this is another layer's `.jem` taken for its geometry only (the cat's collar
+    /// from `cat`): an overlay on that model, which keeps the layer's own texture and leaves
+    /// the bones with a texture of their own out.
+    pub borrowed: bool,
+    /// The packs' pre-1.21.5 textures this layer paints with, by the vanilla texture they
+    /// stand for without its climate ([`legacy_stem`]): `entity/cow/mooshroom_red`
+    /// is drawn as `entity/cow/red_mooshroom`.
+    legacy: Vec<(&'static str, &'static str)>,
+    /// The `models.<n>` rules beside the `.jem` and the variants they pick (`creeper2.jem` as
+    /// 2), lowest first; none without such rules.
+    pub variants: Variants,
+}
+
+/// A layer's random models: the rules, and each variant file that loaded.
+#[derive(Default)]
+pub struct Variants {
+    pub rules: Option<Arc<Rules>>,
+    pub layers: Vec<(u32, CemLayer)>,
+}
+
+impl CemLayer {
+    /// What this layer draws in place of the vanilla `texture`: the `.jem`'s own, or the old
+    /// name of a texture 1.21.5 renamed when the packs paint this layer with it.
+    pub fn texture_for(&self, texture: &str) -> Option<&str> {
+        self.texture.as_deref().or_else(|| {
+            let stem = legacy_stem(texture);
+            self.legacy
+                .iter()
+                .find(|(new, _)| *new == stem)
+                .map(|(_, old)| *old)
+        })
     }
-    block
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|e| {
-            let pair = e.as_array()?;
-            Some((pair.first()?.as_str()?.to_owned(), pair.get(1)?))
+}
+
+/// How many fallbacks a chain follows (`cat_baby_collar`, `cat_collar`, `cat` takes two).
+const FALLBACK_STEPS: usize = 3;
+
+impl CemModels {
+    /// The `.jem` files under `root` applied to the layers of `types`, and the layers the
+    /// packs' pre-1.21.5 mob textures paint ([`LEGACY`]).
+    pub fn load(root: &ResourceSource, types: &HashMap<String, Arc<MobType>>) -> Self {
+        let files = jem_files(root);
+        let (models, standing) = Self::from_files(root, &files, &vanilla_layers(types));
+        set_rule_species(standing);
+        models
+    }
+
+    /// `files` ([`jem_files`]) applied to the `vanilla` layers; also the species ids whose
+    /// rules read the standing block, for the per-tick gate.
+    fn from_files(
+        root: &ResourceSource,
+        files: &BTreeMap<String, Vec<String>>,
+        vanilla: &HashMap<&str, (&Arc<Part>, &str)>,
+    ) -> (Self, Vec<String>) {
+        // Every model name a file can shape: the files' own, and the names that fall back to
+        // them, a chain of fallbacks deep.
+        let mut names: BTreeSet<String> = files.keys().cloned().collect();
+        let mut frontier: Vec<String> = names.iter().cloned().collect();
+        for _ in 0..FALLBACK_STEPS {
+            frontier = frontier
+                .iter()
+                .flat_map(|name| fallback_names(name))
+                .filter(|name| names.insert(name.clone()))
+                .collect();
+        }
+        // The files each layer may take, best first: the first that parses wins. Every name of
+        // the layer's own file in name order, then the files its names fall back to, nearest
+        // first. Two names of one layer (`llama_decor` and `trader_llama_decor` are both
+        // `llama#decor`, `skeleton_horse_armor` and `zombie_horse_armor` both
+        // `undead_horse_armor#main`) give it the first's, and the second's if the first is
+        // broken; within one name, EMF's file before OptiFine's.
+        let mut plan: HashMap<String, Vec<(usize, &str)>> = HashMap::new();
+        for name in &names {
+            let chain = || std::iter::successors(Some(name.clone()), |n| falls_back_to(n));
+            for key in layer_keys(name) {
+                if !vanilla.contains_key(key.as_str()) {
+                    continue;
+                }
+                let candidates = plan.entry(key).or_default();
+                for (depth, target) in chain().take(FALLBACK_STEPS + 1).enumerate() {
+                    if let Some((file, _)) = files.get_key_value(&target) {
+                        candidates.push((depth, file.as_str()));
+                    }
+                }
+            }
+        }
+        // Each file parsed once, when a layer first tries it.
+        let mut parsed: HashMap<&str, Option<EntityModel>> = HashMap::new();
+        let mut layers = HashMap::new();
+        // The layers that took their own file (`pig.jem` for `pig#main`), for [`LEGACY`].
+        let mut own = HashMap::new();
+        // The species whose rules read the standing block, for the per-tick gate.
+        let mut standing_species = Vec::new();
+        for (key, mut candidates) in plan {
+            candidates.sort_by_key(|&(depth, _)| depth);
+            let found = candidates
+                .iter()
+                .flat_map(move |&(_, name)| {
+                    files[name].iter().map(move |path| (name, path.as_str()))
+                })
+                .find(|&(_, path)| {
+                    parsed
+                        .entry(path)
+                        .or_insert_with(|| load_jem(root, path))
+                        .is_some()
+                });
+            let Some((name, path)) = found else {
+                continue;
+            };
+            let Some(Some(jem)) = parsed.get(path) else {
+                continue;
+            };
+            let (part, kind) = vanilla[key.as_str()];
+            // The random-model rules beside the `.jem` (same folder, same name) feed
+            // `rule_index`: a grazing cow's `optifine/cem/cow.properties`.
+            let rules = load_rules(root, path);
+            if rules.iter().any(|r| !r.blocks.is_empty()) {
+                standing_species.push(kind.to_owned());
+            }
+            let mut layer = CemLayer::build(part, jem, name, &rules);
+            layer.variants =
+                load_variants(root, path, |jem| CemLayer::build(part, jem, name, &rules));
+            // A fallback onto another layer (the cat's collar from `cat`) takes the geometry
+            // only: the layer keeps its own texture.
+            let own_layers = layer_keys(name);
+            if !own_layers
+                .iter()
+                .any(|k| layer_suffix(k) == layer_suffix(&key))
+            {
+                layer.texture = None;
+                layer.borrowed = true;
+                for (_, variant) in &mut layer.variants.layers {
+                    variant.texture = None;
+                    variant.borrowed = true;
+                }
+            } else if key == layer_key(name) {
+                own.insert(key.clone(), (name, path));
+            }
+            layers.insert(key, layer);
+        }
+        let own: HashMap<String, (&str, &str, &EntityModel)> = own
+            .into_iter()
+            .filter_map(|(key, (name, path))| {
+                Some((key, (name, path, parsed.get(path)?.as_ref()?)))
+            })
+            .collect();
+        for family in LEGACY {
+            family.layers(root, vanilla, &own, &mut layers);
+        }
+        (Self { layers }, standing_species)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.layers.is_empty()
+    }
+
+    pub fn layer(&self, key: &str) -> Option<&CemLayer> {
+        if self.layers.is_empty() {
+            return None;
+        }
+        self.layers.get(key)
+    }
+
+    /// The layer `key` as `m` draws it: the random model variant it picked, or the file's own.
+    pub fn layer_of(&self, key: &str, m: &Mob) -> Option<&CemLayer> {
+        self.layer_picked(key, m.random_textures.model(key))
+    }
+
+    /// The layer `key`'s random model variant `pick`; the file's own for 1 or a missing one.
+    pub fn layer_picked(&self, key: &str, pick: u32) -> Option<&CemLayer> {
+        let layer = self.layers.get(key)?;
+        Some(
+            layer
+                .variants
+                .layers
+                .iter()
+                .find(|(n, _)| *n == pick)
+                .map_or(layer, |(_, v)| v),
+        )
+    }
+
+    /// The `models.<n>` rules of the layer `key`, when its file has variants to pick from.
+    pub fn model_rules(&self, key: &str) -> Option<&Rules> {
+        let layer = self.layers.get(key)?;
+        (!layer.variants.layers.is_empty())
+            .then_some(layer.variants.rules.as_deref())
+            .flatten()
+    }
+
+    /// Whether any layer has random model variants.
+    pub fn has_variants(&self) -> bool {
+        self.layers.values().any(|l| !l.variants.layers.is_empty())
+    }
+}
+
+/// Every model layer of `types` by its key, with its owner's id (`minecraft:cow` owns
+/// `cow#main` and `cold_cow#main` alike).
+fn vanilla_layers(types: &HashMap<String, Arc<MobType>>) -> HashMap<&str, (&Arc<Part>, &str)> {
+    types
+        .values()
+        .flat_map(|t| {
+            t.layers
+                .iter()
+                .map(|(k, v)| (k.as_str(), (v, t.id.as_str())))
         })
         .collect()
 }
 
-/// A mob type's custom model: its texture and its animations, the parts being in the model.
-pub struct Cem {
-    /// The atlas sprite of the jem's texture (`entity/...`), when it names one there.
-    pub texture: Option<String>,
-    pub animations: Vec<(Target, Expr)>,
-    /// The `var.*`, `varb.*`, `global_var.*` and `global_varb.*` names the animations use, by
-    /// index: each one's slot in the process-wide table (`intern`), where the mob's models share
-    /// it, as OptiFine's entity variables are.
-    vars: Vec<usize>,
-    /// Whether an expression reads `fluid_depth*` or `height_above_ground`, which the game
-    /// measures only for mobs whose model needs them.
-    pub reads_surroundings: bool,
+/// Replaces the species whose models carry `blocks.<n>` rules, as the packs change.
+fn set_rule_species(species: Vec<String>) {
+    *RULE_SPECIES
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(species.into_iter().collect());
 }
 
-/// Each mob type's custom model and animations, with the address of the vanilla model they
-/// replace: the server thread loads the mob types again without the resource packs, and a pack
-/// reload swaps them without reloading the mob types.
-type Entry = (usize, Arc<Part>, Arc<Cem>);
-/// Several models can share a jem name (the salmon's three sizes): each has its entry.
-static TYPES: RwLock<Option<HashMap<String, Vec<Entry>>>> = RwLock::new(None);
-
-/// The entity variables of the mobs being drawn. A variable is named (`var.pre_frame_counter`),
-/// and every model of one mob (its body, its wool layer, its saddle) reads and writes the same
-/// slot, so a pack that animates the layer with the body's expressions (Fresh Animations' `root`
-/// part, which every layer repeats) sees the values the body just left, and its guard against a
-/// second evaluation within a frame (`frame_counter == var.pre_frame_counter`) works.
-struct Store {
-    names: HashMap<String, usize>,
-    global: Vec<bool>,
-    mobs: HashMap<(u32, Context), Mob>,
-    shared: Vec<f32>,
+/// One `optifine/cem/<name>.properties` random-model rule: `models.<n>` selects the model
+/// variant (the base file, for Fresh Animations), `blocks.<n>` and `nbt.<n>.<key>` the
+/// conditions, all of which must hold for the rule's number to become the animations'
+/// `rule_index` — the highest matching one wins, 0 the unconditional base, as OptiFine
+/// numbers its rules. Fresh Animations' entries only carry conditions: a grazing cow, a
+/// bee on flowers, a sleeping villager, a snow golem sheared of its pumpkin.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rule {
+    index: u8,
+    /// `blocks.<n>`: the blocks (short ids) the mob may stand on.
+    blocks: Vec<String>,
+    /// `nbt.<n>.<key>=<value>` against the mob's facts.
+    nbt: Vec<(String, String)>,
 }
 
-struct Mob {
-    vars: Vec<f32>,
-    seen: u64,
+/// The species whose model rules read the standing block (`blocks.<n>`): only their mobs
+/// pay the per-tick lookup, and none does without a pack of rules. Keyed like
+/// `MobType::id` (`minecraft:cow`), from the rule-carrying layers' owners.
+static RULE_SPECIES: std::sync::RwLock<Option<std::collections::HashSet<String>>> =
+    std::sync::RwLock::new(None);
+
+/// Whether the species' models carry `blocks.<n>` rules, which read the block under the
+/// mob's feet each tick (the window's remote tick keeps `standing_on` fresh; the server, which
+/// draws nothing, never looks).
+pub fn tracks_standing(id: &str) -> bool {
+    RULE_SPECIES
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .is_some_and(|s| s.contains(id))
 }
 
-static VARS: Mutex<Option<Store>> = Mutex::new(None);
-
-fn store(vars: &mut Option<Store>) -> &mut Store {
-    vars.get_or_insert_with(|| Store {
-        names: HashMap::new(),
-        global: Vec::new(),
-        mobs: HashMap::new(),
-        shared: Vec::new(),
-    })
-}
-
-/// The slot of a variable named `key` (`var.x`, `varb.x`: they are different variables).
-fn intern(key: &str) -> usize {
-    let mut v = VARS.lock().unwrap_or_else(PoisonError::into_inner);
-    let s = store(&mut v);
-    if let Some(i) = s.names.get(key) {
-        return *i;
-    }
-    let i = s.global.len();
-    s.global.push(key.starts_with("global_"));
-    s.names.insert(key.to_owned(), i);
-    i
-}
-
-/// Where an entity is drawn: in the world, in a screen (the inventory's player) or as the arm
-/// of the first-person view. EMF keeps one set of variables for each, the other two starting
-/// as a copy of the world's, so an animation running in the inventory does not disturb the one
-/// in the world.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Context {
-    #[default]
-    World,
-    Gui,
-    FirstPersonHand,
-}
-
-thread_local! {
-    static CONTEXT: std::cell::Cell<Context> = const { std::cell::Cell::new(Context::World) };
-}
-
-/// Restores the context that was drawn in before [`enter`].
-pub struct ContextGuard(Context);
-
-impl Drop for ContextGuard {
-    fn drop(&mut self) {
-        CONTEXT.with(|c| c.set(self.0));
-    }
-}
-
-/// Draws in `context` until the guard is dropped.
-pub fn enter(context: Context) -> ContextGuard {
-    ContextGuard(CONTEXT.with(|c| c.replace(context)))
-}
-
-fn context() -> Context {
-    CONTEXT.with(std::cell::Cell::get)
-}
-
-/// What the game measured around one mob: the fluid column at its feet and the height above
-/// the ground, as EMF reads them.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Surroundings {
-    pub fluid_depth: f32,
-    pub fluid_down: f32,
-    pub fluid_up: f32,
-    pub ground: f32,
-}
-
-static SURROUNDINGS: Mutex<Option<HashMap<u32, Surroundings>>> = Mutex::new(None);
-static WANTS_SURROUNDINGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-pub fn set_surroundings(mob: u32, value: Surroundings) {
-    if let Ok(mut m) = SURROUNDINGS.lock() {
-        let m = m.get_or_insert_with(HashMap::new);
-        if m.len() > 4096 {
-            m.clear();
-        }
-        m.insert(mob, value);
-    }
-}
-
-pub fn surroundings(mob: u32) -> Surroundings {
-    SURROUNDINGS
-        .lock()
-        .ok()
-        .and_then(|m| m.as_ref().and_then(|m| m.get(&mob).copied()))
+/// The random-model rules beside the `.jem` at `path` (`cow.properties` beside `cow.jem`),
+/// which the layer that file shapes reads for its `rule_index`.
+fn load_rules(root: &ResourceSource, path: &str) -> Vec<Rule> {
+    path.strip_suffix(".jem")
+        .and_then(|properties| {
+            root.read_limited(&format!("{properties}.properties"), MAX_BYTES as u64)
+                .ok()
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+        })
+        .map(|text| parse_rules(&text))
         .unwrap_or_default()
 }
 
-/// Whether a loaded model reads the surroundings: the game measures them only then.
-pub fn wants_surroundings() -> bool {
-    WANTS_SURROUNDINGS.load(std::sync::atomic::Ordering::Relaxed)
+/// The random models beside the `.jem` at `path`: its `.properties`' `models.<n>` rules, and
+/// each numbered file they name that loads (`creeper2.jem` beside `creeper.jem`), built by
+/// `build`. 1 is the file itself, so it is never loaded again.
+fn load_variants(
+    root: &ResourceSource,
+    path: &str,
+    build: impl Fn(&EntityModel) -> CemLayer,
+) -> Variants {
+    let Some(stem) = path.strip_suffix(".jem") else {
+        return Variants::default();
+    };
+    let Some(text) = root
+        .read_limited(&format!("{stem}.properties"), MAX_BYTES as u64)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+    else {
+        return Variants::default();
+    };
+    let rules = Rules::parse_models(&Properties::parse(&text));
+    let layers = rules
+        .indices()
+        .into_iter()
+        .filter(|&n| (2..=MAX_INDEX).contains(&n))
+        .filter_map(|n| {
+            let file = format!("{stem}{n}.jem");
+            root.contains(&file)
+                .then(|| load_jem(root, &file))
+                .flatten()
+                .map(|jem| (n, build(&jem)))
+        })
+        .collect();
+    Variants {
+        rules: Some(Arc::new(rules)),
+        layers,
+    }
 }
 
-static VEHICLES: Mutex<Option<HashMap<u32, u32>>> = Mutex::new(None);
-static VEHICLES_USED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// The kind of entity (`minecraft:oak_boat`) mob `mob` rides, or none, for `nbt(RootVehicle.Entity.id)`.
-pub fn set_vehicle(mob: u32, vehicle: Option<&str>) {
-    let key = item_key(vehicle);
-    if key == 0 && !VEHICLES_USED.load(std::sync::atomic::Ordering::Relaxed) {
-        return;
+/// Parses one random-model `.properties` into its rules, lowest number first. `models.<n>`
+/// only marks the rule's presence (the base file serves every variant); `textures.<n>` and
+/// the like are the random-texture side's business and leave the rules alone.
+pub(super) fn parse_rules(text: &str) -> Vec<Rule> {
+    fn entry(line: &str) -> Option<(&str, u8, &str, &str)> {
+        let (k, v) = line.split_once('=')?;
+        let mut parts = k.trim().split('.');
+        let kind = parts.next()?;
+        let index = parts.next()?.parse().ok()?;
+        Some((kind, index, parts.next().unwrap_or(""), v.trim()))
     }
-    if let Ok(mut v) = VEHICLES.lock() {
-        let v = v.get_or_insert_with(HashMap::new);
-        if key == 0 {
-            v.remove(&mob);
-        } else {
-            VEHICLES_USED.store(true, std::sync::atomic::Ordering::Relaxed);
-            v.insert(mob, key);
+    let mut rules: Vec<Rule> = Vec::new();
+    for line in text.lines() {
+        let Some((kind, index, rest, value)) = entry(line) else {
+            continue;
+        };
+        let rule = match rules.iter_mut().find(|r| r.index == index) {
+            Some(r) => r,
+            None => {
+                rules.push(Rule {
+                    index,
+                    blocks: Vec::new(),
+                    nbt: Vec::new(),
+                });
+                rules.last_mut().expect("just pushed")
+            }
+        };
+        match kind {
+            "blocks" => rule.blocks = value.split_whitespace().map(str::to_owned).collect(),
+            "nbt" => rule.nbt.push((rest.to_owned(), value.to_owned())),
+            _ => {}
         }
     }
+    rules.sort_by_key(|r| r.index);
+    rules
 }
 
-fn vehicle_of(mob: u32) -> u32 {
-    if !VEHICLES_USED.load(std::sync::atomic::Ordering::Relaxed) {
-        return 0;
-    }
-    VEHICLES.lock().ok().and_then(|v| v.as_ref().and_then(|v| v.get(&mob).copied())).unwrap_or(0)
-}
-
-/// Whether a model of mob type `id` reads the surroundings.
-pub fn type_wants_surroundings(id: &str) -> bool {
-    wants_surroundings()
-        && TYPES
-            .read()
-            .ok()
-            .and_then(|t| t.as_ref().map(|t| t.get(id).is_some_and(|e| e.iter().any(|(_, _, cem)| cem.reads_surroundings))))
-            .unwrap_or(false)
-}
-
-/// EMF's `move_forward` and `move_strafing` for a mob moving by `velocity` (x, z) while facing
-/// `yaw` degrees: the unit direction of the movement along and across the look direction, 0
-/// when still.
-pub fn movement(velocity: [f32; 2], yaw: f32) -> [f32; 2] {
-    let [vx, vz] = velocity.map(f64::from);
-    let len = (vx * vx + vz * vz).sqrt();
-    if len == 0.0 {
-        return [0.0, 0.0];
-    }
-    let a = (90.0 - f64::from(yaw)).to_radians();
-    [(-(vx * a.cos() - vz * a.sin()) / len) as f32, (-(vx * a.sin() + vz * a.cos()) / len) as f32]
-}
-
-/// EMF's `is_swinging_right_arm` and `is_swinging_left_arm`: while the mob swings or uses an
-/// item, the arm of the hand in use, the main hand's being the right one for a right-handed mob.
-pub fn swinging_arms(swinging: bool, using_item: bool, right_handed: bool, using_off_hand: bool) -> (bool, bool) {
-    if !swinging && !using_item {
-        return (false, false);
-    }
-    let main_hand_in_use = !(using_item && using_off_hand);
-    (right_handed == main_hand_in_use, right_handed != main_hand_in_use)
-}
-
-/// EMF's `fluid_depth`, `fluid_depth_down` and `fluid_depth_up` for the block at `feet_y`: the
-/// fluid blocks counted down and up from it (itself included) until a block without fluid or the
-/// world's limit, and their sum without the block counted twice. 0 where there is no fluid.
-pub fn fluid_depths(has_fluid: impl Fn(i32) -> bool, feet_y: i32, min_y: i32, max_y: i32) -> [f32; 3] {
-    if !has_fluid(feet_y) {
-        return [0.0; 3];
-    }
-    let mut y = feet_y;
-    while has_fluid(y) && y > min_y {
-        y -= 1;
-    }
-    let down = feet_y - y;
-    let mut y = feet_y;
-    while has_fluid(y) && y < max_y {
-        y += 1;
-    }
-    let up = y - feet_y;
-    [(down + up - 1) as f32, down as f32, up as f32]
-}
-
-/// EMF's `height_above_ground`: the mob's height over the first block under its feet (the one
-/// at `feet_y` included) that it can stand on, or over the world's bottom.
-pub fn height_above_ground(entity_y: f32, feet_y: i32, min_y: i32, can_stand_on: impl Fn(i32) -> bool) -> f32 {
-    let mut y = feet_y;
-    while !can_stand_on(y) && y > min_y {
-        y -= 1;
-    }
-    entity_y - y as f32
-}
-
-/// EMF's `frame_time`: the seconds since the last frame, a billionth of one while the game is
-/// paused so that the animations hold still.
-pub fn frame_seconds(paused: bool, seconds: f32) -> f32 {
-    if paused { 1.0e-9 } else { seconds.clamp(0.0, 1.0) }
-}
-
-fn forget_variables() {
-    if let Ok(mut v) = VARS.lock()
-        && let Some(s) = v.as_mut()
-    {
-        s.mobs.clear();
-        s.shared.clear();
+/// One `nbt.<n>.<key>=<value>` condition against the mob's facts: only the keys Horizon
+/// tracks answer (a villager's `sleeping_pos`, a bee's `HasNectar`, a snow golem's
+/// `Pumpkin`); the rest never matches, as in EMF a rule only matches on data it can read.
+fn nbt_matches(key: &str, value: &str, sleeping: bool, nectar: bool, pumpkin: bool) -> bool {
+    match key {
+        "sleeping_pos" => sleeping && value == "exists:true",
+        "HasNectar" => nectar == (value != "0"),
+        // Vanilla saves the snow golem's pumpkin-removed flag under the tag `Pumpkin`
+        // (`Pumpkin: 1b` is a golem sheared of it), whose string form the pack's `raw:`
+        // compares (ETF's NBTProperty `raw:` instruction).
+        "Pumpkin" => match value {
+            "raw:1b" => pumpkin,
+            "raw:0b" => !pumpkin,
+            _ => false,
+        },
+        _ => false,
     }
 }
 
-/// What every mob of a frame shares: set once a frame by the game (`begin_frame`).
-#[derive(Clone, Copy, Debug)]
-pub struct Frame {
-    /// Seconds since the previous frame.
-    pub frame_time: f32,
-    /// The frame's index, 0 to 27719 and then 0 again.
-    pub frame_counter: f32,
-    /// The game time in ticks (0 to 27719, then 0 again), the time of day in ticks (0 to 23999)
-    /// and the day.
-    pub time: f32,
-    pub day_time: f32,
-    pub day_count: f32,
-    /// Overworld 0, the Nether -1, the End 1.
-    pub dimension: f32,
-    pub player_pos: [f32; 3],
-    /// The player's pitch and yaw in degrees.
-    pub player_rot: [f32; 2],
-    /// The camera: 0 first person, 1 third person behind, 2 third person in front.
-    pub camera: u8,
-    /// A single-player game paused by a screen.
-    pub paused: bool,
-}
-
-impl Frame {
-    const START: Self = Self {
-        frame_time: 1.0 / 60.0,
-        frame_counter: 0.0,
-        time: 0.0,
-        day_time: 0.0,
-        day_count: 0.0,
-        dimension: 0.0,
-        player_pos: [0.0; 3],
-        player_rot: [0.0; 2],
-        camera: 0,
-        paused: false,
-    };
-}
-
-struct Clock {
-    frame: Frame,
-    last: Option<Instant>,
-    frames: u64,
-}
-
-static CLOCK: Mutex<Clock> = Mutex::new(Clock { frame: Frame::START, last: None, frames: 0 });
-
-/// A new frame is about to draw mobs: advances `frame_counter`, measures `frame_time`, and sets
-/// the game's clock and the player's place. `frame` carries what the game knows (its
-/// `frame_time` and `frame_counter` are replaced here); the variables of mobs not drawn for
-/// some seconds are dropped.
-pub fn begin_frame(mut frame: Frame) {
-    let now = Instant::now();
-    let frames = {
-        let mut c = CLOCK.lock().unwrap_or_else(PoisonError::into_inner);
-        let dt = c.last.map_or(1.0 / 60.0, |t| now.duration_since(t).as_secs_f32());
-        c.last = Some(now);
-        c.frames += 1;
-        frame.frame_time = frame_seconds(frame.paused, dt);
-        frame.frame_counter = (c.frames % 27720) as f32;
-        frame.time = frame.time.rem_euclid(27720.0);
-        c.frame = frame;
-        c.frames
-    };
-    if frames % 256 == 0
-        && let Ok(mut v) = VARS.lock()
-        && let Some(s) = v.as_mut()
-    {
-        s.mobs.retain(|_, m| m.seen + 600 >= frames);
-    }
-}
-
-fn frame() -> (Frame, u64) {
-    let c = CLOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    (c.frame, c.frames)
-}
-
-/// The custom model of mob type `id` (`minecraft:creeper`) whose vanilla model is `model`, if a
-/// pack has one: the model to draw and its animations.
-pub fn get(id: &str, model: &Arc<Part>) -> Option<(Arc<Part>, Arc<Cem>)> {
-    let t = TYPES.read().ok()?;
-    let at = Arc::as_ptr(model) as usize;
-    let (_, custom, cem) = t.as_ref()?.get(id)?.iter().find(|(p, ..)| *p == at)?;
-    Some((custom.clone(), cem.clone()))
-}
-
-/// A rule of a custom model's `<name>.properties` (random models): its number, which
-/// animations read as `rule_index`, and the tests Horizon makes (a rule with another test never
-/// matches).
-struct ModelRule {
-    index: usize,
-    blocks: Vec<horizon_optifine::BlockMatch>,
-    name: Option<horizon_optifine::Name>,
-    heights: Option<horizon_optifine::RangeList>,
-    baby: Option<bool>,
-}
-
-static MODEL_RULES: RwLock<Option<HashMap<String, Vec<ModelRule>>>> = RwLock::new(None);
-/// The block each mob stands on this frame (`blocks.N`), by mob id.
-static GROUND: Mutex<Option<HashMap<u32, Arc<str>>>> = Mutex::new(None);
-
-fn model_rules(text: &str) -> Vec<ModelRule> {
-    let props = horizon_optifine::Properties::parse(text);
-    let mut numbers: Vec<usize> = props
-        .entries
+/// The rules' `rule_index` for one mob's facts: the highest rule whose conditions match —
+/// the standing block one of `blocks`' entries, every `nbt` condition holding — 0 when
+/// none does. A rule without conditions never matches: a plain model variant, not a state.
+fn matching_rule_index(
+    rules: &[Rule],
+    standing: Option<&str>,
+    sleeping: bool,
+    nectar: bool,
+    pumpkin: bool,
+) -> f32 {
+    rules
         .iter()
-        .filter_map(|(k, _)| k.strip_prefix("models.")?.parse().ok())
-        .collect();
-    numbers.sort_unstable();
-    numbers.dedup();
-    let known = ["models", "blocks", "name", "heights", "minHeight", "maxHeight", "baby", "weights"];
-    numbers
-        .into_iter()
-        .filter(|n| {
-            !props.entries.iter().any(|(k, _)| {
-                let mut parts = k.split('.');
-                let (key, i) = (parts.next(), parts.next());
-                i == Some(n.to_string().as_str()) && !key.is_some_and(|k| known.contains(&k))
-            })
+        .filter(|r| !r.blocks.is_empty() || !r.nbt.is_empty())
+        .filter(|r| {
+            (r.blocks.is_empty()
+                || standing.is_some_and(|s| {
+                    let s = s.strip_prefix("minecraft:").unwrap_or(s);
+                    r.blocks.iter().any(|b| b == s)
+                }))
+                && r.nbt
+                    .iter()
+                    .all(|(k, v)| nbt_matches(k, v, sleeping, nectar, pumpkin))
         })
-        .map(|n| {
-            let get = |k: &str| props.get(&format!("{k}.{n}"));
-            let heights = get("heights").and_then(horizon_optifine::RangeList::parse).or_else(|| {
-                let min = get("minHeight").and_then(|v| v.trim().parse::<i32>().ok());
-                let max = get("maxHeight").and_then(|v| v.trim().parse::<i32>().ok());
-                (min.is_some() || max.is_some())
-                    .then(|| horizon_optifine::RangeList(vec![(min.unwrap_or(i32::MIN), max.unwrap_or(i32::MAX))]))
-            });
-            ModelRule {
-                index: n,
-                blocks: get("blocks").map(horizon_optifine::BlockMatch::parse_list).unwrap_or_default(),
-                name: get("name").and_then(horizon_optifine::Name::parse),
-                heights,
-                baby: get("baby").map(|b| b.trim() == "true"),
-            }
-        })
+        .map(|r| r.index)
+        .max()
+        .unwrap_or(0) as f32
+}
+
+/// The random-model rules' number for `m`: the block under its feet, whether a villager
+/// sleeps, a bee carries nectar, a snow golem was sheared of its pumpkin — a grazing
+/// Fresh Animations cow reads 2.
+pub fn rule_index(rules: &[Rule], m: &Mob) -> f32 {
+    matching_rule_index(
+        rules,
+        m.standing_on.as_deref(),
+        super::villager::sleeping(m),
+        super::bee::has_nectar(m),
+        m.species() == Species::SnowGolem && m.extra.sheared,
+    )
+}
+
+/// The CEM model names with a layer key of their own; any other name `n` is `n#main`.
+const LAYERS: &[(&str, &str)] = &[
+    ("sheep_wool", "sheep#wool"),
+    ("creeper_charge", "creeper#armor"),
+    ("slime_outer", "slime#outer"),
+    ("drowned_outer", "drowned#outer"),
+    ("stray_outer", "stray#outer"),
+    ("bogged_outer", "bogged#outer"),
+    ("wither_armor", "wither#armor"),
+    ("breeze_wind", "breeze#wind"),
+    // Horizon draws both llamas' decor on one layer, and both undead horses' armour.
+    ("llama_decor", "llama#decor"),
+    ("trader_llama_decor", "llama#decor"),
+    ("cat_collar", "cat#collar"),
+    ("pig_saddle", "pig#saddle"),
+    ("strider_saddle", "strider#saddle"),
+    ("nautilus_saddle", "nautilus#saddle"),
+    ("tropical_fish_a", "tropical_fish_small#main"),
+    ("tropical_fish_b", "tropical_fish_large#main"),
+    ("tropical_fish_pattern_a", "tropical_fish_small#pattern"),
+    ("tropical_fish_pattern_b", "tropical_fish_large#pattern"),
+    ("puffer_fish_big", "pufferfish_big#main"),
+    ("puffer_fish_medium", "pufferfish_medium#main"),
+    ("puffer_fish_small", "pufferfish_small#main"),
+    ("skeleton_horse_armor", "undead_horse_armor#main"),
+    ("zombie_horse_armor", "undead_horse_armor#main"),
+    // 26.3's other non-`main` layers (`ModelLayers`), which Entity Model Features names
+    // `<model>_<layer>`.
+    ("sheep_wool_undercoat", "sheep#wool_undercoat"),
+    ("breeze_eyes", "breeze#eyes"),
+    ("creaking_eyes", "creaking#eyes"),
+    ("warden_bioluminescent", "warden#bioluminescent"),
+    ("warden_pulsating_spots", "warden#pulsating_spots"),
+    ("warden_tendrils", "warden#tendrils"),
+    ("warden_heart", "warden#heart"),
+    ("sulfur_cube_inner", "sulfur_cube#inner"),
+    ("sulfur_cube_small_inner", "sulfur_cube_small#inner"),
+];
+
+/// The layers a CEM model name reshapes: one, or an armour model's several.
+///
+/// CEM's armour models name the two boxes vanilla used to draw a humanoid's armour on: the outer
+/// one, and the inner one that is the thinner leggings. 26.3 draws the helmet, chestplate and
+/// boots on a layer each and the leggings on a fourth, so the outer model reshapes three layers
+/// and the inner one the leggings of the same mob's model. A mob with no such layers, or a name
+/// that is not one of the two, keeps its single layer.
+fn layer_keys(name: &str) -> Vec<String> {
+    let (base, layers): (&str, &[&str]) = if let Some(base) = name.strip_suffix("_outer_armor") {
+        (base, &["helmet", "chestplate", "boots"])
+    } else if let Some(base) = name.strip_suffix("_inner_armor") {
+        (base, &["leggings"])
+    } else {
+        return vec![layer_key(name)];
+    };
+    layers
+        .iter()
+        .map(|layer| format!("{base}#{layer}"))
         .collect()
 }
 
-/// Records the block mob `mob` stands on this frame, for `blocks.N` of random models.
-pub fn set_ground(mob: u32, block: Option<Arc<str>>) {
-    if let Ok(mut g) = GROUND.lock() {
-        let map = g.get_or_insert_with(HashMap::new);
-        match block {
-            Some(b) => {
-                map.insert(mob, b);
-            }
-            None => {
-                map.remove(&mob);
-            }
-        }
+/// The model layer a CEM model name reshapes.
+fn layer_key(name: &str) -> String {
+    // `<model>_baby[_<layer>]`: the adult's layer on the baby model.
+    if let Some((base, rest)) = name.split_once("_baby") {
+        let adult = layer_key(&format!("{base}{rest}"));
+        let (model, layer) = adult.split_once('#').unwrap_or((&adult, "main"));
+        return format!("{model}_baby#{layer}");
+    }
+    match LAYERS.iter().find(|(n, _)| *n == name) {
+        Some((_, key)) => (*key).to_owned(),
+        None => format!("{name}#main"),
     }
 }
 
-/// The biome each mob stands in this frame, by mob id (random entities' `biomes`).
-static BIOME: Mutex<Option<HashMap<u32, Arc<str>>>> = Mutex::new(None);
-
-/// Records the biome mob `mob` stands in this frame.
-pub fn set_biome(mob: u32, biome: Option<Arc<str>>) {
-    if let Ok(mut g) = BIOME.lock() {
-        let map = g.get_or_insert_with(HashMap::new);
-        match biome {
-            Some(b) => {
-                map.insert(mob, b);
-            }
-            None => {
-                map.remove(&mob);
-            }
-        }
-    }
+/// The layer of a model layer key: `wool` of `sheep#wool`.
+fn layer_suffix(key: &str) -> &str {
+    key.split_once('#').map_or(key, |(_, layer)| layer)
 }
 
-/// The block mob `mob` stands on and the biome it is in, as the game last recorded them.
-pub fn place(mob: u32) -> (Option<Arc<str>>, Option<Arc<str>>) {
-    let ground = GROUND.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&mob).cloned()));
-    let biome = BIOME.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&mob).cloned()));
-    (ground, biome)
+/// Models without a file of their own that take another's (OptiFine's and Entity Model
+/// Features' tables), besides the babies: (model, the model it takes).
+const FALLBACKS: &[(&str, &str)] = &[
+    ("cat_collar", "cat"),
+    ("player_slim", "player"),
+    ("salmon_large", "salmon"),
+    ("salmon_small", "salmon"),
+];
+
+/// The model `name` takes when it has no file: [`FALLBACKS`], or a baby's adult (`sheep_wool`
+/// for `sheep_baby_wool`). The baby nautilus has none (OptiFine's and Entity Model Features'
+/// tables).
+fn falls_back_to(name: &str) -> Option<String> {
+    if let Some((_, to)) = FALLBACKS.iter().find(|(from, _)| *from == name) {
+        return Some((*to).to_owned());
+    }
+    (name.contains("_baby") && !name.starts_with("nautilus_baby"))
+        .then(|| name.replacen("_baby", "", 1))
 }
 
-/// `rule_index`: the number of the first rule of `id`'s `<name>.properties` the mob matches, 0
-/// for none.
-pub fn rule_index(id: &str, mob: u32, y: i32, baby: bool, name: Option<&str>) -> usize {
-    let Ok(rules) = MODEL_RULES.read() else { return 0 };
-    let Some(list) = rules.as_ref().and_then(|r| r.get(id)) else { return 0 };
-    let ground = GROUND.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&mob).cloned()));
-    list.iter()
-        .find(|r| {
-            (r.blocks.is_empty()
-                || ground.as_deref().is_some_and(|g| r.blocks.iter().any(|b| b.matches(g, |_| None))))
-                && r.name.as_ref().is_none_or(|n| name.is_some_and(|x| n.matches(x)))
-                && r.heights.as_ref().is_none_or(|h| h.contains(y))
-                && r.baby.is_none_or(|b| b == baby)
-        })
-        .map_or(0, |r| r.index)
-}
-
-/// Where packs keep their models: Entity Model Features' folder first, as EMF reads it, then
-/// OptiFine's.
-const CEM_DIRS: [&str; 2] = ["assets/minecraft/emf/cem", "assets/minecraft/optifine/cem"];
-
-/// Applies `<root>/assets/minecraft/{emf,optifine}/cem/<name>.jem` to `model`, registering the new
-/// model and its animations for it; true when the pack has one for `id`.
-pub fn apply(root: &Path, id: &str, model: &Arc<Part>) -> bool {
-    let name = id.rsplit(':').next().unwrap_or(id);
-    let Some((dir, found, jem)) = CEM_DIRS.iter().find_map(|d| {
-        let dir = root.join(d);
-        jem_names(name).into_iter().find_map(|n| {
-            let jem =
-                std::fs::read(dir.join(format!("{n}.jem"))).ok().and_then(|t| parse_jem(&t))?;
-            Some((dir.clone(), n, jem))
-        })
-    }) else {
-        return false;
-    };
-    if let Ok(text) = std::fs::read_to_string(dir.join(format!("{found}.properties")))
-        && let Ok(mut r) = MODEL_RULES.write()
-    {
-        let rules = model_rules(&text);
-        if !rules.is_empty() {
-            r.get_or_insert_with(HashMap::new).insert(id.to_owned(), rules);
-        }
-    }
-    let mut custom = Part::clone(model);
-    let (cem, ok) = build(root, &dir, &jem, &mut custom, name);
-    if !ok {
-        return false;
-    }
-    if let Ok(mut t) = TYPES.write() {
-        let at = Arc::as_ptr(model) as usize;
-        let entries = t.get_or_insert_with(HashMap::new).entry(id.to_owned()).or_default();
-        entries.retain(|(p, ..)| *p != at);
-        entries.push((at, Arc::new(custom), Arc::new(cem)));
-    }
-    forget_variables();
-    true
-}
-
-/// Forgets every custom model and applies the packs under `root` again to `types` (each mob
-/// type's id and vanilla model): `Minecraft.reloadResourcePacks` for the entity models.
-pub fn reload<'a>(root: &Path, types: impl IntoIterator<Item = (&'a String, &'a super::MobType)>) -> usize {
-    if let Ok(mut t) = TYPES.write() {
-        *t = None;
-    }
-    if let Ok(mut r) = MODEL_RULES.write() {
-        *r = None;
-    }
-    forget_variables();
-    types.into_iter().map(|(id, t)| apply_type(root, id, t)).sum()
-}
-
-/// Applies the packs to a mob type's model and to its model layers that have a jem of their own
-/// (`zombie_baby.jem` for the `zombie_baby#main` layer); how many models a pack replaced.
-pub fn apply_type(root: &Path, id: &str, t: &super::MobType) -> usize {
-    let mut n = usize::from(apply(root, id, &t.model));
-    for (key, model) in &t.layers {
-        if let Some(layer) = layer_id(id, key) {
-            n += usize::from(apply(root, &layer, model));
-        }
-    }
-    n
-}
-
-/// The jem names that can hold the model `name` (`minecraft:`-less), the first found being used:
-/// a layer model whose pack has no jem of its own follows the one it is cut from (the sheep's
-/// undercoat is the wool's shape).
-fn jem_names(name: &str) -> Vec<String> {
-    let mut v = vec![name.to_owned()];
-    match name {
-        "sheep_wool_undercoat" => v.push("sheep_wool".into()),
-        "sheep_baby_wool_undercoat" => v.push("sheep_baby_wool".into()),
-        "pufferfish" => v.push("puffer_fish_medium".into()),
-        _ => {}
-    }
-    v
-}
-
-/// The jem name of a model layer of mob type `mob` (`minecraft:cow`): `cow_baby#main` is
-/// `minecraft:cow_baby`, and another layer is its model and layer joined, as OptiFine names them
-/// (`sheep#wool` is `sheep_wool`, `sheep_baby#wool` is `sheep_baby_wool`). Where Mojang's model
-/// names differ from OptiFine's, OptiFine's are used (`creeper#armor` is `creeper_charge`, the
-/// tropical fish's two bodies are `a` and `b`).
-pub fn layer_id(mob: &str, key: &str) -> Option<String> {
-    let (name, layer) = key.split_once('#')?;
-    if name.is_empty() || layer.is_empty() || layer.contains('#') {
-        return None;
-    }
-    let joined = if layer == "main" { name.to_owned() } else { format!("{name}_{layer}") };
-    let mob = mob.rsplit(':').next().unwrap_or(mob);
-    let named = match joined.as_str() {
-        "creeper_armor" => "creeper_charge".to_owned(),
-        "pufferfish_small" => "puffer_fish_small".to_owned(),
-        "pufferfish_medium" => "puffer_fish_medium".to_owned(),
-        "pufferfish_big" => "puffer_fish_big".to_owned(),
-        "tropical_fish_small" => "tropical_fish_a".to_owned(),
-        "tropical_fish_large" => "tropical_fish_b".to_owned(),
-        "tropical_fish_small_pattern" => "tropical_fish_pattern_a".to_owned(),
-        "tropical_fish_large_pattern" => "tropical_fish_pattern_b".to_owned(),
-        "salmon_small" | "salmon_medium" | "salmon_large" => "salmon".to_owned(),
-        "undead_horse_armor" => format!("{mob}_armor"),
-        _ => joined,
-    };
-    Some(format!("minecraft:{named}"))
-}
-
-fn floats<const N: usize>(v: &Value, default: [f32; N]) -> [f32; N] {
-    let mut out = default;
-    if let Some(a) = v.as_array() {
-        for (i, x) in a.iter().take(N).enumerate() {
-            out[i] = x.as_f64().unwrap_or(f64::from(default[i])) as f32;
-        }
+/// The model names that take `name`'s file when they have none ([`falls_back_to`] the other
+/// way): the babies of an adult and [`FALLBACKS`].
+fn fallback_names(name: &str) -> Vec<String> {
+    let mut out: Vec<String> = FALLBACKS
+        .iter()
+        .filter(|(_, to)| *to == name)
+        .map(|(from, _)| (*from).to_owned())
+        .collect();
+    if !name.contains("_baby") {
+        out.extend(baby_names(name).filter(|baby| !baby.starts_with("nautilus_baby")));
     }
     out
 }
 
-/// OptiFine's names for vanilla parts that Mojang names differently.
-fn vanilla_name(part: &str) -> &str {
-    match part {
-        "headwear" => "hat",
-        "headwear2" => "hat_rim",
-        "bodywear" => "jacket",
-        "leg1" => "right_hind_leg",
-        "leg2" => "left_hind_leg",
-        "leg3" => "right_front_leg",
-        "leg4" => "left_front_leg",
-        "bill" => "beak",
-        "chin" => "red_thing",
-        "jaw" => "jaw",
-        other => other,
-    }
+/// The baby model names that fall back to the adult `name`: `_baby` before any of its
+/// `_` words or at its end (`sheep_wool` gives `sheep_baby_wool`).
+fn baby_names(name: &str) -> impl Iterator<Item = String> + '_ {
+    let cuts = name.match_indices('_').map(|(i, _)| i).chain([name.len()]);
+    cuts.map(move |i| format!("{}_baby{}", &name[..i], &name[i..]))
 }
 
-fn names(part: &Part, out: &mut Vec<String>) {
-    if !part.name.starts_with("cem#") {
-        out.push(part.name.clone());
-    }
-    for c in &part.children {
-        names(c, out);
-    }
-}
-
-/// A part's name as a bag of words, so `left_hind_leg` and `hind_left_leg` compare equal.
-fn bag(name: &str) -> String {
-    let mut words: Vec<String> = name
-        .to_ascii_lowercase()
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_owned)
-        .collect();
-    words.sort();
-    words.concat()
-}
-
-/// The vanilla part a jem part names: OptiFine's name for it, its own name, or one with the
-/// same words in another order or case. Resource packs name parts after OptiFine's table for
-/// each mob, which Mojang's names rarely match exactly.
-fn resolve(model: &Part, part: &str) -> Option<String> {
-    resolve_for("", model, part)
-}
-
-/// OptiFine's part names for `entity` (`cem_model.txt`) that differ from Mojang's in a way the
-/// generic table cannot tell: numbering from 1 against Mojang's 0, and parts renamed for one mob.
-fn entity_part(entity: &str, part: &str) -> Option<String> {
-    let e = entity.trim_end_matches("_baby");
-    let num = |prefix: &str| part.strip_prefix(prefix).and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0);
-    let shifted = |from: &str, to: &str| num(from).map(|n| format!("{to}{}", n - 1));
-    let fixed = |pairs: &[(&str, &str)]| pairs.iter().find(|(a, _)| *a == part).map(|(_, b)| (*b).to_owned());
-    let family = |names: &[&str]| names.iter().any(|n| e.contains(n));
-    if family(&["horse", "donkey", "mule"]) {
-        if let Some(v) = fixed(&[("neck", "head_parts"), ("mouth", "upper_mouth")]) {
-            return Some(v);
+/// The vanilla part an OptiFine part name of model `model` means. Names OptiFine kept from
+/// the game's own code map to themselves.
+fn vanilla_part(model: &str, part: &str) -> String {
+    // OptiFine numbers from 1, the game from 0.
+    let n = |prefix: &str| -> Option<usize> {
+        part.strip_prefix(prefix)?.parse().ok().filter(|i| *i >= 1)
+    };
+    let quadruped = matches!(
+        model,
+        "cow"
+            | "cold_cow"
+            | "warm_cow"
+            | "mooshroom"
+            | "pig"
+            | "cold_pig"
+            | "warm_pig"
+            | "pig_saddle"
+            | "sheep"
+            | "sheep_wool"
+            | "sheep_wool_undercoat"
+            | "polar_bear"
+            | "panda"
+            | "turtle"
+            | "llama"
+            | "llama_decor"
+            | "trader_llama"
+            | "trader_llama_decor"
+            | "goat"
+            | "fox"
+            | "wolf"
+            | "wolf_armor"
+            | "wolf_collar"
+            | "ravager"
+            | "creeper"
+            | "creeper_charge"
+            | "axolotl"
+    );
+    const LEGS: [&str; 4] = [
+        "right_hind_leg",
+        "left_hind_leg",
+        "right_front_leg",
+        "left_front_leg",
+    ];
+    const SPIDER_LEGS: [&str; 8] = [
+        "right_hind_leg",
+        "left_hind_leg",
+        "right_middle_hind_leg",
+        "left_middle_hind_leg",
+        "right_middle_front_leg",
+        "left_middle_front_leg",
+        "right_front_leg",
+        "left_front_leg",
+    ];
+    let spider = matches!(model, "spider" | "cave_spider");
+    let renamed: Option<String> = match (model, part) {
+        (_, "headwear") => Some("hat".into()),
+        (_, "back_left_leg") => Some("left_hind_leg".into()),
+        (_, "back_right_leg") => Some("right_hind_leg".into()),
+        (_, "front_left_leg") => Some("left_front_leg".into()),
+        (_, "front_right_leg") => Some("right_front_leg".into()),
+        (_, _) if quadruped && n("leg").is_some_and(|i| (1..=4).contains(&i)) => {
+            n("leg").map(|i| LEGS[i - 1].into())
         }
-    }
-    let specific = match e {
-        "snow_golem" => fixed(&[
-            ("body", "upper_body"),
-            ("body_bottom", "lower_body"),
-            ("left_hand", "left_arm"),
-            ("right_hand", "right_arm"),
-        ]),
-        "spider" | "cave_spider" => fixed(&[
-            ("neck", "body0"),
-            ("body", "body1"),
-            ("leg1", "right_hind_leg"),
-            ("leg2", "left_hind_leg"),
-            ("leg3", "right_middle_hind_leg"),
-            ("leg4", "left_middle_hind_leg"),
-            ("leg5", "right_middle_front_leg"),
-            ("leg6", "left_middle_front_leg"),
-            ("leg7", "right_front_leg"),
-            ("leg8", "left_front_leg"),
-        ]),
-        "bat" => fixed(&[("outer_left_wing", "left_wing_tip"), ("outer_right_wing", "right_wing_tip")]),
-        "bee" => fixed(&[("body", "bone"), ("torso", "body")]),
-        "blaze" => shifted("stick", "part"),
-        "cat" | "ocelot" => fixed(&[("tail", "tail1")]),
-        "cod" => fixed(&[("fin_back", "top_fin"), ("tail", "tail_fin"), ("fin_right", "right_fin"), ("fin_left", "left_fin")]),
-        "guardian" | "elder_guardian" => fixed(&[("body", "head")]).or_else(|| shifted("tail", "tail")).or_else(|| shifted("spine", "spike")),
-        "endermite" => shifted("body", "segment"),
-        "ghast" | "happy_ghast" | "happy_ghast_ropes" | "happy_ghast_baby_ropes" | "squid" | "glow_squid" => {
-            shifted("tentacle", "tentacle")
+        (_, _) if spider && n("leg").is_some_and(|i| (1..=8).contains(&i)) => {
+            n("leg").map(|i| SPIDER_LEGS[i - 1].into())
         }
-        "happy_ghast_harness" | "happy_ghast_baby_harness" => fixed(&[("body", "harness")]),
-        "magma_cube" => fixed(&[("core", "inside_cube")]).or_else(|| shifted("segment", "cube")),
-        "phantom" => fixed(&[
-            ("right_wing", "right_wing_base"),
-            ("left_wing", "left_wing_base"),
-            ("tail", "tail_base"),
-            ("tail2", "tail_tip"),
-        ]),
-        "ravager" => fixed(&[("jaw", "mouth")]),
-        "salmon" | "salmon_large" | "salmon_small" => fixed(&[
-            ("fin_back_1", "top_front_fin"),
-            ("fin_back_2", "top_back_fin"),
-            ("tail", "back_fin"),
-            ("fin_right", "right_fin"),
-            ("fin_left", "left_fin"),
-        ]),
-        "silverfish" => shifted("body", "segment").or_else(|| shifted("wing", "layer")),
-        "slime" => fixed(&[("body", "cube")]),
-        "turtle" => fixed(&[("body2", "egg_belly")]),
-        "wolf" | "wolf_armor" => fixed(&[("mane", "upper_body")]),
+        (_, "neck") if spider => Some("body0".into()),
+        (_, "body") if spider => Some("body1".into()),
+        ("villager" | "wandering_trader" | "witch", "headwear2") => Some("hat_rim".into()),
+        ("villager" | "wandering_trader" | "witch", "bodywear") => Some("jacket".into()),
+        ("chicken" | "cold_chicken" | "warm_chicken", "bill") => Some("beak".into()),
+        ("chicken" | "cold_chicken" | "warm_chicken", "chin") => Some("red_thing".into()),
+        ("llama" | "llama_decor" | "trader_llama" | "trader_llama_decor", "chest_right") => {
+            Some("right_chest".into())
+        }
+        ("llama" | "llama_decor" | "trader_llama" | "trader_llama_decor", "chest_left") => {
+            Some("left_chest".into())
+        }
+        ("turtle", "body2") => Some("egg_belly".into()),
+        ("ravager", "jaw") => Some("mouth".into()),
+        (
+            "bee"
+            | "warden"
+            | "warden_bioluminescent"
+            | "warden_pulsating_spots"
+            | "warden_tendrils"
+            | "warden_heart",
+            "body",
+        ) => Some("bone".into()),
+        (
+            "bee"
+            | "warden"
+            | "warden_bioluminescent"
+            | "warden_pulsating_spots"
+            | "warden_tendrils"
+            | "warden_heart",
+            "torso",
+        ) => Some("body".into()),
+        ("snow_golem", "body") => Some("upper_body".into()),
+        ("snow_golem", "body_bottom") => Some("lower_body".into()),
+        ("snow_golem", "right_hand") => Some("right_arm".into()),
+        ("snow_golem", "left_hand") => Some("left_arm".into()),
+        ("slime" | "slime_outer", "body") => Some("cube".into()),
+        ("magma_cube", "core") => Some("inside_cube".into()),
+        ("magma_cube", _) => n("segment").map(|i| format!("cube{}", i - 1)),
+        ("blaze", _) => n("stick").map(|i| format!("part{}", i - 1)),
+        ("ghast" | "happy_ghast" | "happy_ghast_ropes" | "squid" | "glow_squid", _) => {
+            n("tentacle").map(|i| format!("tentacle{}", i - 1))
+        }
+        ("silverfish", _) => n("body")
+            .map(|i| format!("segment{}", i - 1))
+            .or_else(|| n("wing").map(|i| format!("layer{}", i - 1))),
+        ("endermite", _) => n("body").map(|i| format!("segment{}", i - 1)),
+        // The guardian's whole body hangs off its `head`.
+        ("guardian" | "elder_guardian", "body") => Some("head".into()),
+        ("guardian" | "elder_guardian", _) => n("spine")
+            .map(|i| format!("spike{}", i - 1))
+            .or_else(|| n("tail").map(|i| format!("tail{}", i - 1))),
+        ("wither" | "wither_armor", _) => n("body")
+            .and_then(|i| ["shoulders", "ribcage", "tail"].get(i - 1).copied())
+            .or_else(|| {
+                n("head").and_then(|i| {
+                    ["center_head", "right_head", "left_head"]
+                        .get(i - 1)
+                        .copied()
+                })
+            })
+            .map(str::to_owned),
+        ("wolf" | "wolf_armor" | "wolf_collar", "mane") => Some("upper_body".into()),
+        ("salmon" | "salmon_large" | "salmon_small", "fin_back_1") => Some("top_front_fin".into()),
+        ("salmon" | "salmon_large" | "salmon_small", "fin_back_2") => Some("top_back_fin".into()),
+        ("salmon" | "salmon_large" | "salmon_small" | "puffer_fish_small", "tail") => {
+            Some("back_fin".into())
+        }
+        ("puffer_fish_small", "eye_left") => Some("left_eye".into()),
+        ("puffer_fish_small", "eye_right") => Some("right_eye".into()),
+        ("breeze" | "breeze_eyes" | "breeze_wind", "wind_middle") => Some("wind_mid".into()),
+        ("happy_ghast_harness", "body") => Some("harness".into()),
+        ("phantom", "left_wing") => Some("left_wing_base".into()),
+        ("phantom", "right_wing") => Some("right_wing_base".into()),
+        ("phantom", "tail") => Some("tail_base".into()),
+        ("phantom", "tail2") => Some("tail_tip".into()),
+        ("cat" | "ocelot" | "cat_collar", "tail") => Some("tail1".into()),
+        ("bat", "outer_right_wing") => Some("right_wing_tip".into()),
+        ("bat", "outer_left_wing") => Some("left_wing_tip".into()),
+        (
+            "cod"
+            | "tropical_fish_a"
+            | "tropical_fish_b"
+            | "tropical_fish_pattern_a"
+            | "tropical_fish_pattern_b",
+            "fin_back" | "fin_top",
+        ) => Some("top_fin".into()),
+        // The big and medium pufferfish have blue fins; the small one has plain `right_fin`s
+        // (the fin animation in aquatic.rs).
+        ("puffer_fish_big" | "puffer_fish_medium", "fin_right") => Some("right_blue_fin".into()),
+        ("puffer_fish_big" | "puffer_fish_medium", "fin_left") => Some("left_blue_fin".into()),
+        // 26.3's rabbit: the haunch is the box a CEM file's foot replaces, on a hind leg that
+        // holds the thigh (rabbit.rs).
+        ("rabbit", "left_arm") => Some("left_front_leg".into()),
+        ("rabbit", "right_arm") => Some("right_front_leg".into()),
+        ("rabbit", "left_foot") => Some("left_haunch".into()),
+        ("rabbit", "right_foot") => Some("right_haunch".into()),
+        ("rabbit", "left_thigh") => Some("left_hind_leg".into()),
+        ("rabbit", "right_thigh") => Some("right_hind_leg".into()),
+        (_, "fin_right") => Some("right_fin".into()),
+        (_, "fin_left") => Some("left_fin".into()),
+        (_, "fin_bottom") => Some("bottom_fin".into()),
+        ("cod", "tail") => Some("tail_fin".into()),
+        ("sniffer", _) => part
+            .strip_prefix("middle_")
+            .and_then(|side| side.strip_suffix("_leg"))
+            .map(|side| format!("{side}_mid_leg")),
+        // `spikes_<front>_<top>` and `hair_<right>_<bottom>`.
+        (_, _) if part.starts_with("spikes_") => part["spikes_".len()..]
+            .split_once('_')
+            .map(|(along, side)| format!("{side}_{along}_fin")),
+        ("strider" | "strider_saddle", _) => part
+            .strip_prefix("hair_")
+            .map(|rest| format!("{rest}_bristle")),
+        ("horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse", "neck") => {
+            Some("head_parts".into())
+        }
+        ("horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse", "mouth") => {
+            Some("upper_mouth".into())
+        }
         _ => None,
     };
-    if specific.is_some() {
-        return specific;
-    }
-    if let Some(rest) = part.strip_prefix("hair_") {
-        let mut w = rest.split('_');
-        if let (Some(side), Some(level)) = (w.next(), w.next()) {
-            return Some(format!("{side}_{level}_bristle"));
-        }
-    }
-    for (from, to) in [("back_", "_hind_leg"), ("front_", "_front_leg"), ("middle_", "_mid_leg")] {
-        if let Some(side) = part.strip_prefix(from).and_then(|r| r.strip_suffix("_leg")) {
-            return Some(format!("{side}{to}"));
-        }
-    }
-    None
+    renamed.unwrap_or_else(|| part.to_owned())
 }
 
-/// `resolve` for a model of `entity` (OptiFine's name without `minecraft:`).
-fn resolve_for(entity: &str, model: &Part, part: &str) -> Option<String> {
-    if let Some(name) = entity_part(entity, part)
-        && find(model, &name)
-    {
-        return Some(name);
+impl CemLayer {
+    /// `vanilla` reshaped by `jem`, the model `name`'s file, whose random-model `rules`
+    /// feed the animations' `rule_index`.
+    fn build(vanilla: &Part, jem: &EntityModel, name: &str, rules: &[Rule]) -> Self {
+        let model = name.replace("_baby", "");
+        let mut out = vanilla.clone();
+        let mut count = 0;
+        let mut ids = HashMap::new();
+        let mut anchors = Vec::new();
+        let mut part_textures = Vec::new();
+        // The vanilla nodes this file names, resolved before any is replaced: what a
+        // replaced node's own children are measured against (an entry can name a part below
+        // one an earlier entry replaced). The same resolution an entry's own target takes,
+        // fallback to the raw name included.
+        let named: std::collections::HashSet<String> = jem
+            .parts
+            .iter()
+            .map(|p| {
+                let target = vanilla_part(&model, &p.part);
+                if super::render::find_part(&out, &target).is_some() {
+                    target
+                } else {
+                    p.part.clone()
+                }
+            })
+            .filter(|target| super::render::find_part(&out, target).is_some())
+            .collect();
+        // Each entry's `this` and `part`, and its animations.
+        let mut entries = Vec::new();
+        for p in &jem.parts {
+            let target = vanilla_part(&model, &p.part);
+            let target = if super::render::find_part(&out, &target).is_some() {
+                target
+            } else {
+                p.part.clone()
+            };
+            let bone = part(
+                &p.bone,
+                &mut count,
+                &mut ids,
+                &mut anchors,
+                &mut part_textures,
+            );
+            let Some(node) = find_mut(&mut out, &target) else {
+                log::warn!("Horizon: custom entity model {name}: no part {}", p.part);
+                continue;
+            };
+            if !p.attach {
+                node.polygons.clear();
+                // A replaced node's own children that no entry names are the vanilla
+                // geometry the replacement stands in for: EMF hides them
+                // (`EMFModelPartRoot.addAndSetVariantOfJem`), or a villager's nose draws
+                // beside the pack's own.
+                hide_unnamed(node, &named);
+            }
+            // `this` is the entry's own bone, replacing or attached ("current custom model",
+            // `cem_animation.txt`); `part` the vanilla part it hangs on. Conquest's pig writes
+            // `this.tx` = its `translate`: on the vanilla head that flung the head 7 px off.
+            entries.push((bone.name.clone(), target, p.animations.as_slice()));
+            node.children.push(bone);
+        }
+        let names = super::cem_anim::Names {
+            model: &out,
+            vanilla: &|p| vanilla_part(&model, p),
+            ids: &ids,
+        };
+        let animation = super::cem_anim::compile_animation(name, &names, &entries, rules);
+        Self {
+            model: Arc::new(out),
+            animation,
+            texture: jem.texture.as_deref().and_then(atlas_name),
+            anchors,
+            part_textures,
+            borrowed: false,
+            legacy: Vec::new(),
+            variants: Variants::default(),
+        }
     }
-    let vanilla = vanilla_name(part);
-    if find(model, vanilla) {
-        return Some(vanilla.to_owned());
-    }
-    if find(model, part) {
-        return Some(part.to_owned());
-    }
-    let (want, alias) = (bag(part), bag(vanilla));
-    let mut all = Vec::new();
-    names(model, &mut all);
-    all.into_iter().find(|n| {
-        let b = bag(n);
-        b == want || b == alias
-    })
 }
 
+/// A mob 1.21.5 split by climate or renamed the texture of: a pack made before paints the
+/// adult and its climate variants with its one old texture (`entity/pig/pig`, 64x32), whose
+/// UVs the adult's model measures.
+struct Legacy {
+    /// The adult's model; its climate variants', which the pack knew as the adult.
+    model: &'static str,
+    variants: &'static [&'static str],
+    /// The vanilla textures without climate ([`legacy_stem`]), and their old names.
+    textures: &'static [(&'static str, &'static str)],
+    /// How many times taller the new texture is than the old: the texels the old model read
+    /// kept their places.
+    taller: f32,
+}
+
+const LEGACY: &[Legacy] = &[
+    Legacy {
+        model: "pig",
+        variants: &["cold_pig"],
+        textures: &[("entity/pig/pig", "entity/pig/pig")],
+        taller: 2.0,
+    },
+    Legacy {
+        model: "cow",
+        variants: &["cold_cow", "warm_cow"],
+        textures: &[("entity/cow/cow", "entity/cow/cow")],
+        taller: 2.0,
+    },
+    Legacy {
+        model: "mooshroom",
+        variants: &[],
+        textures: &[
+            ("entity/cow/mooshroom_red", "entity/cow/red_mooshroom"),
+            ("entity/cow/mooshroom_brown", "entity/cow/brown_mooshroom"),
+        ],
+        taller: 2.0,
+    },
+    Legacy {
+        model: "chicken",
+        variants: &["cold_chicken"],
+        textures: &[("entity/chicken/chicken", "entity/chicken")],
+        taller: 1.0,
+    },
+];
+
+/// A vanilla mob texture without its climate: `entity/pig/pig_cold` is `entity/pig/pig`.
+fn legacy_stem(texture: &str) -> &str {
+    ["_temperate", "_warm", "_cold"]
+        .iter()
+        .find_map(|climate| texture.strip_suffix(climate))
+        .unwrap_or(texture)
+}
+
+impl Legacy {
+    /// The family's layers (adult and climate variants) when the packs have an old texture of
+    /// it: the adult's vanilla model, reshaped by its own `.jem` when there is one without a
+    /// texture of its own, read in the old layout. Without this a pig drew the 64x64 texture
+    /// through a `.jem`'s 64x32 UVs, and cold pigs and mooshrooms vanilla's textures.
+    fn layers(
+        &self,
+        root: &ResourceSource,
+        vanilla: &HashMap<&str, (&Arc<Part>, &str)>,
+        own: &HashMap<String, (&str, &str, &EntityModel)>,
+        layers: &mut HashMap<String, CemLayer>,
+    ) {
+        // `root` holds vanilla's files too, which never had the old names.
+        let legacy: Vec<_> = self
+            .textures
+            .iter()
+            .copied()
+            .filter(|(_, old)| root.contains(&format!("assets/minecraft/textures/{old}.png")))
+            .collect();
+        let adult = format!("{}#main", self.model);
+        let Some(&(part, _)) = vanilla.get(adult.as_str()) else {
+            return;
+        };
+        let jem = own.get(&adult);
+        if legacy.is_empty() || jem.is_some_and(|(_, _, jem)| jem.texture.is_some()) {
+            return;
+        }
+        let rules = jem.map(|&(_, path, _)| load_rules(root, path));
+        for model in std::iter::once(self.model).chain(self.variants.iter().copied()) {
+            let key = format!("{model}#main");
+            // A variant with a file of its own was made after 1.21.5.
+            if !vanilla.contains_key(key.as_str()) || key != adult && own.contains_key(&key) {
+                continue;
+            }
+            let tree = (**part).clone();
+            let mut layer = match (jem, &rules) {
+                (Some(&(name, path, jem)), Some(rules)) => {
+                    // Its numbered files were made for the same old texture.
+                    let variants = load_variants(root, path, |jem| {
+                        let mut variant = CemLayer::build(&tree, jem, name, rules);
+                        old_layout(Arc::make_mut(&mut variant.model), self.taller);
+                        variant.legacy = legacy.clone();
+                        variant
+                    });
+                    let mut layer = CemLayer::build(&tree, jem, name, rules);
+                    layer.variants = variants;
+                    layer
+                }
+                _ => CemLayer {
+                    model: Arc::new(tree),
+                    animation: None,
+                    texture: None,
+                    anchors: Vec::new(),
+                    part_textures: Vec::new(),
+                    borrowed: false,
+                    legacy: Vec::new(),
+                    variants: Variants::default(),
+                },
+            };
+            old_layout(Arc::make_mut(&mut layer.model), self.taller);
+            layer.legacy = legacy.clone();
+            layers.insert(key, layer);
+        }
+    }
+}
+
+/// The vanilla parts of `part` (not a `.jem`'s `cem#` bones) reading a texture `taller` times
+/// shorter. Faces past its bottom belong to parts newer than it (the 1.21.5 cow's muzzle):
+/// the model it was painted for had none.
+fn old_layout(part: &mut Part, taller: f32) {
+    if part.name.starts_with("cem#") {
+        return;
+    }
+    for polygon in &mut part.polygons {
+        for vertex in &mut polygon.vertices {
+            vertex[4] *= taller;
+        }
+    }
+    part.polygons
+        .retain(|p| p.vertices.iter().all(|v| v[4] <= 1.0));
+    for child in &mut part.children {
+        old_layout(child, taller);
+    }
+}
+
+/// The first part named `name`, depth first (`ModelPart.getChild` through the tree).
 fn find_mut<'a>(part: &'a mut Part, name: &str) -> Option<&'a mut Part> {
     if part.name == name {
         return Some(part);
@@ -835,2139 +991,1308 @@ fn find_mut<'a>(part: &'a mut Part, name: &str) -> Option<&'a mut Part> {
     part.children.iter_mut().find_map(|c| find_mut(c, name))
 }
 
-fn find(part: &Part, name: &str) -> bool {
-    part.name == name || part.children.iter().any(|c| find(c, name))
-}
-
-/// Resolves a jem texture path to an atlas sprite (`entity/...`), as cem_part.txt resolves it.
-fn texture_sprite(dir: &Path, root: &Path, t: &str) -> Option<String> {
-    let t = t.strip_suffix(".png").unwrap_or(t);
-    let rel: PathBuf = if let Some(rest) = t.strip_prefix("./") {
-        dir.join(rest)
-    } else if let Some(rest) = t.strip_prefix("~/") {
-        root.join("assets/minecraft/optifine").join(rest)
-    } else if let Some((ns, rest)) = t.split_once(':') {
-        root.join("assets").join(ns).join(rest)
-    } else if t.contains('/') {
-        root.join("assets/minecraft").join(t)
-    } else {
-        dir.join(t)
-    };
-    let rel = rel.strip_prefix(root.join("assets/minecraft/textures")).ok()?;
-    let s = rel.to_string_lossy().replace('\\', "/");
-    s.starts_with("entity/").then_some(s)
-}
-
-struct Builder<'a> {
-    root: &'a Path,
-    dir: &'a Path,
-    count: usize,
-    /// Custom part ids to their names in the model.
-    ids: Vec<(String, String)>,
-    tex: [f32; 2],
-}
-
-impl Builder<'_> {
-    /// One jem/jpm part model: its own rotation point, rotation, boxes and submodels.
-    fn part(&mut self, v: &Value, tex: [f32; 2]) -> Part {
-        let v = &self.resolved(v);
-        let tex = floats(&v["textureSize"], tex);
-        let axes = v["invertAxis"].as_str().unwrap_or("");
-        let inv = [axes.contains('x'), axes.contains('y'), axes.contains('z')];
-        let mut t = floats(&v["translate"], [0.0; 3]);
-        let mut r = floats(&v["rotate"], [0.0; 3]).map(f32::to_radians);
-        for i in 0..3 {
-            if inv[i] {
-                t[i] = -t[i];
-                r[i] = -r[i];
-            }
-        }
-        let s = v["scale"].as_f64().unwrap_or(1.0) as f32;
-        self.count += 1;
-        let id = v["id"].as_str().unwrap_or("");
-        let name = format!("cem#{}#{id}", self.count);
-        if !id.is_empty() {
-            self.ids.push((id.to_owned(), name.clone()));
-        }
-        let mirror = v["mirrorTexture"].as_str().unwrap_or("").contains('u');
-        let mut polygons = Vec::new();
-        for b in v["boxes"].as_array().into_iter().flatten() {
-            let c = floats(&b["coordinates"], [0.0; 6]);
-            let (mut x, mut y, mut z) = (c[0], c[1], c[2]);
-            let (w, h, d) = (c[3], c[4], c[5]);
-            if inv[0] {
-                x = -x - w;
-            }
-            if inv[1] {
-                y = -y - h;
-            }
-            if inv[2] {
-                z = -z - d;
-            }
-            let add = b["sizeAdd"].as_f64().unwrap_or(0.0) as f32;
-            let grow = floats(&b["sizesAdd"], [add; 3]);
-            let faces = [
-                ("uvDown", "uvDown"),
-                ("uvUp", "uvUp"),
-                ("uvWest", "uvLeft"),
-                ("uvNorth", "uvFront"),
-                ("uvEast", "uvRight"),
-                ("uvSouth", "uvBack"),
-            ]
-            .map(|(a, alias)| {
-                let f = if b[a].is_array() { &b[a] } else { &b[alias] };
-                f.is_array().then(|| floats(f, [0.0; 4]))
-            });
-            let offset = floats(&b["textureOffset"], [0.0; 2]);
-            polygons.extend(cube_polygons(offset, [x, y, z], [w, h, d], grow, mirror, tex, &faces));
-        }
-        let mut children = Vec::new();
-        if v["submodel"].is_object() {
-            children.push(self.part(&v["submodel"], tex));
-        }
-        for sub in v["submodels"].as_array().into_iter().flatten() {
-            children.push(self.part(sub, tex));
-        }
-        Part {
-            name,
-            pose: [t[0], t[1], t[2], r[0], r[1], r[2], s, s, s],
-            polygons,
-            children,
-        }
-    }
-
-    /// A part with `"model": "x.jpm"` merged: the jpm's fields under the entry's own.
-    fn resolved(&self, v: &Value) -> Value {
-        let Some(file) = v["model"].as_str() else { return v.clone() };
-        let path = if file.contains('/') {
-            self.root.join("assets/minecraft").join(file)
-        } else {
-            self.dir.join(file)
-        };
-        let Some(Value::Object(mut base)) = std::fs::read(path)
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        else {
-            return v.clone();
-        };
-        if let Value::Object(own) = v {
-            for (k, x) in own {
-                if k != "model" {
-                    base.insert(k.clone(), x.clone());
-                }
-            }
-        }
-        Value::Object(base)
-    }
-}
-
-/// `ModelPart.Cube`: six faces of a box in pixels, UV from `textureOffset` (box layout) or the
-/// faces' own rectangles, scaled by the texture size.
-pub fn cube_polygons(
-    uv: [f32; 2],
-    from: [f32; 3],
-    size: [f32; 3],
-    grow: [f32; 3],
-    mirror: bool,
-    tex: [f32; 2],
-    faces: &[Option<[f32; 4]>; 6],
-) -> Vec<Polygon> {
-    if faces.iter().any(Option::is_some) {
-        return face_polygons(from, size, grow, tex, faces);
-    }
-    box_polygons(uv, from, size, grow, mirror, tex, faces)
-}
-
-/// Like [`cube_polygons`], with the faces' own rectangles laid on the faces vanilla's box layout
-/// gives them (Bedrock geometry).
-pub fn box_polygons(
-    uv: [f32; 2],
-    from: [f32; 3],
-    size: [f32; 3],
-    grow: [f32; 3],
-    mirror: bool,
-    tex: [f32; 2],
-    faces: &[Option<[f32; 4]>; 6],
-) -> Vec<Polygon> {
-    let [w, h, d] = size;
-    let (mut x0, y0, z0) = (from[0] - grow[0], from[1] - grow[1], from[2] - grow[2]);
-    let (mut x1, y1, z1) = (from[0] + w + grow[0], from[1] + h + grow[1], from[2] + d + grow[2]);
-    if mirror {
-        std::mem::swap(&mut x0, &mut x1);
-    }
-    let p = [
-        [x0, y0, z0],
-        [x1, y0, z0],
-        [x1, y1, z0],
-        [x0, y1, z0],
-        [x0, y0, z1],
-        [x1, y0, z1],
-        [x1, y1, z1],
-        [x0, y1, z1],
+/// The vanilla children of a replaced node that no entry names and no model family addresses
+/// lose their polygons (the nodes stay, so a pack can still pose them): they are what the
+/// replacement stands in for. The parts every family can address keep theirs, and so does
+/// everything the file itself went on to name.
+fn hide_unnamed(node: &mut Part, named: &std::collections::HashSet<String>) {
+    const KEEP: &[&str] = &[
+        "head",
+        "hat",
+        "body",
+        "arms",
+        "right_arm",
+        "left_arm",
+        "right_leg",
+        "left_leg",
+        "right_hind_leg",
+        "left_hind_leg",
+        "right_front_leg",
+        "left_front_leg",
     ];
-    let (u, v) = (uv[0], uv[1]);
-    let ua = u;
-    let ub = u + d;
-    let uc = u + d + w;
-    let ud = u + d + w + w;
-    let ue = u + d + w + d;
-    let uf = u + d + w + d + w;
-    let va = v;
-    let vb = v + d;
-    let vc = v + d + h;
-    let boxed: [([usize; 4], [f32; 4], [f32; 3]); 6] = [
-        ([5, 4, 0, 1], [ub, va, uc, vb], [0.0, -1.0, 0.0]),
-        ([2, 3, 7, 6], [uc, vb, ud, va], [0.0, 1.0, 0.0]),
-        ([0, 4, 7, 3], [ua, vb, ub, vc], [-1.0, 0.0, 0.0]),
-        ([1, 0, 3, 2], [ub, vb, uc, vc], [0.0, 0.0, -1.0]),
-        ([5, 1, 2, 6], [uc, vb, ue, vc], [1.0, 0.0, 0.0]),
-        ([4, 5, 6, 7], [ue, vb, uf, vc], [0.0, 0.0, 1.0]),
-    ];
-    let mut out = Vec::with_capacity(6);
-    let explicit = faces.iter().any(Option::is_some);
-    for (i, (idx, rect, normal)) in boxed.iter().enumerate() {
-        let [u1, v1, u2, v2] = match faces[i] {
-            Some(r) => r,
-            None if explicit => continue,
-            None => *rect,
-        };
-        let corners = [[u2, v1], [u1, v1], [u1, v2], [u2, v2]];
-        let mut vertices: [[f32; 5]; 4] = std::array::from_fn(|k| {
-            let q = p[idx[k]];
-            [q[0], q[1], q[2], corners[k][0] / tex[0], corners[k][1] / tex[1]]
-        });
-        let mut normal = *normal;
-        if mirror {
-            vertices.reverse();
-            normal[0] = -normal[0];
-        }
-        out.push(Polygon { normal, vertices });
-    }
-    out
-}
-
-/// A box with its faces' own rectangles (`uvUp`, `uvNorth`...), as EMF's `EMFCube` lays them:
-/// `uvUp` on the face at the lowest y (the top, y pointing down), `uvDown` on the highest,
-/// `uvWest` on the highest x and `uvEast` on the lowest, never mirrored. `faces` is in
-/// [`cube_polygons`]' order: down, up, west, north, east, south.
-fn face_polygons(from: [f32; 3], size: [f32; 3], grow: [f32; 3], tex: [f32; 2], faces: &[Option<[f32; 4]>; 6]) -> Vec<Polygon> {
-    let [w, h, d] = size;
-    let (x0, y0, z0) = (from[0] - grow[0], from[1] - grow[1], from[2] - grow[2]);
-    let (x1, y1, z1) = (from[0] + w + grow[0], from[1] + h + grow[1], from[2] + d + grow[2]);
-    let p = [
-        [x0, y0, z0],
-        [x1, y0, z0],
-        [x1, y1, z0],
-        [x0, y1, z0],
-        [x0, y0, z1],
-        [x1, y0, z1],
-        [x1, y1, z1],
-        [x0, y1, z1],
-    ];
-    let layout: [([usize; 4], [f32; 3]); 6] = [
-        ([7, 6, 2, 3], [0.0, 1.0, 0.0]),
-        ([0, 1, 5, 4], [0.0, -1.0, 0.0]),
-        ([5, 1, 2, 6], [1.0, 0.0, 0.0]),
-        ([1, 0, 3, 2], [0.0, 0.0, -1.0]),
-        ([0, 4, 7, 3], [-1.0, 0.0, 0.0]),
-        ([4, 5, 6, 7], [0.0, 0.0, 1.0]),
-    ];
-    let mut out = Vec::with_capacity(6);
-    for (face, (idx, normal)) in faces.iter().zip(layout) {
-        let Some([u1, v1, u2, v2]) = *face else { continue };
-        let corners = [[u2, v1], [u1, v1], [u1, v2], [u2, v2]];
-        let vertices: [[f32; 5]; 4] = std::array::from_fn(|k| {
-            let q = p[idx[k]];
-            [q[0], q[1], q[2], corners[k][0] / tex[0], corners[k][1] / tex[1]]
-        });
-        out.push(Polygon { normal, vertices });
-    }
-    out
-}
-
-/// Builds the model and animations of a jem; false when nothing in it applies to `model`.
-/// Vanilla children a replaced part keeps when the jem does not name them: parts OptiFine lists
-/// on their own (a witch's nose), which a pack may leave as they are.
-const KEPT_CHILDREN: [&str; 17] = [
-    "nose", "mole", "hat", "hat_rim", "jacket", "right_ear", "left_ear", "real_head", "real_tail", "mouth",
-    "upper_mouth", "jaw", "eye", "eyes", "tongue", "left_horn", "right_horn",
-];
-
-/// A jem part the model has no counterpart for keeps its animations (a pack hangs its whole
-/// animation program on one, Detailed Animations on `cloak`) but is not drawn.
-fn hide_boxes(part: &mut Part) {
-    part.polygons.clear();
-    for c in &mut part.children {
-        hide_boxes(c);
-    }
-}
-
-fn build(root: &Path, dir: &Path, jem: &Value, model: &mut Part, entity: &str) -> (Cem, bool) {
-    let tex = floats(&jem["textureSize"], [64.0, 32.0]);
-    let mut b = Builder { root, dir, count: 0, ids: Vec::new(), tex };
-    let mut applied = false;
-    let mut blocks: Vec<(String, String, Value)> = Vec::new();
-    let named: Vec<String> = jem["models"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|e| e["part"].as_str())
-        .filter_map(|p| resolve_for(entity, model, p))
-        .collect();
-    let jem_parts: Vec<String> =
-        jem["models"].as_array().into_iter().flatten().filter_map(|e| e["part"].as_str().map(str::to_owned)).collect();
-    for entry in jem["models"].as_array().into_iter().flatten() {
-        let Some(part) = entry["part"].as_str() else { continue };
-        let Some(target) = resolve_for(entity, model, part) else {
-            log::debug!("Horizon: CEM part `{part}` matches no part of the model: only its animations run");
-            let mut custom = b.part(entry, b.tex);
-            hide_boxes(&mut custom);
-            let custom_name = custom.name.clone();
-            model.children.push(custom);
-            if let Some(Value::Array(anims)) = b.resolved(entry).get("animations") {
-                for a in anims {
-                    blocks.push((custom_name.clone(), model.name.clone(), a.clone()));
-                }
-            }
+    for child in &mut node.children {
+        if named.contains(&child.name)
+            || KEEP.contains(&child.name.as_str())
+            || child.name.starts_with("cem#")
+        {
             continue;
-        };
-        let target = target.as_str();
-        let attach = entry["attach"].as_bool().unwrap_or(false);
-        let custom = b.part(entry, b.tex);
-        let custom_name = custom.name.clone();
-        if let Some(p) = find_mut(model, target) {
-            if !attach {
-                p.polygons.clear();
-                p.children.retain(|c| {
-                    c.name.starts_with("cem#")
-                        || named.contains(&c.name)
-                        || KEPT_CHILDREN.contains(&c.name.as_str())
-                });
-            }
-            p.children.push(custom);
-            applied = true;
         }
-        if let Some(Value::Array(anims)) = b.resolved(entry).get("animations") {
-            for a in anims {
-                blocks.push((custom_name.clone(), target.to_owned(), a.clone()));
-            }
-        }
-    }
-    let texture = jem["texture"].as_str().and_then(|t| texture_sprite(dir, root, t));
-    let mut animations = Vec::new();
-    let mut vars = Vec::new();
-    for (this, part, block) in blocks {
-        let map = block_entries(&block);
-        let mut scope =
-            Scope { this: &this, part: &part, model, ids: &b.ids, vars: &mut vars, entity, jem_parts: &jem_parts };
-        for (k, e) in map {
-            let Some(text) = e.as_str().map(str::to_owned).or_else(|| e.as_f64().map(|f| f.to_string())) else {
-                continue;
-            };
-            let (Some(target), Ok(expr)) = (scope.target(&k), parse(&text, &mut scope)) else {
-                #[cfg(test)]
-                eprintln!("DROPPED {k} = {}", text.chars().take(120).collect::<String>());
-                continue;
-            };
-            animations.push((target, expr));
-        }
-    }
-    let vars = vars.iter().map(|v| intern(v)).collect();
-    let reads_surroundings = animations.iter().any(|(_, e)| reads(e, &|p| {
-        matches!(p, Param::FluidDepth | Param::FluidDepthUp | Param::FluidDepthDown | Param::HeightAboveGround)
-    }));
-    if reads_surroundings {
-        WANTS_SURROUNDINGS.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-    (Cem { texture, animations, vars, reads_surroundings }, applied)
-}
-
-/// Whether `e` reads a parameter `wanted` accepts.
-fn reads(e: &Expr, wanted: &dyn Fn(Param) -> bool) -> bool {
-    match e {
-        Expr::Param(p) => wanted(*p),
-        Expr::Neg(x) | Expr::Not(x) => reads(x, wanted),
-        Expr::Bin(_, l, r) => reads(l, wanted) || reads(r, wanted),
-        Expr::Call(_, a) => a.iter().any(|x| reads(x, wanted)),
-        Expr::Num(_) | Expr::Read(..) | Expr::Var(_) | Expr::Nbt(_) => false,
+        child.polygons.clear();
+        hide_unnamed(child, named);
     }
 }
 
-/// `var.x`, `varb.x` (a mob's own), `global_var.x` and `global_varb.x` (every mob's).
-fn is_variable(name: &str) -> bool {
-    ["var.", "varb.", "global_var.", "global_varb."].iter().any(|p| name.starts_with(p))
-}
-
-struct Scope<'a> {
-    this: &'a str,
-    part: &'a str,
-    model: &'a Part,
-    ids: &'a [(String, String)],
-    vars: &'a mut Vec<String>,
-    entity: &'a str,
-    /// The part names this jem replaces: a name in an expression is a part only when it is one
-    /// of them or no custom model has it as its id (OptiFine looks names up among its own parts
-    /// for the mob, then among ids).
-    jem_parts: &'a [String],
-}
-
-impl Scope<'_> {
-    fn model_name(&self, spec: &str) -> Option<String> {
-        let mut segs = spec.split(':');
-        let first = segs.next()?;
-        let mut name = match first {
-            "this" => self.this.to_owned(),
-            "part" => self.part.to_owned(),
-            other => {
-                let id = self.ids.iter().find(|(id, _)| id == other).map(|(_, n)| n.clone());
-                let part_name = self.jem_parts.iter().any(|p| p == other);
-                match (part_name, id) {
-                    (false, Some(n)) => n,
-                    _ => match resolve_for(self.entity, self.model, other) {
-                        Some(v) => v,
-                        None => self.ids.iter().find(|(id, _)| id == other)?.1.clone(),
-                    },
-                }
-            }
-        };
-        for seg in segs {
-            let base = sub(self.model, &name)?;
-            name = deep_id(base, seg)?;
-        }
-        Some(name)
+/// A baked bone as a model part, its pose the bone's own translate, rotation and scale —
+/// what a pack's animation write replaces. Its name, `cem#<n>`, is unique in the model, so
+/// its pose is its own whatever the files call their ids.
+/// `ids` gets the bone's id, if it has one, under that name; `anchors` its `attachments`.
+fn part(
+    bone: &Bone,
+    count: &mut usize,
+    ids: &mut HashMap<String, String>,
+    anchors: &mut Vec<(String, String, [f32; 3])>,
+    textures: &mut Vec<(String, String)>,
+) -> Part {
+    let name = format!("cem#{count}");
+    *count += 1;
+    if let Some(id) = &bone.id {
+        ids.insert(name.clone(), id.clone());
     }
-
-    fn var(&mut self, name: &str) -> usize {
-        if let Some(i) = self.vars.iter().position(|v| v == name) {
-            return i;
-        }
-        self.vars.push(name.to_owned());
-        self.vars.len() - 1
+    if let Some(texture) = bone.texture.as_deref().and_then(atlas_name) {
+        textures.push((name.clone(), texture));
     }
-
-    fn target(&mut self, key: &str) -> Option<Target> {
-        if is_variable(key) {
-            return Some(Target::Var(self.var(key)));
-        }
-        let (model, field) = key.rsplit_once('.')?;
-        let field = Field::parse(field)?;
-        Some(Target::Part(self.model_name(model)?, field))
+    for (kind, at) in &bone.attachments {
+        anchors.push((name.clone(), kind.clone(), *at));
     }
-}
-
-fn sub<'a>(p: &'a Part, name: &str) -> Option<&'a Part> {
-    if p.name == name {
-        return Some(p);
-    }
-    p.children.iter().find_map(|c| sub(c, name))
-}
-
-fn deep_id(p: &Part, id: &str) -> Option<String> {
-    for c in &p.children {
-        if c.name.rsplit('#').next() == Some(id) {
-            return Some(c.name.clone());
-        }
-        if let Some(n) = deep_id(c, id) {
-            return Some(n);
-        }
-    }
-    None
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Field {
-    Pose(usize),
-    Visible,
-    VisibleBoxes,
-}
-impl Field {
-    fn parse(f: &str) -> Option<Self> {
-        Some(match f {
-            "tx" => Self::Pose(0),
-            "ty" => Self::Pose(1),
-            "tz" => Self::Pose(2),
-            "rx" => Self::Pose(3),
-            "ry" => Self::Pose(4),
-            "rz" => Self::Pose(5),
-            "sx" => Self::Pose(6),
-            "sy" => Self::Pose(7),
-            "sz" => Self::Pose(8),
-            "visible" => Self::Visible,
-            "visible_boxes" => Self::VisibleBoxes,
-            _ => return None,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Target {
-    Part(String, Field),
-    Var(usize),
-}
-
-macro_rules! params {
-    ($($name:literal $(| $alias:literal)* => $p:ident),* $(,)?) => {
-        /// What the expressions read about the mob being drawn and the frame.
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-        #[repr(u8)]
-        pub enum Param {
-            #[default]
-            Zero,
-            $($p),*
-        }
-        /// Every parameter's slot in `Inputs::values`.
-        pub const PARAM_COUNT: usize = [$(Param::$p),*].len() + 1;
-        fn param(name: &str) -> Option<Param> {
-            Some(match name {
-                $($name $(| $alias)* => Param::$p,)*
-                _ => return None,
+    let [x, y, z] = bone.pivot;
+    let [rx, ry, rz] = bone.rotation;
+    let [sx, sy, sz] = bone.scale;
+    Part {
+        name,
+        pose: [x, y, z, rx, ry, rz, sx, sy, sz],
+        polygons: bone
+            .quads
+            .iter()
+            .map(|q| Polygon {
+                normal: q.normal,
+                vertices: q.vertices,
+                cull_back: false,
             })
-        }
-    };
-}
-params! {
-    "limb_swing" => LimbSwing, "limb_speed" => LimbSpeed, "age" => Age,
-    "head_pitch" => HeadPitch, "head_yaw" => HeadYaw, "health" => Health,
-    "max_health" => MaxHealth, "hurt_time" => HurtTime, "death_time" => DeathTime,
-    "anger_time" => AngerTime, "anger_time_start" => AngerTimeStart,
-    "swing_progress" => SwingProgress, "pos_x" => PosX, "pos_y" => PosY, "pos_z" => PosZ,
-    "rot_x" => RotX, "rot_y" => RotY, "id" => Id,
-    "player_pos_x" => PlayerPosX, "player_pos_y" => PlayerPosY, "player_pos_z" => PlayerPosZ,
-    "player_rot_x" => PlayerRotX, "player_rot_y" => PlayerRotY,
-    "frame_time" => FrameTime, "frame_counter" | "frame_count" => FrameCounter, "time" => Time,
-    "day_time" => DayTime, "day_count" => DayCount, "dimension" => Dimension,
-    "rule_index" => RuleIndex, "move_forward" => MoveForward, "move_strafing" => MoveStrafing,
-    "is_child" => IsChild, "is_on_ground" => IsOnGround, "is_alive" => IsAlive,
-    "is_hurt" => IsHurt, "is_in_water" => IsInWater, "is_wet" => IsWet,
-    "is_invisible" => IsInvisible, "is_burning" => IsBurning, "is_riding" => IsRiding,
-    "is_ridden" | "is_riden" => IsRidden, "is_sitting" => IsSitting, "is_tamed" => IsTamed,
-    "is_aggressive" | "is_aggresive" | "is_agressive" | "is_agresive" => IsAggressive, "is_in_lava" => IsInLava, "is_on_shoulder" => IsOnShoulder,
-    "is_glowing" => IsGlowing, "is_sneaking" => IsSneaking, "is_sprinting" => IsSprinting,
-    "is_in_gui" => IsInGui, "is_in_hand" => IsInHand, "is_in_item_frame" => IsInItemFrame,
-    "is_in_ground" => IsInGround, "is_on_head" => IsOnHead,
-    "is_blocking" => IsBlocking, "is_climbing" => IsClimbing, "is_crawling" => IsCrawling,
-    "is_gliding" => IsGliding, "is_swimming" => IsSwimming, "is_jumping" => IsJumping,
-    "is_using_item" => IsUsingItem, "is_right_handed" => IsRightHanded,
-    "is_holding_item_right" => IsHoldingItemRight, "is_holding_item_left" => IsHoldingItemLeft,
-    "is_swinging_right_arm" => IsSwingingRightArm, "is_swinging_left_arm" => IsSwingingLeftArm,
-    "is_player_first_person" => IsPlayerFirstPerson, "is_player_third_person" => IsPlayerThirdPerson,
-    "is_player_third_person_reversed" => IsPlayerThirdPersonReversed,
-    "is_first_person_hand" => IsFirstPersonHand, "is_paused" => IsPaused, "is_hovered" => IsHovered,
-    "distance" => Distance, "fluid_depth" => FluidDepth, "fluid_depth_up" => FluidDepthUp,
-    "fluid_depth_down" => FluidDepthDown, "height_above_ground" => HeightAboveGround,
-}
-
-fn func(name: &str) -> Option<Func> {
-    use Func::*;
-    Some(match name {
-        "sin" => Sin,
-        "cos" => Cos,
-        "tan" => Tan,
-        "asin" => Asin,
-        "acos" => Acos,
-        "atan" => Atan,
-        "atan2" => Atan2,
-        "torad" => Torad,
-        "todeg" => Todeg,
-        "min" => Min,
-        "max" => Max,
-        "clamp" => Clamp,
-        "abs" => Abs,
-        "floor" => Floor,
-        "ceil" => Ceil,
-        "exp" => Exp,
-        "frac" | "fract" => Frac,
-        "log" => Log,
-        "pow" => Pow,
-        "random" => Random,
-        "round" => Round,
-        "signum" => Signum,
-        "sqrt" => Sqrt,
-        "fmod" => Fmod,
-        "lerp" => Lerp,
-        "if" | "ifb" => If,
-        "between" => Between,
-        "equals" => Equals,
-        "in" => In,
-        "print" | "printb" => Print,
-        "wrapdeg" => WrapDeg,
-        "wraprad" => WrapRad,
-        "degdiff" => DegDiff,
-        "raddiff" => RadDiff,
-        "randomb" => RandomB,
-        "catmullrom" => CatmullRom,
-        "hermite" => Hermite,
-        "quadbezier" => QuadBezier,
-        "cubicbezier" => CubicBezier,
-        "keyframe" => Keyframe,
-        "keyframeloop" => KeyframeLoop,
-        other => return ease(other).map(|(curve, mode)| Ease(curve, mode)),
-    })
-}
-
-/// The easing functions (`easeinoutcubic`...): the curve and whether it eases in (1), out (2)
-/// or both (3).
-fn ease(name: &str) -> Option<(Curve, u8)> {
-    let rest = name.strip_prefix("ease")?;
-    let (mode, curve) = if let Some(c) = rest.strip_prefix("inout") {
-        (3, c)
-    } else if let Some(c) = rest.strip_prefix("in") {
-        (1, c)
-    } else if let Some(c) = rest.strip_prefix("out") {
-        (2, c)
-    } else {
-        return None;
-    };
-    let curve = match curve {
-        "" | "cubic" => Curve::Cubic,
-        "quad" => Curve::Quad,
-        "quart" => Curve::Quart,
-        "quint" => Curve::Quint,
-        "sine" => Curve::Sine,
-        "expo" => Curve::Expo,
-        "circ" => Curve::Circ,
-        "back" => Curve::Back,
-        "elastic" => Curve::Elastic,
-        "bounce" => Curve::Bounce,
-        _ => return None,
-    };
-    Some((curve, mode))
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum Curve {
-    Quad,
-    Cubic,
-    Quart,
-    Quint,
-    Sine,
-    Expo,
-    Circ,
-    Back,
-    Elastic,
-    Bounce,
-}
-
-fn ease_in(c: Curve, t: f32) -> f32 {
-    use std::f32::consts::PI;
-    match c {
-        Curve::Quad => t * t,
-        Curve::Cubic => t * t * t,
-        Curve::Quart => t.powi(4),
-        Curve::Quint => t.powi(5),
-        Curve::Sine => 1.0 - (t * PI / 2.0).cos(),
-        Curve::Expo => {
-            if t <= 0.0 {
-                0.0
-            } else {
-                2f32.powf(10.0 * t - 10.0)
-            }
-        }
-        Curve::Circ => 1.0 - (1.0 - t * t).max(0.0).sqrt(),
-        Curve::Back => 2.701_58 * t * t * t - 1.701_58 * t * t,
-        Curve::Elastic => {
-            if t <= 0.0 || t >= 1.0 {
-                t.clamp(0.0, 1.0)
-            } else {
-                -(2f32.powf(10.0 * t - 10.0)) * ((t * 10.0 - 10.75) * (2.0 * PI / 3.0)).sin()
-            }
-        }
-        Curve::Bounce => 1.0 - bounce_out(1.0 - t),
-    }
-}
-
-fn bounce_out(t: f32) -> f32 {
-    let (n, d) = (7.5625, 2.75);
-    if t < 1.0 / d {
-        n * t * t
-    } else if t < 2.0 / d {
-        let t = t - 1.5 / d;
-        n * t * t + 0.75
-    } else if t < 2.5 / d {
-        let t = t - 2.25 / d;
-        n * t * t + 0.9375
-    } else {
-        let t = t - 2.625 / d;
-        n * t * t + 0.984_375
-    }
-}
-
-fn eased(c: Curve, mode: u8, t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    match mode {
-        1 => ease_in(c, t),
-        2 => 1.0 - ease_in(c, 1.0 - t),
-        _ => {
-            if t < 0.5 {
-                ease_in(c, t * 2.0) / 2.0
-            } else {
-                1.0 - ease_in(c, (1.0 - t) * 2.0) / 2.0
-            }
-        }
-    }
-}
-
-fn wrap_period(x: f32, half: f32) -> f32 {
-    (x + half).rem_euclid(half * 2.0) - half
-}
-
-/// `keyframe(t, v0, v1, ...)`: the values joined by straight lines, `t` counting keyframes.
-fn keyframe(t: f32, values: &[f32], looping: bool) -> f32 {
-    match values.len() {
-        0 => 0.0,
-        1 => values[0],
-        n => {
-            let t = if looping { t.rem_euclid(n as f32) } else { t.clamp(0.0, (n - 1) as f32) };
-            let i = (t.floor() as usize).min(n - 1);
-            let j = if looping { (i + 1) % n } else { (i + 1).min(n - 1) };
-            let f = t - i as f32;
-            values[i] + (values[j] - values[i]) * f
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub enum Expr {
-    Num(f32),
-    Param(Param),
-    Read(String, Field),
-    Var(usize),
-    Neg(Box<Expr>),
-    Not(Box<Expr>),
-    Bin(Op, Box<Expr>, Box<Expr>),
-    Call(Func, Vec<Expr>),
-    Nbt(Box<Nbt>),
-}
-
-/// EMF's `nbt(path, test)` over the few entity tags the game knows here: the held items
-/// (`SelectedItem`, `equipment.mainhand`, `equipment.offhand`, with `.id`), sleeping
-/// (`sleeping_pos`, `SleepingX`...), `abilities.flying` and the vehicle (`RootVehicle`). Other
-/// paths do not exist.
-#[derive(Clone, Debug)]
-pub struct Nbt {
-    source: NbtSource,
-    test: NbtTest,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum NbtSource {
-    MainHand { id: bool },
-    OffHand { id: bool },
-    Inventory,
-    Vehicle,
-    Sleeping,
-    Flying,
-    Missing,
-}
-
-#[derive(Clone, Debug)]
-enum NbtTest {
-    Exists(bool),
-    Number(f32),
-    Name(horizon_optifine::Name),
-}
-
-impl Nbt {
-    fn parse(path: &str, test: &str) -> Self {
-        let source = match path.trim() {
-            "SelectedItem" | "equipment.mainhand" => NbtSource::MainHand { id: false },
-            "SelectedItem.id" | "equipment.mainhand.id" => NbtSource::MainHand { id: true },
-            "equipment.offhand" => NbtSource::OffHand { id: false },
-            "equipment.offhand.id" => NbtSource::OffHand { id: true },
-            "Inventory" => NbtSource::Inventory,
-            "RootVehicle.Entity.id" => NbtSource::Vehicle,
-            "sleeping_pos" | "SleepingX" | "SleepingY" | "SleepingZ" => NbtSource::Sleeping,
-            "abilities.flying" => NbtSource::Flying,
-            _ => NbtSource::Missing,
-        };
-        let test = test.trim();
-        let test = if let Some(v) = test.strip_prefix("exists:") {
-            NbtTest::Exists(v.trim() != "false")
-        } else if let Ok(n) = test.parse::<f32>() {
-            NbtTest::Number(n)
-        } else {
-            let raw = test.strip_prefix("raw:").unwrap_or(test);
-            horizon_optifine::Name::parse(raw)
-                .map(NbtTest::Name)
-                .unwrap_or_else(|| NbtTest::Name(horizon_optifine::Name::Exact(raw.to_owned())))
-        };
-        Self { source, test }
-    }
-
-    fn eval(&self, inp: &Inputs) -> bool {
-        let item = |key: u32, id: bool| {
-            item_name(key).map(|name| if id { name.to_string() } else { format!("{{count:1,id:\"{name}\"}}") })
-        };
-        let (value, number) = match self.source {
-            NbtSource::MainHand { id } => (item(inp.main_hand, id), None),
-            NbtSource::OffHand { id } => (item(inp.off_hand, id), None),
-            NbtSource::Inventory => {
-                let slot = |key: u32, slot: &str| item_name(key).map(|n| format!("{{Slot:{slot},count:1,id:\"{n}\"}}"));
-                let stacks: Vec<String> = [slot(inp.main_hand, "0b"), slot(inp.off_hand, "-106b")].into_iter().flatten().collect();
-                ((!stacks.is_empty()).then(|| format!("[{}]", stacks.join(","))), None)
-            }
-            NbtSource::Vehicle => (item_name(inp.vehicle).map(|n| n.to_string()), None),
-            NbtSource::Sleeping => (inp.sleeping.then(|| "0".to_owned()), None),
-            NbtSource::Flying => (Some(u8::from(inp.flying).to_string()), Some(f32::from(u8::from(inp.flying)))),
-            NbtSource::Missing => (None, None),
-        };
-        match &self.test {
-            NbtTest::Exists(want) => value.is_some() == *want,
-            NbtTest::Number(n) => number.or_else(|| value.as_deref().and_then(|v| v.parse().ok())) == Some(*n),
-            NbtTest::Name(name) => value.is_some_and(|v| name.matches(&v) || name.matches(&format!("\"{v}\""))),
-        }
-    }
-}
-
-static ITEM_NAMES: std::sync::RwLock<Vec<Arc<str>>> = std::sync::RwLock::new(Vec::new());
-
-/// A held item's id as a key for [`Inputs`] (0: nothing or air).
-pub fn item_key(id: Option<&str>) -> u32 {
-    let Some(id) = id.filter(|i| *i != "minecraft:air") else { return 0 };
-    if let Ok(names) = ITEM_NAMES.read()
-        && let Some(i) = names.iter().position(|n| &**n == id)
-    {
-        return i as u32 + 1;
-    }
-    let Ok(mut names) = ITEM_NAMES.write() else { return 0 };
-    if let Some(i) = names.iter().position(|n| &**n == id) {
-        return i as u32 + 1;
-    }
-    names.push(Arc::from(id));
-    names.len() as u32
-}
-
-fn item_name(key: u32) -> Option<Arc<str>> {
-    let i = key.checked_sub(1)? as usize;
-    ITEM_NAMES.read().ok()?.get(i).cloned()
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum Op {
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Rem,
-    And,
-    Or,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-    Eq,
-    Ne,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum Func {
-    Sin,
-    Cos,
-    Tan,
-    Asin,
-    Acos,
-    Atan,
-    Atan2,
-    Torad,
-    Todeg,
-    Min,
-    Max,
-    Clamp,
-    Abs,
-    Floor,
-    Ceil,
-    Exp,
-    Frac,
-    Log,
-    Pow,
-    Random,
-    Round,
-    Signum,
-    Sqrt,
-    Fmod,
-    Lerp,
-    If,
-    Between,
-    Equals,
-    In,
-    Print,
-    WrapDeg,
-    WrapRad,
-    DegDiff,
-    RadDiff,
-    RandomB,
-    CatmullRom,
-    Hermite,
-    QuadBezier,
-    CubicBezier,
-    Keyframe,
-    KeyframeLoop,
-    Ease(Curve, u8),
-}
-
-struct Parser<'a, 'b> {
-    s: &'a [u8],
-    i: usize,
-    scope: &'a mut Scope<'b>,
-}
-
-/// Parses an animation expression; names the scope cannot resolve read as 0, as OptiFine's
-/// unknown parameters do.
-fn parse(text: &str, scope: &mut Scope<'_>) -> Result<Expr, String> {
-    let mut p = Parser { s: text.as_bytes(), i: 0, scope };
-    let e = p.or()?;
-    p.ws();
-    if p.i < p.s.len() {
-        return Err(format!("unexpected {:?} at {}", p.s[p.i] as char, p.i));
-    }
-    Ok(e)
-}
-
-impl Parser<'_, '_> {
-    fn ws(&mut self) {
-        while self.i < self.s.len() && self.s[self.i].is_ascii_whitespace() {
-            self.i += 1;
-        }
-    }
-    fn eat(&mut self, t: &str) -> bool {
-        self.ws();
-        if self.s[self.i..].starts_with(t.as_bytes()) {
-            self.i += t.len();
-            true
-        } else {
-            false
-        }
-    }
-    fn bin(&mut self, ops: &[(&str, Op)], next: fn(&mut Self) -> Result<Expr, String>) -> Result<Expr, String> {
-        let mut l = next(self)?;
-        'outer: loop {
-            for (t, op) in ops {
-                if self.eat(t) {
-                    let r = next(self)?;
-                    l = Expr::Bin(*op, Box::new(l), Box::new(r));
-                    continue 'outer;
-                }
-            }
-            return Ok(l);
-        }
-    }
-    fn or(&mut self) -> Result<Expr, String> {
-        self.bin(&[("||", Op::Or)], Self::and)
-    }
-    fn and(&mut self) -> Result<Expr, String> {
-        self.bin(&[("&&", Op::And)], Self::eq)
-    }
-    fn eq(&mut self) -> Result<Expr, String> {
-        self.bin(&[("==", Op::Eq), ("!=", Op::Ne)], Self::cmp)
-    }
-    fn cmp(&mut self) -> Result<Expr, String> {
-        self.bin(&[("<=", Op::Le), (">=", Op::Ge), ("<", Op::Lt), (">", Op::Gt)], Self::add)
-    }
-    fn add(&mut self) -> Result<Expr, String> {
-        self.bin(&[("+", Op::Add), ("-", Op::Sub)], Self::mul)
-    }
-    fn mul(&mut self) -> Result<Expr, String> {
-        self.bin(&[("*", Op::Mul), ("/", Op::Div), ("%", Op::Rem)], Self::unary)
-    }
-    fn unary(&mut self) -> Result<Expr, String> {
-        if self.eat("!") {
-            return Ok(Expr::Not(Box::new(self.unary()?)));
-        }
-        if self.eat("-") {
-            return Ok(Expr::Neg(Box::new(self.unary()?)));
-        }
-        if self.eat("+") {
-            return self.unary();
-        }
-        self.primary()
-    }
-    fn primary(&mut self) -> Result<Expr, String> {
-        self.ws();
-        if self.eat("(") {
-            let e = self.or()?;
-            if !self.eat(")") {
-                return Err("missing )".into());
-            }
-            return Ok(e);
-        }
-        let start = self.i;
-        let c = *self.s.get(self.i).ok_or("unexpected end")?;
-        if c.is_ascii_digit() || c == b'.' {
-            while self.i < self.s.len() && (self.s[self.i].is_ascii_digit() || self.s[self.i] == b'.') {
-                self.i += 1;
-            }
-            let t = std::str::from_utf8(&self.s[start..self.i]).unwrap_or("0");
-            return Ok(Expr::Num(t.parse().unwrap_or(0.0)));
-        }
-        while self.i < self.s.len()
-            && (self.s[self.i].is_ascii_alphanumeric() || matches!(self.s[self.i], b'_' | b'.' | b':' | b'[' | b']'))
-        {
-            self.i += 1;
-        }
-        if self.i == start {
-            return Err(format!("unexpected {:?}", c as char));
-        }
-        let name = std::str::from_utf8(&self.s[start..self.i]).unwrap_or("").to_owned();
-        if name == "nbt" && self.eat("(") {
-            let (mut depth, from) = (0, self.i);
-            let mut comma = None;
-            while self.i < self.s.len() {
-                match self.s[self.i] {
-                    b'(' => depth += 1,
-                    b')' if depth == 0 => break,
-                    b')' => depth -= 1,
-                    b',' if depth == 0 && comma.is_none() => comma = Some(self.i),
-                    _ => {}
-                }
-                self.i += 1;
-            }
-            if self.i >= self.s.len() {
-                return Err("missing )".into());
-            }
-            let comma = comma.ok_or("nbt needs a path and a test")?;
-            let path = std::str::from_utf8(&self.s[from..comma]).unwrap_or("");
-            let test = std::str::from_utf8(&self.s[comma + 1..self.i]).unwrap_or("");
-            self.i += 1;
-            return Ok(Expr::Nbt(Box::new(Nbt::parse(path, test))));
-        }
-        if self.eat("(") {
-            let f = func(&name).ok_or_else(|| format!("unknown function {name}"))?;
-            let mut args = Vec::new();
-            if !self.eat(")") {
-                loop {
-                    args.push(self.or()?);
-                    if self.eat(")") {
-                        break;
-                    }
-                    if !self.eat(",") {
-                        return Err("expected , or )".into());
-                    }
-                }
-            }
-            return Ok(Expr::Call(f, args));
-        }
-        Ok(match name.as_str() {
-            "pi" => Expr::Num(std::f32::consts::PI),
-            "true" => Expr::Num(1.0),
-            "false" => Expr::Num(0.0),
-            _ => {
-                if is_variable(&name) {
-                    Expr::Var(self.scope.var(&name))
-                } else if let Some((model, field)) = name.rsplit_once('.')
-                    && let Some(field) = Field::parse(field)
-                {
-                    match self.scope.model_name(model) {
-                        Some(part) => Expr::Read(part, field),
-                        None => Expr::Num(0.0),
-                    }
-                } else {
-                    Expr::Param(param(&name).unwrap_or_default())
-                }
-            }
-        })
-    }
-}
-
-/// The values of the parameters for one mob in one frame (the frame's own, from
-/// `begin_frame`, are filled in by `Cem::animate`).
-#[derive(Clone, Copy)]
-pub struct Inputs {
-    pub values: [f32; PARAM_COUNT],
-    pub id: u32,
-    /// [`item_key`]s of the held items, for `nbt()`.
-    pub main_hand: u32,
-    pub off_hand: u32,
-    /// The [`item_key`] of the entity ridden, for `RootVehicle.Entity.id`.
-    pub vehicle: u32,
-    pub sleeping: bool,
-    pub flying: bool,
-}
-
-impl Inputs {
-    pub fn new(id: u32) -> Self {
-        Self { values: [0.0; PARAM_COUNT], id, main_hand: 0, off_hand: 0, vehicle: 0, sleeping: false, flying: false }
-    }
-
-    pub fn set(&mut self, p: Param, v: f32) {
-        self.values[p as usize] = v;
-    }
-
-    pub fn flag(&mut self, p: Param, v: bool) {
-        self.set(p, if v { 1.0 } else { 0.0 });
-    }
-}
-
-fn truth(x: f32) -> bool {
-    x != 0.0
-}
-
-impl Cem {
-    /// Runs the animations on `poses` after vanilla's, in the jem's order.
-    pub fn animate(&self, inputs: &Inputs, poses: &mut Poses) {
-        if self.animations.is_empty() {
-            return;
-        }
-        let (frame, frames) = frame();
-        let context = context();
-        let mut inputs = *inputs;
-        if inputs.vehicle == 0 {
-            inputs.vehicle = vehicle_of(inputs.id);
-        }
-        inputs.set(Param::FrameTime, frame.frame_time);
-        inputs.flag(Param::IsPaused, frame.paused);
-        inputs.set(Param::FrameCounter, frame.frame_counter);
-        inputs.set(Param::Time, frame.time);
-        inputs.set(Param::DayTime, frame.day_time);
-        inputs.set(Param::DayCount, frame.day_count);
-        inputs.set(Param::Dimension, frame.dimension);
-        inputs.set(Param::PlayerPosX, frame.player_pos[0]);
-        inputs.set(Param::PlayerPosY, frame.player_pos[1]);
-        inputs.set(Param::PlayerPosZ, frame.player_pos[2]);
-        inputs.set(Param::PlayerRotX, frame.player_rot[0]);
-        inputs.set(Param::PlayerRotY, frame.player_rot[1]);
-        inputs.flag(Param::IsPlayerFirstPerson, frame.camera == 0);
-        inputs.flag(Param::IsPlayerThirdPerson, frame.camera == 1);
-        inputs.flag(Param::IsPlayerThirdPersonReversed, frame.camera == 2);
-        let d = [
-            inputs.values[Param::PosX as usize] - frame.player_pos[0],
-            inputs.values[Param::PosY as usize] - frame.player_pos[1],
-            inputs.values[Param::PosZ as usize] - frame.player_pos[2],
-        ];
-        inputs.set(Param::Distance, (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt());
-        if self.reads_surroundings
-            && let Some(around) = SURROUNDINGS.lock().ok().and_then(|m| m.as_ref().and_then(|m| m.get(&inputs.id).copied()))
-        {
-            inputs.set(Param::FluidDepth, around.fluid_depth);
-            inputs.set(Param::FluidDepthDown, around.fluid_down);
-            inputs.set(Param::FluidDepthUp, around.fluid_up);
-            inputs.set(Param::HeightAboveGround, around.ground);
-        }
-        match context {
-            Context::World => {}
-            Context::Gui => {
-                inputs.flag(Param::IsInGui, true);
-                inputs.set(Param::SwingProgress, 0.0);
-                inputs.set(Param::MoveForward, 0.0);
-                inputs.set(Param::MoveStrafing, 0.0);
-            }
-            Context::FirstPersonHand => {
-                inputs.flag(Param::IsFirstPersonHand, true);
-                inputs.flag(Param::IsInHand, true);
-            }
-        }
-        let mut vars = vec![0.0; self.vars.len()];
-        if !self.vars.is_empty()
-            && let Ok(mut v) = VARS.lock()
-        {
-            let s = store(&mut v);
-            let key = (inputs.id, context);
-            if context != Context::World && !s.mobs.contains_key(&key) {
-                let world = s.mobs.get(&(inputs.id, Context::World)).map(|m| m.vars.clone()).unwrap_or_default();
-                s.mobs.insert(key, Mob { vars: world, seen: frames });
-            }
-            let mob = s.mobs.get(&key);
-            for (local, slot) in self.vars.iter().enumerate() {
-                let own = mob.and_then(|m| m.vars.get(*slot));
-                let shared = s.shared.get(*slot);
-                let global = s.global.get(*slot).copied().unwrap_or(false);
-                vars[local] = *if global { shared } else { own }.unwrap_or(&0.0);
-            }
-        }
-        for (target, expr) in &self.animations {
-            let x = eval(expr, &inputs, poses, &vars);
-            if !x.is_finite() {
-                #[cfg(test)]
-                if std::env::var("HORIZON_CEM_NAN").is_ok() {
-                    eprintln!("NONFINITE {x} -> {target:?}");
-                }
-                continue;
-            }
-            match target {
-                Target::Var(i) => vars[*i] = x,
-                Target::Part(name, Field::Pose(i)) => poses.get(name)[*i] = x,
-                Target::Part(name, Field::Visible) => poses.visible(name, truth(x)),
-                Target::Part(name, Field::VisibleBoxes) => {
-                    if !truth(x) {
-                        poses.skip_draw(name);
-                    }
-                }
-            }
-        }
-        if !self.vars.is_empty()
-            && let Ok(mut v) = VARS.lock()
-        {
-            let s = store(&mut v);
-            let Store { global, mobs, shared, .. } = s;
-            let mob = mobs.entry((inputs.id, context)).or_insert_with(|| Mob { vars: Vec::new(), seen: frames });
-            mob.seen = frames;
-            for (local, slot) in self.vars.iter().enumerate() {
-                let to = if global.get(*slot).copied().unwrap_or(false) {
-                    &mut *shared
-                } else {
-                    &mut mob.vars
-                };
-                if to.len() <= *slot {
-                    to.resize(*slot + 1, 0.0);
-                }
-                to[*slot] = vars[local];
-            }
-        }
-    }
-}
-
-fn eval(e: &Expr, inp: &Inputs, poses: &mut Poses, vars: &[f32]) -> f32 {
-    let b = |x: bool| if x { 1.0 } else { 0.0 };
-    match e {
-        Expr::Num(n) => *n,
-        Expr::Param(p) => inp.values[*p as usize],
-        Expr::Var(i) => vars.get(*i).copied().unwrap_or(0.0),
-        Expr::Read(name, Field::Pose(i)) => poses.get(name)[*i],
-        Expr::Read(name, Field::Visible | Field::VisibleBoxes) => b(!poses.hidden(name)),
-        Expr::Nbt(n) => b(n.eval(inp)),
-        Expr::Neg(x) => -eval(x, inp, poses, vars),
-        Expr::Not(x) => b(!truth(eval(x, inp, poses, vars))),
-        Expr::Bin(op, l, r) => {
-            let l = eval(l, inp, poses, vars);
-            match op {
-                Op::And if !truth(l) => return 0.0,
-                Op::Or if truth(l) => return 1.0,
-                _ => {}
-            }
-            let r = eval(r, inp, poses, vars);
-            match op {
-                Op::Add => l + r,
-                Op::Sub => l - r,
-                Op::Mul => l * r,
-                Op::Div => l / r,
-                Op::Rem => l % r,
-                Op::And | Op::Or => b(truth(r)),
-                Op::Lt => b(l < r),
-                Op::Le => b(l <= r),
-                Op::Gt => b(l > r),
-                Op::Ge => b(l >= r),
-                Op::Eq => b(l == r),
-                Op::Ne => b(l != r),
-            }
-        }
-        Expr::Call(Func::If, a) => {
-            let mut i = 0;
-            while i + 1 < a.len() {
-                if truth(eval(&a[i], inp, poses, vars)) {
-                    return eval(&a[i + 1], inp, poses, vars);
-                }
-                i += 2;
-            }
-            a.get(i).map_or(0.0, |x| eval(x, inp, poses, vars))
-        }
-        Expr::Call(f, a) => {
-            let v: Vec<f32> = a.iter().map(|x| eval(x, inp, poses, vars)).collect();
-            let g = |i: usize| v.get(i).copied().unwrap_or(0.0);
-            match f {
-                Func::Sin => g(0).sin(),
-                Func::Cos => g(0).cos(),
-                Func::Tan => g(0).tan(),
-                Func::Asin => g(0).asin(),
-                Func::Acos => g(0).acos(),
-                Func::Atan => g(0).atan(),
-                Func::Atan2 => g(0).atan2(g(1)),
-                Func::Torad => g(0).to_radians(),
-                Func::Todeg => g(0).to_degrees(),
-                Func::Min => v.iter().copied().fold(f32::INFINITY, f32::min),
-                Func::Max => v.iter().copied().fold(f32::NEG_INFINITY, f32::max),
-                Func::Clamp => {
-                    if g(0) < g(1) {
-                        g(1)
-                    } else {
-                        g(0).min(g(2))
-                    }
-                }
-                Func::Abs => g(0).abs(),
-                Func::Floor => g(0).floor(),
-                Func::Ceil => g(0).ceil(),
-                Func::Exp => g(0).exp(),
-                Func::Frac => g(0) - g(0).floor(),
-                Func::Log => g(0).ln(),
-                Func::Pow => g(0).powf(g(1)),
-                Func::Random => {
-                    let seed = if v.is_empty() { inp.values[Param::Time as usize] } else { g(0) };
-                    let x = (seed * 12.989_8 + inp.id as f32 * 78.233).sin() * 43_758.547;
-                    x - x.floor()
-                }
-                Func::Round => (g(0) + 0.5).floor(),
-                Func::Signum => g(0).signum() * b(g(0) != 0.0),
-                Func::Sqrt => g(0).sqrt(),
-                Func::Fmod => g(0) - g(1) * (g(0) / g(1)).floor(),
-                Func::Lerp => g(1) + (g(2) - g(1)) * g(0),
-                Func::Between => b(g(0) >= g(1) && g(0) <= g(2)),
-                Func::Equals => b((g(0) - g(1)).abs() <= g(2)),
-                Func::In => b(v.iter().skip(1).any(|x| *x == g(0))),
-                Func::Print => g(2),
-                Func::If => 0.0,
-                Func::WrapDeg => wrap_period(g(0), 180.0),
-                Func::WrapRad => wrap_period(g(0), std::f32::consts::PI),
-                Func::DegDiff => wrap_period(g(1) - g(0), 180.0),
-                Func::RadDiff => wrap_period(g(1) - g(0), std::f32::consts::PI),
-                Func::RandomB => {
-                    let seed = if v.is_empty() { inp.values[Param::Time as usize] } else { g(0) };
-                    let x = (seed * 12.989_8 + inp.id as f32 * 78.233).sin() * 43_758.547;
-                    b(x - x.floor() >= 0.5)
-                }
-                Func::CatmullRom => {
-                    let (t, p0, p1, p2, p3) = (g(0), g(1), g(2), g(3), g(4));
-                    let (t2, t3) = (t * t, t * t * t);
-                    0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-                        + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3)
-                }
-                Func::Hermite => {
-                    let (t, p0, p1, m0, m1) = (g(0), g(1), g(2), g(3), g(4));
-                    let (t2, t3) = (t * t, t * t * t);
-                    (2.0 * t3 - 3.0 * t2 + 1.0) * p0
-                        + (t3 - 2.0 * t2 + t) * m0
-                        + (-2.0 * t3 + 3.0 * t2) * p1
-                        + (t3 - t2) * m1
-                }
-                Func::QuadBezier => {
-                    let (t, p0, p1, p2) = (g(0), g(1), g(2), g(3));
-                    let u = 1.0 - t;
-                    u * u * p0 + 2.0 * u * t * p1 + t * t * p2
-                }
-                Func::CubicBezier => {
-                    let (t, p0, p1, p2, p3) = (g(0), g(1), g(2), g(3), g(4));
-                    let u = 1.0 - t;
-                    u * u * u * p0 + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * p3
-                }
-                Func::Keyframe => keyframe(g(0), v.get(1..).unwrap_or(&[]), false),
-                Func::KeyframeLoop => keyframe(g(0), v.get(1..).unwrap_or(&[]), true),
-                Func::Ease(curve, mode) => {
-                    let (t, from, to) = (g(0), g(1), g(2));
-                    from + (to - from) * eased(*curve, *mode, t)
-                }
-            }
-        }
+            .collect(),
+        children: bone
+            .children
+            .iter()
+            .map(|c| part(c, count, ids, anchors, textures))
+            .collect(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::path::Path;
 
-    fn part(name: &str, children: Vec<Part>) -> Part {
-        Part { name: name.into(), pose: [0.0; 9], polygons: Vec::new(), children }
-    }
-
-    #[test]
-    fn emf_functions_and_variables() {
-        assert!(matches!(func("easeinoutcubic"), Some(Func::Ease(Curve::Cubic, 3))));
-        assert!(matches!(func("easeoutbounce"), Some(Func::Ease(Curve::Bounce, 2))));
-        assert!(func("easeinwhat").is_none());
-        assert!((eased(Curve::Quad, 1, 0.5) - 0.25).abs() < 1e-6);
-        assert!((eased(Curve::Sine, 3, 1.0) - 1.0).abs() < 1e-6);
-        assert!((wrap_period(190.0, 180.0) + 170.0).abs() < 1e-4);
-        assert!((keyframe(1.5, &[0.0, 10.0, 20.0], false) - 15.0).abs() < 1e-6);
-        assert!((keyframe(2.5, &[0.0, 10.0, 20.0], true) - 10.0).abs() < 1e-6);
-        assert_eq!(param("is_crawling"), Some(Param::IsCrawling));
-        assert_eq!(param("is_riden"), Some(Param::IsRidden));
-        assert_eq!(param("frame_count"), Some(Param::FrameCounter));
-    }
-
-    #[test]
-    fn parts_resolve_by_alias_case_and_word_order() {
-        let model = part(
-            "root",
-            vec![part("head", Vec::new()), part("left_hind_leg", Vec::new()), part("hat", Vec::new())],
-        );
-        assert_eq!(resolve(&model, "head").as_deref(), Some("head"));
-        assert_eq!(resolve(&model, "headwear").as_deref(), Some("hat"));
-        assert_eq!(resolve(&model, "hind_left_leg").as_deref(), Some("left_hind_leg"));
-        assert_eq!(resolve(&model, "Left_Hind_Leg").as_deref(), Some("left_hind_leg"));
-        assert_eq!(resolve(&model, "tail"), None);
-    }
-
-    /// Parses every jem of a real pack (`HORIZON_CEM_PACK=<pack root>`) and prints what fails.
-    #[test]
-    #[ignore]
-    fn real_pack_parses() {
-        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
-        let root = PathBuf::from(root);
-        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.is_dir()).unwrap();
-        let mut failed = 0;
-        let mut total = 0;
-        for e in std::fs::read_dir(&dir).unwrap().flatten() {
-            let p = e.path();
-            if p.extension().and_then(|x| x.to_str()) != Some("jem") {
-                continue;
-            }
-            let jem: Value = parse_jem(&std::fs::read(&p).unwrap()).unwrap();
-            let mut b = Builder { root: &root, dir: &dir, count: 0, ids: Vec::new(), tex: [64.0, 32.0] };
-            let mut model = head();
-            let mut names = Vec::new();
-            for entry in jem["models"].as_array().into_iter().flatten() {
-                let part = b.part(entry, [64.0, 64.0]);
-                names.push(part.name.clone());
-                model.children.push(part);
-            }
-            let mut vars = Vec::new();
-            for entry in jem["models"].as_array().into_iter().flatten() {
-                let resolved = b.resolved(entry);
-                for block in resolved["animations"].as_array().into_iter().flatten() {
-                    for (k, e) in block_entries(block) {
-                        total += 1;
-                        let text = e.as_str().map(str::to_owned).unwrap_or_else(|| e.to_string());
-                        let mut scope = Scope { this: &names[0], part: &names[0], model: &model, ids: &b.ids, vars: &mut vars, entity: "", jem_parts: &[] };
-                        if let Err(err) = parse(&text, &mut scope) {
-                            failed += 1;
-                            if failed < 40 {
-                                println!("{}: {k} = {text}: {err}", p.file_name().unwrap().to_string_lossy());
-                            }
-                        }
-                        if scope.target(&k).is_none() && failed < 40 {
-                            println!("{}: target {k} unresolved", p.file_name().unwrap().to_string_lossy());
-                        }
-                    }
-                }
-            }
-        }
-        println!("{failed} of {total} expressions failed");
-    }
-
-    fn sheep_model() -> Part {
-        let leg = |n: &str, x: f32, z: f32| Part {
-            name: n.into(),
-            pose: [x, 12.0, z, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-            polygons: Vec::new(),
-            children: Vec::new(),
-        };
+    fn plane(name: &str, children: Vec<Part>) -> Part {
         Part {
-            name: "root".into(),
+            name: name.into(),
             pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-            polygons: Vec::new(),
-            children: vec![
-                leg("head", 0.0, -8.0),
-                leg("body", 0.0, 5.0),
-                leg("right_hind_leg", -3.0, 7.0),
-                leg("left_hind_leg", 3.0, 7.0),
-                leg("right_front_leg", -3.0, -5.0),
-                leg("left_front_leg", 3.0, -5.0),
-            ],
-        }
-    }
-
-    fn load_cem(root: &Path, name: &str) -> (Part, Cem) {
-        let dir = root.join("assets/minecraft/optifine/cem");
-        let jem: Value = parse_jem(&std::fs::read(dir.join(format!("{name}.jem"))).unwrap()).unwrap();
-        let mut model = sheep_model();
-        let (cem, ok) = build(root, &dir, &jem, &mut model, name);
-        assert!(ok, "{name} applies");
-        (model, cem)
-    }
-
-    fn by_id(model: &Part, poses: &mut Poses, id: &str) -> Option<[f32; 9]> {
-        fn find(p: &Part, id: &str) -> Option<String> {
-            if p.name.rsplit('#').next() == Some(id) && p.name.starts_with("cem#") {
-                return Some(p.name.clone());
-            }
-            p.children.iter().find_map(|c| find(c, id))
-        }
-        find(model, id).map(|n| *poses.get(&n))
-    }
-
-    /// Fresh Animations' sheep and its wool layer, animated in the same frame of the same mob,
-    /// must pose the same parts the same way (`HORIZON_CEM_PACK=<pack root>`).
-    #[test]
-    #[ignore]
-    fn sheep_wool_follows_the_body() {
-        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
-        let root = PathBuf::from(root);
-        let (body_model, body) = load_cem(&root, "sheep");
-        let (wool_model, wool) = load_cem(&root, "sheep_wool");
-        for frame in 0..30u32 {
-            begin_frame(Frame::START);
-            let mut inputs = Inputs::new(42);
-            inputs.set(Param::LimbSwing, frame as f32 * 0.6);
-            inputs.set(Param::LimbSpeed, 0.8);
-            inputs.set(Param::Age, frame as f32 * 1.3);
-            inputs.flag(Param::IsOnGround, true);
-            let mut a = Poses::new(&body_model);
-            let mut b = Poses::new(&wool_model);
-            body.animate(&inputs, &mut a);
-            wool.animate(&inputs, &mut b);
-            // Expressions read variables a later expression sets, so the second model of a
-            // frame sees this frame's values where the first saw the last frame's: after the
-            // first frames, the two agree to a fraction of a degree.
-            if frame >= 10 {
-                for part in ["right_hind_leg", "body", "head"] {
-                    let (x, y) = (*a.get(part), *b.get(part));
-                    for k in 0..9 {
-                        assert!((x[k] - y[k]).abs() < 0.2, "frame {frame} {part}[{k}]: {x:?} vs {y:?}");
-                    }
-                }
-                for part in ["leg1", "leg2", "leg3", "leg4", "body", "head2"] {
-                    let x = by_id(&body_model, &mut a, part).expect(part);
-                    let y = by_id(&wool_model, &mut b, part).expect(part);
-                    for k in 0..9 {
-                        assert!((x[k] - y[k]).abs() < 0.2, "frame {frame} {part}[{k}]: {x:?} vs {y:?}");
-                    }
-                }
-            }
-        }
-    }
-
-    fn humanoid() -> Part {
-        let part = |n: &str, at: [f32; 3], from: [f32; 3], size: [f32; 3], children: Vec<Part>| Part {
-            name: n.into(),
-            pose: [at[0], at[1], at[2], 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-            polygons: cube_polygons([0.0, 0.0], from, size, [0.0; 3], false, [64.0, 64.0], &[None; 6]),
+            polygons: vec![Polygon {
+                normal: [0.0, 0.0, -1.0],
+                cull_back: false,
+                vertices: [[0.0; 5]; 4],
+            }],
             children,
+        }
+    }
+    fn get<'a>(part: &'a Part, name: &str) -> &'a Part {
+        fn walk<'a>(p: &'a Part, name: &str) -> Option<&'a Part> {
+            (p.name == name)
+                .then_some(p)
+                .or_else(|| p.children.iter().find_map(|c| walk(c, name)))
+        }
+        walk(part, name).unwrap()
+    }
+
+    #[test]
+    fn model_rules_read_resolved_resources_and_enforce_the_byte_limit() {
+        use horizon_assets::resource_source::Resource;
+        let source = ResourceSource::indexed(std::collections::BTreeMap::from([
+            (
+                "assets/minecraft/optifine/cem/cow.properties".into(),
+                Resource::bytes(b"models.2=1\nblocks.2=grass_block\n".to_vec()),
+            ),
+            (
+                "assets/minecraft/optifine/cem/large.properties".into(),
+                Resource::bytes(vec![b' '; MAX_BYTES + 1]),
+            ),
+        ]));
+        assert!(!load_rules(&source, "assets/minecraft/optifine/cem/cow.jem").is_empty());
+        assert!(load_rules(&source, "assets/minecraft/optifine/cem/large.jem").is_empty());
+        assert!(load_rules(&source, "assets/minecraft/optifine/cem/missing.jem").is_empty());
+    }
+
+    #[test]
+    fn layer_names() {
+        for (name, key) in [
+            ("zombie", "zombie#main"),
+            ("zombie_baby", "zombie_baby#main"),
+            ("sheep_wool", "sheep#wool"),
+            ("sheep_baby_wool", "sheep_baby#wool"),
+            ("drowned_baby_outer", "drowned_baby#outer"),
+            ("cold_chicken", "cold_chicken#main"),
+            ("puffer_fish_big", "pufferfish_big#main"),
+            ("tropical_fish_pattern_b", "tropical_fish_large#pattern"),
+            ("sheep_wool_undercoat", "sheep#wool_undercoat"),
+            ("warden_heart", "warden#heart"),
+            ("breeze_eyes", "breeze#eyes"),
+            ("sulfur_cube_small_inner", "sulfur_cube_small#inner"),
+        ] {
+            assert_eq!(layer_key(name), key, "{name}");
+        }
+        assert_eq!(
+            baby_names("sheep_wool").collect::<Vec<_>>(),
+            ["sheep_baby_wool", "sheep_wool_baby"]
+        );
+        // An armour model reshapes the per-slot layers; the babies' have their own.
+        assert_eq!(
+            layer_keys("zombie_outer_armor"),
+            ["zombie#helmet", "zombie#chestplate", "zombie#boots"]
+        );
+        assert_eq!(layer_keys("zombie_inner_armor"), ["zombie#leggings"]);
+        assert_eq!(
+            layer_keys("zombie_baby_outer_armor"),
+            [
+                "zombie_baby#helmet",
+                "zombie_baby#chestplate",
+                "zombie_baby#boots"
+            ]
+        );
+        // A name that is not one of the two keeps a layer of its own.
+        assert_eq!(layer_keys("zombie_outer"), ["zombie_outer#main"]);
+        assert_eq!(
+            layer_keys("zombie_horse_armor"),
+            ["undead_horse_armor#main"]
+        );
+    }
+
+    #[test]
+    fn part_names() {
+        for (model, part, vanilla) in [
+            ("zombie", "headwear", "hat"),
+            ("zombie", "left_arm", "left_arm"),
+            ("cow", "leg1", "right_hind_leg"),
+            ("cow", "leg4", "left_front_leg"),
+            ("spider", "leg5", "right_middle_front_leg"),
+            ("spider", "neck", "body0"),
+            ("ghast", "tentacle1", "tentacle0"),
+            ("blaze", "stick12", "part11"),
+            ("camel", "back_left_leg", "left_hind_leg"),
+            ("villager", "headwear2", "hat_rim"),
+            ("wither", "head2", "right_head"),
+            ("strider", "hair_left_top", "left_top_bristle"),
+            ("puffer_fish_big", "spikes_front_top", "top_front_fin"),
+            ("squid", "tentacle0", "tentacle0"),
+            ("puffer_fish_medium", "fin_left", "left_blue_fin"),
+            ("puffer_fish_small", "fin_right", "right_fin"),
+            ("rabbit", "left_foot", "left_haunch"),
+            ("rabbit", "right_thigh", "right_hind_leg"),
+            // Entity Model Features' `EMFModelMappings`.
+            ("wolf", "mane", "upper_body"),
+            ("wolf_armor", "mane", "upper_body"),
+            ("wolf_collar", "mane", "upper_body"),
+            ("guardian", "body", "head"),
+            ("elder_guardian", "body", "head"),
+            ("salmon", "fin_back_1", "top_front_fin"),
+            ("salmon_large", "fin_back_2", "top_back_fin"),
+            ("salmon_small", "tail", "back_fin"),
+            ("puffer_fish_small", "eye_left", "left_eye"),
+            ("puffer_fish_small", "eye_right", "right_eye"),
+            ("puffer_fish_small", "tail", "back_fin"),
+            ("tropical_fish_pattern_a", "fin_top", "top_fin"),
+            ("tropical_fish_pattern_b", "fin_top", "top_fin"),
+            ("breeze", "wind_middle", "wind_mid"),
+            ("breeze_wind", "wind_middle", "wind_mid"),
+            ("rabbit", "left_arm", "left_front_leg"),
+            ("rabbit", "right_arm", "right_front_leg"),
+            ("happy_ghast_harness", "body", "harness"),
+        ] {
+            assert_eq!(vanilla_part(model, part), vanilla, "{model} {part}");
+        }
+    }
+
+    #[test]
+    fn random_model_rules_feed_rule_index() {
+        // Fresh Animations' cow: rule 2 grazes on grass, wheat or hay.
+        let cow = parse_rules("models.2=1\nblocks.2=grass_block wheat hay_block");
+        assert_eq!(
+            matching_rule_index(&cow, Some("minecraft:grass_block"), false, false, false),
+            2.0
+        );
+        assert_eq!(
+            matching_rule_index(&cow, Some("stone"), false, false, false),
+            0.0
+        );
+        assert_eq!(matching_rule_index(&cow, None, false, false, false), 0.0);
+        // A bee on a flower without nectar; a sleeping villager; a sheared snow golem.
+        let bee = parse_rules("models.2=1\nblocks.2=dandelion poppy\nnbt.2.HasNectar=0");
+        assert_eq!(
+            matching_rule_index(&bee, Some("poppy"), false, false, false),
+            2.0
+        );
+        assert_eq!(
+            matching_rule_index(&bee, Some("poppy"), false, true, false),
+            0.0
+        );
+        let villager = parse_rules("models.1=1\nnbt.1.sleeping_pos=exists:true");
+        assert_eq!(
+            matching_rule_index(&villager, None, true, false, false),
+            1.0
+        );
+        assert_eq!(
+            matching_rule_index(&villager, None, false, false, false),
+            0.0
+        );
+        let golem = parse_rules("models.1=1\nnbt.1.Pumpkin=raw:1b");
+        assert_eq!(matching_rule_index(&golem, None, false, false, true), 1.0);
+        assert_eq!(matching_rule_index(&golem, None, false, false, false), 0.0);
+        // A rule without conditions is a plain variant, never a state.
+        let plain = parse_rules("models.3=1");
+        assert_eq!(
+            matching_rule_index(&plain, Some("grass_block"), true, true, true),
+            0.0
+        );
+    }
+
+    #[test]
+    fn files_reshape_their_layers_and_babies_fall_back() {
+        let root = std::env::temp_dir().join(format!("horizon-cem-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let cem = root.join("assets/minecraft/optifine/cem");
+        fs::create_dir_all(cem.join("zombie")).unwrap();
+        let box_ = r#""boxes": [{"coordinates": [0, 0, 0, 1, 1, 1], "textureOffset": [0, 0]}]"#;
+        fs::write(
+            cem.join("zombie/zombie.jem"),
+            format!(
+                r#"{{"texture": "textures/entity/zombie/green.png", "models": [
+                    {{"part": "head", {box_}}},
+                    {{"part": "headwear", "attach": true, "scale": 2, {box_}}},
+                    {{"part": "tail", {box_}}}]}}"#
+            ),
+        )
+        .unwrap();
+        // Picked over optifine/cem's, though nothing reads EMF's here but its folder.
+        fs::create_dir_all(root.join("assets/minecraft/emf/cem")).unwrap();
+        fs::write(
+            root.join("assets/minecraft/emf/cem/cow.jem"),
+            format!(r#"{{"models": [{{"part": "leg1", {box_}}}]}}"#),
+        )
+        .unwrap();
+        fs::write(cem.join("cow.jem"), "{").unwrap();
+        let zombie = Arc::new(plane(
+            "root",
+            vec![plane("head", vec![plane("hat", vec![])])],
+        ));
+        let cow = Arc::new(plane("root", vec![plane("right_hind_leg", vec![])]));
+        let vanilla: HashMap<&str, (&Arc<Part>, &str)> = [
+            ("zombie#main", (&zombie, "minecraft:zombie")),
+            ("zombie_baby#main", (&zombie, "minecraft:zombie")),
+            ("cow#main", (&cow, "minecraft:cow")),
+        ]
+        .into_iter()
+        .collect();
+        let (models, _) = CemModels::from_files(
+            &ResourceSource::directory(root.clone()),
+            &jem_files(&horizon_assets::resource_source::ResourceSource::directory(
+                root.to_owned(),
+            )),
+            &vanilla,
+        );
+        fs::remove_dir_all(&root).unwrap();
+
+        let adult = models.layer("zombie#main").unwrap();
+        assert_eq!(adult.texture.as_deref(), Some("entity/zombie/green"));
+        let head = get(&adult.model, "head");
+        // Replaced: the head's own face goes, its hat stays, the custom box joins as a child.
+        assert_eq!(head.polygons.len(), 0);
+        assert_eq!(get(&adult.model, "cem#0").polygons.len(), 6);
+        // Attached: the hat keeps its face beside the scaled custom box.
+        let hat = get(&adult.model, "hat");
+        assert_eq!(hat.polygons.len(), 1);
+        assert_eq!(get(hat, "cem#1").pose[6..], [2.0, 2.0, 2.0]);
+        // The baby has no file of its own: it takes the adult's.
+        let baby = models.layer("zombie_baby#main").unwrap();
+        assert_eq!(get(&baby.model, "head").polygons.len(), 0);
+        let leg = get(&models.layer("cow#main").unwrap().model, "right_hind_leg");
+        assert_eq!((leg.polygons.len(), leg.children.len()), (0, 1));
+        assert!(models.layer("sheep#main").is_none());
+    }
+
+    #[test]
+    fn random_models_load_the_numbered_files_their_rules_name() {
+        let root =
+            std::env::temp_dir().join(format!("horizon-cem-variants-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let cem = root.join("assets/minecraft/optifine/cem");
+        fs::create_dir_all(&cem).unwrap();
+        let boxes = |n: usize| {
+            let one = r#"{"coordinates": [0, 0, 0, 1, 1, 1], "textureOffset": [0, 0]}"#;
+            vec![one; n].join(",")
         };
-        let layer = |n: &str, from: [f32; 3], size: [f32; 3]| part(n, [0.0; 3], from, size, Vec::new());
-        Part {
+        let jem = |n: usize, texture: &str| {
+            format!(
+                r#"{{"texture": "{texture}", "models": [{{"part": "head", "boxes": [{}]}}]}}"#,
+                boxes(n)
+            )
+        };
+        fs::write(
+            cem.join("creeper.jem"),
+            jem(1, "textures/entity/creeper/a.png"),
+        )
+        .unwrap();
+        fs::write(
+            cem.join("creeper2.jem"),
+            jem(2, "textures/entity/creeper/b.png"),
+        )
+        .unwrap();
+        // Named by no rule: never loaded. Named but missing (4): the file's own draws.
+        fs::write(
+            cem.join("creeper3.jem"),
+            jem(3, "textures/entity/creeper/c.png"),
+        )
+        .unwrap();
+        fs::write(
+            cem.join("creeper.properties"),
+            "models.1=1 2 4\nbiomes.1=swamp\n",
+        )
+        .unwrap();
+        let creeper = Arc::new(plane("root", vec![plane("head", vec![])]));
+        let vanilla: HashMap<&str, (&Arc<Part>, &str)> =
+            [("creeper#main", (&creeper, "minecraft:creeper"))]
+                .into_iter()
+                .collect();
+        let source = ResourceSource::directory(root.clone());
+        let (models, _) = CemModels::from_files(&source, &jem_files(&source), &vanilla);
+        fs::remove_dir_all(&root).unwrap();
+
+        assert!(models.has_variants());
+        let rules = models.model_rules("creeper#main").expect("the rules");
+        let swamp = horizon_optifine::random::Facts {
+            biome: Some("minecraft:swamp"),
+            ..Default::default()
+        };
+        assert_eq!(rules.select(&swamp, 1), 2, "1 % 3: the second of 1 2 4");
+        let boxes_of = |pick| {
+            let layer = models.layer_picked("creeper#main", pick).unwrap();
+            let head = get(&layer.model, "head");
+            (
+                head.children
+                    .iter()
+                    .map(|c| c.polygons.len())
+                    .sum::<usize>(),
+                layer.texture.clone(),
+            )
+        };
+        assert_eq!(boxes_of(1), (6, Some("entity/creeper/a".into())));
+        assert_eq!(boxes_of(2), (12, Some("entity/creeper/b".into())));
+        assert_eq!(boxes_of(4), boxes_of(1));
+        assert_eq!(boxes_of(3), boxes_of(1));
+    }
+
+    #[test]
+    fn a_pre_1_21_5_pig_paints_with_its_old_texture() {
+        // Conquest's pig: the head replaced, the legs left vanilla.
+        let pig = r#"{"textureSize": [64, 32], "models": [{"part": "head", "translate": [5, 9.7, -11],
+            "boxes": [{"coordinates": [-11, -14, 3, 8, 8, 8], "uvNorth": [8, 8, 16, 16]}]}]}"#;
+        let mut leg = plane("right_hind_leg", vec![]);
+        leg.polygons[0].vertices[2][4] = 0.3125; // v 20 of the 64x64 texture
+        let tree = plane("root", vec![plane("head", vec![]), leg]);
+        let files = [("optifine/cem/pig.jem", pig)];
+        let new = models("legacy-new", &files, &["pig#main"], &tree);
+        assert_eq!(
+            new.layer("pig#main")
+                .unwrap()
+                .texture_for("entity/pig/pig_temperate"),
+            None
+        );
+        let files = [files[0], ("textures/entity/pig/pig.png", "")];
+        let old = models("legacy-old", &files, &["pig#main"], &tree);
+        let layer = old.layer("pig#main").unwrap();
+        assert_eq!(
+            layer.texture_for("entity/pig/pig_warm"),
+            Some("entity/pig/pig")
+        );
+        // The leg's v 20 is 20 of the old texture's 32; the pack's own box keeps its UVs.
+        let leg = get(&layer.model, "right_hind_leg");
+        assert_eq!(leg.polygons[0].vertices[2][4], 0.625);
+        assert_eq!(get(&layer.model, "cem#0").polygons[0].vertices[0][4], 0.25);
+    }
+
+    #[test]
+    fn a_pre_1_21_5_pig_keeps_its_random_models() {
+        let pig = |boxes: usize| {
+            let boxes =
+                vec![r#"{"coordinates": [0, 0, 0, 1, 1, 1], "textureOffset": [0, 0]}"#; boxes];
+            format!(
+                r#"{{"textureSize": [64, 32], "models": [{{"part": "head", "boxes": [{}]}}]}}"#,
+                boxes.join(",")
+            )
+        };
+        let mut leg = plane("right_hind_leg", vec![]);
+        leg.polygons[0].vertices[2][4] = 0.3125; // v 20 of the 64x64 texture
+        let tree = plane("root", vec![plane("head", vec![]), leg]);
+        let (one, two) = (pig(1), pig(2));
+        let files = [
+            ("optifine/cem/pig.jem", one.as_str()),
+            ("optifine/cem/pig2.jem", two.as_str()),
+            ("optifine/cem/pig.properties", "models.1=2\n"),
+            ("textures/entity/pig/pig.png", ""),
+        ];
+        let keys = ["pig#main", "cold_pig#main"];
+        let pigs = models("legacy-variants", &files, &keys, &tree);
+        for key in keys {
+            assert!(pigs.model_rules(key).is_some(), "{key}");
+            let variant = pigs.layer_picked(key, 2).unwrap();
+            assert_eq!(get(&variant.model, "cem#0").polygons.len(), 12, "{key}");
+            assert_eq!(
+                variant.texture_for("entity/pig/pig_cold"),
+                Some("entity/pig/pig")
+            );
+            let leg = get(&variant.model, "right_hind_leg");
+            assert_eq!(
+                leg.polygons[0].vertices[2][4], 0.625,
+                "{key}: the old layout"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pre_1_21_5_pack_paints_variants_with_the_adults_old_texture() {
+        // A pig without a `.jem`, its head with a face past the old texture's bottom.
+        let mut head = plane("head", vec![]);
+        let mut newer = head.polygons[0].clone();
+        newer.vertices[2][4] = 0.578125; // v 37 of 64: past the old 32
+        head.polygons.push(newer);
+        let tree = plane("root", vec![head]);
+        let keys = ["pig#main", "cold_pig#main"];
+        let files = [("textures/entity/pig/pig.png", "")];
+        let pigs = models("legacy-family", &files, &keys, &tree);
+        let cold = pigs.layer("cold_pig#main").unwrap();
+        assert_eq!(
+            cold.texture_for("entity/pig/pig_cold"),
+            Some("entity/pig/pig")
+        );
+        assert_eq!(get(&cold.model, "head").polygons.len(), 1);
+        // A cold pig with a file of its own was made for its own texture.
+        let file = format!(r#"{{"models": [{{"part": "head", {BOX}}}]}}"#);
+        let files = [files[0], ("optifine/cem/cold_pig.jem", file.as_str())];
+        let pigs = models("legacy-own-variant", &files, &keys, &tree);
+        let cold = pigs.layer("cold_pig#main").unwrap();
+        assert_eq!(cold.texture_for("entity/pig/pig_cold"), None);
+
+        // Mooshrooms take each colour's old name.
+        let files = [("textures/entity/cow/red_mooshroom.png", "")];
+        let moosh = models("legacy-mooshroom", &files, &["mooshroom#main"], &tree);
+        let layer = moosh.layer("mooshroom#main").unwrap();
+        let red = layer.texture_for("entity/cow/mooshroom_red");
+        assert_eq!(red, Some("entity/cow/red_mooshroom"));
+        assert_eq!(layer.texture_for("entity/cow/mooshroom_brown"), None);
+        // Without the old names nothing changes.
+        let files = [("textures/entity/pig/pig_temperate.png", "")];
+        assert!(
+            models("legacy-modern", &files, &keys, &tree)
+                .layer("pig#main")
+                .is_none()
+        );
+    }
+
+    const BOX: &str = r#""boxes": [{"coordinates": [0, 0, 0, 1, 1, 1], "textureOffset": [0, 0]}]"#;
+
+    /// A `.jem` with one entry on `part`, attached or replacing it.
+    fn jem(part: &str, attach: bool) -> String {
+        format!(r#"{{"models": [{{"part": "{part}", "attach": {attach}, {BOX}}}]}}"#)
+    }
+
+    /// A fresh pack folder for the test `test` holding `files` (paths under `assets/minecraft/`).
+    fn pack(test: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("horizon-cem-{test}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (path, text) in files {
+            let path = root.join("assets/minecraft").join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        root
+    }
+
+    /// The models of the pack `files` over the `layers`, the same tree for each.
+    fn models(test: &str, files: &[(&str, &str)], layers: &[&str], tree: &Part) -> CemModels {
+        let root = pack(test, files);
+        let tree = Arc::new(tree.clone());
+        let vanilla: HashMap<&str, (&Arc<Part>, &str)> = layers
+            .iter()
+            .map(|k| (*k, (&tree, "minecraft:test")))
+            .collect();
+        let (models, _) = CemModels::from_files(
+            &ResourceSource::directory(root.clone()),
+            &jem_files(&horizon_assets::resource_source::ResourceSource::directory(
+                root.to_owned(),
+            )),
+            &vanilla,
+        );
+        fs::remove_dir_all(&root).unwrap();
+        models
+    }
+
+    /// Whether the layer `key`'s part `name` was replaced (lost its own face) or had a box
+    /// attached (kept it); None without the layer. Either way the box joins as a child.
+    fn attached(models: &CemModels, key: &str, name: &str) -> Option<bool> {
+        let part = get(&models.layer(key)?.model, name);
+        assert_eq!(part.children.len(), 1, "{key} {name}: one custom box");
+        Some(part.polygons.len() == 1)
+    }
+
+    /// Entity Model Features names a layer that is not `main` `<model>_<layer>`
+    /// (`sheep_wool_undercoat.jem` for `sheep#wool_undercoat`), and its parts as the model's.
+    #[test]
+    fn layer_files_reshape_their_layer_with_the_models_part_names() {
+        for (name, key, part, vanilla) in [
+            (
+                "sheep_wool_undercoat",
+                "sheep#wool_undercoat",
+                "leg1",
+                "right_hind_leg",
+            ),
+            ("warden_heart", "warden#heart", "torso", "body"),
+            ("warden_tendrils", "warden#tendrils", "body", "bone"),
+            ("breeze_eyes", "breeze#eyes", "head", "head"),
+            ("sulfur_cube_inner", "sulfur_cube#inner", "cube", "cube"),
+        ] {
+            let tree = plane("root", vec![plane(vanilla, vec![])]);
+            let path = format!("optifine/cem/{name}.jem");
+            let file = jem(part, false);
+            let models = models(name, &[(path.as_str(), file.as_str())], &[key], &tree);
+            assert_eq!(attached(&models, key, vanilla), Some(false), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_baby_with_its_own_file_takes_it_not_the_adults() {
+        let (adult, baby) = (jem("head", false), jem("head", true));
+        let files = [
+            ("optifine/cem/zombie.jem", adult.as_str()),
+            ("optifine/cem/zombie_baby.jem", baby.as_str()),
+        ];
+        let tree = plane("root", vec![plane("head", vec![])]);
+        let models = models("baby", &files, &["zombie#main", "zombie_baby#main"], &tree);
+        assert_eq!(attached(&models, "zombie#main", "head"), Some(false));
+        assert_eq!(attached(&models, "zombie_baby#main", "head"), Some(true));
+    }
+
+    #[test]
+    fn an_armour_model_reshapes_every_layer_it_covers() {
+        let (outer, inner) = (jem("head", false), jem("head", true));
+        let files = [
+            ("optifine/cem/zombie_outer_armor.jem", outer.as_str()),
+            ("optifine/cem/zombie_inner_armor.jem", inner.as_str()),
+        ];
+        let tree = plane("root", vec![plane("head", vec![])]);
+        let models = models(
+            "armour",
+            &files,
+            &[
+                "zombie#helmet",
+                "zombie#chestplate",
+                "zombie#boots",
+                "zombie#leggings",
+                "zombie_baby#helmet",
+            ],
+            &tree,
+        );
+        // One `.jem` for the outer armour reshapes the helmet, the chestplate and the boots,
+        // the inner one the leggings only, and the baby takes the adult's outer armour.
+        assert_eq!(attached(&models, "zombie#helmet", "head"), Some(false));
+        assert_eq!(attached(&models, "zombie#chestplate", "head"), Some(false));
+        assert_eq!(attached(&models, "zombie#boots", "head"), Some(false));
+        assert_eq!(attached(&models, "zombie#leggings", "head"), Some(true));
+        assert_eq!(attached(&models, "zombie_baby#helmet", "head"), Some(false));
+    }
+
+    #[test]
+    fn two_names_of_one_layer_give_it_the_first_by_name() {
+        let (llama, trader) = (jem("body", false), jem("body", true));
+        let files = [
+            ("optifine/cem/trader_llama_decor.jem", trader.as_str()),
+            ("optifine/cem/llama_decor.jem", llama.as_str()),
+        ];
+        let tree = plane("root", vec![plane("body", vec![])]);
+        // Written trader first, `llama_decor` still shapes the layer, and the baby's (both
+        // fall back to the adult files).
+        let models = models("decor", &files, &["llama#decor", "llama_baby#decor"], &tree);
+        assert_eq!(attached(&models, "llama#decor", "body"), Some(false));
+        assert_eq!(attached(&models, "llama_baby#decor", "body"), Some(false));
+    }
+
+    #[test]
+    fn other_models_fall_back_but_the_baby_nautilus_does_not() {
+        let (replace, attach) = (jem("body", false), jem("body", true));
+        let cat = format!(
+            r#"{{"texture": "textures/entity/cat/custom.png", "models": [
+                {{"part": "body", {BOX}}}]}}"#
+        );
+        let files = [
+            ("optifine/cem/salmon.jem", replace.as_str()),
+            ("optifine/cem/salmon_large.jem", attach.as_str()),
+            ("optifine/cem/nautilus.jem", replace.as_str()),
+            ("optifine/cem/cat.jem", cat.as_str()),
+        ];
+        let tree = plane("root", vec![plane("body", vec![])]);
+        let models = models(
+            "fallbacks",
+            &files,
+            &[
+                "salmon#main",
+                "salmon_small#main",
+                "salmon_large#main",
+                "nautilus#main",
+                "nautilus_baby#main",
+                "cat#main",
+                "cat#collar",
+                "cat_baby#collar",
+            ],
+            &tree,
+        );
+        // The small salmon has no file: salmon.jem's. The large one has its own.
+        assert_eq!(attached(&models, "salmon_small#main", "body"), Some(false));
+        assert_eq!(attached(&models, "salmon_large#main", "body"), Some(true));
+        assert_eq!(attached(&models, "nautilus#main", "body"), Some(false));
+        assert!(models.layer("nautilus_baby#main").is_none());
+        // The collar takes the cat's geometry, but its own collar texture stays.
+        let texture = |key: &str| models.layer(key).unwrap().texture.clone();
+        assert_eq!(texture("cat#main").as_deref(), Some("entity/cat/custom"));
+        assert_eq!(attached(&models, "cat#collar", "body"), Some(false));
+        assert_eq!(texture("cat#collar"), None);
+        // So does the baby's, two fallbacks down: `cat_baby_collar`, `cat_collar`, `cat`.
+        assert_eq!(attached(&models, "cat_baby#collar", "body"), Some(false));
+        assert_eq!(texture("cat_baby#collar"), None);
+    }
+
+    #[test]
+    fn a_broken_file_gives_way_to_the_next() {
+        let (replace, attach) = (jem("body", false), jem("body", true));
+        let files = [
+            // The first name of the layer is broken: the second shapes it.
+            ("optifine/cem/llama_decor.jem", "{"),
+            ("optifine/cem/trader_llama_decor.jem", attach.as_str()),
+            // EMF's file is broken: OptiFine's stands.
+            ("emf/cem/cow.jem", "{"),
+            ("optifine/cem/cow.jem", replace.as_str()),
+            // The baby's own file is broken: the adult's falls back onto it.
+            ("optifine/cem/zombie_baby.jem", "{"),
+            ("optifine/cem/zombie.jem", attach.as_str()),
+        ];
+        let tree = plane("root", vec![plane("body", vec![])]);
+        let models = models(
+            "broken",
+            &files,
+            &["llama#decor", "cow#main", "zombie_baby#main"],
+            &tree,
+        );
+        assert_eq!(attached(&models, "llama#decor", "body"), Some(true));
+        assert_eq!(attached(&models, "cow#main", "body"), Some(false));
+        assert_eq!(attached(&models, "zombie_baby#main", "body"), Some(true));
+    }
+
+    #[test]
+    fn this_is_a_replacing_entrys_own_bone() {
+        // Conquest's pig: the head replaced, posed through `this`.
+        let pig = r#"{"models": [{"part": "head", "translate": [5, 9.7, -11],
+            "boxes": [{"coordinates": [-11, -14, 3, 8, 8, 8], "uvNorth": [8, 8, 16, 16]}],
+            "animations": [{"this.tx": "7"}]}]}"#;
+        let tree = plane("root", vec![plane("head", vec![])]);
+        let files = [("optifine/cem/pig.jem", pig)];
+        let models = models("this-bone", &files, &["pig#main"], &tree);
+        let layer = models.layer("pig#main").unwrap();
+        let mut poses = super::super::anim::Poses::new(&layer.model);
+        let animation = layer.animation.as_ref().unwrap();
+        animation.run_with(1, 1, |_| {}, &mut poses);
+        // `this.tx` writes the pack's bone; the vanilla head it replaces stays put.
+        assert_eq!(poses.get("cem#0")[0], 7.0);
+        assert_eq!(poses.get("head")[0], 0.0);
+    }
+
+    #[test]
+    fn an_unknown_part_is_skipped_and_the_rest_applies() {
+        let file =
+            format!(r#"{{"models": [{{"part": "wings", {BOX}}}, {{"part": "head", {BOX}}}]}}"#);
+        let tree = plane("root", vec![plane("head", vec![])]);
+        let models = models(
+            "unknown",
+            &[("optifine/cem/zombie.jem", file.as_str())],
+            &["zombie#main"],
+            &tree,
+        );
+        assert_eq!(attached(&models, "zombie#main", "head"), Some(false));
+        fn custom(p: &Part) -> usize {
+            usize::from(p.name.starts_with("cem#")) + p.children.iter().map(custom).sum::<usize>()
+        }
+        assert_eq!(custom(&models.layer("zombie#main").unwrap().model), 1);
+    }
+
+    /// A mob type `id` of `species` whose body and `layers` are all `tree`, with the vanilla
+    /// `texture`.
+    fn mob_kind(
+        id: &str,
+        species: super::super::Species,
+        anim: super::super::Anim,
+        texture: &str,
+        layers: &[&str],
+        tree: &Part,
+    ) -> Arc<MobType> {
+        let mut kind = (*super::super::sensor_scan_tests::kind()).clone();
+        kind.id = id.into();
+        kind.texture = texture.into();
+        kind.species = species;
+        kind.anim = anim;
+        kind.model = Arc::new(tree.clone());
+        kind.layers = layers
+            .iter()
+            .map(|k| ((*k).to_owned(), Arc::new(tree.clone())))
+            .collect();
+        Arc::new(kind)
+    }
+
+    /// How many vertices `render` draws of `mob` in each of `sprites`, laid far apart in the
+    /// atlas: the sprite a vertex's UV falls in says what it drew with. `sprites[0]`, the
+    /// `.jem`'s texture, is in the atlas only with `custom`.
+    fn sprite_counts(
+        mob: &super::super::Mob,
+        models: &Arc<CemModels>,
+        sprites: &[&str],
+        custom: bool,
+    ) -> Vec<usize> {
+        sprite_counts_worn(mob, models, sprites, custom, &Default::default())
+    }
+    /// [`sprite_counts`] for a mob wearing the equipment layers `worn`.
+    fn sprite_counts_worn(
+        mob: &super::super::Mob,
+        models: &Arc<CemModels>,
+        sprites: &[&str],
+        custom: bool,
+        worn: &super::super::render::WornArmor,
+    ) -> Vec<usize> {
+        sprite_counts_with(
+            mob,
+            models,
+            sprites,
+            custom,
+            worn,
+            Default::default(),
+            Default::default(),
+        )
+    }
+    /// [`sprite_counts_worn`] with the packs' random textures `random`, after
+    /// `random_textures::choose` picks the mob's variants from them, and emissive overlays
+    /// `emissive`.
+    fn sprite_counts_with(
+        mob: &super::super::Mob,
+        models: &Arc<CemModels>,
+        sprites: &[&str],
+        custom: bool,
+        worn: &super::super::render::WornArmor,
+        random: horizon_optifine::random_textures::RandomTextures,
+        emissive: horizon_optifine::emissive::Emissive,
+    ) -> Vec<usize> {
+        let data = super::super::MobData {
+            states: Vec::new(),
+            placements: Default::default(),
+            heightmaps: Default::default(),
+            animations: Default::default(),
+            biome_tags: Default::default(),
+            entity_tags: Default::default(),
+            villager_hats: Default::default(),
+            cem: std::sync::RwLock::new(models.clone()),
+            random_textures: std::sync::RwLock::new(random),
+            emissive: std::sync::RwLock::new(Arc::new(emissive)),
+            blinks: Default::default(),
+            pois: Default::default(),
+            species_placements: Default::default(),
+            mod_spawns: Default::default(),
+            resolved: Default::default(),
+        };
+        // Sprite i spans u and v from 0.2 i to 0.2 i + 0.1.
+        let atlas = |name: &str| -> Option<[f32; 4]> {
+            let i = sprites.iter().position(|s| *s == name)?;
+            let lo = i as f32 * 0.2;
+            (custom || i != 0).then_some([lo, lo, lo + 0.1, lo + 0.1])
+        };
+        let mut mob = mob.clone();
+        super::super::random_textures::choose(
+            &mut mob,
+            &data.random_textures.read().unwrap(),
+            &data,
+            worn,
+            Some(super::super::random_textures::Seen {
+                biome: Some("minecraft:plains".into()),
+                y: 64,
+                blocks: Vec::new(),
+                moon_phase: 0,
+                day_time: 1000,
+                weather: horizon_optifine::random::Weather::Clear,
+            }),
+            0,
+            &|_| None,
+        );
+        let mob = &mob;
+        let mut vertices = Vec::new();
+        super::super::render::render_with(
+            mob,
+            0.0,
+            glam::DVec3::ZERO,
+            &atlas,
+            0xf0f0,
+            &data,
+            worn,
+            &[],
+            &mut vertices,
+        );
+        let mut counts = vec![0; sprites.len()];
+        for v in &vertices {
+            let u = v.uv[0];
+            let i = ((u + 0.05) / 0.2).floor() as usize;
+            assert!(
+                i < sprites.len() && u - i as f32 * 0.2 <= 0.1 + 1e-4,
+                "a UV between the sprites: {u}"
+            );
+            counts[i] += 1;
+        }
+        counts
+    }
+
+    /// A bone's own texture wears the mob's random variant of it, as ETF's texture overrides
+    /// do: Fresh Animations Details' wool on a red sheep is `sheep_wool.properties`' red skin.
+    /// The sheep is sheared, so no wool layer asks for the variant: only the bone does. The
+    /// variant's own emissive overlay glows over it.
+    #[test]
+    fn a_bone_texture_wears_the_mobs_random_variant() {
+        use super::super::{Anim, Mob, Species};
+        let tree = Part {
             name: "root".into(),
             pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
             polygons: Vec::new(),
-            children: vec![
-                part("head", [0.0, 0.0, 0.0], [-4.0, -8.0, -4.0], [8.0; 3], vec![layer("hat", [-4.0, -8.0, -4.0], [8.0; 3])]),
-                part("body", [0.0, 0.0, 0.0], [-4.0, 0.0, -2.0], [8.0, 12.0, 4.0], vec![layer("jacket", [-4.0, 0.0, -2.0], [8.0, 12.0, 4.0])]),
-                part("right_arm", [-5.0, 2.0, 0.0], [-3.0, -2.0, -2.0], [4.0, 12.0, 4.0], vec![layer("right_sleeve", [-3.0, -2.0, -2.0], [4.0, 12.0, 4.0])]),
-                part("left_arm", [5.0, 2.0, 0.0], [-1.0, -2.0, -2.0], [4.0, 12.0, 4.0], vec![layer("left_sleeve", [-1.0, -2.0, -2.0], [4.0, 12.0, 4.0])]),
-                part("right_leg", [-1.9, 12.0, 0.0], [-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], vec![layer("right_pants", [-2.0, 0.0, -2.0], [4.0, 12.0, 4.0])]),
-                part("left_leg", [1.9, 12.0, 0.0], [-2.0, 0.0, -2.0], [4.0, 12.0, 4.0], vec![layer("left_pants", [-2.0, 0.0, -2.0], [4.0, 12.0, 4.0])]),
+            children: vec![plane("body", vec![])],
+        };
+        let file = format!(
+            r#"{{"models": [{{"part": "body", "attach": true, "submodels": [
+                {{"id": "wool", "texture": "textures/entity/sheep/sheep_wool.png", {BOX}}}]}}]}}"#
+        );
+        let cem = Arc::new(models(
+            "part-texture-variant",
+            &[("optifine/cem/sheep.jem", file.as_str())],
+            &["sheep#main"],
+            &tree,
+        ));
+        let root = pack(
+            "part-texture-variant-random",
+            &[
+                (
+                    "optifine/random/entity/sheep/sheep_wool.properties",
+                    "skins.1=2\ncolors.1=red\n",
+                ),
+                ("optifine/random/entity/sheep/sheep_wool2.png", ""),
+                ("optifine/random/entity/sheep/sheep_wool2_e.png", ""),
             ],
-        }
+        );
+        let source = ResourceSource::directory(root.clone());
+        let random = horizon_optifine::random_textures::RandomTextures::scan(&source);
+        let emissive = horizon_optifine::emissive::Emissive::scan(&source, &random);
+        fs::remove_dir_all(&root).unwrap();
+        let texture = "entity/sheep/sheep";
+        let mut mob = Mob::new(
+            1,
+            mob_kind(
+                "minecraft:sheep",
+                Species::Sheep,
+                Anim::Sheep,
+                texture,
+                &["sheep#main"],
+                &tree,
+            ),
+            horizon_core::geometry::Vec3::ZERO,
+            0.0,
+        );
+        mob.extra.color = 14;
+        mob.extra.sheared = true;
+        let sprites = [
+            "minecraft:optifine/random/entity/sheep/sheep_wool2",
+            "entity/sheep/sheep_wool",
+            texture,
+            "minecraft:optifine/random/entity/sheep/sheep_wool2_e",
+        ];
+        let counts = sprite_counts_with(
+            &mob,
+            &cem,
+            &sprites,
+            true,
+            &Default::default(),
+            random,
+            emissive,
+        );
+        // The wool box in the red variant and its glow; the vanilla body face in the sheep's
+        // skin.
+        assert_eq!(counts, [24, 0, 4, 24]);
     }
 
-    fn names(p: &Part, out: &mut Vec<String>) {
-        out.push(p.name.clone());
-        for c in &p.children {
-            names(c, out);
-        }
-    }
-
-    /// Animates a real pack's `player.jem` on a humanoid while walking and prints how its parts
-    /// move (`HORIZON_CEM_PACK=<pack root>`).
+    /// A spider whose `.jem` replaces its body: the body draws with the `.jem`'s texture, the
+    /// eyes (an overlay on the body's model) with theirs on the new geometry, and a texture the
+    /// atlas lacks leaves the vanilla one. A sheep's wool, a layer with a model of its own,
+    /// takes its `.jem`'s texture.
     #[test]
-    #[ignore]
-    fn real_player_pack_animates() {
-        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
-        let root = PathBuf::from(root);
-        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
-        let jem: Value = parse_jem(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
-        let mut model = humanoid();
-        let (cem, ok) = build(&root, &dir, &jem, &mut model, "player");
-        println!("applied {ok}, {} animation blocks", cem.animations.len());
-        let mut all = Vec::new();
-        names(&model, &mut all);
-        let mut first: Option<Vec<[f32; 9]>> = None;
-        let mut moved = std::collections::BTreeSet::new();
-        for frame in 0..120u32 {
-            begin_frame(Frame { time: frame as f32 * 0.5, ..Frame::START });
-            let mut inputs = Inputs::new(7);
-            inputs.set(Param::LimbSwing, frame as f32 * 0.6);
-            inputs.set(Param::LimbSpeed, if frame < 60 { 0.8 } else { 0.0 });
-            inputs.set(Param::Age, frame as f32 * 0.5);
-            inputs.flag(Param::IsOnGround, true);
-            let mut poses = Poses::new(&model);
-            cem.animate(&inputs, &mut poses);
-            let now: Vec<[f32; 9]> = all.iter().map(|n| *poses.get(n)).collect();
-            if let Some(f) = &first {
-                for (i, (a, b)) in f.iter().zip(&now).enumerate() {
-                    if (0..9).any(|k| (a[k] - b[k]).abs() > 1e-3) {
-                        moved.insert(all[i].clone());
-                    }
-                }
-            } else {
-                first = Some(now);
+    fn a_jem_texture_paints_its_layer_and_leaves_the_overlays() {
+        use super::super::{Anim, Mob, Species};
+        let tree = |part: &str| Part {
+            name: "root".into(),
+            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            polygons: Vec::new(),
+            children: vec![plane(part, vec![])],
+        };
+        let textured = |texture: &str| {
+            format!(
+                r#"{{"texture": "textures/{texture}.png", "models": [
+                    {{"part": "body", {BOX}}}]}}"#
+            )
+        };
+        let spider = textured("entity/spider/custom");
+        let cem = Arc::new(models(
+            "render",
+            &[("optifine/cem/spider.jem", spider.as_str())],
+            &["spider#main"],
+            &tree("body1"),
+        ));
+        let mob = Mob::new(
+            1,
+            mob_kind(
+                "minecraft:spider",
+                Species::Spider,
+                Anim::Spider,
+                "entity/spider/spider",
+                &["spider#main"],
+                &tree("body1"),
+            ),
+            horizon_core::geometry::Vec3::ZERO,
+            0.0,
+        );
+        let sprites = [
+            "entity/spider/custom",
+            "entity/spider/spider_eyes",
+            "entity/spider/spider",
+        ];
+        // The custom box's six faces, four corners each, for the body and again for the eyes;
+        // the replaced body part's own face is gone.
+        assert_eq!(sprite_counts(&mob, &cem, &sprites, true), [24, 24, 0]);
+        assert_eq!(sprite_counts(&mob, &cem, &sprites, false), [0, 24, 24]);
+
+        let wool = textured("entity/sheep/custom_wool");
+        let cem = Arc::new(models(
+            "render-sheep",
+            &[("optifine/cem/sheep_wool.jem", wool.as_str())],
+            &["sheep#main", "sheep#wool"],
+            &tree("body"),
+        ));
+        let mob = Mob::new(
+            1,
+            mob_kind(
+                "minecraft:sheep",
+                Species::Sheep,
+                Anim::Sheep,
+                "entity/sheep/sheep",
+                &["sheep#main", "sheep#wool"],
+                &tree("body"),
+            ),
+            horizon_core::geometry::Vec3::ZERO,
+            0.0,
+        );
+        let sprites = [
+            "entity/sheep/custom_wool",
+            "entity/sheep/sheep_wool",
+            "entity/sheep/sheep",
+        ];
+        // The wool's custom box in the `.jem`'s texture; the vanilla body's one face.
+        assert_eq!(sprite_counts(&mob, &cem, &sprites, true), [24, 0, 4]);
+        assert_eq!(sprite_counts(&mob, &cem, &sprites, false), [0, 24, 4]);
+    }
+
+    /// Fresh Animations Details draws a sheep's wool inside `sheep.jem`: bones with a `texture`
+    /// of their own. Each such bone and the bones below it draw in that texture, the rest of the
+    /// body in the body's; a bone whose texture the atlas lacks draws in the body's, even below
+    /// a textured one. Spider eyes, an overlay on the body's model, leave the textured bones
+    /// out, and so does a tame cat's collar, which borrows `cat.jem` for its geometry.
+    #[test]
+    fn a_bone_with_its_own_texture_draws_in_it() {
+        use super::super::{Anim, Mob, Species};
+        let tree = || Part {
+            name: "root".into(),
+            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            polygons: Vec::new(),
+            children: vec![plane("body", vec![])],
+        };
+        // The body's own box, the wool with a child that inherits its texture and one whose
+        // texture the atlas lacks, and a horn whose texture the atlas lacks.
+        let file = format!(
+            r#"{{"models": [{{"part": "body", "attach": true, {BOX}, "submodels": [
+                {{"id": "wool", "texture": "textures/entity/sheep/sheep_wool.png", {BOX},
+                  "submodels": [{{"id": "fringe", {BOX}}},
+                    {{"id": "tuft", "texture": "textures/entity/sheep/gone.png", {BOX}}}]}},
+                {{"id": "horn", "texture": "textures/entity/sheep/missing.png", {BOX}}}]}}]}}"#
+        );
+        for (species, id, anim, texture, layers, file_name, overlay) in [
+            (
+                Species::Sheep,
+                "minecraft:sheep",
+                Anim::Sheep,
+                "entity/sheep/sheep",
+                &["sheep#main"][..],
+                "sheep",
+                "entity/spider/spider_eyes",
+            ),
+            (
+                Species::Spider,
+                "minecraft:spider",
+                Anim::Spider,
+                "entity/spider/spider",
+                &["spider#main"][..],
+                "spider",
+                "entity/spider/spider_eyes",
+            ),
+            (
+                Species::Cat,
+                "minecraft:cat",
+                Anim::Feline,
+                "entity/cat/cat_tabby",
+                &["cat#main", "cat#collar"][..],
+                "cat",
+                "entity/cat/cat_collar",
+            ),
+        ] {
+            let path = format!("optifine/cem/{file_name}.jem");
+            let cem = Arc::new(models(
+                &format!("part-texture-{file_name}"),
+                &[(path.as_str(), file.as_str())],
+                layers,
+                &tree(),
+            ));
+            let mut mob = Mob::new(
+                1,
+                mob_kind(id, species, anim, texture, layers, &tree()),
+                horizon_core::geometry::Vec3::ZERO,
+                0.0,
+            );
+            mob.extra.tame = true;
+            let sprites = ["entity/sheep/sheep_wool", texture, overlay];
+            let counts = sprite_counts(&mob, &cem, &sprites, true);
+            // 24 corners a box. The vanilla body face is replaced by nothing: attached.
+            match species {
+                // Wool and fringe in the wool's texture; the body's box, the tuft, the horn
+                // and the vanilla body face in the body's.
+                Species::Sheep => assert_eq!(counts, [48, 24 * 3 + 4, 0]),
+                // The same body; the eyes over its model without the wool and fringe.
+                Species::Spider => assert_eq!(counts, [48, 24 * 3 + 4, 24 * 3 + 4]),
+                // The collar, on `cat.jem`'s geometry, leaves them out too: nothing in the
+                // wool's texture comes from it. (This bare cat draws its collar only.)
+                _ => assert_eq!((counts[0], counts[2]), (0, 24 * 3 + 4)),
             }
         }
-        println!("{} parts, moved: {moved:?}", all.len());
     }
 
+    /// A wolf armour `.jem`'s texture paints the armour, the first layer on its model, and
+    /// not the cracks drawn over it on the same model.
     #[test]
-    #[ignore]
-    fn real_player_pack_dump() {
-        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
-        let root = PathBuf::from(root);
-        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
-        let jem: Value = parse_jem(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
-        let mut model = humanoid();
-        let (cem, _) = build(&root, &dir, &jem, &mut model, "player");
-        println!("LOADED {} animations", cem.animations.len());
-        for (label, speed, ground) in [("standing", 0.0f32, true), ("walking", 0.8, true)] {
-            for frame in [1u32, 2, 3, 10, 11, 12, 13] {
-                begin_frame(Frame { time: frame as f32 * 0.05, frame_time: 0.05, frame_counter: frame as f32, ..Frame::START });
-                let mut inputs = Inputs::new(7);
-                inputs.set(Param::LimbSwing, frame as f32 * 0.6);
-                inputs.set(Param::LimbSpeed, speed);
-                inputs.set(Param::Age, frame as f32 * 0.5);
-                inputs.flag(Param::IsOnGround, ground);
-                inputs.flag(Param::IsAlive, true);
-                let mut poses = Poses::new(&model);
-                cem.animate(&inputs, &mut poses);
-                let mut show = |n: &str| {
-                    let p = *poses.get(n);
-                    format!("{n}: t=({:.1},{:.1},{:.1}) r=({:.0},{:.0},{:.0}) s=({:.2},{:.2},{:.2})", p[0], p[1], p[2], p[3].to_degrees(), p[4].to_degrees(), p[5].to_degrees(), p[6], p[7], p[8])
-                };
-                if let Ok(v) = VARS.lock() && let Some(st) = v.as_ref() {
-                    let get = |n: &str| st.names.get(n).and_then(|slot| st.mobs.get(&(7, Context::World)).and_then(|m| m.vars.get(*slot))).copied().unwrap_or(f32::NAN);
-                    let names = std::env::var("HORIZON_CEM_VARS").unwrap_or_default();
-                    let out: Vec<String> = names.split(',').filter(|n| !n.is_empty()).map(|n| format!("{n}={:.3}", get(n))).collect();
-                    println!("VARS {label} f{frame}: {}", out.join(" "));
-                }
-                println!("{label} f{frame}\n  {}\n  {}\n  {}\n  {}\n  {}", show("head"), show("body"), show("right_arm"), show("right_leg"), show("root"));
+    fn armour_cracks_keep_their_texture() {
+        use super::super::{Anim, Mob, Species, WOLF_ARMOR_DURABILITY};
+        let tree = Part {
+            name: "root".into(),
+            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            polygons: Vec::new(),
+            children: vec![plane("body", vec![])],
+        };
+        let file = format!(
+            r#"{{"texture": "textures/entity/wolf/custom_armor.png", "models": [
+                {{"part": "body", {BOX}}}]}}"#
+        );
+        let layers = ["wolf#main", "wolf_armor#main"];
+        let cem = Arc::new(models(
+            "cracks",
+            &[("optifine/cem/wolf_armor.jem", file.as_str())],
+            &layers,
+            &tree,
+        ));
+        let mut mob = Mob::new(
+            1,
+            mob_kind(
+                "minecraft:wolf",
+                Species::Wolf,
+                Anim::Wolf,
+                "entity/wolf/wolf",
+                &layers,
+                &tree,
+            ),
+            horizon_core::geometry::Vec3::ZERO,
+            0.0,
+        );
+        mob.extra.tame = true;
+        mob.extra.set_body(Some("minecraft:wolf_armor".into()));
+        // Worn through: the high cracks.
+        mob.extra.set_body_damage(WOLF_ARMOR_DURABILITY);
+        let sprites = [
+            "entity/wolf/custom_armor",
+            "entity/equipment/wolf_body/armadillo_scute",
+            "entity/wolf/wolf_armor_crackiness_high",
+            "entity/wolf/wolf_collar",
+        ];
+        // The armour's `wolf_body` layer, as the game resolves it from the stack's asset.
+        let scute = [(
+            "entity/equipment/wolf_body/armadillo_scute".to_owned(),
+            None,
+        )];
+        let worn = super::super::render::WornArmor {
+            body: Some(&scute),
+            ..Default::default()
+        };
+        // The armour's custom box in the `.jem`'s texture, the cracks' over the same box in
+        // theirs, and the collar on the vanilla body (whose own texture isn't in the atlas).
+        assert_eq!(
+            sprite_counts_worn(&mob, &cem, &sprites, true, &worn),
+            [24, 0, 24, 4]
+        );
+        assert_eq!(
+            sprite_counts_worn(&mob, &cem, &sprites, false, &worn),
+            [0, 24, 24, 4]
+        );
+    }
+
+    /// Every layer of [`LAYERS`] and [`FALLBACKS`] is in Horizon's own models, every baby layer
+    /// there is one a baby model name maps to, and so are the parts a sample of part names is
+    /// renamed to.
+    #[test]
+    #[ignore = "daily"]
+    fn names_reach_horizons_models() {
+        let root = std::env::var_os("HORIZON_TEST_RESOURCES").expect("HORIZON_TEST_RESOURCES");
+        let types: HashMap<String, Arc<MobType>> = super::super::MobTypes::load(Path::new(&root))
+            .unwrap()
+            .types
+            .into_iter()
+            .map(|(k, v)| (k, Arc::new(v)))
+            .collect();
+        let vanilla = vanilla_layers(&types);
+        let mut missing = Vec::new();
+        for (name, key) in LAYERS {
+            if !vanilla.contains_key(key) {
+                missing.push(format!("{name}: no layer {key}"));
             }
         }
-    }
-
-    #[test]
-    fn a_faces_up_rectangle_goes_on_the_top_as_emf_lays_it() {
-        let mut faces = [None; 6];
-        faces[1] = Some([8.0, 0.0, 16.0, 8.0]);
-        faces[0] = Some([16.0, 0.0, 24.0, 8.0]);
-        let polys = cube_polygons([0.0; 2], [-4.0, -8.0, -4.0], [8.0, 8.0, 8.0], [0.0; 3], false, [64.0, 64.0], &faces);
-        assert_eq!(polys.len(), 2);
-        let top = polys.iter().find(|p| p.vertices.iter().all(|v| v[1] == -8.0)).unwrap();
-        assert!(top.vertices.iter().all(|v| v[3] >= 8.0 / 64.0 && v[3] <= 16.0 / 64.0));
-        assert_eq!(&top.vertices[0][..5], &[-4.0, -8.0, -4.0, 16.0 / 64.0, 0.0]);
-        let bottom = polys.iter().find(|p| p.vertices.iter().all(|v| v[1] == 0.0)).unwrap();
-        assert!(bottom.vertices.iter().all(|v| v[3] >= 16.0 / 64.0));
-    }
-
-    #[test]
-    fn a_jem_keeps_the_order_of_each_animation_blocks_entries() {
-        let jem = parse_jem(br#"{"models":[{"part":"head","animations":[{"var.z":"1","var.a":"2","var.m":"3"}]}]}"#).unwrap();
-        let block = &jem["models"][0]["animations"][0];
-        let keys: Vec<String> = block_entries(block).into_iter().map(|(k, _)| k).collect();
-        assert_eq!(keys, ["var.z", "var.a", "var.m"]);
-    }
-
-    #[test]
-    #[ignore]
-    fn real_player_pack_quads() {
-        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
-        let out_path = std::env::var("HORIZON_CEM_QUADS").unwrap_or_else(|_| "/tmp/quads.txt".into());
-        let root = PathBuf::from(root);
-        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
-        let jem: Value = parse_jem(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
-        let mut model = humanoid();
-        let (cem, _) = build(&root, &dir, &jem, &mut model, "player");
-        let mut text = String::new();
-        for frame in 0..40u32 {
-            begin_frame(Frame { time: frame as f32 * 0.05, frame_time: 0.05, frame_counter: frame as f32, ..Frame::START });
-            let mut inputs = Inputs::new(7);
-            inputs.set(Param::Age, frame as f32 * 0.5);
-            inputs.flag(Param::IsOnGround, true);
-            inputs.flag(Param::IsAlive, true);
-            let mut poses = Poses::new(&model);
-            cem.animate(&inputs, &mut poses);
-            if frame != 39 {
+        for name in FALLBACKS.iter().flat_map(|(name, takes)| [*name, *takes]) {
+            let key = layer_key(name);
+            if !vanilla.contains_key(key.as_str()) {
+                missing.push(format!("{name}: no layer {key}"));
+            }
+        }
+        // `sheep_baby#wool` is `sheep_baby_wool`'s: the baby name of a name of `sheep#wool`.
+        for key in vanilla.keys() {
+            let Some((model, layer)) = key.split_once('#') else {
+                continue;
+            };
+            // Humanoid equipment slots are internal render layers, not CEM models.
+            if matches!(layer, "helmet" | "chestplate" | "leggings" | "boots") {
                 continue;
             }
-            let mut verts = Vec::new();
-            crate::mobs::render::draw(&model, glam::Mat4::IDENTITY, &poses, [0.0, 0.0, 1.0, 1.0], 0xFFFF_FFFF, 0, 0, &mut verts);
-            for q in verts.chunks(4) {
-                if q.len() < 4 {
-                    continue;
-                }
-                let v: Vec<String> = q.iter().map(|v| format!("{:.4},{:.4},{:.4},{:.5},{:.5}", v.pos[0], v.pos[1], v.pos[2], v.uv[0], v.uv[1])).collect();
-                text.push_str(&format!("Q {}\n", v.join(" ")));
+            let Some(adult) = model.strip_suffix("_baby") else {
+                continue;
+            };
+            let adult_key = format!("{adult}#{layer}");
+            let armour = [
+                format!("{adult}_outer_armor"),
+                format!("{adult}_inner_armor"),
+            ];
+            let reached = LAYERS
+                .iter()
+                .map(|(name, _)| *name)
+                .chain([adult])
+                .chain(armour.iter().map(String::as_str))
+                .chain(FALLBACKS.iter().map(|(name, _)| *name))
+                .filter(|name| layer_keys(name).iter().any(|k| k == &adult_key))
+                .flat_map(baby_names)
+                .any(|baby| layer_keys(&baby).iter().any(|k| k.as_str() == *key));
+            if !reached {
+                missing.push(format!("{key}: no baby model name maps to it"));
             }
         }
-        std::fs::write(out_path, text).unwrap();
-    }
-
-    #[test]
-    #[ignore]
-    fn real_player_pack_walk_renders() {
-        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
-        let root = PathBuf::from(root);
-        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
-        let jem: Value = parse_jem(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
-        let mut model = humanoid();
-        let (cem, _) = build(&root, &dir, &jem, &mut model, "player");
-        for (name, forward, strafe) in [("walk_forward", 1.0, 0.0), ("walk_left", 0.0, 1.0)] {
-            begin_frame(Frame { time: 20.0 * 0.05, frame_time: 0.05, frame_counter: 20.0, ..Frame::START });
-            let mut inputs = Inputs::new(21);
-            inputs.set(Param::Age, 10.0);
-            inputs.set(Param::LimbSwing, 4.0);
-            inputs.set(Param::LimbSpeed, 0.6);
-            inputs.set(Param::MoveForward, forward);
-            inputs.set(Param::MoveStrafing, strafe);
-            inputs.flag(Param::IsOnGround, true);
-            inputs.flag(Param::IsAlive, true);
-            let mut poses = Poses::new(&model);
-            cem.animate(&inputs, &mut poses);
-            let mut verts = Vec::new();
-            crate::mobs::render::draw(&model, glam::Mat4::IDENTITY, &poses, [0.0, 0.0, 1.0, 1.0], 0xFFFF_FFFF, 0, 0, &mut verts);
-            let mut text = String::new();
-            for q in verts.chunks(4).filter(|q| q.len() == 4) {
-                let v: Vec<String> = q.iter().map(|v| format!("{:.4},{:.4},{:.4}", v.pos[0], v.pos[1], v.pos[2])).collect();
-                text.push_str(&format!("Q {}\n", v.join(" ")));
-            }
-            std::fs::write(format!("/tmp/cmp/{name}.txt"), text).unwrap();
-        }
-    }
-
-    #[test]
-    #[ignore]
-    fn real_player_pack_contexts() {
-        let Ok(root) = std::env::var("HORIZON_CEM_PACK") else { return };
-        let root = PathBuf::from(root);
-        let dir = CEM_DIRS.iter().map(|d| root.join(d)).find(|d| d.join("player.jem").is_file()).unwrap();
-        let jem: Value = parse_jem(&std::fs::read(dir.join("player.jem")).unwrap()).unwrap();
-        let mut model = humanoid();
-        let (cem, _) = build(&root, &dir, &jem, &mut model, "player");
-        let show = |label: &str, poses: &mut Poses| {
-            for arm in ["right_arm", "left_arm"] {
-                let p = *poses.get(arm);
-                eprintln!(
-                    "{label:>6} {arm:>9} t=({:.3},{:.3},{:.3}) r=({:.3},{:.3},{:.3}) visible={}",
-                    p[0], p[1], p[2], p[3], p[4], p[5], !poses.hidden(arm)
-                );
-            }
-        };
-        for frame in 0..90u32 {
-            begin_frame(Frame { time: frame as f32 * 0.05, frame_time: 0.05, frame_counter: frame as f32, ..Frame::START });
-            let mut inputs = Inputs::new(11);
-            inputs.set(Param::Age, frame as f32 * 0.5);
-            inputs.set(Param::LimbSwing, frame as f32 * 0.3);
-            inputs.set(Param::LimbSpeed, 0.6);
-            inputs.set(Param::MoveForward, 1.0);
-            inputs.flag(Param::IsOnGround, true);
-            inputs.flag(Param::IsAlive, true);
-            let mut world = Poses::new(&model);
-            cem.animate(&inputs, &mut world);
-            let mut hand = Poses::new(&model);
-            hand.get("right_arm")[3] = 0.0;
-            hand.get("right_arm")[5] = 0.1;
-            hand.get("left_arm")[5] = -0.1;
-            {
-                let _hand = enter(Context::FirstPersonHand);
-                cem.animate(&inputs, &mut hand);
-            }
-            let mut gui = Poses::new(&model);
-            {
-                let _gui = enter(Context::Gui);
-                cem.animate(&inputs, &mut gui);
-            }
-            if frame == 89 {
-                show("world", &mut world);
-                show("hand", &mut hand);
-                show("gui", &mut gui);
-            }
-        }
-    }
-
-    fn head() -> Part {
-        Part {
-            name: "root".into(),
-            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-            polygons: Vec::new(),
-            children: vec![Part {
-                name: "head".into(),
-                pose: [0.0, 6.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-                polygons: cube_polygons([0.0, 0.0], [-4.0, -8.0, -4.0], [8.0; 3], [0.0; 3], false, [64.0, 32.0], &[None; 6]),
-                children: Vec::new(),
-            }],
-        }
-    }
-
-    fn extent(p: &Part, base: [f32; 3]) -> (f32, f32) {
-        let mut lo = f32::MAX;
-        let mut hi = f32::MIN;
-        let at = [base[0] + p.pose[0], base[1] + p.pose[1], base[2] + p.pose[2]];
-        for poly in &p.polygons {
-            for v in poly.vertices {
-                lo = lo.min(at[1] + v[1]);
-                hi = hi.max(at[1] + v[1]);
+        // A sample of the renamed parts.
+        for (model, part) in [
+            ("zombie", "headwear"),
+            ("cow", "leg1"),
+            ("cow", "leg4"),
+            ("camel", "back_left_leg"),
+            ("camel", "front_right_leg"),
+            ("spider", "leg1"),
+            ("spider", "leg8"),
+            ("spider", "neck"),
+            ("spider", "body"),
+            ("villager", "headwear2"),
+            ("villager", "bodywear"),
+            ("witch", "headwear2"),
+            ("witch", "bodywear"),
+            ("chicken", "bill"),
+            ("chicken", "chin"),
+            ("llama", "chest_right"),
+            ("llama", "chest_left"),
+            ("turtle", "body2"),
+            ("ravager", "jaw"),
+            ("bee", "body"),
+            ("bee", "torso"),
+            ("warden", "body"),
+            ("warden", "torso"),
+            ("snow_golem", "body"),
+            ("snow_golem", "body_bottom"),
+            ("snow_golem", "right_hand"),
+            ("snow_golem", "left_hand"),
+            ("slime", "body"),
+            ("magma_cube", "core"),
+            ("magma_cube", "segment1"),
+            ("blaze", "stick1"),
+            ("ghast", "tentacle1"),
+            ("squid", "tentacle1"),
+            ("silverfish", "body1"),
+            ("silverfish", "wing1"),
+            ("endermite", "body1"),
+            ("guardian", "spine1"),
+            ("guardian", "tail1"),
+            ("wither", "body1"),
+            ("wither", "head1"),
+            ("phantom", "left_wing"),
+            ("phantom", "tail2"),
+            ("cat", "tail"),
+            ("ocelot", "tail"),
+            ("bat", "outer_right_wing"),
+            ("cod", "fin_back"),
+            ("cod", "fin_right"),
+            ("cod", "tail"),
+            ("tropical_fish_b", "fin_top"),
+            ("tropical_fish_b", "fin_bottom"),
+            ("puffer_fish_big", "fin_right"),
+            ("puffer_fish_medium", "fin_left"),
+            ("puffer_fish_small", "fin_right"),
+            ("puffer_fish_big", "spikes_front_top"),
+            ("rabbit", "left_foot"),
+            ("rabbit", "right_foot"),
+            ("sniffer", "middle_left_leg"),
+            ("strider", "hair_left_top"),
+            ("horse", "neck"),
+            ("horse", "mouth"),
+            ("wolf", "mane"),
+            ("wolf_armor", "mane"),
+            ("guardian", "body"),
+            ("elder_guardian", "body"),
+            ("salmon", "fin_back_1"),
+            ("salmon_large", "fin_back_2"),
+            ("salmon_small", "tail"),
+            ("puffer_fish_small", "eye_left"),
+            ("puffer_fish_small", "tail"),
+            ("tropical_fish_pattern_a", "fin_top"),
+            ("tropical_fish_pattern_b", "fin_top"),
+            ("breeze", "wind_middle"),
+            ("breeze_wind", "wind_middle"),
+            ("rabbit", "left_arm"),
+            ("happy_ghast_harness", "body"),
+        ] {
+            let key = layer_key(model);
+            let target = vanilla_part(model, part);
+            let found = vanilla
+                .get(key.as_str())
+                .is_some_and(|(tree, _)| super::super::render::find_part(tree, &target).is_some());
+            if !found {
+                missing.push(format!("{model} {part}: no part {target} in {key}"));
             }
         }
-        for c in &p.children {
-            let (l, h) = extent(c, at);
-            lo = lo.min(l);
-            hi = hi.max(h);
-        }
-        (lo, hi)
-    }
-
-    /// A Blockbench creeper head (translate -18, box at 18 in inverted y) lands where vanilla's is.
-    #[test]
-    fn replaced_head_keeps_vanilla_place() {
-        let jem: Value = serde_json::from_str(
-            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head","invertAxis":"xy","translate":[0,-18,0],
-               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
-               "animations":[{"this.rx":"torad(head_pitch) * 2","var.t":"var.t + 1","head.ry":"if(is_on_ground, 1, 2)"}]}]}"#,
-        )
-        .unwrap();
-        let mut model = head();
-        let vanilla = extent(&model, [0.0; 3]);
-        let (cem, ok) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
-        assert!(ok);
-        assert_eq!(extent(&model, [0.0; 3]), vanilla);
-        assert_eq!(cem.animations.len(), 3);
-        let mut poses = Poses::new(&model);
-        let mut inputs = Inputs::new(7);
-        inputs.set(Param::HeadPitch, 45.0);
-        inputs.flag(Param::IsOnGround, true);
-        cem.animate(&inputs, &mut poses);
-        let this = &model.children[0].children[0].name;
-        assert!((poses.get(this)[3] - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
-        assert_eq!(poses.get("head")[4], 1.0);
-    }
-
-    #[test]
-    fn expressions_follow_optifine_precedence() {
-        let model = head();
-        let mut vars = Vec::new();
-        let mut scope = Scope { this: "head", part: "head", model: &model, ids: &[], vars: &mut vars, entity: "", jem_parts: &[] };
-        let e = parse("1 + 2 * 3 - -1 > 7 && !false || clamp(5, 0, 2) == 9", &mut scope).unwrap();
-        let mut poses = Poses::new(&model);
-        let inp = Inputs::new(0);
-        assert_eq!(eval(&e, &inp, &mut poses, &[]), 1.0);
-        let e = parse("if(0, 1, 0, 2, 3) + min(4, 2, 8) + fmod(-1, 3)", &mut scope).unwrap();
-        assert_eq!(eval(&e, &inp, &mut poses, &[]), 3.0 + 2.0 + 2.0);
-    }
-
-    #[test]
-    fn variables_survive_another_model_loading() {
-        let jem: Value = serde_json::from_str(
-            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
-               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
-               "animations":[{"var.reload_probe":"var.reload_probe + 1","global_var.reload_probe":"1","head.ry":"var.reload_probe"}]}]}"#,
-        )
-        .unwrap();
-        let mut model = head();
-        let (cem, ok) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
-        assert!(ok);
-        forget_variables();
-        *VARS.lock().unwrap() = None;
-        let mut poses = Poses::new(&model);
-        let inputs = Inputs::new(91);
-        cem.animate(&inputs, &mut poses);
-        forget_variables();
-        cem.animate(&inputs, &mut poses);
-    }
-
-    #[test]
-    fn random_model_rules_number_rule_index() {
-        let rules = model_rules("models.2=1\nblocks.2=grass_block wheat\nmodels.1=1\nnbt.1.Pumpkin=raw:1b\n");
-        assert_eq!(rules.len(), 1);
-        assert_eq!(rules[0].index, 2);
-        if let Ok(mut r) = MODEL_RULES.write() {
-            r.get_or_insert_with(HashMap::new).insert("test:cow".into(), rules);
-        }
-        set_ground(7, Some("minecraft:grass_block".into()));
-        assert_eq!(rule_index("test:cow", 7, 64, false, None), 2);
-        set_ground(7, Some("minecraft:stone".into()));
-        assert_eq!(rule_index("test:cow", 7, 64, false, None), 0);
-    }
-
-    #[test]
-    fn optifine_names_per_mob() {
-        assert_eq!(entity_part("snow_golem", "body").as_deref(), Some("upper_body"));
-        assert_eq!(entity_part("snow_golem", "left_hand").as_deref(), Some("left_arm"));
-        assert_eq!(entity_part("ghast", "tentacle1").as_deref(), Some("tentacle0"));
-        assert_eq!(entity_part("spider", "leg3").as_deref(), Some("right_middle_hind_leg"));
-        assert_eq!(entity_part("horse", "back_left_leg").as_deref(), Some("left_hind_leg"));
-        assert_eq!(entity_part("horse", "neck").as_deref(), Some("head_parts"));
-        assert_eq!(entity_part("sniffer", "middle_left_leg").as_deref(), Some("left_mid_leg"));
-        assert_eq!(entity_part("strider", "hair_left_top").as_deref(), Some("left_top_bristle"));
-        assert_eq!(entity_part("cat_baby", "tail").as_deref(), Some("tail1"));
-        assert_eq!(entity_part("sheep", "head"), None);
-    }
-
-    #[test]
-    fn ids_win_over_vanilla_names_the_jem_does_not_replace() {
-        let jem: Value = serde_json::from_str(
-            r#"{"textureSize":[64,32],"models":[
-               {"part":"body","id":"body","submodels":[{"id":"left_arm","boxes":[{"coordinates":[0,0,0,1,1,1],"textureOffset":[0,0]}]}],
-                "boxes":[{"coordinates":[-4,0,-4,8,8,8],"textureOffset":[0,0]}],
-                "animations":[{"left_arm.rx":"1"}]},
-               {"part":"left_hand","id":"left_hand"}]}"#,
-        )
-        .unwrap();
-        let leaf = |n: &str| Part {
-            name: n.into(),
-            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-            polygons: Vec::new(),
-            children: Vec::new(),
-        };
-        let mut model = Part {
-            name: "root".into(),
-            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-            polygons: Vec::new(),
-            children: vec![leaf("upper_body"), leaf("left_arm"), leaf("head")],
-        };
-        let (cem, ok) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "snow_golem");
-        assert!(ok);
-        let Target::Part(name, _) = &cem.animations[0].0 else { panic!("a part target") };
-        assert!(name.starts_with("cem#"), "{name}");
-    }
-}
-
-#[cfg(test)]
-mod nbt_tests {
-    use super::*;
-
-    #[test]
-    fn nbt_reads_held_items_and_sleeping() {
-        let mut i = Inputs::new(1);
-        i.main_hand = item_key(Some("minecraft:shield"));
-        i.off_hand = item_key(Some("minecraft:filled_map"));
-        let t = |path: &str, test: &str, i: &Inputs| Nbt::parse(path, test).eval(i);
-        assert!(t("SelectedItem.id", "raw:iregex:.*shield.*", &i));
-        assert!(t("SelectedItem.id", "raw:minecraft:shield", &i));
-        assert!(t("SelectedItem.id", " minecraft:shield", &i));
-        assert!(!t("SelectedItem.id", "raw:iregex:.*\\_pickaxe", &i));
-        assert!(t("equipment.offhand", "raw:iregex:.*filled_map.*", &i));
-        assert!(!t("sleeping_pos", "exists:true", &i));
-        i.sleeping = true;
-        assert!(t("SleepingX", "exists:true", &i));
-        assert!(t("abilities.flying", "0", &i));
-        assert!(!t("abilities.flying", "1", &i));
-        assert!(!t("RootVehicle.Entity.id", "raw:iregex:.*boat", &i));
-    }
-}
-
-#[cfg(test)]
-mod emf_compat_tests {
-    use super::*;
-
-    fn root() -> Part {
-        Part { name: "root".into(), pose: [0.0; 9], polygons: Vec::new(), children: Vec::new() }
-    }
-
-    fn head() -> Part {
-        Part {
-            name: "root".into(),
-            pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-            polygons: Vec::new(),
-            children: vec![Part {
-                name: "head".into(),
-                pose: [0.0, 6.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-                polygons: cube_polygons([0.0, 0.0], [-4.0, -8.0, -4.0], [8.0; 3], [0.0; 3], false, [64.0, 32.0], &[None; 6]),
-                children: Vec::new(),
-            }],
-        }
-    }
-
-    fn run(text: &str, inp: &Inputs) -> f32 {
-        let model = root();
-        let mut vars = Vec::new();
-        let mut scope = Scope { this: "root", part: "root", model: &model, ids: &[], vars: &mut vars, entity: "", jem_parts: &[] };
-        let e = parse(text, &mut scope).unwrap();
-        let mut poses = Poses::new(&model);
-        eval(&e, inp, &mut poses, &[])
-    }
-
-    fn near(a: f32, b: f32) -> bool {
-        (a - b).abs() < 1e-5
-    }
-
-    #[test]
-    fn movement_is_read_against_the_look_direction() {
-        let [f, s] = movement([0.0, 0.2], 0.0);
-        assert!(near(f, 1.0) && near(s, 0.0));
-        let [f, s] = movement([0.0, -0.2], 0.0);
-        assert!(near(f, -1.0) && near(s, 0.0));
-        let [f, s] = movement([-0.2, 0.0], 0.0);
-        assert!(near(f, 0.0) && near(s, 1.0));
-        let [f, s] = movement([0.2, 0.0], 0.0);
-        assert!(near(f, 0.0) && near(s, -1.0));
-        let [f, s] = movement([-0.2, 0.0], 90.0);
-        assert!(near(f, 1.0) && near(s, 0.0));
-        let [f, s] = movement([0.1, 0.1], 0.0);
-        assert!(near(f, 0.707_106_8) && near(s, -0.707_106_8));
-        assert_eq!(movement([0.0, 0.0], 33.0), [0.0, 0.0]);
-    }
-
-    #[test]
-    fn the_swinging_arm_follows_the_hand_in_use_as_emf_does() {
-        assert_eq!(swinging_arms(false, false, true, false), (false, false));
-        assert_eq!(swinging_arms(true, false, true, false), (true, false));
-        assert_eq!(swinging_arms(true, false, false, false), (false, true));
-        assert_eq!(swinging_arms(false, true, true, false), (true, false));
-        assert_eq!(swinging_arms(false, true, true, true), (false, true));
-        assert_eq!(swinging_arms(false, true, false, false), (false, true));
-        assert_eq!(swinging_arms(false, true, false, true), (true, false));
-        assert_eq!(swinging_arms(true, false, true, true), (true, false));
-    }
-
-    #[test]
-    fn fluid_depths_count_the_blocks_of_the_column() {
-        let water = |y: i32| (60..=63).contains(&y);
-        assert_eq!(fluid_depths(water, 61, -64, 320), [4.0, 2.0, 3.0]);
-        assert_eq!(fluid_depths(water, 63, -64, 320), [4.0, 4.0, 1.0]);
-        assert_eq!(fluid_depths(water, 70, -64, 320), [0.0, 0.0, 0.0]);
-        assert_eq!(fluid_depths(|_| true, 0, -3, 5), [7.0, 3.0, 5.0]);
-    }
-
-    #[test]
-    fn height_above_ground_counts_from_the_feet_block() {
-        let floor = |y: i32| y <= 63;
-        assert!(near(height_above_ground(64.0, 64, -64, floor), 1.0));
-        assert!(near(height_above_ground(65.3, 65, -64, floor), 2.3));
-        assert!(near(height_above_ground(10.0, 10, 0, |_| false), 10.0));
-    }
-
-    #[test]
-    fn the_new_parameters_are_known_and_readable() {
-        assert_eq!(param("is_paused"), Some(Param::IsPaused));
-        assert_eq!(param("is_hovered"), Some(Param::IsHovered));
-        assert_eq!(param("height_above_ground"), Some(Param::HeightAboveGround));
-        assert_eq!(param("fluid_depth_up"), Some(Param::FluidDepthUp));
-        assert_eq!(param("fluid_depth_down"), Some(Param::FluidDepthDown));
-        let mut i = Inputs::new(1);
-        i.set(Param::FluidDepthUp, 3.0);
-        i.set(Param::MoveForward, -1.0);
-        i.flag(Param::IsPaused, true);
-        assert_eq!(run("fluid_depth_up * 2 + move_forward + is_paused", &i), 6.0);
-    }
-
-    #[test]
-    fn emf_math_rounds_half_up_keeps_frac_positive_and_clamps_as_emf_does() {
-        let i = Inputs::new(1);
-        assert_eq!(run("round(2.5)", &i), 3.0);
-        assert_eq!(run("round(-2.5)", &i), -2.0);
-        assert_eq!(run("round(-2.6)", &i), -3.0);
-        assert!(near(run("frac(-0.25)", &i), 0.75));
-        assert!(near(run("frac(1.25)", &i), 0.25));
-        assert_eq!(run("clamp(0.5, 1, 0)", &i), 1.0);
-        assert_eq!(run("clamp(5, 0, 2)", &i), 2.0);
-        assert_eq!(run("clamp(-1, 0, 2)", &i), 0.0);
-    }
-
-    #[test]
-    fn the_frame_time_of_a_paused_game_is_nearly_zero() {
-        assert_eq!(frame_seconds(true, 0.016), 1.0e-9);
-        assert_eq!(frame_seconds(false, 0.016), 0.016);
-        assert_eq!(frame_seconds(false, 3.0), 1.0);
-    }
-
-    #[test]
-    fn nbt_reads_the_off_hand_through_the_inventory_and_the_vehicle() {
-        let t = |path: &str, test: &str, i: &Inputs| Nbt::parse(path, test).eval(i);
-        let shield = "raw:iregex:.*Slot:-106b.*shield.*";
-        let map = "raw:iregex:.*Slot:-106b.*filled_map.*";
-        let mut i = Inputs::new(1);
-        i.main_hand = item_key(Some("minecraft:diamond_sword"));
-        i.off_hand = item_key(Some("minecraft:shield"));
-        assert!(t("Inventory", shield, &i));
-        assert!(!t("Inventory", map, &i));
-        i.off_hand = item_key(Some("minecraft:filled_map"));
-        assert!(!t("Inventory", shield, &i));
-        assert!(t("Inventory", map, &i));
-        i.main_hand = item_key(Some("minecraft:shield"));
-        i.off_hand = 0;
-        assert!(!t("Inventory", shield, &i));
-        i.vehicle = item_key(Some("minecraft:oak_boat"));
-        assert!(t("RootVehicle.Entity.id", "raw:iregex:.*\\_boat", &i));
-        assert!(t("RootVehicle.Entity.id", "raw:minecraft:oak_boat", &i));
-        i.vehicle = item_key(Some("minecraft:minecart"));
-        assert!(!t("RootVehicle.Entity.id", "raw:iregex:.*\\_boat", &i));
-        i.vehicle = 0;
-        assert!(!t("RootVehicle.Entity.id", "raw:iregex:.*\\_boat", &i));
-    }
-
-    #[test]
-    fn a_mob_riding_a_boat_is_seen_by_the_vehicle_nbt() {
-        let jem = parse_jem(
-            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
-               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
-               "animations":[{"head.ry":"if(nbt(RootVehicle.Entity.id,raw:iregex:.*\\_boat), 1, 0)"}]}]}"#
-                .as_bytes(),
-        )
-        .unwrap();
-        let mut model = head();
-        let (cem, _) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
-        let ry = |id: u32| {
-            let mut poses = Poses::new(&model);
-            cem.animate(&Inputs::new(id), &mut poses);
-            poses.get("head")[4]
-        };
-        assert_eq!(ry(515_151), 0.0);
-        set_vehicle(515_151, Some("minecraft:oak_boat"));
-        assert_eq!(ry(515_151), 1.0);
-        assert_eq!(ry(515_152), 0.0);
-        set_vehicle(515_151, Some("minecraft:minecart"));
-        assert_eq!(ry(515_151), 0.0);
-        set_vehicle(515_151, None);
-        assert_eq!(ry(515_151), 0.0);
-    }
-
-    #[test]
-    fn the_inventory_and_the_first_person_hand_keep_variables_of_their_own() {
-        let jem = parse_jem(
-            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
-               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
-               "animations":[{"var.n":"var.n + 1","head.rx":"var.n","head.ry":"if(is_in_gui, 1, 0) + if(is_first_person_hand, 2, 0) + if(is_in_hand, 4, 0)"}]}]}"#
-                .as_bytes(),
-        )
-        .unwrap();
-        let mut model = head();
-        let (cem, ok) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
-        assert!(ok);
-        let inputs = Inputs::new(424_242);
-        let read = |context: Option<Context>| {
-            let mut poses = Poses::new(&model);
-            let _scope = context.map(enter);
-            cem.animate(&inputs, &mut poses);
-            (poses.get("head")[3], poses.get("head")[4])
-        };
-        assert_eq!(read(None), (1.0, 0.0));
-        assert_eq!(read(None), (2.0, 0.0));
-        assert_eq!(read(None), (3.0, 0.0));
-        assert_eq!(read(Some(Context::Gui)), (4.0, 1.0));
-        assert_eq!(read(Some(Context::Gui)), (5.0, 1.0));
-        assert_eq!(read(None), (4.0, 0.0));
-        assert_eq!(read(Some(Context::FirstPersonHand)), (5.0, 6.0));
-        assert_eq!(read(Some(Context::FirstPersonHand)), (6.0, 6.0));
-        assert_eq!(read(None), (5.0, 0.0));
-    }
-
-    #[test]
-    fn the_gui_shows_no_swing_and_no_movement() {
-        let jem: Value = serde_json::from_str(
-            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
-               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
-               "animations":[{"head.rx":"swing_progress","head.ry":"move_forward + move_strafing"}]}]}"#,
-        )
-        .unwrap();
-        let mut model = head();
-        let (cem, _) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
-        let mut inputs = Inputs::new(424_243);
-        inputs.set(Param::SwingProgress, 0.5);
-        inputs.set(Param::MoveForward, 1.0);
-        inputs.set(Param::MoveStrafing, 1.0);
-        let mut poses = Poses::new(&model);
-        cem.animate(&inputs, &mut poses);
-        assert_eq!((poses.get("head")[3], poses.get("head")[4]), (0.5, 2.0));
-        let mut poses = Poses::new(&model);
-        let _gui = enter(Context::Gui);
-        cem.animate(&inputs, &mut poses);
-        assert_eq!((poses.get("head")[3], poses.get("head")[4]), (0.0, 0.0));
-    }
-
-    #[test]
-    fn the_surroundings_are_kept_per_mob_and_wanted_only_when_read() {
-        set_surroundings(31_337, Surroundings { fluid_depth: 4.0, fluid_down: 2.0, fluid_up: 3.0, ground: 1.5 });
-        assert_eq!(surroundings(31_337).fluid_up, 3.0);
-        assert_eq!(surroundings(31_338).fluid_up, 0.0);
-        let jem: Value = serde_json::from_str(
-            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
-               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
-               "animations":[{"head.rx":"fluid_depth_up + height_above_ground"}]}]}"#,
-        )
-        .unwrap();
-        let mut model = head();
-        let (cem, _) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &jem, &mut model, "");
-        assert!(cem.reads_surroundings);
-        let plain: Value = serde_json::from_str(
-            r#"{"textureSize":[64,32],"models":[{"part":"head","id":"head",
-               "boxes":[{"coordinates":[-4,18,-4,8,8,8],"textureOffset":[0,0]}],
-               "animations":[{"head.rx":"limb_speed"}]}]}"#,
-        )
-        .unwrap();
-        let mut model = head();
-        let (cem, _) = build(Path::new("/nonexistent"), Path::new("/nonexistent"), &plain, &mut model, "");
-        assert!(!cem.reads_surroundings);
+        assert!(missing.is_empty(), "{missing:#?}");
     }
 }

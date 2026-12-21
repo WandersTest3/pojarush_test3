@@ -5,8 +5,8 @@
 //! or the mob AI probe) loads and adds the bees through [`HiveHost`].
 pub use crate::chunk::block_entity::{Beehive, Occupant};
 use crate::mobs::{Mob, Species, bee};
+use horizon_core::nbt::{Compound, Tag};
 use horizon_core::random::{LegacyRandom, RandomSource};
-use horizon_world::nbt::{Compound, Tag};
 
 pub const MAX_OCCUPANTS: usize = 3;
 /// `BeehiveBlockEntity.IGNORED_BEE_TAGS`: dropped from a bee going in, and
@@ -60,9 +60,11 @@ pub trait HiveHost {
     /// `EntityType.loadEntityRecursive` (the tag has its `id` and a `Pos`):
     /// a new entity, or `None` for anything but a `#beehive_inhabitors`.
     fn load(&mut self, tag: &Tag) -> Option<Mob>;
-    /// `Level.addFreshEntity`.
+    /// `LevelWriter.addFreshEntity`.
     fn add(&mut self, m: Mob) -> bool;
     fn sound(&mut self, name: &'static str, at: [f64; 3]);
+    /// `BlockEntity.setChanged`: the hive's saved bees changed.
+    fn set_changed(&mut self, at: [i32; 3]);
 }
 
 fn strip_ignored(c: &mut Compound) {
@@ -99,7 +101,7 @@ impl OccupantExt for Occupant {
         if let Tag::Compound(c) = &mut tag {
             strip_ignored(c);
         }
-        let nectar = matches!(tag.get("HasNectar"), Some(Tag::Byte(v)) if *v != 0);
+        let nectar = crate::entity_nbt::flag(&tag, "HasNectar");
         Self {
             entity_data: tag,
             ticks_in_hive: 0,
@@ -114,7 +116,7 @@ impl OccupantExt for Occupant {
         }
     }
     fn has_nectar(&self) -> bool {
-        matches!(self.entity_data.get("HasNectar"), Some(Tag::Byte(v)) if *v != 0)
+        crate::entity_nbt::flag(&self.entity_data, "HasNectar")
     }
     fn from_nbt(tag: &Tag) -> Option<Self> {
         let data = tag.get("entity_data")?;
@@ -221,6 +223,7 @@ impl BeehiveExt for Beehive {
         }
         let corner = at.map(f64::from);
         host.sound("block.beehive.enter", corner);
+        host.set_changed(at);
         true
     }
     fn server_tick(
@@ -231,6 +234,7 @@ impl BeehiveExt for Beehive {
         host: &mut impl HiveHost,
     ) {
         let flower = self.flower;
+        let mut released = false;
         let mut i = 0;
         while i < self.bees.len() {
             // BeeData.tick: ticksInHive++ > minTicksInHive.
@@ -243,13 +247,19 @@ impl BeehiveExt for Beehive {
                 } else {
                     Release::BeeReleased
                 };
-                let occupant = b.clone();
-                if release(host, at, facing, honey, &occupant, status, flower).is_some() {
+                // By reference: at night or in rain `release` returns at once,
+                // and a copy of the bee's saved data would be wasted each tick.
+                if release(host, at, facing, honey, &self.bees[i], status, flower).is_some() {
                     self.bees.remove(i);
+                    released = true;
                     continue;
                 }
             }
             i += 1;
+        }
+        // `tickOccupants`: a bee let out is a change to save.
+        if released {
+            host.set_changed(at);
         }
         if !self.bees.is_empty() && host.random().next_double() < 0.005 {
             let hum = [
@@ -279,6 +289,10 @@ impl BeehiveExt for Beehive {
                 None => true,
             },
         );
+        // `releaseAllOccupants`: a bee let out is a change to save.
+        if !out.is_empty() {
+            host.set_changed(at);
+        }
         out
     }
 }
@@ -376,9 +390,29 @@ fn release(
 /// unless a block whose collision crosses the smoke's centre post comes
 /// first (a lit campfire right under that block still counts).
 pub fn smokey(w: &crate::mobs::MobWorld, at: [i32; 3]) -> bool {
+    smokey_with(
+        at,
+        |x, y, z| w.block_name(x, y, z),
+        |x, y, z, key| w.prop(x, y, z, key),
+        |tag, block| w.has_tag(tag, block),
+        |x, y, z| w.block_collision_boxes(x, y, z),
+    )
+}
+
+/// [`smokey`] over bare readers, for a caller that has no `MobWorld` to
+/// build (a loot roll's place capture must not pay for a mob and team view
+/// per roll): the block name and state property at a position, campfire-tag
+/// membership, and the collision boxes at a position.
+pub fn smokey_with<'s>(
+    at: [i32; 3],
+    block_name: impl Fn(i32, i32, i32) -> &'s str,
+    prop: impl Fn(i32, i32, i32, &str) -> Option<&'s str>,
+    has_tag: impl Fn(&str, &str) -> bool,
+    boxes: impl Fn(i32, i32, i32) -> Vec<horizon_core::geometry::Aabb>,
+) -> bool {
     let lit = |y: i32| {
-        w.has_tag("minecraft:campfires", w.block_name(at[0], y, at[2]))
-            && w.prop(at[0], y, at[2], "lit") == Some("true")
+        has_tag("minecraft:campfires", block_name(at[0], y, at[2]))
+            && prop(at[0], y, at[2], "lit") == Some("true")
     };
     for i in 1..=5 {
         let y = at[1] - i;
@@ -387,7 +421,7 @@ pub fn smokey(w: &crate::mobs::MobWorld, at: [i32; 3]) -> bool {
         }
         // SHAPE_VIRTUAL_POST: Block.column(4, 0, 16), the middle quarter.
         let (x0, z0) = (f64::from(at[0]), f64::from(at[2]));
-        let blocked = w.block_collision_boxes(at[0], y, at[2]).iter().any(|b| {
+        let blocked = boxes(at[0], y, at[2]).iter().any(|b| {
             let (min, max) = (b.min_position(), b.max_position());
             min.x < x0 + 0.625 && max.x > x0 + 0.375 && min.z < z0 + 0.625 && max.z > z0 + 0.375
         });
@@ -411,6 +445,13 @@ pub fn facing_step(facing: Option<&str>) -> [i32; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bee_with_nectar_as_any_number_stays_longer() {
+        let bee = Occupant::of(Tag::compound([("HasNectar", Tag::Int(1))]));
+        assert!(bee.has_nectar());
+        assert_eq!(bee.min_ticks_in_hive, 2400);
+    }
 
     #[test]
     fn nbt_round_trips_in_vanilla_order() {

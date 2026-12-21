@@ -29,7 +29,7 @@ import com.wanderstest3.pojarush.controls.ControlSettings
 import java.io.File
 
 @Composable
-fun MusicPage() {
+fun MusicPage(onChange: () -> Unit = {}) {
     val context = LocalContext.current
     val settings = remember { ControlSettings(context) }
     var tracks by remember { mutableStateOf(MusicLibrary.tracks(context)) }
@@ -45,9 +45,10 @@ fun MusicPage() {
         }
         tracks = MusicLibrary.tracks(context)
         WallpaperState.version++
+        onChange()
     }
     PojarushCard {
-        Text(stringResource(R.string.music_title), style = MaterialTheme.typography.titleMedium)
+        CardTitle(stringResource(R.string.music_title))
         Text(stringResource(R.string.music_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = { picker.launch(arrayOf("audio/*")) }) { Text(stringResource(R.string.music_add)) }
         if (tracks.isEmpty()) {
@@ -56,25 +57,29 @@ fun MusicPage() {
         tracks.forEach { file: File ->
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(MusicLibrary.title(file), modifier = Modifier.weight(1f).padding(end = 4.dp), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = {
+                IconAction(R.drawable.ic_px_trash, stringResource(R.string.wallpaper_remove)) {
                     file.delete()
                     tracks = MusicLibrary.tracks(context)
                     WallpaperState.version++
-                }) { Text(stringResource(R.string.wallpaper_remove)) }
+                    onChange()
+                }
             }
         }
         MusicSwitch(stringResource(R.string.music_in_menu), inMenu) {
             inMenu = it
             settings.musicInMenu = it
             WallpaperState.version++
+            onChange()
         }
         MusicSwitch(stringResource(R.string.game_music_enable), inGame) {
             inGame = it
             settings.gameMusic = it
+            onChange()
         }
         MusicSwitch(stringResource(R.string.music_shuffle), shuffle) {
             shuffle = it
             settings.musicShuffle = it
+            onChange()
         }
         SettingSlider(stringResource(R.string.menu_music_volume), settings.menuMusicVolume, 0f..1f, 0.05f, { "${Math.round(it * 100)}%" }, default = 0.6f) {
             settings.menuMusicVolume = it
@@ -82,6 +87,7 @@ fun MusicPage() {
         }
         SettingSlider(stringResource(R.string.game_music_volume), settings.gameMusicVolume, 0f..1f, 0.05f, { "${Math.round(it * 100)}%" }, default = 0.4f) {
             settings.gameMusicVolume = it
+            onChange()
         }
     }
 }

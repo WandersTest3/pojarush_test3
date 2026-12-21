@@ -14,11 +14,11 @@ use super::{
     copper_golem as cg,
 };
 use crate::{containers::BlockEntity, items::ItemStack};
+use horizon_core::java_hash_map::{JavaHashMap, JavaKey};
 use horizon_core::{
     geometry::{Aabb, Vec3},
     random::RandomSource,
 };
-use horizon_world::java_hash_map::{JavaHashMap, JavaKey};
 
 /// `TransportItemState`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,8 +89,26 @@ fn name_at(w: &MobWorld, p: [i32; 3]) -> String {
         .name
         .to_string()
 }
+/// `ChestBlock.getOpenChestSound` / `getCloseChestSound` of a chest block:
+/// a copper chest's comes from `CopperChestBlock.getHingeSound`, by its
+/// weather state (a waxed chest's is its state's).
+pub fn chest_hinge_sound(block: &str, open: bool) -> &'static str {
+    let base = block
+        .trim_start_matches("minecraft:")
+        .trim_start_matches("waxed_");
+    match (base.ends_with("copper_chest"), base.split('_').next(), open) {
+        (false, _, true) => "minecraft:block.chest.open",
+        (false, _, false) => "minecraft:block.chest.close",
+        (true, Some("weathered"), true) => "minecraft:block.copper_chest_weathered.open",
+        (true, Some("weathered"), false) => "minecraft:block.copper_chest_weathered.close",
+        (true, Some("oxidized"), true) => "minecraft:block.copper_chest_oxidized.open",
+        (true, Some("oxidized"), false) => "minecraft:block.copper_chest_oxidized.close",
+        (true, _, true) => "minecraft:block.copper_chest.open",
+        (true, _, false) => "minecraft:block.copper_chest.close",
+    }
+}
 fn is_chest_block(name: &str) -> bool {
-    matches!(name, "minecraft:chest" | "minecraft:trapped_chest") || name.ends_with("copper_chest")
+    crate::containers::is_chest_block(name)
 }
 /// `CopperGolemAi.TRANSPORT_ITEM_SOURCE_BLOCK` / `_DESTINATION_BLOCK`.
 fn wanted(w: &MobWorld, m: &Mob, name: &str) -> bool {
@@ -123,11 +141,25 @@ fn connected(w: &MobWorld, p: [i32; 3]) -> Option<[i32; 3]> {
     };
     Some([p[0] + dx, p[1], p[2] + dz])
 }
-/// `ChestBlock.isChestBlockedAt` (a cat sitting on it aside): a redstone
-/// conductor above.
+/// `ChestBlock.isChestBlockedAt`: a redstone conductor above, or a cat in
+/// the sitting pose whose box meets the block above it
+/// (`ChestBlock.isCatSittingOnChest`).
 fn blocked(w: &MobWorld, p: [i32; 3]) -> bool {
     let above = w.world.block(p[0], p[1] + 1, p[2]);
-    w.data.state(above).flags & super::data::REDSTONE_CONDUCTOR != 0
+    if w.data.state(above).flags & super::data::REDSTONE_CONDUCTOR != 0 {
+        return true;
+    }
+    let area = Aabb::new(
+        Vec3::new(f64::from(p[0]), f64::from(p[1] + 1), f64::from(p[2])),
+        Vec3::new(
+            f64::from(p[0] + 1),
+            f64::from(p[1] + 2),
+            f64::from(p[2] + 1),
+        ),
+    );
+    w.others_near(area).any(|o| {
+        o.species == super::Species::Cat && o.alive && o.sitting_pose && o.bounds.intersects(area)
+    })
 }
 /// `ChestBlock.getContainer(.., false)`: the chest's halves in slot order,
 /// none when either half is blocked.
@@ -307,7 +339,7 @@ fn opener_area(w: &MobWorld, p: [i32; 3]) -> Aabb {
 /// 3): the opener count changes and the first opener or the last closer
 /// plays the chest's sound (`ChestBlockEntity.playSound`, at the middle of
 /// a double chest from its right half, none from its left).
-fn open_or_close(cx: &mut Bx, p: [i32; 3], open: bool) {
+fn open_or_close(cx: &mut Bx, p: [i32; 3], open: bool, mob: u32) {
     let w = cx.w;
     let count = w
         .world
@@ -330,24 +362,15 @@ fn open_or_close(cx: &mut Bx, p: [i32; 3], open: bool) {
             at[0] += f64::from(o[0] - p[0]) * 0.5;
             at[2] += f64::from(o[2] - p[2]) * 0.5;
         }
-        let name = name_at(w, p);
-        let base = name
-            .trim_start_matches("minecraft:")
-            .trim_start_matches("waxed_");
-        let sound = match (base.ends_with("copper_chest"), base.split('_').next(), open) {
-            (false, _, true) => "block.chest.open",
-            (false, _, false) => "block.chest.close",
-            (true, Some("weathered"), true) => "block.copper_chest_weathered.open",
-            (true, Some("weathered"), false) => "block.copper_chest_weathered.close",
-            (true, Some("oxidized"), true) => "block.copper_chest_oxidized.open",
-            (true, Some("oxidized"), false) => "block.copper_chest_oxidized.close",
-            (true, _, true) => "block.copper_chest.open",
-            (true, _, false) => "block.copper_chest.close",
-        };
-        let pitch = cx.lr.next_float() * 0.1 + 0.9;
+        let sound = chest_hinge_sound(&name_at(w, p), open).trim_start_matches("minecraft:");
+        let pitch = cx.level.random().next_float() * 0.1 + 0.9;
         cx.events.push(MobEvent::Sound(sound, at, 0.5, pitch));
     }
-    cx.events.push(MobEvent::ChestOpen { chest: p, open });
+    cx.events.push(MobEvent::ChestOpen {
+        chest: p,
+        open,
+        mob,
+    });
 }
 
 impl Transport {
@@ -362,7 +385,7 @@ impl Transport {
             return false;
         }
         self.running = true;
-        self.end = cx.now + i64::from(cx.lr.next_int_bound(1).unwrap_or(0)) + 60;
+        self.end = cx.now + i64::from(cx.level.random().next_int_bound(1).unwrap_or(0)) + 60;
         m.ai.nav.below_surface = true;
         true
     }
@@ -582,7 +605,7 @@ impl Transport {
             if self.ticks == 1 {
                 // container.startOpen, before setOpenedChestPos.
                 for h in &t.halves {
-                    open_or_close(cx, *h, true);
+                    open_or_close(cx, *h, true, m.id);
                 }
                 m.extra.opened_chest = Some(t.pos);
                 m.extra.variant3 = state;
@@ -597,7 +620,7 @@ impl Transport {
                 // keeps Container's empty list, so a double chest is left
                 // to the openers recheck).
                 if t.halves.len() == 1 && has_open(cx.w, m, t.pos) {
-                    open_or_close(cx, t.pos, false);
+                    open_or_close(cx, t.pos, false, m.id);
                 }
                 m.extra.opened_chest = None;
             }
@@ -824,4 +847,64 @@ fn sees_a_side(w: &MobWorld, p: [i32; 3], eye: [f64; 3]) -> bool {
         );
         w.clip_block_at(from, to) == Some(p)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mobs::world::with_built_test_world;
+    use std::sync::Arc;
+
+    /// A cat at `(0.5, 65, 0.5)` -- on the chest at `(0, 64, 0)` -- in (or
+    /// out of) the sitting pose, as other mobs see it this tick.
+    fn cat(sitting_pose: bool) -> crate::mobs::Seen {
+        let mut kind = crate::mobs::sensor_scan_tests::kind();
+        let k = Arc::make_mut(&mut kind);
+        k.id = "minecraft:cat".into();
+        k.species = crate::mobs::Species::Cat;
+        let mut m = Mob::new(9, kind, Vec3::new(0.5, 65.0, 0.5), 0.0);
+        m.extra.sitting_pose = sitting_pose;
+        let mut seen = m.seen(None, &crate::items::Items::empty());
+        seen.bounds = Aabb::new(Vec3::new(0.2, 65.0, 0.2), Vec3::new(0.8, 65.6, 0.8));
+        seen
+    }
+
+    /// `ChestBlock.isChestBlockedAt`: a cat in the sitting pose on the chest
+    /// leaves no container for the golem to target; a standing cat does not.
+    #[test]
+    #[ignore = "daily"]
+    fn a_sitting_cat_leaves_no_container_for_the_golem() {
+        fn chest_at(
+            world: &mut crate::world::World,
+            registry: &horizon_world::registry::BlockRegistry,
+        ) {
+            let chest = registry.default_state("minecraft:chest").unwrap();
+            world.set(0, 64, 0, chest).unwrap();
+        }
+        let mut sitting = None;
+        if !with_built_test_world(&[cat(true)], chest_at, |w, _| {
+            sitting = Some((blocked(w, [0, 64, 0]), container(w, [0, 64, 0])));
+        }) {
+            eprintln!("skipped: no extracted vanilla data");
+            return;
+        }
+        assert_eq!(
+            sitting,
+            Some((true, None)),
+            "the sitting cat blocks the chest"
+        );
+
+        let mut standing = None;
+        if !with_built_test_world(&[cat(false)], chest_at, |w, _| {
+            standing = Some((blocked(w, [0, 64, 0]), container(w, [0, 64, 0])));
+        }) {
+            eprintln!("skipped: no extracted vanilla data");
+            return;
+        }
+        assert_eq!(
+            standing,
+            Some((false, Some(vec![[0, 64, 0]]))),
+            "a standing cat blocks nothing"
+        );
+    }
 }

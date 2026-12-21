@@ -29,13 +29,13 @@ const SLIDERS: [Slider; 11] = [
     Slider { key: "bob", label: ["Walk bob", "Balanço ao andar", "Balanço ao andar"], default: 0.60, min: 0.0, max: 1.0 },
     Slider { key: "breathe", label: ["Breathing", "Respiração", "Respiração"], default: 1.25, min: 0.0, max: 2.0 },
     Slider { key: "swing", label: ["Swings", "Golpes", "Golpes"], default: 1.20, min: 0.0, max: 2.0 },
-    Slider { key: "size", label: ["Arm size", "Tamanho dos braços", "Tamanho dos braços"], default: 0.52, min: 0.10, max: 1.5 },
-    Slider { key: "x", label: ["Arms sideways", "Braços para os lados", "Braços para os lados"], default: -0.10, min: -0.5, max: 0.5 },
-    Slider { key: "y", label: ["Arms height", "Altura dos braços", "Altura dos braços"], default: 0.10, min: -0.5, max: 0.5 },
-    Slider { key: "z", label: ["Arms depth", "Profundidade dos braços", "Profundidade dos braços"], default: -0.30, min: -0.5, max: 0.5 },
-    Slider { key: "open", label: ["Arms opening", "Abertura dos braços", "Abertura dos braços"], default: 72.0, min: -90.0, max: 90.0 },
-    Slider { key: "tilt", label: ["Arms tilt", "Inclinação dos braços", "Inclinação dos braços"], default: -12.0, min: -90.0, max: 90.0 },
-    Slider { key: "twist", label: ["Arms twist", "Giro dos braços", "Rotação dos braços"], default: -4.5, min: -90.0, max: 90.0 },
+    Slider { key: "size", label: ["Arm size", "Tamanho dos braços", "Tamanho dos braços"], default: 0.62, min: 0.10, max: 1.5 },
+    Slider { key: "x", label: ["Arms sideways", "Braços para os lados", "Braços para os lados"], default: -0.32, min: -0.5, max: 0.5 },
+    Slider { key: "y", label: ["Arms height", "Altura dos braços", "Altura dos braços"], default: 0.00, min: -0.5, max: 0.5 },
+    Slider { key: "z", label: ["Arms depth", "Profundidade dos braços", "Profundidade dos braços"], default: -0.25, min: -0.5, max: 0.5 },
+    Slider { key: "open", label: ["Arms opening", "Abertura dos braços", "Abertura dos braços"], default: 51.0, min: -90.0, max: 90.0 },
+    Slider { key: "tilt", label: ["Arms tilt", "Inclinação dos braços", "Inclinação dos braços"], default: 6.0, min: -90.0, max: 90.0 },
+    Slider { key: "twist", label: ["Arms twist", "Giro dos braços", "Rotação dos braços"], default: 25.5, min: -90.0, max: 90.0 },
 ];
 const OFFSETS: usize = 5;
 const ANGLES: usize = 8;

@@ -1044,7 +1044,11 @@ impl Mods {
                 ),
             _ => folder.to_path_buf(),
         };
-        let data_dir = folder.join(crate::manifest::STORAGE_DIR).join(&m.id);
+        // Pojarush keeps every mod's data in its private storage, out of the game folder.
+        let data_dir = std::env::var_os("POJARUSH_MOD_DATA_DIR")
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| folder.join(crate::manifest::STORAGE_DIR), PathBuf::from)
+            .join(&m.id);
         let state = State {
             name: m.name.clone(),
             id: m.id.clone(),
@@ -2921,6 +2925,9 @@ const MINIMAP_SCALE: (f32, f32) = (0.5, 4.0);
 /// `set-upscaler`'s render scale in percent and its most pictures per frame.
 const UPSCALER_SCALE: (u32, u32) = (25, 100);
 const UPSCALER_FRAMES: u32 = 6;
+/// `set-upscaler`'s frame generation flags: entities from the drawn frame (0x100), and
+/// paused while the drawn frame rate is too low (0x200).
+const UPSCALER_FLAGS: u32 = 0x300;
 /// `set-far-terrain`'s distance in chunks, as the LOD Distance setting's.
 const FAR_TERRAIN_DISTANCE: (u32, u32) = (64, 1024);
 
@@ -3194,7 +3201,7 @@ impl render::Host for State {
             render_scale: u.render_scale.clamp(UPSCALER_SCALE.0, UPSCALER_SCALE.1),
             temporal: u.temporal,
             sharpness: if u.sharpness.is_finite() { u.sharpness.clamp(0.0, 1.0) } else { 0.0 },
-            frame_generation: u.frame_generation.min(UPSCALER_FRAMES),
+            frame_generation: (u.frame_generation & 0xFF).min(UPSCALER_FRAMES) | (u.frame_generation & UPSCALER_FLAGS),
         });
     }
     fn set_far_terrain(&mut self, far_terrain: Option<ModFarTerrain>) {

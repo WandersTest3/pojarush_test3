@@ -9,13 +9,20 @@ import kotlin.math.roundToInt
 /** A launcher whose control layout format Pojarush can write: the ones it imports. */
 enum class ExportTarget(val title: String, val icon: Int, val format: Format) {
     POJARUSH("Pojarush", R.drawable.launcher_pojarush, Format.POJARUSH),
+    CRYOGENIC("Cryogenic Launcher", R.drawable.launcher_cryogenic, Format.CRYOGENIC),
     ZALITH("Zalith Launcher 2", R.drawable.launcher_zalith, Format.ZALITH),
+    ZALITH1("Zalith Launcher", R.drawable.launcher_zalith, Format.POJAV),
     FCL("Fold Craft Launcher", R.drawable.launcher_fcl, Format.FCL),
     POJAV("PojavLauncher", R.drawable.launcher_pojav, Format.POJAV),
+    GLOW_WORM("Pojav Glow Worm", R.drawable.launcher_glowworm, Format.POJAV),
     AMETHYST("Amethyst", R.drawable.launcher_amethyst, Format.POJAV),
-    MOJO("MojoLauncher", R.drawable.launcher_mojo, Format.POJAV);
+    MOJO("MojoLauncher", R.drawable.launcher_mojo, Format.POJAV),
+    DROIDBRIDGE("DroidBridge", R.drawable.launcher_droidbridge, Format.DROIDBRIDGE);
 
-    enum class Format { POJARUSH, ZALITH, FCL, POJAV }
+    enum class Format { POJARUSH, CRYOGENIC, ZALITH, FCL, POJAV, DROIDBRIDGE }
+
+    /** Whether the launcher draws a button's own pictures, so its HUD icons can go along. */
+    val takesImages: Boolean get() = format == Format.POJARUSH || format == Format.CRYOGENIC
 }
 
 /** The screen sizes given in fractions are measured on: landscape pixels and density. */
@@ -37,6 +44,8 @@ object ControlExport {
     fun write(layout: ControlLayout, target: ExportTarget, screen: ExportScreen = ExportScreen.current()): String = when (target.format) {
         ExportTarget.Format.POJARUSH -> ControlLayout.write(layout)
         ExportTarget.Format.ZALITH -> Zalith.write(layout, screen).toString(2)
+        ExportTarget.Format.CRYOGENIC -> Zalith.write(layout, screen, cryogenic = true).toString(2)
+        ExportTarget.Format.DROIDBRIDGE -> DroidBridgeFormat.write(layout, screen.width, screen.height, screen.density).toString(2)
         ExportTarget.Format.FCL -> Fcl.write(layout, screen).toString(2)
         ExportTarget.Format.POJAV -> Pojav.write(layout, screen).toString(2)
     }
@@ -141,7 +150,7 @@ object ControlExport {
         private fun position(x: Float, y: Float) =
             JSONObject().put("x", ControlExport.position(x, 10000)).put("y", ControlExport.position(y, 10000))
 
-        fun write(l: ControlLayout, screen: ExportScreen): JSONObject {
+        fun write(l: ControlLayout, screen: ExportScreen, cryogenic: Boolean = false): JSONObject {
             val styleIds = LinkedHashMap<Style, String>()
             val styles = JSONArray()
             fun styleId(s: Style?): String {
@@ -168,6 +177,11 @@ object ControlExport {
                         .put("textItalic", false)
                         .put("textUnderline", false)
                         .put("visibilityType", visibility(b.visibility))
+                    if (cryogenic) {
+                        // Cryogenic Launcher's button pictures: file names in its HUD images folder.
+                        b.style?.image?.takeIf { it.isNotEmpty() }?.let { o.put("cryoImage", HudImages.file(it)?.name ?: "$it.png") }
+                        b.style?.imagePressed?.takeIf { it.isNotEmpty() }?.let { o.put("cryoImagePressed", HudImages.file(it)?.name ?: "$it.png") }
+                    }
                     if (b.interactive) {
                         o.put("clickEvents", JSONArray(events(b.toggle + b.press + b.tap)))
                             .put("isSwipple", b.swipe)

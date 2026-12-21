@@ -58,7 +58,7 @@
         "radiusInPx": false,
         "image": "attack",
         "imagePressed": "attack_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -102,7 +102,7 @@
         "radiusInPx": false,
         "image": "long_jump",
         "imagePressed": "long_jump_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -148,7 +148,7 @@
         "radiusInPx": false,
         "image": "interact",
         "imagePressed": "interact_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -192,7 +192,7 @@
         "radiusInPx": false,
         "image": "pause_button",
         "imagePressed": "pause_button_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -236,7 +236,7 @@
         "radiusInPx": false,
         "image": "f3",
         "imagePressed": "f3_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -283,7 +283,7 @@
         "radiusInPx": false,
         "image": "chat_button",
         "imagePressed": "chat_button_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -327,7 +327,7 @@
         "radiusInPx": false,
         "image": "perspective",
         "imagePressed": "perspective_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -373,7 +373,7 @@
         "radiusInPx": false,
         "image": "down",
         "imagePressed": "down_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -419,7 +419,7 @@
         "radiusInPx": false,
         "image": "left",
         "imagePressed": "left_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -465,7 +465,7 @@
         "radiusInPx": false,
         "image": "right",
         "imagePressed": "right_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -511,7 +511,7 @@
         "radiusInPx": false,
         "image": "sneak",
         "imagePressed": "sneak_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -555,7 +555,7 @@
         "radiusInPx": false,
         "image": "attack",
         "imagePressed": "attack_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -598,7 +598,7 @@
         "radiusInPx": false,
         "image": "menu_button",
         "imagePressed": "menu_button_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -643,7 +643,7 @@
         "radiusInPx": false,
         "image": "long_up",
         "imagePressed": "long_up_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -688,7 +688,7 @@
         "radiusInPx": false,
         "image": "long_down",
         "imagePressed": "long_down_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -732,7 +732,7 @@
         "radiusInPx": false,
         "image": "screenshot",
         "imagePressed": "screenshot_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -776,7 +776,7 @@
         "radiusInPx": false,
         "image": "pick_block",
         "imagePressed": "pick_block_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -820,7 +820,7 @@
         "radiusInPx": false,
         "image": "zoom",
         "imagePressed": "zoom_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -870,7 +870,7 @@
         "radiusInPx": false,
         "image": "up",
         "imagePressed": "up_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -914,7 +914,7 @@
         "radiusInPx": false,
         "image": "inv",
         "imagePressed": "inv_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -958,7 +958,7 @@
         "radiusInPx": false,
         "image": "interact",
         "imagePressed": "interact_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -1005,7 +1005,7 @@
         "radiusInPx": false,
         "image": "f1",
         "imagePressed": "f1_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     },
     {
@@ -1049,7 +1049,7 @@
         "radiusInPx": false,
         "image": "tab",
         "imagePressed": "tab_pressed",
-        "opacity": 0.8
+        "opacity": 0.5
       }
     }
   ],

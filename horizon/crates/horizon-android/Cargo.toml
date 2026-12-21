@@ -3,70 +3,30 @@ name = "horizon-android"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-rust-version = "1.90"
-description = "Horizon client built as an Android shared library for Pojarush_Test3"
+rust-version.workspace = true
+description = "Horizon built as an Android shared library for Pojarush_Test3: the game's entry and the launcher's JNI bridge"
 
 [lib]
 name = "horizon_android"
-path = "../horizon-client/src/main.rs"
 crate-type = ["cdylib"]
 test = false
 doctest = false
 
 [dependencies]
+horizon-game = { path = "../horizon-game", default-features = false }
 horizon-client = { path = "../horizon-client", default-features = false }
-horizon-assets = { path = "../horizon-assets" }
-horizon-client-core = { path = "../horizon-client-core" }
-horizon-client-input = { path = "../horizon-client-input" }
-horizon-client-render = { path = "../horizon-client-render" }
-horizon-command = { path = "../horizon-command" }
-horizon-items = { path = "../horizon-items" }
-horizon-core = { path = "../horizon-core" }
-horizon-threads = { path = "../horizon-threads" }
-horizon-hdr = { path = "../horizon-hdr" }
-horizon-world = { path = "../horizon-world" }
-horizon-protocol = { path = "../horizon-protocol" }
-horizon-server-files = { path = "../horizon-server-files" }
-horizon-anticheat = { path = "../horizon-anticheat" }
-horizon-shaders = { path = "../horizon-shaders" }
-horizon-shader-api = { path = "../horizon-shader-api" }
-horizon-friends = { path = "../horizon-friends" }
-# Voice Chat (a Simple Voice Chat client by JKearnsl, MIT; see crates/horizon-voice-chat/LICENSE).
-horizon-voice-chat = { path = "../horizon-voice-chat", default-features = false }
 horizon-mods = { path = "../horizon-mods", default-features = false, features = ["index"] }
-pojarush-wasm-mods = { path = "../pojarush-wasm-mods", optional = true }
-wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "gles", "wgsl", "naga-ir"] }
-winit = { version = "0.30.13", features = ["android-game-activity"] }
-pollster = "0.4"
-bytemuck = { version = "1.24", features = ["derive"] }
-glam = "0.30"
-png = "0.18"
-sha2 = "0.10.9"
-sha1 = "0.10"
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1.0.151", features = ["raw_value"] }
-naga = { version = "30.0.1", features = ["wgsl-in"] }
-miniz_oxide = "0.8"
-ab_glyph = "0.2.32"
-log = "0.4"
-chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
-flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"] }
-horizon-theme = { path = "../horizon-theme" }
-horizon-telemetry = { path = "../horizon-telemetry", default-features = false, features = ["live"] }
-horizon-bench = { path = "../horizon-bench" }
-zip = { version = "2", default-features = false, features = ["deflate"] }
-ureq = { version = "2", default-features = false, features = ["tls"] }
-unicode-bidi = "0.3.18"
-rustix = { version = "1", default-features = false, features = ["std", "time", "process"] }
 android-activity = { version = "0.6.1", features = ["game-activity"] }
 jni = "0.21"
+log = "0.4"
 
 [features]
 default = ["audio"]
-audio = ["horizon-client/audio"]
-controllers = []
-rng-trace = ["horizon-core/rng-trace"]
-mods = ["horizon-mods/runtime", "dep:pojarush-wasm-mods"]
+audio = ["horizon-game/audio"]
+controllers = ["horizon-game/controllers"]
+horizon-extras = ["horizon-game/horizon-extras"]
+# Runs Pojarush's own code mods (api 0.1).
+mods = ["horizon-client/mods", "horizon-mods/runtime"]
 
 [lints]
 workspace = true

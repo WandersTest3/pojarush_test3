@@ -50,3 +50,6 @@ horizon-starling/packaging/android/java/
 
 # Python
 __pycache__/
+
+# Built from horizon/ by horizon/android/build-android.sh; over GitHub's 100 MB file limit.
+Pojarush/src/main/jniLibs/*/libhorizon_android.so

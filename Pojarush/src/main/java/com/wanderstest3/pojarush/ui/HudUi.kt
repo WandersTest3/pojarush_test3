@@ -87,7 +87,7 @@ private fun Picture(file: File, size: androidx.compose.ui.unit.Dp) {
 private fun FolderTile(name: String, onClick: () -> Unit) {
     Tile(selected = false, wide = true, onClick = onClick) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("📁", fontSize = 20.sp)
+            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_px_folder), contentDescription = null, tint = AccentText, modifier = Modifier.size(22.dp))
             Text(name, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White, modifier = Modifier.padding(horizontal = 3.dp))
         }
     }
@@ -152,13 +152,14 @@ fun HudImageSlots(slots: List<Pair<String, String>>, onChange: (Int, String) -> 
                 onValueChange = { query = it.take(40) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                leadingIcon = { Text("🔍") },
-                trailingIcon = { if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("✕") } },
+                leadingIcon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_px_search), contentDescription = null, tint = AccentText, modifier = Modifier.size(18.dp)) },
+                trailingIcon = { if (query.isNotEmpty()) IconAction(R.drawable.ic_px_close, stringResource(R.string.cancel), size = 26.dp) { query = "" } },
                 label = { Text(stringResource(R.string.hud_image_search)) },
             )
             if (query.isBlank() && folder.isNotEmpty()) {
-                TextButton(onClick = { folder = folder.substringBeforeLast('/', "") }) {
-                    Text("↩  ${folder.replace("/", " / ")}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconAction(R.drawable.ic_px_undo, stringResource(R.string.donation_back), size = 28.dp) { folder = folder.substringBeforeLast('/', "") }
+                    Text(folder.replace("/", " / "), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             LazyHorizontalGrid(

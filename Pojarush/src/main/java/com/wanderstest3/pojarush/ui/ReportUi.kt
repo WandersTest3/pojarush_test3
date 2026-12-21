@@ -65,7 +65,8 @@ import java.io.File
 @Composable
 fun ReportButton(onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Text("⚠︎  " + stringResource(R.string.report_button), fontWeight = FontWeight.Bold)
+        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_px_report), contentDescription = null, tint = AccentText, modifier = Modifier.size(18.dp))
+        Text("  " + stringResource(R.string.report_button), fontWeight = FontWeight.Bold)
     }
 }
 
@@ -120,7 +121,7 @@ fun ReportPage(onClose: () -> Unit) {
         val done = outcome
         if (done != null) {
             PojarushCard {
-                CardTitle("✔︎ " + stringResource(R.string.report_sent_title))
+                CardTitle(stringResource(R.string.report_sent_title))
                 Text(stringResource(R.string.report_sent_body), style = MaterialTheme.typography.bodyMedium)
                 if (done.videosSkipped > 0) Text(stringResource(R.string.report_video_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 Button(onClick = onClose) { Text(stringResource(R.string.donation_close)) }
@@ -178,13 +179,13 @@ fun ReportPage(onClose: () -> Unit) {
             Hint(stringResource(R.string.report_video_limit, formatBytes(Reports.MAX_VIDEO_BYTES)))
             videos.toList().forEachIndexed { i, (uri, size) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🎬 ${i + 1} · " + formatBytes(size), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(enabled = !sending, onClick = { videos.removeAll { it.first == uri } }) { Text("✕") }
+                    Text("${i + 1} · " + formatBytes(size), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    if (!sending) IconAction(R.drawable.ic_px_trash, stringResource(R.string.cancel)) { videos.removeAll { it.first == uri } }
                 }
             }
         }
         if (rejected.isNotEmpty()) {
-            androidx.compose.material3.AlertDialog(
+            com.wanderstest3.pojarush.ui.PojarushAlert(
                 onDismissRequest = { rejected = emptyList() },
                 title = { Text(stringResource(R.string.report_video_too_big_title)) },
                 text = {
@@ -268,6 +269,6 @@ private fun Thumbnail(uri: Uri, enabled: Boolean, onRemove: () -> Unit) {
                 .background(Color.Black.copy(alpha = 0.6f))
                 .clickable(enabled = enabled, onClick = onRemove),
             contentAlignment = Alignment.Center
-        ) { Text("✕", color = Color.White, fontSize = 12.sp) }
+        ) { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_px_close), contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp)) }
     }
 }

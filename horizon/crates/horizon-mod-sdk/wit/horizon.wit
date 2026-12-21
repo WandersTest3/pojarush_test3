@@ -1048,6 +1048,9 @@ interface render {
         /// Pictures shown per drawn frame: 0 picks them from the frame time
         /// and the display's refresh rate, 1 is off, 2 to 6 that many. The
         /// pictures between two drawn frames move the camera between them.
+        /// Flags over the count: 0x100 keeps entities as the drawn frame has
+        /// them (no smearing), 0x200 pauses the generation while the drawn
+        /// frame rate is too low for it to pay off.
         frame-generation: u32,
     }
     /// Draws the world smaller and rebuilds it at the screen's size, sharpens

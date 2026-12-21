@@ -11,6 +11,9 @@ const ENABLE: u32 = 1;
 const MODE: u32 = 3;
 const FRAMES: u32 = 4;
 const RESET: u32 = 5;
+const PRESET: u32 = 6;
+const ENTITIES: u32 = 7;
+const ADAPTIVE: u32 = 8;
 const S_SCALE: u32 = 20;
 const S_SHARP: u32 = 21;
 const VIDEO: u32 = 0xFFFF_FF01;
@@ -18,8 +21,14 @@ const VIDEO: u32 = 0xFFFF_FF01;
 const SCALE_MIN: u32 = 25;
 const SCALE_MAX: u32 = 100;
 const FRAME_CYCLE: [u32; 7] = [1, 0, 2, 3, 4, 5, 6];
+/// The quality presets' render scales (as the original GGTU's): ultra quality, quality,
+/// balanced, performance, ultra performance.
+const PRESETS: [u32; 5] = [77, 67, 58, 50, 33];
+/// `render.set-upscaler`'s frame generation flags.
+const REAL_ENTITIES: u32 = 0x100;
+const ADAPTIVE_FRAMES: u32 = 0x200;
 
-const LANGS: [(&str, [&str; 11]); 3] = [
+const LANGS: [(&str, [&str; 20]); 3] = [
     ("en", [
         "PR GGTU",
         "Render scale",
@@ -32,6 +41,15 @@ const LANGS: [(&str, [&str; 11]); 3] = [
         "Auto",
         "On",
         "Reset to defaults",
+        "Quality",
+        "Custom",
+        "Ultra quality",
+        "Quality",
+        "Balanced",
+        "Performance",
+        "Ultra performance",
+        "Frame generation on entities",
+        "Adaptive frame generation",
     ]),
     ("pt_br", [
         "PR GGTU",
@@ -45,6 +63,15 @@ const LANGS: [(&str, [&str; 11]); 3] = [
         "Auto",
         "Ligado",
         "Restaurar padrões",
+        "Qualidade",
+        "Personalizada",
+        "Ultra qualidade",
+        "Qualidade",
+        "Equilibrada",
+        "Desempenho",
+        "Ultra desempenho",
+        "Geração de quadros nas entidades",
+        "Geração de quadros adaptativa",
     ]),
     ("pt_pt", [
         "PR GGTU",
@@ -58,10 +85,19 @@ const LANGS: [(&str, [&str; 11]); 3] = [
         "Auto",
         "Ligado",
         "Repor predefinições",
+        "Qualidade",
+        "Personalizada",
+        "Ultra qualidade",
+        "Qualidade",
+        "Equilibrada",
+        "Desempenho",
+        "Ultra desempenho",
+        "Geração de fotogramas nas entidades",
+        "Geração de fotogramas adaptativa",
     ]),
 ];
 
-fn strings() -> &'static [&'static str; 11] {
+fn strings() -> &'static [&'static str; 20] {
     let code = ui::language().to_lowercase();
     let find = |c: &str| LANGS.iter().find(|(l, _)| *l == c).map(|(_, s)| s);
     find(&code)
@@ -88,6 +124,10 @@ struct Settings {
     sharpness: u32,
     /// 0 automatic, 1 off, 2 to 6.
     frames: u32,
+    /// Entities moved by the made frames too (off: shown as drawn, no smearing).
+    entities: bool,
+    /// Frame generation pauses while the drawn frame rate is too low for it.
+    adaptive: bool,
 }
 
 const DEFAULTS: Settings = Settings {
@@ -96,6 +136,8 @@ const DEFAULTS: Settings = Settings {
     temporal: false,
     sharpness: 100,
     frames: 2,
+    entities: false,
+    adaptive: true,
 };
 
 impl Settings {
@@ -117,6 +159,8 @@ impl Settings {
                 "temporal" => s.temporal = v != 0,
                 "sharpness" => s.sharpness = v.min(100),
                 "frames" => s.frames = v.min(6),
+                "entities" => s.entities = v != 0,
+                "adaptive" => s.adaptive = v != 0,
                 _ => {}
             }
         }
@@ -125,18 +169,39 @@ impl Settings {
 
     fn text(&self) -> String {
         format!(
-            "enabled={}\nscale={}\ntemporal={}\nsharpness={}\nframes={}\n",
+            "enabled={}\nscale={}\ntemporal={}\nsharpness={}\nframes={}\nentities={}\nadaptive={}\n",
             u32::from(self.enabled),
             self.scale,
             u32::from(self.temporal),
             self.sharpness,
             self.frames,
+            u32::from(self.entities),
+            u32::from(self.adaptive),
         )
     }
 
     /// The render scale in percent.
     fn render_scale(&self) -> u32 {
         self.scale
+    }
+
+    fn preset_label(&self) -> &'static str {
+        let t = strings();
+        PRESETS.iter().position(|&p| p == self.scale).map_or(t[12], |i| t[13 + i])
+    }
+
+    /// The pictures per frame with the generation's flags.
+    fn frame_generation(&self) -> u32 {
+        let mut v = self.frames;
+        if v != 1 {
+            if !self.entities {
+                v |= REAL_ENTITIES;
+            }
+            if self.adaptive {
+                v |= ADAPTIVE_FRAMES;
+            }
+        }
+        v
     }
 
     fn frames_label(&self) -> String {
@@ -162,7 +227,7 @@ impl Ggtu {
         let s = &self.settings;
         let wanted = s.enabled.then(|| {
             let temporal = s.temporal && !self.pack;
-            (s.render_scale(), temporal, s.sharpness, s.frames)
+            (s.render_scale(), temporal, s.sharpness, s.frame_generation())
         });
         if self.sent == Some(wanted) {
             return;
@@ -202,22 +267,28 @@ impl Ggtu {
     fn page(&self) {
         let t = strings();
         let s = &self.settings;
+        let on = |v: bool| if v { t[9] } else { t[7] };
         ui::set_settings_v2(&[
-            button(ENABLE, format!("{}: {}", t[0], if s.enabled { t[9] } else { t[7] })),
+            button(ENABLE, format!("{}: {}", t[0], on(s.enabled))),
+            button(PRESET, format!("{}: {}", t[11], s.preset_label())),
             self.slider_widget(S_SCALE),
             button(MODE, format!("{}: {}", t[2], if s.temporal { t[3] } else { t[4] })),
             self.slider_widget(S_SHARP),
             button(FRAMES, format!("{}: {}", t[6], s.frames_label())),
+            button(ENTITIES, format!("{}: {}", t[18], on(s.entities))),
+            button(ADAPTIVE, format!("{}: {}", t[19], on(s.adaptive))),
             button(RESET, t[10].into()),
         ]);
-        ui::set_resets(&[ENABLE, S_SCALE, MODE, S_SHARP, FRAMES]);
+        ui::set_resets(&[ENABLE, PRESET, S_SCALE, MODE, S_SHARP, FRAMES, ENTITIES, ADAPTIVE]);
     }
 
     fn reset(&mut self, id: u32) {
         let s = &mut self.settings;
         match id {
             ENABLE => s.enabled = DEFAULTS.enabled,
-            S_SCALE => s.scale = DEFAULTS.scale,
+            S_SCALE | PRESET => s.scale = DEFAULTS.scale,
+            ENTITIES => s.entities = DEFAULTS.entities,
+            ADAPTIVE => s.adaptive = DEFAULTS.adaptive,
             MODE => s.temporal = DEFAULTS.temporal,
             S_SHARP => s.sharpness = DEFAULTS.sharpness,
             FRAMES => s.frames = DEFAULTS.frames,
@@ -304,6 +375,12 @@ impl Mod for Ggtu {
             }
             ENABLE => s.enabled = !s.enabled,
             MODE => s.temporal = !s.temporal,
+            ENTITIES => s.entities = !s.entities,
+            ADAPTIVE => s.adaptive = !s.adaptive,
+            PRESET => {
+                let next = PRESETS.iter().position(|&p| p == s.scale).map_or(0, |i| (i + 1) % PRESETS.len());
+                s.scale = PRESETS[next];
+            }
             FRAMES => {
                 let at = FRAME_CYCLE.iter().position(|&f| f == s.frames).unwrap_or(0);
                 s.frames = FRAME_CYCLE[(at + 1) % FRAME_CYCLE.len()];

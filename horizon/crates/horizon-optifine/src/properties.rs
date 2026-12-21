@@ -6,6 +6,8 @@
 //! Shader packs have their own reader (`horizon_shaders::properties`): theirs runs `#define`
 //! and `#if` directives and reads no escapes.
 
+use std::iter::from_fn;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Properties {
     /// In file order; each key once.
@@ -14,10 +16,28 @@ pub struct Properties {
 
 impl Properties {
     pub fn parse(text: &str) -> Self {
+        Self::read(text, split)
+    }
+
+    /// As CIT Resewn reads its files: a line with an unescaped `=` splits there, so a key may
+    /// hold an unescaped `:` (`components.minecraft:custom_name=Bob`); other lines as `parse`.
+    pub fn parse_equals_first(text: &str) -> Self {
+        Self::read(text, |line| match unescaped_equals(line) {
+            Some(i) => (
+                line[..i].trim_end_matches([' ', '\t', '\x0c']),
+                &line[i + 1..],
+            ),
+            None => split(line),
+        })
+    }
+
+    fn read(text: &str, split: impl Fn(&str) -> (&str, &str)) -> Self {
         let mut out = Self::default();
-        let mut lines = text.lines();
+        // Each key's place in `entries`, so a file of many keys reads in linear time.
+        let mut index = std::collections::HashMap::<String, usize>::new();
+        let mut lines = natural_lines(text);
         while let Some(first) = lines.next() {
-            let first = first.trim_start();
+            let first = first.trim_start_matches([' ', '\t', '\x0c']);
             if first.is_empty() || first.starts_with('#') || first.starts_with('!') {
                 continue;
             }
@@ -25,21 +45,24 @@ impl Properties {
             while ends_in_continuation(&line) {
                 line.pop();
                 match lines.next() {
-                    Some(next) => line.push_str(next.trim_start()),
+                    Some(next) => line.push_str(next.trim_start_matches([' ', '\t', '\x0c'])),
                     None => break,
                 }
             }
             let (key, value) = split(&line);
-            out.insert(unescape(key), unescape(value).trim().to_owned());
+            let (key, value) = (
+                unescape(key),
+                unescape(value).trim_matches(|c| c <= '\u{20}').to_owned(),
+            );
+            match index.get(&key) {
+                Some(&i) => out.entries[i].1 = value,
+                None => {
+                    index.insert(key.clone(), out.entries.len());
+                    out.entries.push((key, value));
+                }
+            }
         }
         out
-    }
-
-    fn insert(&mut self, key: String, value: String) {
-        match self.entries.iter_mut().find(|(k, _)| *k == key) {
-            Some(entry) => entry.1 = value,
-            None => self.entries.push((key, value)),
-        }
     }
 
     pub fn get(&self, key: &str) -> Option<&str> {
@@ -60,6 +83,56 @@ impl Properties {
 /// An odd number of trailing backslashes.
 fn ends_in_continuation(line: &str) -> bool {
     line.bytes().rev().take_while(|&b| b == b'\\').count() % 2 == 1
+}
+
+fn natural_lines(mut text: &str) -> impl Iterator<Item = &str> {
+    from_fn(move || {
+        if text.is_empty() {
+            return None;
+        }
+        let bytes = text.as_bytes();
+        let end = bytes.len();
+        let mut pos = 0;
+        while pos < end {
+            let b = bytes[pos];
+            if b == b'\r' && pos + 1 < end && bytes[pos + 1] == b'\n' {
+                // CRLF
+                let line = &text[..pos];
+                text = &text[pos + 2..];
+                return Some(line);
+            }
+            if b == b'\r' {
+                // Bare CR
+                let line = &text[..pos];
+                text = &text[pos + 1..];
+                return Some(line);
+            }
+            if b == b'\n' {
+                // LF
+                let line = &text[..pos];
+                text = &text[pos + 1..];
+                return Some(line);
+            }
+            pos += 1;
+        }
+        // Remainder to end
+        let line = text;
+        text = "";
+        Some(line)
+    })
+}
+
+fn unescaped_equals(line: &str) -> Option<usize> {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'=' => return Some(i),
+            _ => i += 1,
+        }
+    }
+    None
 }
 
 /// The key ends at the first unescaped `=`, `:` or whitespace; then whitespace and at most one
@@ -96,8 +169,24 @@ fn unescape(s: &str) -> String {
             Some('r') => out.push('\r'),
             Some('f') => out.push('\x0c'),
             Some('u') => {
-                let hex: String = chars.by_ref().take(4).collect();
-                if let Some(c) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                let mut unit = || {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    u32::from_str_radix(&hex, 16).ok()
+                };
+                let Some(mut code) = unit() else { continue };
+                // A character past U+FFFF is two escapes, as Java writes it: `\uD83D\uDE00`.
+                if (0xD800..0xDC00).contains(&code) {
+                    let rest = chars.as_str();
+                    if let Some(low) = rest
+                        .strip_prefix("\\u")
+                        .and_then(|r| u32::from_str_radix(r.get(..4)?, 16).ok())
+                        .filter(|low| (0xDC00..0xE000).contains(low))
+                    {
+                        chars.nth(5);
+                        code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                    }
+                }
+                if let Some(c) = char::from_u32(code) {
                     out.push(c);
                 }
             }
@@ -136,6 +225,21 @@ mod tests {
         assert_eq!(p.get("key=with:colon"), Some("a\tb"));
         // An even number of backslashes is an escaped backslash, not a continuation.
         assert_eq!(p.get("last\\"), Some("x"));
+        let emoji = Properties::parse("nbt.display.Name=\\uD83D\\uDE00 Sword\n");
+        assert_eq!(emoji.get("nbt.display.Name"), Some("\u{1F600} Sword"));
+    }
+
+    #[test]
+    fn equals_first_keeps_colons_in_keys() {
+        let text = "components.minecraft:custom_name = Bob\nnbt.a\\=b=c\ntype:item\n";
+        let p = Properties::parse_equals_first(text);
+        assert_eq!(p.get("components.minecraft:custom_name"), Some("Bob"));
+        assert_eq!(p.get("nbt.a=b"), Some("c"), "an escaped = is the key's");
+        assert_eq!(p.get("type"), Some("item"), "no = at all: Java's rules");
+        assert_eq!(
+            Properties::parse(text).get("components.minecraft"),
+            Some("custom_name = Bob")
+        );
     }
 
     #[test]
@@ -143,5 +247,49 @@ mod tests {
         let p = Properties::parse("texture.bow_pulling_0=a\ntexture.bow_pulling_1=b\nitems=bow\n");
         let got: Vec<_> = p.with_prefix("texture.").collect();
         assert_eq!(got, [("bow_pulling_0", "a"), ("bow_pulling_1", "b")]);
+    }
+
+    #[test]
+    fn natural_lines_and_java_whitespace() {
+        let cases: &[(&str, &[(&str, &str)])] = &[
+            (
+                "first=one\nsecond=two\n",
+                &[("first", "one"), ("second", "two")],
+            ),
+            (
+                "first=one\r\nsecond=two\r\n",
+                &[("first", "one"), ("second", "two")],
+            ),
+            (
+                "first=one\rsecond=two\r",
+                &[("first", "one"), ("second", "two")],
+            ),
+            ("key=x\\\r\n\u{00a0}y\n", &[("key", "x\u{00a0}y")]),
+            ("\u{00a0}key=value\n", &[("\u{00a0}key", "value")]),
+            (
+                "key=\u{00a0}value\u{00a0}\n",
+                &[("key", "\u{00a0}value\u{00a0}")],
+            ),
+            ("key=\\u0010value\\u001f\n", &[("key", "value")]),
+            ("\u{10}key=value\n", &[("\u{10}key", "value")]),
+            (
+                "key=x\\ \r\nnext=value\n",
+                &[("key", "x"), ("next", "value")],
+            ),
+        ];
+        for &(input, expected) in cases {
+            for parse in [
+                Properties::parse as fn(&str) -> Properties,
+                Properties::parse_equals_first,
+            ] {
+                let properties = parse(input);
+                let got: Vec<_> = properties
+                    .entries
+                    .iter()
+                    .map(|(key, value)| (key.as_str(), value.as_str()))
+                    .collect();
+                assert_eq!(got, expected, "input={input:?}");
+            }
+        }
     }
 }

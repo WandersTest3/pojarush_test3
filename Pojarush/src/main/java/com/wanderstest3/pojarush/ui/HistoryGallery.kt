@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,24 +38,39 @@ import androidx.compose.ui.unit.dp
 import com.wanderstest3.pojarush.controls.ControlLayouts
 import java.io.File
 
-/// Decodes a thumbnail bitmap for either an image or a video file (first
-/// frame). Cached by [androidx.compose.runtime.remember] keyed on the file's
-/// path and mtime, so it only re-decodes when the underlying file changes.
+private val thumbCache = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(48)
+
+/// A small thumbnail of an image or a video's first frame, decoded off the main thread
+/// (downsampled to about the tile's size) and kept in memory, so opening a page with a
+/// gallery never waits on it.
 @Composable
-private fun rememberThumb(file: File) = remember(file.absolutePath, file.lastModified()) {
-    runCatching {
-        if (ControlLayouts.isVideo(file.name)) {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(file.absolutePath)
-                retriever.frameAtTime
-            } finally {
-                retriever.release()
-            }
-        } else {
-            BitmapFactory.decodeFile(file.absolutePath)
-        }?.asImageBitmap()
-    }.getOrNull()
+private fun rememberThumb(file: File): androidx.compose.ui.graphics.ImageBitmap? {
+    val key = file.absolutePath + ":" + file.lastModified()
+    val state = androidx.compose.runtime.produceState(thumbCache.get(key), key) {
+        if (value != null) return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val bitmap = if (ControlLayouts.isVideo(file.name)) {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(file.absolutePath)
+                        if (android.os.Build.VERSION.SDK_INT >= 27) retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 128, 128)
+                        else retriever.frameAtTime
+                    } finally {
+                        retriever.release()
+                    }
+                } else {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(file.absolutePath, bounds)
+                    var sample = 1
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 128) sample *= 2
+                    BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                }
+                bitmap?.asImageBitmap()?.also { thumbCache.put(key, it) }
+            }.getOrNull()
+        }
+    }
+    return state.value
 }
 
 /// A row of past imports for a media slot (mouse cursor, wallpaper, floating
@@ -80,7 +94,7 @@ fun HistoryGallery(
         }
     }
     pending?.let { f ->
-        AlertDialog(
+        com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.delete_confirm_title)) },
             text = { Text(stringResource(R.string.delete_confirm_text, f.name)) },

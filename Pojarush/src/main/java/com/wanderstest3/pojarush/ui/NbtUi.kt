@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -123,7 +122,7 @@ fun NbtPage() {
     editing?.let { (name, value) ->
         var text by remember(value) { mutableStateOf(value.display()) }
         var bad by remember(value) { mutableStateOf(false) }
-        AlertDialog(
+        com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = { editing = null },
             title = { Text("$name (${Nbt.NAMES[value.type]})") },
             text = {

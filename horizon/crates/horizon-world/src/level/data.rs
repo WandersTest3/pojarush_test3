@@ -1,6 +1,6 @@
 //! Behaviour tables built once from the pinned client resources.
 use super::{
-    Behaviours, GameplayStateSource,
+    Behaviours, GameplayStateSource, HotTags,
     classes::{Class, ClassSet, Interface},
     states::{BlockId, PropKey, StateTable},
 };
@@ -11,18 +11,19 @@ use crate::{
     registry::{BlockRegistry, BlockStateId, BlockTableFile},
     worldgen::tags::TagDefinitions,
 };
+pub(crate) use cache::keyed as keyed_snapshots;
 use horizon_core::geometry::{Aabb, Direction, ShapeOp, Vec3, VoxelShape};
 use serde_json::Value;
 use std::{
-    collections::HashMap,
-    fs::{self, File},
-    io,
-    path::Path,
+    collections::{HashMap, HashSet},
+    fs, io,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 #[path = "data/cache.rs"]
 mod cache;
 pub(super) use cache::set_dir as set_cache_dir;
+pub use cache::shared as snapshots;
 
 /// Per-state flags read from vanilla accessors over an empty level.
 pub mod state_flags {
@@ -55,7 +56,7 @@ pub enum PushReaction {
     IgnoreEntity,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct StateFacts {
     pub flags: u32,
     /// isFaceSturdy bits: support type (FULL, CENTER, RIGID) * 6 + direction.
@@ -67,7 +68,9 @@ pub struct StateFacts {
     pub emission: u8,
     pub dampening: u8,
     pub hardness: f32,
+    /// Original properties reaction, retained when a reload removes an override.
     pub push: PushReaction,
+    pub(crate) resolved_push: super::piston_reactions::CachedReaction,
     pub instrument: u8,
     /// Index into `Behaviours::shapes`, or -1 for an uncached (dynamic) shape.
     pub shape: i32,
@@ -202,12 +205,21 @@ pub struct BlockData {
     pub link: Option<BlockId>,
     /// Second block link: attached stem (stems) or stem (attached stems).
     pub link2: Option<BlockId>,
+    /// Support blocks (stems, plants); a content mod's connecting block's
+    /// `connects_to` (a `PipeBlock` alone in its chain).
     pub support_tag: Option<Arc<BlockSet>>,
     pub support_tag2: Option<Arc<BlockSet>>,
     pub feature: Option<Arc<str>>,
     pub grow_probability: f64,
     pub growth_direction: Direction,
+    /// Declared head/body pair for a custom growing-plant family.
+    pub growing_plant_head: Option<BlockId>,
+    pub growing_plant_body: Option<BlockId>,
+    pub growing_plant_kelp: bool,
     pub schedule_fluid_ticks: bool,
+    /// Declared boolean `waterlogged` property from a content mod: copies source water
+    /// on default placement and schedules water ticks on default shape updates.
+    pub declared_waterlogged: bool,
     pub weather: u8,
     pub ignite_odds: i32,
     pub burn_odds: i32,
@@ -347,7 +359,6 @@ named_blocks! {
     torchflower = "torchflower",
     pitcher_plant = "pitcher_plant",
     pitcher_crop = "pitcher_crop",
-    moss_block = "moss_block",
     short_grass = "short_grass",
     tall_grass = "tall_grass",
     fern = "fern",
@@ -422,9 +433,6 @@ tags! {
     sand = "sand",
     ice = "ice",
     snow = "snow",
-    infiniburn_overworld = "infiniburn_overworld",
-    infiniburn_nether = "infiniburn_nether",
-    infiniburn_end = "infiniburn_end",
     soul_fire_base_blocks = "soul_fire_base_blocks",
     washed_away_by_fluids = "washed_away_by_fluids",
     blocks_fluid_flow = "blocks_fluid_flow",
@@ -623,9 +631,21 @@ fn set_type(value: &Value, cache: &mut HashMap<String, Arc<str>>) -> Option<SetT
 }
 
 /// Build the block-state registry from the resources' `facts.json` (the
-/// same source the native client uses), streamed.
+/// same source the native client uses): the cache folder's snapshot when it
+/// matches the file and this build, the streamed JSON otherwise.
 pub fn load_registry(root: &Path) -> io::Result<BlockRegistry> {
-    BlockRegistry::from_facts_json(File::open(root.join("facts.json"))?)
+    Ok(load_registry_with_flags(root)?.0)
+}
+
+/// [`load_registry`] with each state's `(air, fluid)` columns.
+pub fn load_registry_with_flags(root: &Path) -> io::Result<(BlockRegistry, Vec<(bool, bool)>)> {
+    if let Some(cached) = cache::load_registry(root) {
+        return Ok(cached);
+    }
+    // Read whole, then parsed from the slice: see `BlockRegistry::from_facts_json_bytes`.
+    let loaded = BlockRegistry::from_facts_json_bytes(&fs::read(root.join("facts.json"))?)?;
+    cache::store_registry(root, &loaded.0, &loaded.1);
+    Ok(loaded)
 }
 
 pub(super) fn load(registry: &BlockRegistry, root: &Path) -> io::Result<Behaviours> {
@@ -723,6 +743,8 @@ fn build_with_gameplay<G: GameplayStateSource>(
         return Err(fail("fluid registry order differs from Horizon's"));
     }
 
+    let fluid_state_definitions = crate::fluid_definitions::load(behaviour, &fluids)?;
+
     // Tags.
     let bundle = read_json(&root.join("block-tags.json"))?;
     let mut definitions = TagDefinitions::default();
@@ -753,6 +775,7 @@ fn build_with_gameplay<G: GameplayStateSource>(
         all_tags.insert(name.clone(), Arc::new(set));
     }
     let tags = Tags::resolve(&all_tags);
+    let hot_tags = HotTags::resolve(&all_tags);
     let tag = |name: &str| -> Option<Arc<BlockSet>> {
         all_tags
             .get(name.strip_prefix('#').unwrap_or(name))
@@ -785,40 +808,58 @@ fn build_with_gameplay<G: GameplayStateSource>(
         .collect::<io::Result<Vec<_>>>()?;
 
     // Fluid tags.
-    let mut fluid_definitions = TagDefinitions::default();
-    let fluid_dir = root.join("data/minecraft/tags/fluid");
-    for entry in fs::read_dir(&fluid_dir)? {
-        let path = entry?.path();
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        fluid_definitions
-            .apply_json(
-                &format!("minecraft:{stem}"),
-                "vanilla",
-                &fs::read_to_string(&path)?,
-            )
-            .map_err(|e| invalid(e.to_string()))?;
+    let fluid_tags = load_fluid_tags(root)?;
+
+    // Item tags, read like the fluid ones from the prepared data (nested tag
+    // files included). A root without them (synthetic fixtures) leaves every
+    // tag empty instead of failing the load.
+    let mut item_definitions = TagDefinitions::default();
+    let item_dir = root.join("data/minecraft/tags/item");
+    if item_dir.is_dir() {
+        let mut pending = vec![(item_dir.clone(), PathBuf::new())];
+        while let Some((dir, relative)) = pending.pop() {
+            for entry in fs::read_dir(&dir)? {
+                let path = entry?.path();
+                if path.is_dir() {
+                    let Some(file_name) = path.file_name() else {
+                        continue;
+                    };
+                    let mut nested = relative.clone();
+                    nested.push(file_name);
+                    pending.push((path, nested));
+                    continue;
+                }
+                let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                let mut id = relative.clone();
+                id.push(stem);
+                // Join with `/`: identifiers reject the platform separator
+                // (`\` on Windows) that `to_string_lossy` would produce for
+                // nested tags like `enchantable/weapon`.
+                let name = id
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                item_definitions
+                    .apply_json(
+                        &format!("minecraft:{name}"),
+                        "vanilla",
+                        &fs::read_to_string(&path)?,
+                    )
+                    .map_err(|e| invalid(e.to_string()))?;
+            }
+        }
     }
-    let fluid_built = fluid_definitions
-        .build(|name, _| FluidKind::from_name(name).map(|kind| kind as u8))
+    let item_built = item_definitions
+        .build(|name, _| Some(name.to_owned()))
         .map_err(|e| invalid(e.to_string()))?;
-    let fluid_mask = |name: &str| -> u8 {
-        fluid_built
-            .tags
-            .get(name)
-            .into_iter()
-            .flatten()
-            .fold(0, |mask, kind| mask | 1 << kind)
-    };
-    let fluid_tags = FluidTags {
-        water: fluid_mask("minecraft:water"),
-        lava: fluid_mask("minecraft:lava"),
-        supports_frogspawn: fluid_mask("minecraft:supports_frogspawn"),
-        supports_lily_pad: fluid_mask("minecraft:supports_lily_pad"),
-        supports_sugar_cane_adjacently: fluid_mask("minecraft:supports_sugar_cane_adjacently"),
-        bubble_column_can_occupy: fluid_mask("minecraft:bubble_column_can_occupy"),
-    };
+    let item_tags: HashMap<String, HashSet<String>> = item_built
+        .tags
+        .into_iter()
+        .map(|(name, members)| (name, members.into_iter().collect()))
+        .collect();
 
     // Per-state facts.
     let mut facts = Vec::with_capacity(table.state_count());
@@ -855,7 +896,21 @@ fn build_with_gameplay<G: GameplayStateSource>(
             int(3) as u8,
             row.get(4).and_then(Value::as_bool).unwrap_or(false),
         );
+        let fluid = registry
+            .state(BlockStateId(id as u32))
+            .map(crate::fluid::mod_fluid_of_block)
+            .transpose()?
+            .flatten()
+            .unwrap_or(fluid);
+        let push = match game.text("push") {
+            "PUSH" => PushReaction::Push,
+            "POPPED" => PushReaction::Popped,
+            "IMMOVEABLE" => PushReaction::Immoveable,
+            "IGNORE_ENTITY" => PushReaction::IgnoreEntity,
+            _ => PushReaction::PushPull,
+        };
         facts.push(StateFacts {
+            resolved_push: super::piston_reactions::CachedReaction::new(push),
             flags,
             sturdy: int(0) as u32,
             weak: int(5) as u32,
@@ -864,13 +919,7 @@ fn build_with_gameplay<G: GameplayStateSource>(
             emission: game.unsigned("emission") as u8,
             dampening: game.unsigned("dampening") as u8,
             hardness: game.number("hardness") as f32,
-            push: match game.text("push") {
-                "PUSH" => PushReaction::Push,
-                "POPPED" => PushReaction::Popped,
-                "IMMOVEABLE" => PushReaction::Immoveable,
-                "IGNORE_ENTITY" => PushReaction::IgnoreEntity,
-                _ => PushReaction::PushPull,
-            },
+            push,
             instrument: instrument_index(row.get(8).and_then(Value::as_str).unwrap_or("HARP")),
             shape: shape_ids[id],
         });
@@ -956,7 +1005,7 @@ fn build_with_gameplay<G: GameplayStateSource>(
             (state < table.state_count() as u64).then(|| table.block(BlockStateId(state as u32)))
         });
         let link2 = ["attachedStem", "stem"].into_iter().find_map(block_field);
-        let support_tag = ["stemSupportBlocks", "supportBlocks"]
+        let support_tag = ["stemSupportBlocks", "supportBlocks", "connectsTo"]
             .into_iter()
             .find_map(|k| field(k).and_then(Value::as_str))
             .and_then(tag);
@@ -972,9 +1021,14 @@ fn build_with_gameplay<G: GameplayStateSource>(
             })
             .map(|s| interned(&mut strings, s));
         let growth_direction = match field("growthDirection").and_then(Value::as_str) {
-            Some("DOWN") => Direction::Down,
+            Some("DOWN" | "down") => Direction::Down,
             _ => Direction::Up,
         };
+        let growing_plant_head = block_field("growingPlantHead");
+        let growing_plant_body = block_field("growingPlantBody");
+        let growing_plant_kelp = field("growingPlantKelp")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let default = table.default_state(block);
         let sound = &gameplay_states[default.0 as usize];
         let sounds = Arc::new(Sounds {
@@ -1007,7 +1061,13 @@ fn build_with_gameplay<G: GameplayStateSource>(
                 .and_then(Value::as_f64)
                 .unwrap_or(0.0),
             growth_direction,
+            growing_plant_head,
+            growing_plant_body,
+            growing_plant_kelp,
             schedule_fluid_ticks: field("scheduleFluidTicks")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            declared_waterlogged: field("declaredWaterlogged")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             // `WeatheringCopper.getAge`: copper golem statues name the field
@@ -1089,6 +1149,7 @@ fn build_with_gameplay<G: GameplayStateSource>(
         );
     }
 
+    let potted_by_content = potted_by_content(&blocks, &table);
     let liquid_blocks = FluidBlockBindings::new(registry)?;
     let mut dynamic = HashMap::new();
     for (id, fact) in facts.iter().enumerate() {
@@ -1107,17 +1168,59 @@ fn build_with_gameplay<G: GameplayStateSource>(
         named,
         tags,
         all_tags,
+        hot_tags,
         facts,
         shapes,
         shape_info,
         fluid_tags,
+        fluid_definitions: fluid_state_definitions,
         blocks,
         items,
+        item_tags,
+        potted_by_content,
         liquid_blocks,
         dynamic,
         occlusion_cache: Default::default(),
         growth: Default::default(),
+        block_maps: Default::default(),
     })
+}
+
+fn load_fluid_tags(root: &Path) -> io::Result<FluidTags> {
+    let resolved = crate::tag_layers::load(root, "fluid", |_| true)?;
+    let fluid_mask = |name: &str| -> u8 {
+        resolved
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter_map(|fluid| FluidKind::from_name(fluid).and_then(FluidKind::vanilla_index))
+            .fold(0, |mask, kind| mask | 1 << kind)
+    };
+    Ok(FluidTags {
+        water: fluid_mask("minecraft:water"),
+        lava: fluid_mask("minecraft:lava"),
+        supports_frogspawn: fluid_mask("minecraft:supports_frogspawn"),
+        supports_lily_pad: fluid_mask("minecraft:supports_lily_pad"),
+        supports_sugar_cane_adjacently: fluid_mask("minecraft:supports_sugar_cane_adjacently"),
+        bubble_column_can_occupy: fluid_mask("minecraft:bubble_column_can_occupy"),
+    })
+}
+
+pub(super) fn potted_by_content(
+    blocks: &[BlockData],
+    table: &StateTable,
+) -> HashMap<BlockId, BlockId> {
+    let air = table.block_by_name("minecraft:air");
+    let mut map = HashMap::new();
+    for (index, block) in blocks.iter().enumerate() {
+        if block.is(Class::FlowerPot)
+            && let Some(potted) = block.link
+            && Some(potted) != air
+        {
+            map.insert(potted, BlockId(index as u16));
+        }
+    }
+    map
 }
 
 /// `NoteBlockInstrument` serialized names in declaration order.
@@ -1186,5 +1289,101 @@ impl GameplayStateSource for Value {
             .and_then(|s| s.get("id"))
             .and_then(Value::as_str)
             .unwrap_or("")
+    }
+}
+
+#[cfg(test)]
+mod fluid_tag_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static NEXT_DIR: AtomicU32 = AtomicU32::new(0);
+
+    #[test]
+    fn gameplay_fluid_tags_read_every_namespace_nested_paths_and_skip_malformed_files() {
+        let root = std::env::temp_dir().join(format!(
+            "horizon-gameplay-fluid-tags-{}-{}",
+            std::process::id(),
+            NEXT_DIR.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("data/minecraft/tags/fluid/nested")).unwrap();
+        fs::create_dir_all(root.join("data/minecraft/tags/fluid/empty_subdir")).unwrap();
+        fs::create_dir_all(root.join("data/c/tags/fluid")).unwrap();
+        fs::create_dir_all(root.join("data/mymod/tags/fluid/deep")).unwrap();
+
+        fs::write(
+            root.join("data/minecraft/tags/fluid/water.json"),
+            r##"{"values":["#c:water","#minecraft:nested/extra"]}"##,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/tags/fluid/nested/extra.json"),
+            r#"{"values":["minecraft:flowing_water"]}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/c/tags/fluid/water.json"),
+            r##"{"values":["#mymod:deep/cool"]}"##,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/mymod/tags/fluid/deep/cool.json"),
+            r#"{"values":["minecraft:water","mymod:custom_fluid"]}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/tags/fluid/lava.json"),
+            r#"{"values":["minecraft:lava","minecraft:flowing_lava"]}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/tags/fluid/supports_lily_pad.json"),
+            r##"{"values":["#c:water"]}"##,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/tags/fluid/broken.json"),
+            "{not valid json",
+        )
+        .unwrap();
+
+        let tags = load_fluid_tags(&root).unwrap();
+        let _ = fs::remove_dir_all(&root);
+
+        // Vanilla FluidKind bit positions: FlowingWater = 1, Water = 2, FlowingLava = 3, Lava = 4.
+        assert_eq!(tags.water, (1 << 1) | (1 << 2));
+        assert_eq!(tags.lava, (1 << 3) | (1 << 4));
+        assert_eq!(tags.supports_lily_pad, 1 << 2);
+        assert_eq!(tags.supports_frogspawn, 0);
+    }
+
+    #[test]
+    fn cache_source_paths_include_fluid_tags_from_all_namespaces_and_nested_folders() {
+        let root = std::env::temp_dir().join(format!(
+            "horizon-cache-fluid-paths-{}-{}",
+            std::process::id(),
+            NEXT_DIR.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("data/minecraft/tags/fluid/nested")).unwrap();
+        fs::create_dir_all(root.join("data/c/tags/fluid")).unwrap();
+        fs::create_dir_all(root.join("data/mymod/tags/fluid/deep")).unwrap();
+        let vanilla = root.join("data/minecraft/tags/fluid/water.json");
+        let nested = root.join("data/minecraft/tags/fluid/nested/extra.json");
+        let convention = root.join("data/c/tags/fluid/water.json");
+        let mod_deep = root.join("data/mymod/tags/fluid/deep/cool.json");
+        for path in [&vanilla, &nested, &convention, &mod_deep] {
+            fs::write(path, "{}").unwrap();
+        }
+        let paths = super::cache::source_paths(&root).unwrap();
+        let _ = fs::remove_dir_all(&root);
+        for expected in [&vanilla, &nested, &convention, &mod_deep] {
+            assert!(paths.contains(expected), "missing {}", expected.display());
+        }
+        assert!(
+            !paths.contains(&root.join("data/minecraft/tags/fluid/nested")),
+            "directories must not be hashed as source files"
+        );
     }
 }

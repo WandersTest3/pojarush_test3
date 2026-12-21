@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -141,7 +140,7 @@ fun UpdateDialogs() {
             Updates.markSeen(context)
             changelog = null
         }
-        AlertDialog(
+        com.wanderstest3.pojarush.ui.PojarushAlert(
             onDismissRequest = close,
             modifier = WideDialog,
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -161,7 +160,7 @@ fun UpdateDialogs() {
         )
     } else {
         release?.let { r ->
-            AlertDialog(
+            com.wanderstest3.pojarush.ui.PojarushAlert(
                 onDismissRequest = { release = null },
                 title = { Text(stringResource(R.string.update_title, r.version)) },
                 text = { Text(stringResource(R.string.update_message, Updates.current(), r.version)) },

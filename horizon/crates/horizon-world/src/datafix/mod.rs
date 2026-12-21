@@ -8,7 +8,8 @@
 //! in order, and writes it with the current schema. Each fix finds its values
 //! with the schema just below its own key ([`schema`]). Every
 //! fix of the server data is ported ([`OLDEST_SUPPORTED`]). The fixes of client
-//! files (options, hotbars, debug profiles) are not ported either.
+//! files (options, debug profiles) are not ported either (creative toolbars in
+//! `hotbar.nbt` are ported via [`update_hotbar`]).
 mod block_state_data;
 mod chunk_flatten;
 mod chunk_leaves;
@@ -22,15 +23,22 @@ mod fixes_flat;
 mod fixes_legacy;
 mod fixes_mid;
 mod fixes_old;
-mod flat_tables;
 mod items;
 pub mod json;
+pub mod progress;
 pub mod schema;
+mod single;
+mod tables;
 mod text;
+pub mod world_upgrader;
 
-use crate::nbt::Tag;
 use dynamic::{as_str, string};
+use horizon_core::nbt::Tag;
 use schema::{Key, Ty, key, walk};
+pub use single::{
+    MAX_DEPTH, UpgradeError, upgrade_block_entity, upgrade_block_state, upgrade_entity,
+};
+pub use tables::{available as tables_available, set_resources};
 
 /// The DataVersion of the game.
 pub const CURRENT: i32 = crate::DATA_VERSION;
@@ -51,6 +59,14 @@ pub fn identifier(id: &str) -> Option<(String, String)> {
         .bytes()
         .all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-' | b'.' | b'/'));
     (ns_ok && path_ok).then(|| (ns.to_owned(), path.to_owned()))
+}
+
+/// `UUID.fromString` as `(getMostSignificantBits, getLeastSignificantBits)`: the
+/// conversion `AbstractUUIDFix.createUUIDFromString` and `EntityStringUuidFix`
+/// share, so both fixes split a UUID string identically.
+fn uuid_from_string(s: &str) -> Option<(i64, i64)> {
+    let uuid = horizon_core::text::parse_java_uuid(s)?;
+    Some(((uuid >> 64) as u64 as i64, uuid as u64 as i64))
 }
 
 /// What a fix works on: the root value, its type and the fix's key.
@@ -304,6 +320,31 @@ pub fn update_chunk_to(tag: &mut Tag, dimension: &str, generator: Option<&str>, 
     dynamic::set(tag, "DataVersion", Tag::Int(to));
 }
 
+/// The DataVersion of 1.13, the flattening: block states written before it carry 1.12 names and properties.
+pub const FLATTENING: i32 = 1519;
+
+/// A block state, `name` with `props` (`key`, `value`), as written at `data_version`, upgraded as the datafixers
+/// do it: a state from before the flattening comes out with its 1.13 name and properties (the table of
+/// `BlockStateData`); any other, or one the table doesn't know, is returned as it is. The numeric block ids of
+/// the oldest chunks are not read here. API 620.
+pub fn native_upgrade_block_state(
+    name: &str,
+    props: &[(String, String)],
+    data_version: i32,
+) -> (String, Vec<(String, String)>) {
+    if data_version >= FLATTENING {
+        return (name.to_owned(), props.to_vec());
+    }
+    let mut sorted = props.to_vec();
+    sorted.sort();
+    let old = block_state_data::State {
+        name: name.to_owned(),
+        props: sorted,
+    };
+    let new = block_state_data::upgrade_state(&old);
+    (new.name, new.props)
+}
+
 /// `SimpleRegionStorage.upgradeChunkTag` for entity chunks (default version -1)
 /// and POI chunks (default 1945).
 pub fn update_region_tag(root: Ty, tag: &mut Tag) {
@@ -319,6 +360,22 @@ pub fn update_region_tag_to(root: Ty, tag: &mut Tag, to: i32) {
     }
     update(root, tag, version, to);
     dynamic::set(tag, "DataVersion", Tag::Int(to));
+}
+
+/// `DataFixTypes.LEVEL_SUMMARY.updateToCurrentVersion` over a level.dat root: the world
+/// list reads the summary from the tag its datafix made, so a world from before
+/// `difficulty_settings` gets it from its legacy `Difficulty`, `hardcore` and
+/// `DifficultyLocked` keys (`LevelDatDifficultyFix`).
+pub fn summary(mut root: Tag) -> Tag {
+    if let Some(data) = root.get_mut("Data") {
+        let version = dynamic::as_int(data.get("DataVersion"), -1);
+        // Data from before 1.13 needs the data fixers' tables of the prepared resources;
+        // without them it stays as it is, as everywhere else.
+        if version >= FLATTENING || tables_available() {
+            update(Ty::LightweightLevel, data, version, CURRENT);
+        }
+    }
+    root
 }
 
 /// `PlayerDataStorage.load`: the DataVersion field stays as loaded.
@@ -347,9 +404,11 @@ pub fn saved_data_type(relative: &str) -> Option<Ty> {
     if name.ends_with("/command_storage") {
         return Some(Ty::SavedCommandStorage);
     }
+    // `MapId.key()` is `"maps/" + id` for any int, negative ids included.
     if let Some(n) = name.strip_prefix("minecraft/maps/")
-        && !n.is_empty()
-        && n.bytes().all(|b| b.is_ascii_digit())
+        && let Some(digits) = n.strip_prefix('-').or(Some(n))
+        && !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
     {
         return Some(Ty::SavedMapData);
     }

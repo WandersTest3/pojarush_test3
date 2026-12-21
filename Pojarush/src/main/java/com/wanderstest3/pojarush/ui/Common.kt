@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +33,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,13 +55,33 @@ private fun mix(a: Color, b: Color, t: Float) = Color(
     1f,
 )
 
+/** The chosen color as the launcher draws it: exact, only lifted when it is too dark to read
+ * on the dark background. */
+fun preciseAccent(accent: Color): Color {
+    var c = accent
+    var step = 0
+    while (luminance(c) < 0.16f && step < 12) {
+        c = mix(c, Color.White, 0.08f)
+        step++
+    }
+    return c
+}
+
+private fun luminance(c: Color): Float {
+    fun lin(v: Float) = if (v <= 0.04045f) v / 12.92f else Math.pow(((v + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+    return 0.2126f * lin(c.red) + 0.7152f * lin(c.green) + 0.0722f * lin(c.blue)
+}
+
+/** The softer version of the chosen color, for text. */
+val AccentText: Color get() = mix(UiPrefs.accent, Color.White, 0.45f)
+
 val BackgroundTop: Color get() = mix(Color(0xFF07070A), UiPrefs.accent, 0.06f)
 val BackgroundBottom: Color get() = mix(Color(0xFF0B0B10), UiPrefs.accent, 0.14f)
 val CardBorder: Color get() = mix(Color(0xFF1C1C22), UiPrefs.accent, 0.35f)
 
 fun pojarushColors(accent: Color) = darkColorScheme(
-    primary = mix(accent, Color.White, 0.45f),
-    onPrimary = mix(accent, Color.Black, 0.80f),
+    primary = preciseAccent(accent),
+    onPrimary = if (luminance(preciseAccent(accent)) > 0.45f) Color.Black else Color.White,
     primaryContainer = accent,
     onPrimaryContainer = mix(accent, Color.White, 0.90f),
     secondary = Color(0xFFFFC857),
@@ -62,8 +90,11 @@ fun pojarushColors(accent: Color) = darkColorScheme(
     background = mix(Color(0xFF07070A), accent, 0.06f),
     surface = mix(Color(0xFF0E0E12), accent, 0.12f),
     surfaceVariant = mix(Color(0xFF16161B), accent, 0.18f),
-    onSurface = mix(Color.White, accent, 0.06f),
-    onSurfaceVariant = mix(Color(0xFFB0B0B8), accent, 0.15f),
+    onSurface = mix(Color.White, accent, 0.10f),
+    onSurfaceVariant = mix(Color(0xFFB0B0B8), accent, 0.28f),
+    outline = mix(accent, Color.White, 0.25f),
+    outlineVariant = mix(accent, Color.Black, 0.35f),
+    tertiary = mix(accent, Color.White, 0.45f),
     error = Color(0xFFFF8A80),
 )
 
@@ -152,11 +183,12 @@ fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCorn
         0.45f to Color.White.copy(alpha = 0.04f * strength),
         1f to Color.Transparent,
     )
+    val edge = mix(UiPrefs.accent, Color.White, 0.35f)
     val rim = androidx.compose.ui.graphics.Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.60f * strength),
-        0.35f to Color.White.copy(alpha = 0.14f * strength),
-        0.7f to Color.White.copy(alpha = 0.08f * strength),
-        1f to Color.White.copy(alpha = 0.34f * strength),
+        0f to edge.copy(alpha = 0.75f * strength.coerceAtLeast(0.4f)),
+        0.35f to edge.copy(alpha = 0.22f * strength.coerceAtLeast(0.4f)),
+        0.7f to edge.copy(alpha = 0.14f * strength.coerceAtLeast(0.4f)),
+        1f to edge.copy(alpha = 0.50f * strength.coerceAtLeast(0.4f)),
     )
     return this
         .glassShadow(shape, strength)
@@ -187,12 +219,94 @@ fun PojarushCard(content: @Composable () -> Unit) {
 
 @Composable
 fun CardTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AccentText)
 }
 
 @Composable
 fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** A text button with an area of its own, like the side menu's buttons. */
+@Composable
+fun AreaButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier
+            .liquidGlass(shape)
+            .clip(shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = (color ?: AccentText).copy(alpha = if (enabled) 1f else 0.4f),
+            maxLines = 1,
+            modifier = Modifier.basicMarquee(),
+        )
+    }
+}
+
+/** A chip's or button's label on one line, sliding when it does not fit. */
+@Composable
+fun OneLine(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current, color: Color = Color.Unspecified, fontWeight: FontWeight? = null) {
+    Text(text, modifier = modifier.basicMarquee(), maxLines = 1, softWrap = false, style = style, color = color, fontWeight = fontWeight)
+}
+
+/** Every window of the launcher: a border of the launcher's color, a little wider and shorter
+ * than Material's, and a slightly smaller font. */
+@Composable
+fun PojarushAlert(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(),
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.DialogProperties(
+            dismissOnBackPress = properties.dismissOnBackPress,
+            dismissOnClickOutside = properties.dismissOnClickOutside,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        val shape = RoundedCornerShape(20.dp)
+        val config = androidx.compose.ui.platform.LocalConfiguration.current
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxWidth(0.88f).widthIn(max = 880.dp).heightIn(max = (config.screenHeightDp * 0.86f).dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = modifier
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
+                    .border(1.5.dp, mix(UiPrefs.accent, Color.White, 0.2f), shape)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val typography = MaterialTheme.typography
+                androidx.compose.material3.ProvideTextStyle(typography.bodyMedium.copy(fontSize = typography.bodyMedium.fontSize * 0.92f)) {
+                    title?.let {
+                        androidx.compose.material3.ProvideTextStyle(typography.titleMedium.copy(color = AccentText, fontWeight = FontWeight.Bold)) { it() }
+                    }
+                    text?.let { androidx.compose.foundation.layout.Box(Modifier.weight(1f, fill = false)) { it() } }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        dismissButton?.invoke()
+                        confirmButton()
+                    }
+                }
+            }
+        }
+    }
 }
 
 fun fmt(v: Float): String = String.format(Locale.ROOT, "%.2f", v)
@@ -251,7 +365,6 @@ fun SettingSlider(
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text(display(current), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             if (default != null) {
                 ResetButton(enabled = kotlin.math.abs(current - default) > step / 2f) {
                     current = default
@@ -268,48 +381,116 @@ fun SettingSlider(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SliderStepButton("-", enabled = current > range.start + step / 2f) { nudge(-1) }
-            Slider(
+            SliderStepButton(false, enabled = current > range.start + step / 2f) { nudge(-1) }
+            ThinSlider(
                 value = current,
                 onValueChange = { v ->
                     val snapped = range.start + Math.round((v - range.start) / step) * step
                     current = Math.round(snapped * 10000f) / 10000f
                 },
                 onValueChangeFinished = { onDone(current) },
-                valueRange = range,
-                steps = stepsFor(range, step),
+                range = range,
                 modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
             )
-            SliderStepButton("+", enabled = current < range.endInclusive - step / 2f) { nudge(1) }
+            SliderStepButton(true, enabled = current < range.endInclusive - step / 2f) { nudge(1) }
+            SliderValue(display(current))
         }
     }
 }
 
 @Composable
-private fun SliderStepButton(symbol: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SliderValue(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(start = 8.dp).widthIn(min = 44.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = AccentText,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
+/** A slider with a thin track and a small knob: a touch or a drag anywhere on it sets the value. */
+@Composable
+fun ThinSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    range: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val inactive = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+    val span = (range.endInclusive - range.start).takeIf { it > 0f } ?: 1f
+    val fraction = ((value.coerceIn(range) - range.start) / span).coerceIn(0f, 1f)
+    val change by androidx.compose.runtime.rememberUpdatedState(onValueChange)
+    val finished by androidx.compose.runtime.rememberUpdatedState(onValueChangeFinished)
+    val bounds by androidx.compose.runtime.rememberUpdatedState(range)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val pad = with(density) { 7.dp.toPx() }
+    var width by remember { mutableStateOf(1f) }
+    fun at(x: Float): Float {
+        val f = ((x - pad) / (width - 2 * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        return bounds.start + f * (bounds.endInclusive - bounds.start)
+    }
+    androidx.compose.foundation.Canvas(
+        modifier
+            .height(26.dp)
+            .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(Unit) {
+                detectTapGestures { change(at(it.x)); finished?.invoke() }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { change(at(it.x)) },
+                    onDragEnd = { finished?.invoke() },
+                    onDragCancel = { finished?.invoke() },
+                ) { c, _ ->
+                    c.consume()
+                    change(at(c.position.x))
+                }
+            }
+    ) {
+        val y = size.height / 2f
+        val usable = size.width - 2 * pad
+        val track = 4.dp.toPx()
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        drawLine(inactive, androidx.compose.ui.geometry.Offset(pad, y), androidx.compose.ui.geometry.Offset(size.width - pad, y), track, cap)
+        val cx = pad + usable * fraction
+        drawLine(accent, androidx.compose.ui.geometry.Offset(pad, y), androidx.compose.ui.geometry.Offset(cx, y), track, cap)
+        drawCircle(accent, 7.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, y))
+        drawCircle(Color.White.copy(alpha = 0.85f), 7.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, y), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+    }
+}
+
+@Composable
+private fun SliderStepButton(plus: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
+    val ink = if (enabled) AccentText else AccentText.copy(alpha = 0.35f)
     androidx.compose.foundation.layout.Box(
         modifier = Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .size(28.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(if (enabled) primary.copy(alpha = 0.18f) else primary.copy(alpha = 0.06f))
-            .border(1.dp, if (enabled) primary.copy(alpha = 0.6f) else primary.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+            .border(1.dp, if (enabled) primary.copy(alpha = 0.7f) else primary.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            symbol,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = if (enabled) primary else primary.copy(alpha = 0.35f),
-        )
+        androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {
+            val w = 2.dp.toPx()
+            val c = center
+            val half = size.minDimension / 2f
+            val cap = androidx.compose.ui.graphics.StrokeCap.Round
+            drawLine(ink, androidx.compose.ui.geometry.Offset(c.x - half, c.y), androidx.compose.ui.geometry.Offset(c.x + half, c.y), w, cap)
+            if (plus) drawLine(ink, androidx.compose.ui.geometry.Offset(c.x, c.y - half), androidx.compose.ui.geometry.Offset(c.x, c.y + half), w, cap)
+        }
     }
 }
 
 @Composable
 fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
-    androidx.compose.material3.AlertDialog(
+    com.wanderstest3.pojarush.ui.PojarushAlert(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -363,20 +544,55 @@ fun SettingNumber(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SliderStepButton("-", enabled = current > range.start) { nudge(-1) }
-            Slider(
-                value = current.coerceIn(range),
+            SliderStepButton(false, enabled = current > range.start) { nudge(-1) }
+            ThinSlider(
+                value = current,
                 onValueChange = {
-                    current = it
-                    text = it.toInt().toString()
+                    current = Math.round(it / step) * step
+                    text = current.toInt().toString()
                 },
                 onValueChangeFinished = { onDone(current) },
-                valueRange = range,
-                steps = stepsFor(range, step),
+                range = range,
                 modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
             )
-            SliderStepButton("+", enabled = current < range.endInclusive) { nudge(1) }
+            SliderStepButton(true, enabled = current < range.endInclusive) { nudge(1) }
         }
+    }
+}
+
+/** An option shown as a row (its name and a button with what it is now); its settings
+ * open under it, outlined, only once the button is touched. */
+@Composable
+fun ExpandableOption(title: String, value: String, startOpen: Boolean = false, content: @Composable () -> Unit) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(startOpen) }
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth().then(
+            if (open) Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, shape).padding(8.dp) else Modifier
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            val buttonShape = RoundedCornerShape(10.dp)
+            Row(
+                modifier = Modifier.widthIn(max = 260.dp).clip(buttonShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, buttonShape)
+                    .clickable { open = !open }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OneLine(value, Modifier.weight(1f, fill = false), color = AccentText)
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(if (open) com.wanderstest3.pojarush.R.drawable.ic_px_chevron_up else com.wanderstest3.pojarush.R.drawable.ic_px_chevron_down),
+                    contentDescription = null,
+                    tint = AccentText,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        if (open) content()
     }
 }
 

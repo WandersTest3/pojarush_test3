@@ -15,7 +15,19 @@ use horizon_core::{
     random::PositionalRandom,
     ticks::ProtoChunkTicks,
 };
-use std::io;
+use std::{cell::RefCell, io};
+
+thread_local! {
+    static SCRATCH_DENSITY: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn release_scratch() {
+    let _ = SCRATCH_DENSITY.try_with(|scratch| {
+        if let Ok(mut guard) = scratch.try_borrow_mut() {
+            *guard = Vec::new();
+        }
+    });
+}
 
 /// Behavior and resolved tags for every state in the chunk's immutable registry.
 pub trait TerrainBlockStates {
@@ -24,6 +36,10 @@ pub trait TerrainBlockStates {
 }
 
 pub trait TerrainAquifer {
+    /// Whether all non-positive densities give the same answer at a fixed position.
+    fn sign_only(&self) -> bool {
+        false
+    }
     fn compute_substance(
         &mut self,
         context: &mut SamplerContext,
@@ -42,6 +58,9 @@ pub trait TerrainAquifer {
     fn note_skipped(&mut self) {}
 }
 impl<P: FluidPicker> TerrainAquifer for DisabledAquifer<P> {
+    fn sign_only(&self) -> bool {
+        true
+    }
     fn compute_substance(
         &mut self,
         _: &mut SamplerContext,
@@ -189,8 +208,11 @@ impl<B: TerrainBlockStates> HeightmapChunk for TerrainBlocks<'_, B> {
 impl<B: TerrainBlockStates> TerrainBlocks<'_, B> {
     #[inline]
     fn section_index(&self, y: i32) -> Option<usize> {
-        let dy = i64::from(y) - i64::from(self.min_y);
-        (dy >= 0 && dy < i64::from(self.height)).then_some((dy >> 4) as usize)
+        // `min_y` and `height` are validated by `Heightmap::new` (-2032..=2031,
+        // 16..=4064), so `y.wrapping_sub(min_y) as u32 < height as u32` holds
+        // for all `y: i32` iff `min_y <= y < min_y + height`.
+        let dy = y.wrapping_sub(self.min_y) as u32;
+        (dy < self.height as u32).then_some((dy >> 4) as usize)
     }
     #[inline]
     fn block(&self, x: i32, y: i32, z: i32) -> BlockStateId {
@@ -202,13 +224,65 @@ impl<B: TerrainBlockStates> TerrainBlocks<'_, B> {
         }
         self.sections[section].state(local_index(x, y, z))
     }
+    /// Every state of section `index` in `local_index` order, as `block`
+    /// reads them one by one.
+    fn section_states(&self, index: usize, out: &mut [u32; 4096]) {
+        if self.non_air[index] == 0 {
+            out.fill(self.air.0);
+        } else {
+            self.sections[index].fill_states(out);
+        }
+    }
 }
 #[inline]
 fn local_index(x: i32, y: i32, z: i32) -> usize {
     (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize
 }
 
+/// `TerrainChunk::worldgen_column_bounds`, indexed by `HeightmapType`.
+pub(crate) type ColumnBounds = [i32; HeightmapType::ALL.len()];
+
 impl<'r, B: TerrainBlockStates> TerrainChunk<'r, B> {
+    /// Its heap bytes by part (`horizon-ctl memory`; scheduled ticks not
+    /// counted): packed block storage, the sections' palettes and lists,
+    /// heightmaps, and the rest (post-processing marks, non-air counts).
+    pub fn heap_bytes(&self) -> [usize; 4] {
+        let blocks = &self.blocks;
+        let [mut storage, mut lists] = [
+            0,
+            blocks.sections.capacity() * std::mem::size_of::<BlockSection<'_>>(),
+        ];
+        for section in &blocks.sections {
+            let [s, l] = section.heap_bytes();
+            storage += s;
+            lists += l;
+        }
+        [
+            storage,
+            lists,
+            self.heightmaps
+                .iter()
+                .flatten()
+                .map(Heightmap::heap_bytes)
+                .sum(),
+            blocks.non_air.capacity() * std::mem::size_of::<u16>()
+                + self.postprocessing.capacity() * std::mem::size_of::<Vec<u16>>()
+                + self
+                    .postprocessing
+                    .iter()
+                    .map(|p| p.capacity() * std::mem::size_of::<u16>())
+                    .sum::<usize>(),
+        ]
+    }
+    /// How many of its sections pack their blocks at each bit width (index
+    /// = bits, 0 = a single state).
+    pub fn storage_bits(&self) -> [usize; 16] {
+        let mut bits = [0; 16];
+        for section in &self.blocks.sections {
+            bits[usize::from(section.storage_bits()).min(15)] += 1;
+        }
+        bits
+    }
     pub fn new(
         position: ChunkPos,
         min_y: i32,
@@ -329,18 +403,95 @@ impl<'r, B: TerrainBlockStates> TerrainChunk<'r, B> {
             return Ok(state);
         }
         let previous = self.set_block_raw(x, y, z, state)?;
-        let mut missing = Vec::new();
+        let (lx, lz) = (x & 15, z & 15);
+        let properties = self.blocks.properties.heightmap_state(state);
+        let mut missing = [HeightmapType::WorldSurfaceWg; 6];
+        let mut missing_len = 0usize;
         for &kind in self.stage.heightmaps() {
-            if self.heightmap(kind).is_some() {
-                self.update_heightmap(kind, x & 15, y, z & 15, state)?;
-            } else {
-                missing.push(kind);
+            match self.heightmaps[kind as usize].as_mut() {
+                // `Heightmap::update` would return at once: `set_block_raw`
+                // already validated `state` against the registry.
+                Some(map) if map.below_update(&self.blocks, lx, y, lz) => {}
+                Some(map) => {
+                    map.update(&self.blocks, lx, y, lz, properties)?;
+                }
+                None => {
+                    missing[missing_len] = kind;
+                    missing_len += 1;
+                }
             }
         }
-        if !missing.is_empty() {
-            self.prime_heightmaps(&missing)?;
+        if missing_len > 0 {
+            self.prime_heightmaps(&missing[..missing_len])?;
         }
         Ok(previous)
+    }
+    /// Per stage heightmap (indexed by `HeightmapType`), the highest y at
+    /// which a write cannot change it in column `x`, `z`: its first available
+    /// y - 2 (`Heightmap::update`). `None` when a stage map is missing.
+    pub(crate) fn worldgen_column_bounds(&self, x: i32, z: i32) -> Option<ColumnBounds> {
+        let mut bounds = [i32::MAX; HeightmapType::ALL.len()];
+        for &kind in self.stage.heightmaps() {
+            bounds[kind as usize] = self
+                .heightmap(kind)?
+                .first_available(x & 15, z & 15)
+                .ok()?
+                .wrapping_sub(2);
+        }
+        Some(bounds)
+    }
+    /// `set_block_worldgen` for writes in one column, with that column's
+    /// `worldgen_column_bounds`: updates at or below a map's bound, which
+    /// change nothing, are not made. Refreshes `bounds` when a map changes.
+    pub(crate) fn set_block_worldgen_column(
+        &mut self,
+        x: i32,
+        y: i32,
+        z: i32,
+        state: BlockStateId,
+        bounds: &mut Option<ColumnBounds>,
+    ) -> Result<BlockStateId, TerrainError> {
+        let Some(limits) = bounds else {
+            // A missing map is primed by the general path.
+            let previous = self.set_block_worldgen(x, y, z, state)?;
+            *bounds = self.worldgen_column_bounds(x, z);
+            return Ok(previous);
+        };
+        let Some(section) = self.blocks.section_index(y) else {
+            return Ok(self.blocks.void_air);
+        };
+        if self.blocks.non_air[section] == 0 && state == self.blocks.air {
+            return Ok(state);
+        }
+        // `BlockSection::set` rejects a state outside the registry first.
+        let previous = self.set_block_raw(x, y, z, state)?;
+        let (x, z) = (x & 15, z & 15);
+        let properties = self.blocks.properties.heightmap_state(state);
+        for &kind in self.stage.heightmaps() {
+            if y <= limits[kind as usize] {
+                continue;
+            }
+            let map = self.heightmaps[kind as usize]
+                .as_mut()
+                .expect("bounds are taken from present maps");
+            if map.update(&self.blocks, x, y, z, properties)? {
+                limits[kind as usize] = map.first_available(x, z)?.wrapping_sub(2);
+            }
+        }
+        Ok(previous)
+    }
+    /// Whether writing `state` at every y of a run changes the stage's
+    /// heightmaps as writing it at the run's top y alone does: an opaque block
+    /// raises a map only at the y written (`Heightmap::update` returns below
+    /// `first_available - 2`), and no fluid waits for post-processing.
+    pub(crate) fn stage_heightmaps_opaque(&self, state: BlockStateId) -> bool {
+        let properties = self.blocks.properties.heightmap_state(state);
+        !properties.has_fluid()
+            && self
+                .stage
+                .heightmaps()
+                .iter()
+                .all(|&kind| kind.is_opaque(properties))
     }
     pub fn position(&self) -> ChunkPos {
         self.position
@@ -358,6 +509,18 @@ impl<'r, B: TerrainBlockStates> TerrainChunk<'r, B> {
     #[inline]
     pub fn block(&self, x: i32, y: i32, z: i32) -> BlockStateId {
         self.blocks.block(x, y, z)
+    }
+    /// The states of the 16-block section starting at block `y` (a multiple
+    /// of 16 inside this chunk), in `(y << 8) | (z << 4) | x` order, read in
+    /// one pass; false (and `out` untouched) when `y` is not such a start.
+    pub fn section_states(&self, y: i32, out: &mut [u32; 4096]) -> bool {
+        match self.blocks.section_index(y) {
+            Some(index) if y & 15 == 0 => {
+                self.blocks.section_states(index, out);
+                true
+            }
+            _ => false,
+        }
     }
     /// `FeatureWorld::scan_column` in this chunk: an all-air section is
     /// tested once, a mixed one read without looking the section up per block.
@@ -399,6 +562,48 @@ impl<'r, B: TerrainBlockStates> TerrainChunk<'r, B> {
             }
         }
         y
+    }
+    /// The blocks of column `x`, `z` from `low` up to `high`, as
+    /// `visit(state, count)` runs: an all-air or one-state section's part at
+    /// once, a mixed section's blocks one by one from its storage. The same
+    /// states `block` reads.
+    pub(crate) fn column_runs(
+        &self,
+        x: i32,
+        z: i32,
+        low: i32,
+        high: i32,
+        mut visit: impl FnMut(BlockStateId, usize),
+    ) {
+        let blocks = &self.blocks;
+        let mut y = low;
+        while y <= high {
+            let Some(section) = blocks.section_index(y) else {
+                visit(blocks.void_air, 1);
+                if y == high {
+                    break;
+                }
+                y += 1;
+                continue;
+            };
+            // To this section's top, or `high`.
+            let end = y.wrapping_add(15 - ((y - blocks.min_y) & 15)).min(high);
+            let run = (end - y + 1) as usize;
+            if blocks.non_air[section] == 0 {
+                visit(blocks.air, run);
+            } else if let Some(state) = blocks.sections[section].uniform_state() {
+                visit(state, run);
+            } else {
+                let storage = &blocks.sections[section];
+                for y in y..=end {
+                    visit(storage.state(local_index(x, y, z)), 1);
+                }
+            }
+            if end == i32::MAX {
+                break;
+            }
+            y = end + 1;
+        }
     }
     pub fn section(&self, index: usize) -> Option<&BlockSection<'r>> {
         self.blocks.sections.get(index)
@@ -507,30 +712,68 @@ impl<'r, B: TerrainBlockStates> TerrainChunk<'r, B> {
             .update(&self.blocks, x, y, z, state)?)
     }
     pub fn prime_heightmaps(&mut self, kinds: &[HeightmapType]) -> Result<(), TerrainError> {
-        let mut order = Vec::new();
+        let mut order = [0usize; 6];
+        let mut len = 0usize;
         for &kind in kinds {
             self.ensure_heightmap(kind);
-            if !order.contains(&(kind as usize)) {
-                order.push(kind as usize);
+            let key = kind as usize;
+            if !order[..len].contains(&key) {
+                order[len] = key;
+                len += 1;
             }
         }
-        // Split references preserve the supplied set's iteration order.
-        let mut maps: Vec<_> = self
-            .heightmaps
-            .iter_mut()
-            .enumerate()
-            .filter_map(|(i, map)| {
-                order
-                    .iter()
-                    .position(|&key| key == i)
-                    .map(|position| (position, map.as_mut().unwrap()))
-            })
-            .collect();
-        maps.sort_by_key(|(position, _)| *position);
-        Heightmap::prime(
-            &self.blocks,
-            &mut maps.into_iter().map(|(_, map)| map).collect::<Vec<_>>(),
-        )?;
+        if len == 0 {
+            return Ok(());
+        }
+        let mut slots = self.heightmaps.each_mut().map(Option::as_mut);
+        match len {
+            1 => Heightmap::prime(&self.blocks, &mut [slots[order[0]].take().unwrap()])?,
+            2 => Heightmap::prime(
+                &self.blocks,
+                &mut [
+                    slots[order[0]].take().unwrap(),
+                    slots[order[1]].take().unwrap(),
+                ],
+            )?,
+            3 => Heightmap::prime(
+                &self.blocks,
+                &mut [
+                    slots[order[0]].take().unwrap(),
+                    slots[order[1]].take().unwrap(),
+                    slots[order[2]].take().unwrap(),
+                ],
+            )?,
+            4 => Heightmap::prime(
+                &self.blocks,
+                &mut [
+                    slots[order[0]].take().unwrap(),
+                    slots[order[1]].take().unwrap(),
+                    slots[order[2]].take().unwrap(),
+                    slots[order[3]].take().unwrap(),
+                ],
+            )?,
+            5 => Heightmap::prime(
+                &self.blocks,
+                &mut [
+                    slots[order[0]].take().unwrap(),
+                    slots[order[1]].take().unwrap(),
+                    slots[order[2]].take().unwrap(),
+                    slots[order[3]].take().unwrap(),
+                    slots[order[4]].take().unwrap(),
+                ],
+            )?,
+            _ => Heightmap::prime(
+                &self.blocks,
+                &mut [
+                    slots[order[0]].take().unwrap(),
+                    slots[order[1]].take().unwrap(),
+                    slots[order[2]].take().unwrap(),
+                    slots[order[3]].take().unwrap(),
+                    slots[order[4]].take().unwrap(),
+                    slots[order[5]].take().unwrap(),
+                ],
+            )?,
+        }
         Ok(())
     }
     /// Before replaying a saved chunk's `PostProcessing` lists.
@@ -558,6 +801,43 @@ pub fn fill_noise<B: TerrainBlockStates>(
     aquifer: &mut (impl TerrainAquifer + ?Sized),
     default_block: BlockStateId,
 ) -> Result<(), TerrainError> {
+    let size = volume.size();
+    let mut run_with = |scratch: &mut Vec<f32>| {
+        if scratch.len() < size {
+            scratch.resize(size, 0.0);
+        }
+        scratch[..size].fill(0.0);
+        fill_noise_inner(
+            chunk,
+            volume,
+            final_density,
+            context,
+            aquifer,
+            default_block,
+            &mut scratch[..size],
+        )
+    };
+    match SCRATCH_DENSITY.try_with(|cell| {
+        cell.try_borrow_mut()
+            .map(|mut scratch| run_with(&mut scratch))
+    }) {
+        Ok(Ok(res)) => res,
+        _ => {
+            let mut local = Vec::new();
+            run_with(&mut local)
+        }
+    }
+}
+
+fn fill_noise_inner<B: TerrainBlockStates>(
+    chunk: &mut TerrainChunk<'_, B>,
+    volume: DensityVolume,
+    final_density: &dyn DensitySampler,
+    context: &mut SamplerContext,
+    aquifer: &mut (impl TerrainAquifer + ?Sized),
+    default_block: BlockStateId,
+    density: &mut [f32],
+) -> Result<(), TerrainError> {
     let [sx, sy, sz] = volume.sizes();
     let [bx, by, bz] = volume.minimum();
     if sx != 16
@@ -573,25 +853,30 @@ pub fn fill_noise<B: TerrainBlockStates>(
     }
     chunk.ensure_heightmap(HeightmapType::OceanFloorWg);
     chunk.ensure_heightmap(HeightmapType::WorldSurfaceWg);
-    let mut density = vec![0.; volume.size()];
-    final_density.sample_volume(context, &mut density, volume)?;
     let air_above = aquifer.air_above_y();
+    let limit = if aquifer.sign_only() {
+        i32::MIN
+    } else {
+        air_above.unwrap_or(i32::MAX)
+    };
+    context.sample_terrain(final_density, density, volume, limit)?;
+    let default_props = chunk.blocks.properties.heightmap_state(default_block);
     // A non-air, non-fluid default block may be written as a run without asking
     // the aquifer or touching the heightmap below the run's top.
-    let solid_runs = default_block != chunk.blocks.air
-        && !chunk
-            .blocks
-            .properties
-            .heightmap_state(default_block)
-            .has_fluid();
+    let solid_runs = default_block != chunk.blocks.air && !default_props.has_fluid();
     const MAPS: [HeightmapType; 2] = [HeightmapType::OceanFloorWg, HeightmapType::WorldSurfaceWg];
+    let default_opaque = MAPS.map(|kind| kind.is_opaque(default_props));
     for z in 0..sz {
         let world_z = bz.wrapping_add(z as i32);
         for x in 0..sx {
             let world_x = bx.wrapping_add(x as i32);
-            // Heightmap updates at or below first-available - 2 are no-ops; the
-            // bound only changes through an update, so skip those calls.
-            let mut settled = MAPS.map(|kind| {
+            let col_base = (x + z * sx) * sy;
+            let col_density = &density[col_base..col_base + sy];
+            // Heightmap updates at or below first-available - 2 are no-ops. In a
+            // top-down vertical sweep, once an opaque block updates first-available
+            // to world_y + 1, all lower blocks have world_y <= bound and can be
+            // skipped entirely.
+            let mut bounds = MAPS.map(|kind| {
                 chunk.heightmaps[kind as usize]
                     .as_ref()
                     .expect("ensured heightmap")
@@ -602,32 +887,32 @@ pub fn fill_noise<B: TerrainBlockStates>(
             while y > 0 {
                 y -= 1;
                 let world_y = by.wrapping_add(y as i32);
-                let value = density[volume.index([x, y, z]).expect("valid density coordinates")];
+                let value = col_density[y];
                 // A positive-density run is entirely the default block. Write it
                 // through the section once instead of per block; the heightmap
                 // only changes at the run's top.
                 if solid_runs && value > 0.0 {
                     let mut run = 1usize;
-                    while run <= y
-                        && density[volume
-                            .index([x, y - run, z])
-                            .expect("valid density coordinates")]
-                            > 0.0
-                    {
+                    while run <= y && col_density[y - run] > 0.0 {
                         run += 1;
                     }
                     aquifer.note_skipped();
                     chunk.fill_solid_run(x as i32, world_y, z as i32, run as i32, default_block)?;
-                    for (kind, settled) in MAPS.into_iter().zip(&mut settled) {
-                        if matches!(settled, Ok(bound) if world_y <= *bound) {
+                    for (slot, kind) in MAPS.into_iter().enumerate() {
+                        if let Ok(current) = bounds[slot]
+                            && (world_y <= current
+                                || (!default_opaque[slot] && world_y != current.wrapping_add(1)))
+                        {
                             continue;
                         }
-                        chunk.update_heightmap(kind, x as i32, world_y, z as i32, default_block)?;
-                        *settled = chunk.heightmaps[kind as usize]
-                            .as_ref()
-                            .expect("ensured heightmap")
-                            .first_available(x as i32, z as i32)
-                            .map(|first| first.wrapping_sub(2));
+                        let map = chunk.heightmaps[kind as usize]
+                            .as_mut()
+                            .expect("ensured heightmap");
+                        if map.update(&chunk.blocks, x as i32, world_y, z as i32, default_props)? {
+                            bounds[slot] = map
+                                .first_available(x as i32, z as i32)
+                                .map(|first| first.wrapping_sub(2));
+                        }
                     }
                     y -= run - 1;
                     continue;
@@ -642,8 +927,21 @@ pub fn fill_noise<B: TerrainBlockStates>(
                 }
                 let state = if solid {
                     default_block
-                } else if air_above.is_some_and(|limit| world_y > limit) {
+                } else if let Some(limit) = air_above.filter(|&limit| world_y > limit) {
+                    // Air above the aquifer's level, and so is the run of
+                    // non-positive densities below that stays above it: nothing is
+                    // written for them and `note_skipped` only clears a flag, so
+                    // one call covers the run. A NaN (not `<= 0.0`) ends the run and
+                    // starts its own.
+                    let mut run = 1usize;
+                    while run <= y
+                        && col_density[y - run] <= 0.0
+                        && world_y.wrapping_sub(run as i32) > limit
+                    {
+                        run += 1;
+                    }
                     aquifer.note_skipped();
+                    y -= run - 1;
                     continue;
                 } else {
                     aquifer
@@ -654,24 +952,271 @@ pub fn fill_noise<B: TerrainBlockStates>(
                     continue;
                 }
                 chunk.set_block_raw(x as i32, world_y, z as i32, state)?;
-                for (kind, settled) in MAPS.into_iter().zip(&mut settled) {
-                    if matches!(settled, Ok(bound) if world_y <= *bound) {
+                let props = chunk.blocks.properties.heightmap_state(state);
+                for (slot, kind) in MAPS.into_iter().enumerate() {
+                    if let Ok(current) = bounds[slot]
+                        && (world_y <= current
+                            || (!kind.is_opaque(props) && world_y != current.wrapping_add(1)))
+                    {
                         continue;
                     }
-                    chunk.update_heightmap(kind, x as i32, world_y, z as i32, state)?;
-                    *settled = chunk.heightmaps[kind as usize]
-                        .as_ref()
-                        .expect("ensured heightmap")
-                        .first_available(x as i32, z as i32)
-                        .map(|first| first.wrapping_sub(2));
+                    let map = chunk.heightmaps[kind as usize]
+                        .as_mut()
+                        .expect("ensured heightmap");
+                    if map.update(&chunk.blocks, x as i32, world_y, z as i32, props)? {
+                        bounds[slot] = map
+                            .first_available(x as i32, z as i32)
+                            .map(|first| first.wrapping_sub(2));
+                    }
                 }
-                if aquifer.should_schedule_fluid_update()
-                    && chunk.blocks.properties.heightmap_state(state).has_fluid()
-                {
+                if aquifer.should_schedule_fluid_update() && props.has_fluid() {
                     chunk.mark_postprocessing(world_x, world_y, world_z);
                 }
             }
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::aquifer::FluidPicker;
+    use horizon_core::density::ConstantSampler;
+    use horizon_core::nbt::Tag;
+
+    #[derive(Clone, Copy)]
+    struct State(u32);
+    impl HeightmapState for State {
+        fn is_air(self) -> bool {
+            self.0 < 2
+        }
+        fn is_air_block(self) -> bool {
+            self.0 == 0
+        }
+        fn has_fluid(self) -> bool {
+            self.0 == 3
+        }
+        fn blocks_motion_in_heightmap(self) -> bool {
+            self.0 == 2
+        }
+        fn blocks_motion_in_heightmap_no_leaves(self) -> bool {
+            self.0 == 2
+        }
+    }
+    struct Properties;
+    impl TerrainBlockStates for Properties {
+        type State = State;
+        fn heightmap_state(&self, id: BlockStateId) -> Self::State {
+            State(id.0)
+        }
+    }
+    #[derive(Debug)]
+    struct TestPicker;
+    impl FluidPicker for TestPicker {
+        fn compute(&self, _: [i32; 3]) -> crate::worldgen::aquifer::FluidStatus {
+            crate::worldgen::aquifer::FluidStatus {
+                level: -64,
+                state: BlockStateId(3),
+            }
+        }
+    }
+
+    fn test_registry() -> BlockRegistry {
+        BlockRegistry::from_nbt(&Tag::compound([
+            ("DataVersion", Tag::Int(crate::DATA_VERSION)),
+            (
+                "states",
+                Tag::List(vec![
+                    Tag::compound([("id", Tag::String("minecraft:air".into()))]),
+                    Tag::compound([("id", Tag::String("minecraft:void_air".into()))]),
+                    Tag::compound([("id", Tag::String("minecraft:stone".into()))]),
+                    Tag::compound([("id", Tag::String("minecraft:water".into()))]),
+                ]),
+            ),
+            (
+                "defaults",
+                Tag::compound([
+                    ("minecraft:air", Tag::Int(0)),
+                    ("minecraft:void_air", Tag::Int(1)),
+                    ("minecraft:stone", Tag::Int(2)),
+                    ("minecraft:water", Tag::Int(3)),
+                ]),
+            ),
+        ]))
+        .unwrap()
+    }
+
+    #[test]
+    fn fill_noise_poisoned_scratch_does_not_leak() {
+        let registry = test_registry();
+        let volume = DensityVolume::new([16, 384, 16], [0, -64, 0], [1, 1, 1]).unwrap();
+        let sampler = ConstantSampler(1.0);
+        let mut context = SamplerContext::sparse();
+
+        let mut chunk_clean =
+            TerrainChunk::new(ChunkPos::new(0, 0), -64, 384, &registry, Properties).unwrap();
+        let mut aquifer_clean = DisabledAquifer::new(TestPicker, BlockStateId(0));
+        fill_noise(
+            &mut chunk_clean,
+            volume,
+            &sampler,
+            &mut context,
+            &mut aquifer_clean,
+            BlockStateId(2),
+        )
+        .unwrap();
+
+        // Deliberately poison the thread-local scratch buffer with NaN
+        SCRATCH_DENSITY.with_borrow_mut(|scratch| {
+            scratch.fill(f32::NAN);
+        });
+
+        let mut chunk_poisoned =
+            TerrainChunk::new(ChunkPos::new(0, 0), -64, 384, &registry, Properties).unwrap();
+        let mut aquifer_poisoned = DisabledAquifer::new(TestPicker, BlockStateId(0));
+        fill_noise(
+            &mut chunk_poisoned,
+            volume,
+            &sampler,
+            &mut context,
+            &mut aquifer_poisoned,
+            BlockStateId(2),
+        )
+        .unwrap();
+
+        for (sec1, sec2) in chunk_clean
+            .blocks
+            .sections
+            .iter()
+            .zip(&chunk_poisoned.blocks.sections)
+        {
+            for idx in 0..4096 {
+                assert_eq!(sec1.get(idx).unwrap(), sec2.get(idx).unwrap());
+            }
+        }
+        for (h1, h2) in chunk_clean
+            .heightmaps
+            .iter()
+            .zip(&chunk_poisoned.heightmaps)
+        {
+            assert_eq!(
+                h1.as_ref().map(|m| m.raw_data()),
+                h2.as_ref().map(|m| m.raw_data())
+            );
+        }
+    }
+
+    #[test]
+    fn fill_noise_heightmap_matches_top_down_surface() {
+        let registry = test_registry();
+        let volume = DensityVolume::new([16, 384, 16], [0, -64, 0], [1, 1, 1]).unwrap();
+        let sampler = ConstantSampler(1.0);
+        let mut context = SamplerContext::sparse();
+
+        let mut chunk =
+            TerrainChunk::new(ChunkPos::new(0, 0), -64, 384, &registry, Properties).unwrap();
+        let mut aquifer = DisabledAquifer::new(TestPicker, BlockStateId(0));
+        fill_noise(
+            &mut chunk,
+            volume,
+            &sampler,
+            &mut context,
+            &mut aquifer,
+            BlockStateId(2),
+        )
+        .unwrap();
+
+        let ocean_floor = chunk.heightmaps[HeightmapType::OceanFloorWg as usize]
+            .as_ref()
+            .unwrap();
+        let world_surface = chunk.heightmaps[HeightmapType::WorldSurfaceWg as usize]
+            .as_ref()
+            .unwrap();
+        for z in 0..16 {
+            for x in 0..16 {
+                assert_eq!(ocean_floor.first_available(x, z).unwrap(), 320);
+                assert_eq!(world_surface.first_available(x, z).unwrap(), 320);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "benchmark"]
+    fn benchmark_fill_noise() {
+        use std::time::Instant;
+        let registry = test_registry();
+
+        let volume = DensityVolume::new([16, 384, 16], [0, -64, 0], [1, 1, 1]).unwrap();
+        let sampler = ConstantSampler(1.0);
+        let mut context = SamplerContext::sparse();
+
+        let iters = 50;
+        let start = Instant::now();
+        for _ in 0..iters {
+            let mut chunk =
+                TerrainChunk::new(ChunkPos::new(0, 0), -64, 384, &registry, Properties).unwrap();
+            let mut aquifer = DisabledAquifer::new(TestPicker, BlockStateId(0));
+            fill_noise(
+                &mut chunk,
+                volume,
+                &sampler,
+                &mut context,
+                &mut aquifer,
+                BlockStateId(2),
+            )
+            .unwrap();
+        }
+        let elapsed = start.elapsed();
+        println!(
+            "benchmark_fill_noise ({} chunks, 384 height): {:?} total, {:.2} ms/chunk",
+            iters,
+            elapsed,
+            elapsed.as_secs_f64() * 1000.0 / iters as f64
+        );
+    }
+
+    #[test]
+    fn release_scratch_inside_fill_noise_callback_does_not_panic() {
+        struct ReleasingAquifer {
+            released: usize,
+        }
+        impl TerrainAquifer for ReleasingAquifer {
+            fn compute_substance(
+                &mut self,
+                _: &mut SamplerContext,
+                _: [i32; 3],
+                _: f64,
+            ) -> Result<Option<BlockStateId>, AquiferError> {
+                release_scratch();
+                self.released += 1;
+                Ok(None)
+            }
+            fn should_schedule_fluid_update(&self) -> bool {
+                false
+            }
+        }
+
+        let registry = test_registry();
+        let volume = DensityVolume::new([16, 16, 16], [0, 0, 0], [1, 1, 1]).unwrap();
+        let sampler = ConstantSampler(-1.0);
+        let mut context = SamplerContext::sparse();
+        let mut chunk =
+            TerrainChunk::new(ChunkPos::new(0, 0), 0, 16, &registry, Properties).unwrap();
+        let mut aquifer = ReleasingAquifer { released: 0 };
+        fill_noise(
+            &mut chunk,
+            volume,
+            &sampler,
+            &mut context,
+            &mut aquifer,
+            BlockStateId(2),
+        )
+        .unwrap();
+        assert!(aquifer.released > 0);
+        // Once fill_noise finishes, a subsequent release_scratch drops the retained buffer.
+        release_scratch();
+        let cap_after = SCRATCH_DENSITY.with_borrow(|scratch| scratch.capacity());
+        assert_eq!(cap_after, 0);
+    }
 }

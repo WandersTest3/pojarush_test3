@@ -4,10 +4,8 @@
 //! Bedrock space is Java's with x mirrored and y up from the feet: a point (x, y, z) is
 //! (-x, 24 - y, z) in a Java model, and a rotation (x, y, z) is (-x, -y, z), as Blockbench
 //! converts between the two.
-use super::{
-    Part,
-    keyframes::{Animation, Channel, Keyframe, Target},
-};
+use super::{Part, Polygon, keyframes::Animation};
+use mod_api::{AnimationChannel as Channel, AnimationTarget as Target, Interpolation, Keyframe};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -57,7 +55,7 @@ pub fn geometry(json: &Value) -> Result<Part, String> {
             let rotated = c["rotation"].is_array();
             let base = if rotated { java_point(v3(&c["pivot"], 0.0)) } else { pivot };
             let from = [min[0] - base[0], min[1] - base[1], min[2] - base[2]];
-            let polygons = super::cem::box_polygons(offset, from, size, [inflate; 3], mirror, tex, &faces);
+            let polygons = box_polygons(offset, from, size, [inflate; 3], mirror, tex, &faces);
             if rotated {
                 let r = java_rotation(v3(&c["rotation"], 0.0));
                 part.children.push(Part {
@@ -158,7 +156,7 @@ pub fn animations(json: &Value) -> HashMap<String, Animation> {
                 let convert = |x: [f32; 3]| match target {
                     Target::Rotation => java_rotation(x),
                     Target::Position => [-x[0], -x[1], x[2]],
-                    Target::Scale => [x[0] - 1.0, x[1] - 1.0, x[2] - 1.0],
+                    _ => [x[0] - 1.0, x[1] - 1.0, x[2] - 1.0],
                 };
                 let mut keyframes = Vec::new();
                 match ch.as_object() {
@@ -174,16 +172,16 @@ pub fn animations(json: &Value) -> HashMap<String, Animation> {
                                 other => (vec3(other), vec3(other), false),
                             };
                             length = length.max(time);
-                            keyframes.push(Keyframe { time, pre: convert(pre), post: convert(post), catmull });
+                            keyframes.push(Keyframe { time, pre: convert(pre), post: convert(post), interpolation: if catmull { Interpolation::CatmullRom } else { Interpolation::Linear } });
                         }
                     }
                     Some(o) => {
                         let x = convert(vec3(&o["vector"]));
-                        keyframes.push(Keyframe { time: 0.0, pre: x, post: x, catmull: false });
+                        keyframes.push(Keyframe { time: 0.0, pre: x, post: x, interpolation: Interpolation::Linear });
                     }
                     None => {
                         let x = convert(vec3(ch));
-                        keyframes.push(Keyframe { time: 0.0, pre: x, post: x, catmull: false });
+                        keyframes.push(Keyframe { time: 0.0, pre: x, post: x, interpolation: Interpolation::Linear });
                     }
                 }
                 keyframes.sort_by(|a, b| a.time.total_cmp(&b.time));
@@ -249,3 +247,72 @@ mod tests {
         assert_eq!(pos.keyframes[0].post, [0.0, -2.0, 0.0]);
     }
 }
+
+/// Like vanilla's box layout, with the faces' own rectangles laid on the faces vanilla's box layout
+/// gives them (Bedrock geometry).
+fn box_polygons(
+    uv: [f32; 2],
+    from: [f32; 3],
+    size: [f32; 3],
+    grow: [f32; 3],
+    mirror: bool,
+    tex: [f32; 2],
+    faces: &[Option<[f32; 4]>; 6],
+) -> Vec<Polygon> {
+    let [w, h, d] = size;
+    let (mut x0, y0, z0) = (from[0] - grow[0], from[1] - grow[1], from[2] - grow[2]);
+    let (mut x1, y1, z1) = (from[0] + w + grow[0], from[1] + h + grow[1], from[2] + d + grow[2]);
+    if mirror {
+        std::mem::swap(&mut x0, &mut x1);
+    }
+    let p = [
+        [x0, y0, z0],
+        [x1, y0, z0],
+        [x1, y1, z0],
+        [x0, y1, z0],
+        [x0, y0, z1],
+        [x1, y0, z1],
+        [x1, y1, z1],
+        [x0, y1, z1],
+    ];
+    let (u, v) = (uv[0], uv[1]);
+    let ua = u;
+    let ub = u + d;
+    let uc = u + d + w;
+    let ud = u + d + w + w;
+    let ue = u + d + w + d;
+    let uf = u + d + w + d + w;
+    let va = v;
+    let vb = v + d;
+    let vc = v + d + h;
+    let boxed: [([usize; 4], [f32; 4], [f32; 3]); 6] = [
+        ([5, 4, 0, 1], [ub, va, uc, vb], [0.0, -1.0, 0.0]),
+        ([2, 3, 7, 6], [uc, vb, ud, va], [0.0, 1.0, 0.0]),
+        ([0, 4, 7, 3], [ua, vb, ub, vc], [-1.0, 0.0, 0.0]),
+        ([1, 0, 3, 2], [ub, vb, uc, vc], [0.0, 0.0, -1.0]),
+        ([5, 1, 2, 6], [uc, vb, ue, vc], [1.0, 0.0, 0.0]),
+        ([4, 5, 6, 7], [ue, vb, uf, vc], [0.0, 0.0, 1.0]),
+    ];
+    let mut out = Vec::with_capacity(6);
+    let explicit = faces.iter().any(Option::is_some);
+    for (i, (idx, rect, normal)) in boxed.iter().enumerate() {
+        let [u1, v1, u2, v2] = match faces[i] {
+            Some(r) => r,
+            None if explicit => continue,
+            None => *rect,
+        };
+        let corners = [[u2, v1], [u1, v1], [u1, v2], [u2, v2]];
+        let mut vertices: [[f32; 5]; 4] = std::array::from_fn(|k| {
+            let q = p[idx[k]];
+            [q[0], q[1], q[2], corners[k][0] / tex[0], corners[k][1] / tex[1]]
+        });
+        let mut normal = *normal;
+        if mirror {
+            vertices.reverse();
+            normal[0] = -normal[0];
+        }
+        out.push(Polygon { normal, vertices, cull_back: false });
+    }
+    out
+}
+

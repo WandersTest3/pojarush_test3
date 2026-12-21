@@ -76,8 +76,18 @@ object Skins {
     private const val PACK_NAME = "Pojarush Skin.zip"
     private const val PACK_TIME = 1_704_067_200_000L
 
-    fun localFile(profile: Profile): File =
-        File(Paths.publicRoot, "skins/" + profile.key.replace(':', '_') + ".png")
+    /** Kept in Android/data, which the gallery does not scan; older versions kept skins in the public folder. */
+    fun localFile(profile: Profile): File {
+        val dir = File(Paths.appData, "skins")
+        Media.moveOld("skins", dir)
+        return File(dir, profile.key.replace(':', '_') + ".png")
+    }
+
+    /** The arms the game draws the skin with, next to it, so a running game takes a change. */
+    fun writeModel(profile: Profile, model: String) {
+        val file = localFile(profile)
+        runCatching { File(file.path + ".model").writeText(model) }
+    }
 
     private fun httpsOf(url: String) = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
 
@@ -175,7 +185,12 @@ object Skins {
         if (!ok) throw IOException("A skin is 64x64 or 64x32 pixels (or the same ratio at a higher resolution)")
         val file = localFile(profile)
         file.parentFile?.mkdirs()
-        file.writeBytes(bytes)
+        val temp = File(file.parentFile, ".${file.name}.part")
+        temp.writeBytes(bytes)
+        if (!temp.renameTo(file)) {
+            temp.copyTo(file, overwrite = true)
+            temp.delete()
+        }
         buildPack()
     }
 
@@ -203,39 +218,10 @@ object Skins {
         buildPack()
     }
 
-    fun buildPack(active: Profile? = Accounts.profile.value) {
-        val pack = File(HorizonManager.resourcePacksDir, PACK_NAME)
-        val source = if (active == null || active.microsoft) null else localFile(active).takeIf { it.isFile }
-        if (source == null) {
-            pack.delete()
-            return
-        }
-        HorizonManager.resourcePacksDir.mkdirs()
-        val bytes = modernLayout(source.readBytes())
-        val out = java.io.ByteArrayOutputStream()
-        ZipOutputStream(out).use { zip ->
-            fun put(name: String, data: ByteArray) {
-                zip.putNextEntry(ZipEntry(name).apply { time = PACK_TIME })
-                zip.write(data)
-                zip.closeEntry()
-            }
-            put(
-                "pack.mcmeta",
-                """{"pack":{"pack_format":97,"min_format":97,"max_format":97,"description":"Pojarush offline skin"}}""".toByteArray()
-            )
-            for (name in defaultNames) {
-                put("assets/minecraft/textures/entity/player/wide/$name.png", bytes)
-                put("assets/minecraft/textures/entity/player/slim/$name.png", bytes)
-            }
-        }
-        val zipped = out.toByteArray()
-        // Built before every start: the file is only replaced when the skin changed.
-        if (pack.isFile && runCatching { pack.readBytes().contentEquals(zipped) }.getOrDefault(false)) return
-        val temp = File(pack.parentFile, ".$PACK_NAME.part")
-        temp.writeBytes(zipped)
-        if (!temp.renameTo(pack)) {
-            temp.copyTo(pack, overwrite = true)
-            temp.delete()
-        }
+    /** Older versions put the offline skin in a resource pack over the default skins (every
+     * player without a skin wore it); the game now draws it for the local player itself
+     * (`HORIZON_OFFLINE_SKIN`, read again when it changes), so the pack is removed. */
+    fun buildPack(@Suppress("UNUSED_PARAMETER") active: Profile? = Accounts.profile.value) {
+        runCatching { File(HorizonManager.resourcePacksDir, PACK_NAME).delete() }
     }
 }

@@ -21,7 +21,7 @@ import java.io.File
 import java.util.Locale
 
 class BuiltinModConfig(private val id: String, private val defaults: Map<String, Int>) {
-    private val file: File get() = File(HorizonManager.modsDir, ".horizon-mod-data/$id/$id.txt")
+    private val file: File get() = File(HorizonManager.modDataDir, "$id/$id.txt")
     private val values = LinkedHashMap<String, String>()
 
     init {
