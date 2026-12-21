@@ -62,21 +62,8 @@ pub fn run_main<R>(body: impl FnOnce() -> R) -> R {
             });
         }
     }
-    // Pojarush: android-activity runs `android_main` on a thread of the default size (about
-    // 1 MiB), and the looper the game polls is that thread's: the game moves to a stack the
-    // guests fit on, on the same thread.
-    #[cfg(target_os = "android")]
-    {
-        return stacker::grow(REQUIRED + HOST_HEADROOM, || {
-            prepare_main();
-            body()
-        });
-    }
-    #[allow(unreachable_code)]
-    {
-        prepare_main();
-        body()
-    }
+    prepare_main();
+    body()
 }
 
 thread_local! {
@@ -235,7 +222,15 @@ pub fn prepare_main() {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "android")]
+fn prepare() -> std::io::Result<()> {
+    // Pojarush: android-activity runs the game on the 1 MiB thread the activity starts. Growing
+    // its stack on another segment makes ART's stack checks throw StackOverflowError on the next
+    // Java call, so the game keeps that thread's stack.
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn prepare() -> std::io::Result<()> {
     // Executable link settings reserve the same stack on Windows and macOS.
     inspect_current().map_err(std::io::Error::other)
@@ -325,7 +320,7 @@ const REQUIRED: usize = GUEST_STACK_BYTES + HOST_HEADROOM;
 
 /// A refusal naming what was measured. Leaked once per refusing thread: `check_current` keeps it
 /// for the thread's life.
-#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple", windows))]
+#[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
 fn refuse(why: String) -> Result<(), &'static str> {
     Err(Box::leak(
         format!("GuestStackUnavailable: {why}").into_boxed_str(),
@@ -338,7 +333,7 @@ fn unmeasured(why: &str) -> Result<(), &'static str> {
     refuse(format!("{why}; needs {} KiB", REQUIRED / 1024))
 }
 
-#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple", windows))]
+#[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
 fn too_small(size: usize, measured_by: &str) -> Result<(), &'static str> {
     refuse(format!(
         "the calling thread has {} KiB of stack, needs {} KiB ({measured_by})",
@@ -467,21 +462,8 @@ fn inspect_current() -> Result<(), &'static str> {
             return too_small(high - low, "GetCurrentThreadStackLimits");
         }
     }
-    #[cfg(not(any(
-        target_os = "linux",
-        target_os = "android",
-        target_vendor = "apple",
-        windows
-    )))]
+    #[cfg(not(any(target_os = "linux", target_vendor = "apple", windows)))]
     return Err("GuestStackUnavailable: stack inspection is unsupported on this platform");
-    // Pojarush: the room below this frame, as stacker knows the thread's stack (the one
-    // `run_main` grew, or a thread's own, by `pthread_getattr_np`).
-    #[cfg(target_os = "android")]
-    match stacker::remaining_stack() {
-        Some(room) if room >= REQUIRED => Ok(()),
-        Some(room) => too_small(room, "the room left on this thread's stack"),
-        None => refuse("cannot measure the calling thread's stack".to_owned()),
-    }
     #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
     Ok(())
 }

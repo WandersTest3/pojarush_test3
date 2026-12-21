@@ -9,10 +9,5 @@ description = "Guest stack reservations and executable startup without allocator
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# Pojarush: Android runs the game on a larger stack of android_main's own thread (its looper is
-# that thread's), and measures the room left on it.
-[target.'cfg(target_os = "android")'.dependencies]
-stacker = "0.1"
-
 [lints]
 workspace = true
