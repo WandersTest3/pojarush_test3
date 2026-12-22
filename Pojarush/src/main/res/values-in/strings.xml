@@ -471,4 +471,5 @@
     <string name="registry_problem_license">Lisensinya tidak mengizinkan membagikan salinan terkompilasi</string>
     <string name="registry_problem_waiting">Belum dikompilasi untuk Pojarush</string>
     <string name="third_party_licenses_read">Baca lisensi</string>
+    <string name="loading_mod">Menyiapkan mod %1$s untuk pertama kali…</string>
 </resources>

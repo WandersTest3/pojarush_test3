@@ -471,4 +471,5 @@
     <string name="registry_problem_license">Its license doesn\'t allow sharing a compiled copy</string>
     <string name="registry_problem_waiting">Not compiled for Pojarush yet</string>
     <string name="third_party_licenses_read">Read the licenses</string>
+    <string name="loading_mod">Preparing the mod %1$s for the first time…</string>
 </resources>

@@ -471,4 +471,5 @@
     <string name="registry_problem_license">Licencja nie pozwala udostępniać skompilowanej kopii</string>
     <string name="registry_problem_waiting">Jeszcze nieskompilowany dla Pojarush</string>
     <string name="third_party_licenses_read">Czytaj licencje</string>
+    <string name="loading_mod">Pierwsze przygotowanie moda %1$s…</string>
 </resources>

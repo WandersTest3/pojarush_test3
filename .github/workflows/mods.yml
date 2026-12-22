@@ -109,7 +109,7 @@ jobs:
           mkdir -p old
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             gh release create "$TAG" --prerelease --title "Compiled mods ($TAG)" --notes \
-              "Native mods of Horizon's catalog, compiled to WebAssembly for Pojarush's Mods page. Each keeps its author's license, and its COMPILED.txt says where its source code is."
+              "Native mods of Horizon's catalog, compiled to WebAssembly for Pojarush's Mods page. Each keeps its author's license, and its NOTICE-compiled.txt says where its source code is."
           fi
           gh release download "$TAG" --pattern index.json --dir old || true
           python3 tools/mods/compile_mods.py index --plan built/plan.json --built built --published old/index.json --out publish

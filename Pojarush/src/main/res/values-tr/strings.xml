@@ -471,4 +471,5 @@
     <string name="registry_problem_license">Lisansı derlenmiş kopyanın paylaşılmasına izin vermiyor</string>
     <string name="registry_problem_waiting">Henüz Pojarush için derlenmedi</string>
     <string name="third_party_licenses_read">Lisansları oku</string>
+    <string name="loading_mod">%1$s modu ilk kez hazırlanıyor…</string>
 </resources>

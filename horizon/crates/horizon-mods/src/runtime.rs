@@ -924,6 +924,9 @@ impl Mods {
             };
             match Package::read(path) {
                 Err(e) => entry.status = Status::Failed(e),
+                Ok(package) if package.wasm.is_none() => {
+                    entry.status = Status::Failed(crate::manifest::UPSTREAM.to_owned());
+                }
                 Ok(package) => {
                     let on = enabled(&package.manifest.id);
                     entry.manifest = Some(package.manifest.clone());

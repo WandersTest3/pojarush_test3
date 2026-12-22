@@ -394,7 +394,7 @@ impl Game<'_> {
         let mut infos = Vec::new();
         let mut config = Vec::new();
         for (i, e) in self.pmods.mods.entries().iter().enumerate() {
-            if matches!(&e.status, Status::Failed(r) if r.contains(horizon_mods::manifest::UPSTREAM_WASM))
+            if matches!(&e.status, Status::Failed(r) if r.contains(horizon_mods::manifest::UPSTREAM))
                 || is_builtin(&e.path)
             {
                 continue;

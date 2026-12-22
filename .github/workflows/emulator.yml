@@ -36,12 +36,26 @@ jobs:
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - &mirror
+        name: A second address for Maven Central, which refuses some runners
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle.kts <<'E'
+          beforeSettings {
+              val mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+              pluginManagement.repositories { maven(mirror) }
+              dependencyResolutionManagement.repositories { maven(mirror) }
+          }
+          E
 
       - name: Build
         run: |
           for i in 1 2 3; do
             ./gradlew :Pojarush:assembleDebug -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && exit 0
-            sleep 20
+            sleep 40
           done
           exit 1
 
@@ -150,6 +164,10 @@ jobs:
             21
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - *mirror
 
       - name: Prepare Minecraft
         run: |
@@ -179,7 +197,7 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           for i in 1 2 3; do
             ./gradlew :Pojarush:assembleDebug -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && exit 0
-            sleep 20
+            sleep 40
           done
           exit 1
 

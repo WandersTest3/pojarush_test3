@@ -629,6 +629,7 @@ impl Layout {
             });
         }
         let info = info.ok_or_else(|| malformed("dylink.0 has no memory info".into()))?;
+        crate::progress::member(member.name);
         let module = match cache {
             Some(cache) => cache
                 .load_or_compile(engine, member.module)

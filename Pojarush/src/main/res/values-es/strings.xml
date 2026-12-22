@@ -471,4 +471,5 @@
     <string name="registry_problem_license">Su licencia no permite distribuir una copia compilada</string>
     <string name="registry_problem_waiting">Aún no compilado para Pojarush</string>
     <string name="third_party_licenses_read">Leer las licencias</string>
+    <string name="loading_mod">Preparando el mod %1$s por primera vez…</string>
 </resources>

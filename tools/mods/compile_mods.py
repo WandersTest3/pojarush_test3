@@ -211,11 +211,13 @@ def compile_one(engine, tool, data, origin):
         names = set(built.namelist())
         for info in built.infolist():
             z.writestr(zipfile.ZipInfo(info.filename, epoch), built.read(info), zipfile.ZIP_DEFLATED, 9)
+        # The game refuses a package with other files at its root than these names start.
         for extra in sorted(folder.iterdir()):
             if extra.is_file() and re.match(r"(?i)(licen[cs]e|copying|notice|credits)", extra.name) and extra.name not in names:
-                z.writestr(zipfile.ZipInfo(extra.name, epoch), extra.read_bytes(), zipfile.ZIP_DEFLATED, 9)
+                name = extra.name if re.match("(LICEN[CS]E|COPYING|NOTICE)", extra.name) else f"NOTICE-{extra.name}"
+                z.writestr(zipfile.ZipInfo(name, epoch), extra.read_bytes(), zipfile.ZIP_DEFLATED, 9)
         note = f"{manifest['name']} {manifest['version']}, compiled to WebAssembly for Pojarush.\n{origin}\n"
-        z.writestr(zipfile.ZipInfo("COMPILED.txt", epoch), note, zipfile.ZIP_DEFLATED, 9)
+        z.writestr(zipfile.ZipInfo("NOTICE-compiled.txt", epoch), note, zipfile.ZIP_DEFLATED, 9)
     return manifest, out.getvalue()
 
 

@@ -531,10 +531,14 @@ impl Package {
         if wasm.as_ref().is_some_and(|w| w.len() as u64 > MAX_WASM) {
             return Err(format!("{WASM} is over {} MiB", MAX_WASM >> 20));
         }
-        if is_upstream_wasm(&toml) {
-            return Err(UPSTREAM_WASM.to_owned());
+        if is_upstream(&toml) {
+            return Err(UPSTREAM.to_owned());
         }
-        let manifest = Manifest::parse(&toml)?;
+        let manifest = match Manifest::parse(&toml) {
+            // A content mod's manifest may have fields only the game's own mod runtime knows.
+            Err(_) if wasm.is_none() => return Err(UPSTREAM.to_owned()),
+            parsed => parsed?,
+        };
         if wasm.is_none() && !manifest.capabilities.contains(&Capability::Registries) {
             return Err(format!(
                 "{WASM}: missing (only a content mod, with capability registries, may have no code)"
@@ -574,15 +578,16 @@ impl Package {
     }
 }
 
-/// Why this runtime leaves a package alone: Horizon's newer wasm mods (api "0.2" with a
-/// `[wasm]` table) run in the game's other mod runtime.
-pub const UPSTREAM_WASM: &str = "a Horizon wasm mod, run by the wasm mod runtime";
+/// Why this runtime leaves a package alone: the game's own mod runtime reads it.
+pub const UPSTREAM: &str = "a mod of Horizon's SDK, run by the game's own mod runtime";
 
-/// Whether a manifest carries a `[wasm]` table (Horizon's newer wasm mods).
-pub fn is_upstream_wasm(manifest_text: &str) -> bool {
-    manifest_text
-        .parse::<toml::Table>()
-        .is_ok_and(|t| t.get("wasm").is_some_and(toml::Value::is_table))
+/// Whether a manifest has a `[wasm]` or `[native]` table (Horizon's SDK, api "0.2").
+pub fn is_upstream(manifest_text: &str) -> bool {
+    manifest_text.parse::<toml::Table>().is_ok_and(|t| {
+        ["wasm", "native"]
+            .iter()
+            .any(|key| t.get(*key).is_some_and(toml::Value::is_table))
+    })
 }
 
 /// The `.hmod` files and mod folders in `dir`, by name.

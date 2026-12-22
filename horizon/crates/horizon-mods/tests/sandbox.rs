@@ -850,8 +850,9 @@ fn corner_panels_text_width_and_readings() {
     );
 }
 
+/// Content without code is the game's own mod runtime's, whatever fields its manifest has.
 #[test]
-fn content_only_mods_load_without_an_engine() {
+fn content_only_mods_are_left_to_the_game() {
     let manifest = r#"
 id = "ruby"
 name = "Ruby"
@@ -863,21 +864,22 @@ capabilities = ["registries"]
     let block: &[u8] = br#"{"template": "minecraft:iron_block"}"#;
     let dir = mods_dir().join("content");
     std::fs::create_dir_all(&dir).unwrap();
-    let ok = dir.join("ruby.hmod");
+    let known = dir.join("ruby.hmod");
     let files: &[(&str, &[u8])] = &[("data/ruby/horizon/block/ruby_block.json", block)];
-    std::fs::write(&ok, Package::write_files(manifest, None, files).unwrap()).unwrap();
-    let bad = dir.join("bad.hmod");
-    let files: &[(&str, &[u8])] = &[("data/minecraft/recipe/stone.json", b"{}")];
-    let bad_manifest = manifest.replace("\"ruby\"", "\"bad\"");
+    std::fs::write(&known, Package::write_files(manifest, None, files).unwrap()).unwrap();
+    let newer = dir.join("newer");
+    std::fs::create_dir_all(&newer).unwrap();
     std::fs::write(
-        &bad,
-        Package::write_files(&bad_manifest, None, files).unwrap(),
+        newer.join("horizon-mod.toml"),
+        format!("{manifest}homepage = \"https://example.com\"\n"),
     )
     .unwrap();
-    let mods = Mods::load(&[ok, bad], |_| true, |_| false);
-    assert_eq!(mods.entries()[0].status, Status::Running);
-    assert!(matches!(&mods.entries()[1].status, Status::Failed(e) if e.contains("own namespace")));
-    // Content has no hooks: the game's per-tick mod work stays skipped.
+    let mods = Mods::load(&[known, newer], |_| true, |_| false);
+    for entry in mods.entries() {
+        assert!(
+            matches!(&entry.status, Status::Failed(e) if e == horizon_mods::manifest::UPSTREAM)
+        );
+    }
     assert!(!mods.is_running());
 }
 

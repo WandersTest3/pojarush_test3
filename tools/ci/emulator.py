@@ -63,10 +63,10 @@ def tap(x, y):
     time.sleep(1.2)
 
 
-def press(label, exact=True):
-    """Taps what is labelled [label]; False when it isn't on the screen."""
+def press(label, exact=True, last=False):
+    """Taps the first (or last) thing labelled [label]; False when it isn't on the screen."""
     seen = nodes()
-    for text, x, y in seen:
+    for text, x, y in reversed(seen) if last else seen:
         if (text == label) if exact else (label.lower() in text.lower()):
             tap(x, y)
             return True
@@ -123,7 +123,7 @@ def prefs(name, **values):
 def own():
     """Gives the app the files that root put in its folders."""
     user = sh(f"stat -c %u {DATA}").strip()
-    sh(f"chown -R {user}:{user} {DATA}/shared_prefs {DATA}/files && restorecon -R {DATA}")
+    sh(f"chown -R {user}:{user} {DATA}/shared_prefs {DATA}/files && chmod -R go-rwx {DATA}/files && restorecon -R {DATA}")
     sh(f"chown -R {user}:ext_data_rw /data/media/0/Android/data/{PKG}")
 
 
@@ -295,6 +295,26 @@ def tail():
     print(log, flush=True)
 
 
+def first_frame(name, limit=420):
+    """Waits for the game's first frame, with pictures of the loading screen on the way."""
+    began = time.time()
+    for n in range(10_000):
+        if "first frame after" in sh(f"cat {GAME_PUBLIC}/logs/latest.log 2>/dev/null"):
+            break
+        if time.time() - began > limit:
+            failures.append(f"{name}: no first frame after {limit} s")
+            break
+        if not running():
+            failures.append(f"{name}: the game ended while it loaded")
+            break
+        if n < 4 or n % 8 == 0:
+            look(f"{name}-loading-{n}")
+        time.sleep(3)
+    print(f"{name}: first frame after {time.time() - began:.0f} s", flush=True)
+    time.sleep(6)
+    look(f"{name}-title")
+
+
 GAME_PUBLIC = "/data/media/0/Pojarush_Test3/horizon/game"
 
 
@@ -315,11 +335,13 @@ def game(apk, resources):
     start()
     shot("01-launcher")
 
-    # As a player does: Play, out to the home screen and back, then back to the launcher.
-    press("Jogar")
-    for seconds in (3, 10, 30, 60):
-        time.sleep(seconds)
-        look(f"02-start-{seconds}")
+    # As a player does: Play, out to the home screen and back while it loads and after.
+    press("Jogar", last=True)
+    time.sleep(3)
+    sh("input keyevent 3")
+    time.sleep(4)
+    start()
+    first_frame("02-start")
     tail()
     sh("input keyevent 3")
     time.sleep(8)
@@ -369,22 +391,39 @@ def game(apk, resources):
         play = Game(endpoint)
         play("hello")
         play("screen")
+        play("click-button Continue")
+        time.sleep(3)
+        look("08-title")
+        play("options mods")
+        time.sleep(2)
+        look("09-mods")
+        play("key esc tap")
         play("open Test 5 creative")
-        play("wait-ready 400")
+        play("wait-for loaded --timeout 280")
+        time.sleep(5)
         look("10-world")
         play("status")
         play("move forward 3")
         look("11-moved")
-        play("key e tap")
+        play("open-inventory")
         time.sleep(4)
         look("12-inventory")
-        play("key esc tap")
+        play("close")
         play("key f5 tap")
         time.sleep(3)
         look("13-third-person")
-        play("memory")
+        play("stats")
+        # Out of a world and back, then the game is left from the launcher's side.
+        sh("input keyevent 3")
+        time.sleep(6)
+        start()
+        time.sleep(3)
+        look("13-world-again")
         play("quit")
-        time.sleep(20)
+        for _ in range(20):
+            if not running():
+                break
+            time.sleep(1)
     except Exception as e:
         failures.append(f"world: {type(e).__name__}: {e}")
     shot("14-after-quit")

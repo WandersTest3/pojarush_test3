@@ -214,7 +214,8 @@ impl ModuleCache {
             }
             #[cfg(not(unix))]
             let _ = why;
-            return Module::new(engine, bytes).map(|module| (module, Source::Compiled));
+            return crate::progress::compile(|| Module::new(engine, bytes))
+                .map(|module| (module, Source::Compiled));
         }
         let path = self.entry_path(&Self::key(engine, bytes));
         if let Some(module) = self.load_cached(engine, &path) {
@@ -257,7 +258,7 @@ impl ModuleCache {
         }
         #[cfg(test)]
         self.compiles.fetch_add(1, Ordering::Relaxed);
-        let module = Module::new(engine, bytes)?;
+        let module = crate::progress::compile(|| Module::new(engine, bytes))?;
         if let Err(why) = self.write(&path, &module) {
             log::debug!("wasm module cache write {}: {why}", path.display());
         }

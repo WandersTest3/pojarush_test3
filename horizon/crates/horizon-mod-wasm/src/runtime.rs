@@ -1169,18 +1169,6 @@ impl WasmMod {
                 "host_reply" => Some(Extern::Func(Func::wrap(store, host_reply))),
                 name => {
                     let key = crate::calls::key(name);
-                    if matches!(
-                        key,
-                        "ClientHost::clipboard_text" | "ClientHost::set_clipboard_text"
-                    ) {
-                        // Refuse Wasm binaries that import the clipboard calls (older SDK widgets'
-                        // Cut ignores `set_clipboard_text`'s result and deletes the selection).
-                        // The current SDK has neither call on wasm, so a rebuild drops them.
-                        unlinked.get_or_insert(Refusal::Denied {
-                            call: key.to_owned(),
-                        });
-                        return None;
-                    }
                     match crate::boundary::import_by_name(name) {
                         Ok(id) => {
                             imported.insert(key.to_owned());

@@ -2376,6 +2376,7 @@ dependencies = [
  "android-activity",
  "horizon-client",
  "horizon-game",
+ "horizon-mod-wasm",
  "horizon-mods",
  "jni 0.21.1",
  "log",

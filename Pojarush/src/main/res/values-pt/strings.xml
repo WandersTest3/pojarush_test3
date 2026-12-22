@@ -470,4 +470,5 @@
     <string name="registry_problem_license">A licença não permite distribuir uma cópia compilada</string>
     <string name="registry_problem_waiting">Ainda não compilado para o Pojarush</string>
     <string name="third_party_licenses_read">Ler as licenças</string>
+    <string name="loading_mod">A preparar o mod %1$s pela primeira vez…</string>
 </resources>
