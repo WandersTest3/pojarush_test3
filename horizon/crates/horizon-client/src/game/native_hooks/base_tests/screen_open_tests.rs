@@ -1761,7 +1761,7 @@ fn title_and_pause_init_post_list_and_remove_own_controls() {
         remove.store(false, Ordering::Relaxed);
         seen.lock().unwrap().clear();
         game.run_screen_init_post(&title_view);
-        assert_eq!(seen.lock().unwrap()[0].1.len(), 9);
+        assert_eq!(seen.lock().unwrap()[0].1.len(), 10);
 
         let after = draw_title_widgets(game);
         assert!(after.iter().any(|w| w.id == Some("options")));
