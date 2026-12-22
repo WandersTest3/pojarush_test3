@@ -1,0 +1,84 @@
+name: Preparation test
+
+# Prepares Minecraft with the phone's own programs: horizon-prepare for arm64-v8a and the Java 25
+# the app downloads, on an ARM64 machine with Android's C library (Termux's Docker image).
+# Minecraft is downloaded from Mojang and stays in the run.
+on:
+  push:
+    branches: [ci/prepare]
+  workflow_dispatch:
+    inputs:
+      engine_run:
+        description: The "Engine for phones" run whose arm64-v8a programs to try (the last good one if empty)
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: prepare-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Pojarush/src/main/java/com/wanderstest3/pojarush
+            Pojarush/src/main/jniLibs
+            horizon
+            tools
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: The phone's programs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.engine_run }}
+        run: |
+          run=${RUN:-$(gh run list -w engine.yml -s success -L 1 --json databaseId -q '.[0].databaseId')}
+          echo "programs of run $run"
+          gh run download "$run" -n arm64-v8a -D programs
+          rm -f programs/libhorizon_android.so
+          cp Pojarush/src/main/jniLibs/arm64-v8a/libc++_shared.so programs/
+          chmod +x programs/*
+          ls -la programs
+          java=$(grep -o 'https://raw[^"]*/runtimes/jre-25' Pojarush/src/main/java/com/wanderstest3/pojarush/JavaRuntime.kt)
+          for part in universal bin-arm64; do
+            curl -sfL --retry 5 -o "$RUNNER_TEMP/$part.tar.xz" "$java/$part.tar.xz"
+          done
+
+      - name: Prepare on this computer, for the exporters and to compare
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev > /dev/null
+          command -v rustup || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          . "$HOME/.cargo/env" || true
+          rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1
+          (cd horizon && CARGO_PROFILE_FAST_OPT_LEVEL=1 cargo build -q --profile fast -p horizon-prepare)
+          root="$RUNNER_TEMP/root"
+          mkdir -p "$root/crates/horizon-prepare/src" "$RUNNER_TEMP/upstream"
+          cp horizon/research-lock.json "$root/"
+          cp horizon/crates/horizon-prepare/src/exporters.rs "$root/crates/horizon-prepare/src/"
+          (cd "$RUNNER_TEMP/upstream"
+           git init -q . && git remote add origin https://github.com/horizon-rust/horizon
+           git sparse-checkout set mods/horizon/src/test/java
+           git fetch -q --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/horizon/ENGINE")"
+           git checkout -q FETCH_HEAD
+           cp -r mods "$root/")
+          server=$(python3 tools/ci/fetch_minecraft.py horizon/research-lock.json "$RUNNER_TEMP/minecraft")
+          time horizon/target/fast/horizon-prepare --prepare --root "$root" --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server" 2>&1 | tail -3
+          python3 tools/prepare_bundle.py "$root"
+
+      - name: Prepare as the app does
+        run: bash tools/ci/prepare_as_phone.sh programs "$RUNNER_TEMP" Pojarush/src/main/assets/horizon
+
+      - name: Compare
+        run: python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root/.local/horizon-client/26.3" "$RUNNER_TEMP/phone/files/pojarush/horizon/prepare/.local/horizon-client/26.3"
