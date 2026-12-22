@@ -132,6 +132,8 @@ private enum class Section(val label: Int, val icon: Int, val launcher: Boolean 
 private enum class HomePage { Main, Logs, Report }
 
 class MainActivity : ComponentActivity() {
+    val opening by lazy { com.wanderstest3.pojarush.horizon.OpeningCover(this) }
+
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(com.wanderstest3.pojarush.Locales.wrap(newBase))
     }
@@ -167,7 +169,11 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("com.wanderstest3.pojarush.PLAY", false) != true) return
         intent.removeExtra("com.wanderstest3.pojarush.PLAY")
         if (!HorizonManager.isSupported() || !HorizonManager.isPrepared()) return
-        Thread { HorizonManager.play(this, Accounts.profile.value) }.start()
+        opening.show()
+        Thread {
+            val started = runCatching { HorizonManager.play(this, Accounts.profile.value) }
+            runOnUiThread { opening.asked(started) }
+        }.start()
     }
 
     private fun askNotifications() {
@@ -554,12 +560,15 @@ private fun PlayButton(modifier: Modifier, onNeedAccount: () -> Unit) {
                 launching = false
                 return@launch
             }
+            val opening = (context as? MainActivity)?.opening
+            opening?.show()
             // A login server that doesn't answer never holds the game back for long.
             val current = runCatching { withTimeoutOrNull(15_000) { runInterruptible(Dispatchers.IO) { MicrosoftAuth.refresh(p) } } ?: p }
                 .onSuccess { if (it !== p) Accounts.save(it) }
                 .onFailure { e -> Toast.makeText(context, e.message, Toast.LENGTH_LONG).show() }
                 .getOrDefault(p)
-            withContext(Dispatchers.IO) { HorizonManager.play(context, current) }
+            val started = runCatching { withContext(Dispatchers.IO) { HorizonManager.play(context, current) } }
+            opening?.asked(started)
             kotlinx.coroutines.delay(2500)
             launching = false
         }

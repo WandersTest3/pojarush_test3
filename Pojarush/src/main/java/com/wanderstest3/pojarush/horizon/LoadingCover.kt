@@ -46,6 +46,7 @@ class LoadingCover(context: Context) : FrameLayout(context) {
 
     init {
         isFocusable = true
+        isClickable = true
         setBackgroundColor(Color.BLACK)
         addView(EditorBackgroundView(context, interactive = true), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         val dp = resources.displayMetrics.density

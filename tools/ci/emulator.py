@@ -385,9 +385,12 @@ def game(apk, resources):
     time.sleep(2)
     shot("01-missing-mods")
     press("Jogar sem eles")
-    time.sleep(1)
+    # The loading screen is there from the tap on, the launcher's own at first.
+    for n in range(3):
+        shot(f"02-tap-{n}")
+        if dark(f"02-tap-{n}"):
+            failures.append(f"02-tap-{n}: the screen is black")
     look("02-start-now")
-    look("02-start-now-2")
     sh("input keyevent 3")
     time.sleep(2)
     shot("02-home-while-loading")
@@ -483,6 +486,16 @@ def game(apk, resources):
     time.sleep(5)
     shot("14-after-quit")
     print("still running after quitting:", running() or "no", flush=True)
+    tail()
+
+    # From the launcher once more: there is nothing left to compile.
+    press("Jogar", last=True)
+    time.sleep(2)
+    press("Jogar sem eles")
+    time.sleep(3)
+    first_frame("15-second-start")
+    sh("input keyevent 3")
+    time.sleep(3)
     tail()
     adb("pull", f"{GAME_PUBLIC}/logs", str(OUT / "logs"))
     adb("pull", f"{GAME_PUBLIC}/crash-reports", str(OUT / "crash-reports"))

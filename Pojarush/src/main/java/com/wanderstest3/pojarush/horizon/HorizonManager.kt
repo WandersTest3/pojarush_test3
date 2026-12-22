@@ -651,16 +651,20 @@ object HorizonManager {
 
     @Volatile private var lastPlay = 0L
 
-    /** Starts the game (not on the main thread). Taps close together start it once. */
-    fun play(context: Context, profile: Profile?) {
+    /** Starts the game (not on the main thread). Taps close together start it once: false for
+     * the ones that don't. */
+    fun play(context: Context, profile: Profile?): Boolean {
         val now = android.os.SystemClock.uptimeMillis()
         synchronized(this) {
-            if (now - lastPlay < 3000) return
+            if (now - lastPlay < 3000) return false
             lastPlay = now
         }
         stopRunningGame(context, grace = 4000)
         archiveLog(com.wanderstest3.pojarush.controls.ControlSettings(context).cleanLogs)
-        context.startActivity(launchIntent(context, profile))
+        // From the launcher's loading screen to the game's, which look the same.
+        val fade = android.app.ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out)
+        context.startActivity(launchIntent(context, profile), fade.toBundle())
+        return true
     }
 
     val builtinModsDir: File get() = File(privateRoot, ".builtin")

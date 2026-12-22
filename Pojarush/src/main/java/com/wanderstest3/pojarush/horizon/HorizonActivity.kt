@@ -227,7 +227,7 @@ class HorizonActivity : GameActivity() {
             cover,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
-        cover.start {}
+        cover.start { window.setBackgroundDrawableResource(android.R.color.black) }
     }
 
     fun applyResolution() {
