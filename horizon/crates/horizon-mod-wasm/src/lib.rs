@@ -25,6 +25,7 @@ mod progress;
 pub use progress::compiling;
 mod registration_capabilities;
 mod runtime;
+mod trim;
 // Why this thread's last guest call answered nothing, for the generated proxies' errors.
 use runtime::{LoadCallFailure, take_refusal as wasm_call_refusal};
 #[allow(

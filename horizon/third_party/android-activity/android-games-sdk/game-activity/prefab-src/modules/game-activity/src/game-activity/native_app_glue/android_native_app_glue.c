@@ -27,7 +27,6 @@
 
 #define NATIVE_APP_GLUE_MOTION_EVENTS_DEFAULT_BUF_SIZE 16
 #define NATIVE_APP_GLUE_KEY_EVENTS_DEFAULT_BUF_SIZE 4
-#define NATIVE_APP_GLUE_CMD_WAIT_TIMEOUT_SECONDS 2
 
 #define LOGI(...) ((void)__android_log_print(ANDROID_LOG_INFO, "threaded_app", __VA_ARGS__))
 #define LOGE(...) ((void)__android_log_print(ANDROID_LOG_ERROR, "threaded_app", __VA_ARGS__))
@@ -339,9 +338,10 @@ bool android_app_write_cmd(struct android_app* android_app, int8_t cmd) {
 }
 
 // Pojarush: how long the app's main thread waits for the game's thread before going on without
-// it. The game's thread can be busy for seconds (loading, building shaders) or gone; waiting on
-// it for ever leaves the phone on a black screen that not even Home closes.
-#define POJARUSH_WAIT_SECONDS 3
+// it, and only where that thread may be drawing: when a window goes and at the end. The game's
+// thread is busy for seconds while it loads or builds shaders, and each wait on it left the phone
+// on a black screen that not even Home closes.
+#define POJARUSH_WAIT_SECONDS 1
 
 static struct timespec pojarush_deadline(void) {
     struct timespec until;
@@ -372,7 +372,7 @@ static void android_app_set_window(struct android_app* android_app, ANativeWindo
     // The commands stay queued: the game's thread takes the window, or lets it go, when it gets
     // to them (it holds its own reference to one it is using).
     struct timespec until = pojarush_deadline();
-    while (android_app->window != android_app->pendingWindow && !android_app->destroyed) {
+    while (window == NULL && android_app->window != NULL && !android_app->destroyed) {
         if (pthread_cond_timedwait(&android_app->cond, &android_app->mutex, &until) == ETIMEDOUT) {
             LOGE("The game's thread did not answer a window change in %d s",
                  POJARUSH_WAIT_SECONDS);
@@ -392,20 +392,8 @@ static void android_app_set_activity_state(struct android_app* android_app, int8
       pthread_mutex_unlock(&android_app->mutex);
       return;
     }
-    if (android_app_write_cmd(android_app, cmd)) {
-        struct timespec timeout;
-        clock_gettime(CLOCK_REALTIME, &timeout);
-        timeout.tv_sec += NATIVE_APP_GLUE_CMD_WAIT_TIMEOUT_SECONDS;
-
-        int wait_result = 0;
-        while (android_app->activityState != cmd) {
-            wait_result = pthread_cond_timedwait(&android_app->cond, &android_app->mutex, &timeout);
-            if (wait_result == ETIMEDOUT) {
-                LOGE("android_app_set_activity_state timed out waiting for cmd %d", cmd);
-                break;
-            }
-        }
-    }
+    // Pojarush: nothing waits for the game's thread to have seen it (POJARUSH_WAIT_SECONDS).
+    android_app_write_cmd(android_app, cmd);
     pthread_mutex_unlock(&android_app->mutex);
 }
 
@@ -489,15 +477,8 @@ static void onSaveInstanceState(GameActivity* activity, SaveInstanceStateRecallb
         return;
     }
 
-    android_app->stateSaved = 0;
+    // Pojarush: not waited for either: the game keeps no state here.
     android_app_write_cmd(android_app, APP_CMD_SAVE_STATE);
-    struct timespec until = pojarush_deadline();
-    while (!android_app->stateSaved && !android_app->destroyed) {
-        if (pthread_cond_timedwait(&android_app->cond, &android_app->mutex, &until) == ETIMEDOUT) {
-            LOGE("The game's thread did not save its state in %d s", POJARUSH_WAIT_SECONDS);
-            break;
-        }
-    }
 
     if (android_app->stateSaved && android_app->savedState != NULL) {
         // Tell the Java side about our state.

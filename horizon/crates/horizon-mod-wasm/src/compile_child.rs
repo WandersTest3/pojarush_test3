@@ -149,7 +149,7 @@ pub(crate) fn compile(input: &Path, expected_key: &str) -> wasmtime::Result<()> 
     if expected_key != ModuleCache::key(&engine, &bytes) {
         return Err(io::Error::other("output does not match module cache key").into());
     }
-    let module = wasmtime::Module::new(&engine, &bytes)?;
+    let module = crate::module_cache::compile(&engine, &bytes)?;
     cache.write(&cache.entry_path(expected_key), &module)
 }
 

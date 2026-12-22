@@ -320,7 +320,7 @@ def dark(name):
     """Whether a picture is (almost) all black."""
     from PIL import Image
     small = Image.open(OUT / f"{name}.png").convert("L").resize((64, 32))
-    return sum(small.getdata()) / (64 * 32) < 6
+    return sum(small.tobytes()) / (64 * 32) < 6
 
 
 def running():
@@ -385,10 +385,16 @@ def game(apk, resources):
     time.sleep(2)
     shot("01-missing-mods")
     press("Jogar sem eles")
-    time.sleep(3)
+    time.sleep(1)
+    look("02-start-now")
+    look("02-start-now-2")
     sh("input keyevent 3")
-    time.sleep(4)
-    start()
+    time.sleep(2)
+    shot("02-home-while-loading")
+    time.sleep(2)
+    sh(f"am start -n {PKG}/com.wanderstest3.pojarush.MainActivity")
+    time.sleep(1)
+    look("02-start-again")
     first_frame("02-start")
     tail()
     sh("input keyevent 3")
@@ -474,6 +480,7 @@ def game(apk, resources):
             time.sleep(1)
     except Exception as e:
         failures.append(f"world: {type(e).__name__}: {e}")
+    time.sleep(5)
     shot("14-after-quit")
     print("still running after quitting:", running() or "no", flush=True)
     tail()
