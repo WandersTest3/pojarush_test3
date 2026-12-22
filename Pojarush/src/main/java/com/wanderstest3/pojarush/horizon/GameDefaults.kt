@@ -10,21 +10,21 @@ object GameDefaults {
     private val marker: File get() = File(HorizonManager.gameDir, ".pojarush-settings")
 
     fun apply(context: Context) {
-        if (marker.exists()) return
-        runCatching {
-            HorizonManager.gameDir.mkdirs()
-            modSettings()
-            context.assets.list("game-defaults").orEmpty().forEach { name ->
-                val wanted = context.assets.open("game-defaults/$name").bufferedReader().useLines { it.toList() }
-                    // Six chunk threads are for eight cores; on fewer the game counts them itself.
-                    .filterNot { it.startsWith("workers:") && Runtime.getRuntime().availableProcessors() < 8 }
-                val file = File(HorizonManager.gameDir, name)
-                val keys = wanted.mapTo(HashSet()) { it.substringBefore(':') }
-                val kept = if (file.isFile) file.readLines().filter { it.substringBefore(':') !in keys } else emptyList()
-                file.writeText((kept + wanted).joinToString("\n", postfix = "\n"))
-            }
-            marker.createNewFile()
-        }
+        HorizonManager.gameDir.mkdirs()
+        // Marked first: what the player changes from here on is never written over again.
+        if (runCatching { marker.createNewFile() }.getOrDefault(false).not()) return
+        runCatching { modSettings() }
+        context.assets.list("game-defaults").orEmpty().forEach { name -> runCatching { write(context, name) } }
+    }
+
+    private fun write(context: Context, name: String) {
+        val wanted = context.assets.open("game-defaults/$name").bufferedReader().useLines { it.toList() }
+            // Six chunk threads are for eight cores; on fewer the game counts them itself.
+            .filterNot { it.startsWith("workers:") && Runtime.getRuntime().availableProcessors() < 8 }
+        val file = File(HorizonManager.gameDir, name)
+        val keys = wanted.mapTo(HashSet()) { it.substringBefore(':') }
+        val kept = if (file.isFile) file.readLines().filter { it.substringBefore(':') !in keys } else emptyList()
+        file.writeText((kept + wanted).joinToString("\n", postfix = "\n"))
     }
 
     /** What the zoom, the FPS counter and GGTU were set to while they were mods. */

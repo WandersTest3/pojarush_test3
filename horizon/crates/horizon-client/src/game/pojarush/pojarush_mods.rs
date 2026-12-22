@@ -2082,15 +2082,17 @@ mod tests {
 
     #[test]
     fn list_rows_stay_inside_the_frame_scrolled_or_not() {
-        let atlas =
-            HudAtlas::build(std::path::Path::new("/nonexistent/horizon-test-assets")).unwrap();
+        let atlas = HudAtlas::build(&horizon_client::resource_source::ResourceSource::directory(
+            std::path::PathBuf::from("/nonexistent/horizon-test-assets"),
+        ))
+        .unwrap();
         // #3237: 22 rows in a frame of 6 (mod_ui_layout's height for a long list). The 7th row
         // (index 6), drawn for a scroll that shows it in part, is selected and under the
         // cursor, so its fills reach past the frame unless they are cut.
         let rows: Vec<String> = (0..22).map(|i| format!("Row {i}")).collect();
         let (x, wy, wh) = (100.0, 40.0, 6.0 * 12.0 + 8.0);
         for scroll in [0.0, 6.0, 30.0] {
-            let mut batch = HudBatch::new([640, 480]);
+            let mut batch = HudBatch::new([640, 480], horizon_client::hud::GuiScale { requested: 0, unicode: false, });
             let seventh_row = wy + 4.0 + 6.0 * 12.0 - scroll % 12.0;
             draw_list_rows(
                 &mut batch,

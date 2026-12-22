@@ -516,12 +516,14 @@ def game(apk, resources):
     print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
     put_mods("POJARUSH_MODS")
     put_mod("alpha", "beta")
-    sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt")
+    sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
     own()
     start()
     if where("Close app"):
         press("Close app")
     shot("01-launcher")
+    if "onboardAccessibility:false" not in sh(f"cat {GAME_PUBLIC}/options.txt"):
+        broken.append("the launcher didn't write the game's settings")
 
     # As a player does: Play, out to the home screen and back while it loads and after.
     press("Jogar", last=True)
