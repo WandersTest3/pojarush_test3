@@ -402,14 +402,12 @@ fun ResolutionSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
     val (screenW, screenH) = remember { screenSize(context) }
     var fixed by remember { mutableStateOf(settings.fixedResolution) }
     var percent by remember { mutableIntStateOf(Math.round(settings.renderScale * 100)) }
-    var percentText by remember { mutableStateOf(percent.toString()) }
     var widthText by remember { mutableStateOf(settings.fixedWidth.toString()) }
     var heightText by remember { mutableStateOf(settings.fixedHeight.toString()) }
     var version by remember { mutableIntStateOf(0) }
     fun applyPercent(p: Int) {
         val v = p.coerceIn(1, 100)
         percent = v
-        percentText = v.toString()
         settings.renderScale = v / 100f
         version++
         onChange(Change.RESOLUTION)
@@ -443,25 +441,6 @@ fun ResolutionSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
         }
         if (!fixed) {
             SettingSlider(stringResource(R.string.graphics_mode_percent), percent.toFloat(), 1f..100f, 1f, { "${it.toInt()}%" }, default = 100f) { applyPercent(it.toInt()) }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = percentText,
-                    onValueChange = { t ->
-                        percentText = t.filter(Char::isDigit).take(3)
-                        percentText.toIntOrNull()?.takeIf { it in 1..100 }?.let {
-                            percent = it
-                            settings.renderScale = it / 100f
-                            version++
-                            onChange(Change.RESOLUTION)
-                        }
-                    },
-                    modifier = Modifier.width(150.dp),
-                    singleLine = true,
-                    label = { Text("%") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { percentText.toIntOrNull()?.let(::applyPercent) })
-                )
-            }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(

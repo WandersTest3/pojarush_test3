@@ -108,7 +108,7 @@
     <string name="graphics_stretch">If the aspect ratio doesn\'t match the screen\'s, the game is stretched to fit. Use more and more square resolutions to stretch the picture sideways, for example 1920x1280 to stretch it slightly while keeping Full HD quality.</string>
     <string name="graphics_render">The game renders at %1$d × %2$d</string>
     <string name="memory_title">RAM (Java)</string>
-    <string name="memory_desc">Horizon itself is native code (Rust): it has no Java heap and uses the memory it needs. This limit is for the Java 25 that prepares the game files (Prepare / repair).</string>
+    <string name="memory_desc">Horizon itself is native code (Rust): it has no Java heap and uses the memory it needs. This limit is for the Java 25 that prepares the game files (Download again / Repair).</string>
     <string name="memory_total">Device RAM: %1$d MB</string>
     <string name="memory_auto">Automatic</string>
     <string name="memory_auto_desc">Horizon\'s own limits: 512 MB to 2 GB depending on the step.</string>
@@ -134,7 +134,7 @@
     <string name="mods_tab_mods">Mods</string>
     <string name="mods_tab_resource">Resource packs</string>
     <string name="mods_tab_shaders">Shaders</string>
-    <string name="mods_desc_mods">Horizon mods (.hmod): content mods and code mods (WebAssembly, like Compass Enhanced; 64-bit devices only). Fabric and NeoForge .jar files do not run in Horizon.</string>
+    <string name="mods_desc_mods">Horizon and Pojarush mods (.hmod, .hnmod): content, WebAssembly and native ones, which install in the version compiled for Pojarush. Mods with code need a 64-bit device. Fabric and NeoForge .jar files don\'t run in Horizon.</string>
     <string name="mods_desc_resource">Java Edition resource packs (.zip with pack.mcmeta).</string>
     <string name="mods_desc_shaders">Horizon shader packs (.hshader) are the recommended format. Classic OptiFine/Iris .zip packs run in an experimental way and heavy ones can show visual glitches.</string>
     <string name="mods_empty">Nothing installed.</string>
@@ -422,7 +422,7 @@
     <string name="wallpaper_none_short">None</string>
     <string name="menu_button_icon_default_short">Default</string>
     <string name="sounds_question">Include sounds?</string>
-    <string name="sounds_question_desc">Minecraft\'s sounds make the download bigger and the preparation longer. You can add them later in Others → Game files.</string>
+    <string name="sounds_question_desc">Minecraft\'s sounds make the download bigger and the preparation longer. You can add them later with “Download again / Repair” on the Play page.</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="play_preparing">Preparing…</string>

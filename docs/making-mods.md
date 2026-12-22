@@ -1,17 +1,29 @@
 # Making mods for Pojarush
 
-Fabric and NeoForge `.jar` files don't run in Horizon. Two kinds of mod run in the app:
+Fabric and NeoForge `.jar` files don't run in Horizon. These kinds of mod run in the app:
 
 | Kind | API | What it is | Where it runs |
 |---|---|---|---|
 | Content mod | `0.2` | Data and assets only: blocks, items, recipes, loot, tags, models, textures | 64 and 32 bits |
-| Code mod | `0.1` | Rust compiled to WebAssembly (`mod.wasm`), isolated in a sandbox | 64 bits only |
+| Pojarush code mod | `0.1` | Rust compiled to WebAssembly (`mod.wasm`), isolated in a sandbox | 64 bits only |
+| Horizon WebAssembly mod | `0.2`, `[wasm]` | Rust compiled to WebAssembly against Horizon's own mod API, such as the official Keystrokes | 64 bits only |
+| Horizon native mod | `0.2`, `[native]` | Rust source that Horizon compiles together with the game on a computer | 64 bits only, once compiled (below) |
 
-Native mods (`.hnmod`) are compiled together with the game on a PC and don't run in the app.
+This page is about the first two. Horizon's own API is in `horizon/docs/modding/`.
 
-Horizon's own wasm mods (`api = "0.2"` with a `[wasm]` section, such as the official Keystrokes) run on 64-bit
-phones through Horizon's wasm runtime, vendored in `horizon/vendor/horizon-wasm-mods`. Pojarush provides the HUD,
-key and settings hooks those mods use; a mod calling anything else stops that call without crashing the game.
+### Native mods
+
+A phone has no compiler, so a native mod runs from a copy compiled to WebAssembly from the same source. That works for
+mods that only use the API's hooks; one that changes the game's own functions (`[[native.mixin]]` and the other
+`[[native.*]]` tables, or `internals`) can't be compiled this way. `tools/mods/compile_mods.py` does it:
+
+- The **Compile mods** workflow (Actions, Run workflow) goes over Horizon's catalog and publishes the compiled copies,
+  each with its license and a link to its source, where the launcher's **Packs** page looks for them. `url` compiles
+  one that is in no catalog and leaves it as the run's artifact.
+- On a computer: `python3 tools/mods/compile_mods.py one --engine horizon --tool <cargo-horizon-mod> --url <https://...hmod> --out built`.
+
+The old `.hnmod` packages (`horizon-native.json`) belong to an API no game reads any more. Picking one in the launcher
+looks up the mod's current version by its id.
 
 ## 1. Tools
 
@@ -24,7 +36,9 @@ cargo install --path crates/cargo-horizon-mod
 rustup target add wasm32-unknown-unknown
 ```
 
-The `wasm32-unknown-unknown` target is only needed for code mods.
+The `wasm32-unknown-unknown` target is only needed for code mods. `cargo horizon-mod` serves both APIs: with
+`--template code`, or in a project whose manifest says `api = "0.1"` (or `"0.3"`), it is Pojarush's tool
+(`crates/cargo-pojarush-mod`), and Horizon's otherwise.
 
 ## 2. Content mod
 
@@ -87,14 +101,8 @@ cargo horizon-mod new my-code --template code
 cd my-code
 ```
 
-In the generated `Cargo.toml`, point the SDK at this repository:
-
-```toml
-[dependencies]
-horizon-mod-sdk = { path = "../Pojarush_Test3/horizon/crates/horizon-mod-sdk" }
-```
-
-Then:
+The generated `Cargo.toml` takes the SDK from this repository; `--sdk-path horizon/crates/horizon-mod-sdk` takes it
+from a clone instead. Then:
 
 ```sh
 cargo horizon-mod build
@@ -350,11 +358,10 @@ More mods, and how to publish your own: https://github.com/WandersTest3/Pojarush
 
 ## 4. Install and turn on
 
-1. Copy the `.hmod` to `Pojarush_Test3/horizon/game/horizon-mods/`, or use Packs > Mods > Import file, or install
-   it from the Pojarush Mods tab of the Packs page.
-2. Leave "Load mods at startup" on in the launcher.
-3. In the game, open Options > Mods and turn the mod on. It starts off, and the list shows what each one may do.
-4. Restart the game: blocks and items only load at startup.
+1. Install it from the Packs page (Mods > Download), or with Import, or copy the `.hmod` to
+   `Pojarush_Test3/horizon/game/mods/`.
+2. It is on from the start; the switch in Packs > Mods turns it off, and a touch on its row shows what it may do.
+3. Start the game again: mods only load at startup.
 
 A mod that doesn't load shows in red in the list, with the reason.
 

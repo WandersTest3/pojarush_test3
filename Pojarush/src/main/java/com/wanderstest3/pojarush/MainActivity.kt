@@ -700,7 +700,7 @@ private fun DonationButton(onClick: () -> Unit) {
 @Composable
 private fun BackRow(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        com.wanderstest3.pojarush.ui.IconAction(R.drawable.ic_px_chevron_right, stringResource(R.string.donation_back), size = 32.dp, onClick = onBack)
+        com.wanderstest3.pojarush.ui.IconAction(R.drawable.ic_px_chevron_left, stringResource(R.string.donation_back), size = 32.dp, onClick = onBack)
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = com.wanderstest3.pojarush.ui.AccentText)
     }
 }

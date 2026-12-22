@@ -456,11 +456,16 @@ fun SliderValue(label: String, value: Float, range: ClosedFloatingPointRange<Flo
     )
 }
 
-/** How many equal parts the dots split a slider's track into: one per step, or one per few
- * steps where they would touch each other. */
-fun marksFor(range: ClosedFloatingPointRange<Float>, step: Float): Int {
-    val steps = Math.round((range.endInclusive - range.start) / step)
-    return listOf(1, 2, 5, 10, 20, 25, 50, 100).firstOrNull { steps % it == 0 && steps / it <= 40 }?.let { steps / it } ?: 0
+/** Where a slider's dots go, from 0 to 1: at each value it can take, or at every few round ones
+ * (such as each 5%) when those would be too many to tell apart. */
+fun marksFor(range: ClosedFloatingPointRange<Float>, step: Float): List<Float> {
+    val span = range.endInclusive - range.start
+    val steps = Math.round(span / step)
+    val every = listOf(1, 2, 5, 10, 20, 25, 50, 100, 200, 500).firstOrNull { steps / it <= 40 } ?: return emptyList()
+    if (every == 1) return List(steps + 1) { it / steps.coerceAtLeast(1).toFloat() }
+    val gap = every * step
+    val round = generateSequence(kotlin.math.floor(range.start / gap + 1.001f) * gap) { it + gap }.takeWhile { it < range.endInclusive - gap * 0.01f }
+    return listOf(0f) + round.map { (it - range.start) / span } + 1f
 }
 
 /** A slider with a thin track and a small knob: a touch or a drag anywhere on it sets the value. */
@@ -470,7 +475,7 @@ fun ThinSlider(
     onValueChange: (Float) -> Unit,
     range: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
-    marks: Int = 0,
+    marks: List<Float> = emptyList(),
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -512,9 +517,8 @@ fun ThinSlider(
         drawLine(inactive, androidx.compose.ui.geometry.Offset(pad, y), androidx.compose.ui.geometry.Offset(size.width - pad, y), track, cap)
         val cx = pad + usable * fraction
         drawLine(accent, androidx.compose.ui.geometry.Offset(pad, y), androidx.compose.ui.geometry.Offset(cx, y), track, cap)
-        for (i in 0..marks) {
-            if (marks == 0) break
-            val x = pad + usable * i / marks
+        for (mark in marks) {
+            val x = pad + usable * mark
             drawCircle(if (x <= cx) Color.White.copy(alpha = 0.9f) else accent, 1.5.dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
         }
         drawCircle(accent, 7.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, y))

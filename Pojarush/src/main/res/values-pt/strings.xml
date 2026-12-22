@@ -107,7 +107,7 @@
     <string name="graphics_stretch">Se a proporção não for igual à do ecrã, o jogo estica para encaixar. Usa resoluções cada vez mais quadradas para esticar o ecrã para os lados, por exemplo 1920x1280 para esticar ligeiramente mantendo a qualidade Full HD.</string>
     <string name="graphics_render">O jogo renderiza em %1$d × %2$d</string>
     <string name="memory_title">Memória RAM (Java)</string>
-    <string name="memory_desc">O Horizon em si é código nativo (Rust): não tem heap Java e usa a memória de que precisa. Este limite vale para o Java 25 que prepara os ficheiros do jogo (Preparar / reparar).</string>
+    <string name="memory_desc">O Horizon em si é código nativo (Rust): não tem heap Java e usa a memória de que precisa. Este limite vale para o Java 25 que prepara os ficheiros do jogo (Transferir novamente/Reparar).</string>
     <string name="memory_total">RAM do dispositivo: %1$d MB</string>
     <string name="memory_auto">Automático</string>
     <string name="memory_auto_desc">Os limites do próprio Horizon: de 512 MB a 2 GB conforme a etapa.</string>
@@ -133,7 +133,7 @@
     <string name="mods_tab_mods">Mods</string>
     <string name="mods_tab_resource">Resource packs</string>
     <string name="mods_tab_shaders">Shaders</string>
-    <string name="mods_desc_mods">Mods do Horizon (.hmod): mods de conteúdo e mods de código (WebAssembly, como o Compass Enhanced; só em dispositivos de 64 bits). Ficheiros .jar de Fabric e NeoForge não funcionam no Horizon.</string>
+    <string name="mods_desc_mods">Mods do Horizon e do Pojarush (.hmod, .hnmod): de conteúdo, WebAssembly e nativos, que instalam na versão compilada para o Pojarush. Mods com código precisam de um dispositivo de 64 bits. Ficheiros .jar de Fabric e NeoForge não funcionam no Horizon.</string>
     <string name="mods_desc_resource">Resource packs do Java Edition (.zip com pack.mcmeta).</string>
     <string name="mods_desc_shaders">Os shader packs próprios do Horizon (.hshader) são o formato recomendado. Os packs clássicos OptiFine/Iris .zip correm de forma experimental e os mais pesados podem ter falhas visuais.</string>
     <string name="mods_empty">Nada instalado.</string>
@@ -421,7 +421,7 @@
     <string name="wallpaper_none_short">Nenhum</string>
     <string name="menu_button_icon_default_short">Padrão</string>
     <string name="sounds_question">Incluir sons?</string>
-    <string name="sounds_question_desc">Os sons do Minecraft tornam a transferência maior e a preparação mais demorada. Podes incluí-los depois em Outros → Ficheiros do jogo.</string>
+    <string name="sounds_question_desc">Os sons do Minecraft tornam a transferência maior e a preparação mais demorada. Podes incluí-los depois em “Transferir novamente/Reparar”, no ecrã Jogar.</string>
     <string name="yes">Sim</string>
     <string name="no">Não</string>
     <string name="play_preparing">Preparando…</string>

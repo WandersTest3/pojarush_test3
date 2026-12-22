@@ -301,7 +301,7 @@
     <string name="graphics_screen">Layar: %1$d × %2$d</string>
     <string name="graphics_stretch">Jika rasio aspek tidak cocok dengan layar, game direntangkan agar memenuhi layar. Gunakan resolusi yang makin persegi untuk merentangkan gambar ke samping, misalnya 1920x1280 untuk merentangkan sedikit dengan kualitas Full HD.</string>
     <string name="graphics_render">Game dirender pada %1$d × %2$d</string>
-    <string name="memory_desc">Horizon adalah kode native (Rust): tidak punya heap Java dan memakai memori yang dibutuhkannya. Batas ini untuk Java 25 yang menyiapkan file game (Siapkan / perbaiki).</string>
+    <string name="memory_desc">Horizon adalah kode native (Rust): tidak punya heap Java dan memakai memori yang dibutuhkannya. Batas ini untuk Java 25 yang menyiapkan file game (Unduh ulang/Perbaiki).</string>
     <string name="memory_total">RAM perangkat: %1$d MB</string>
     <string name="memory_auto_desc">Batas bawaan Horizon: 512 MB sampai 2 GB tergantung langkahnya.</string>
     <string name="memory_heap">Batas memori Java</string>
@@ -315,7 +315,7 @@
     <string name="account_ely_login">Masuk ke Ely.by</string>
     <string name="skin_title">Skin: %1$s</string>
     <string name="skin_microsoft_note">Skin dan jubah berasal dari akun Microsoft-mu. Ubah di minecraft.net.</string>
-    <string name="mods_desc_mods">Mod Horizon (.hmod): mod konten dan mod kode (WebAssembly, seperti Compass Enhanced; hanya perangkat 64-bit). File .jar Fabric dan NeoForge tidak berjalan di Horizon.</string>
+    <string name="mods_desc_mods">Mod Horizon dan Pojarush (.hmod, .hnmod): konten, WebAssembly, dan native, yang dipasang dalam versi yang dikompilasi untuk Pojarush. Mod dengan kode perlu perangkat 64-bit. File .jar Fabric dan NeoForge tidak berjalan di Horizon.</string>
     <string name="mods_desc_resource">Paket sumber daya Java Edition (.zip dengan pack.mcmeta).</string>
     <string name="mods_desc_shaders">Paket shader Horizon (.hshader) adalah format yang disarankan. Paket .zip OptiFine/Iris klasik berjalan secara eksperimental dan yang berat bisa menampilkan gangguan visual.</string>
     <string name="mods_folder">Folder: %1$s</string>
@@ -422,7 +422,7 @@
     <string name="wallpaper_none_short">Tidak ada</string>
     <string name="menu_button_icon_default_short">Bawaan</string>
     <string name="sounds_question">Sertakan suara?</string>
-    <string name="sounds_question_desc">Suara Minecraft membuat unduhan lebih besar dan persiapan lebih lama. Kamu bisa menambahkannya nanti di Lainnya → File game.</string>
+    <string name="sounds_question_desc">Suara Minecraft membuat unduhan lebih besar dan persiapan lebih lama. Kamu bisa menambahkannya nanti lewat “Unduh ulang/Perbaiki” di halaman Main.</string>
     <string name="yes">Ya</string>
     <string name="no">Tidak</string>
     <string name="play_preparing">Menyiapkan…</string>

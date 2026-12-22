@@ -301,7 +301,7 @@
     <string name="graphics_screen">Ekran: %1$d × %2$d</string>
     <string name="graphics_stretch">En-boy oranı ekranınkiyle uyuşmazsa oyun ekranı dolduracak şekilde gerilir. Görüntüyü yanlara germek için giderek daha kare çözünürlükler kullan; örneğin Full HD kalitesini koruyup hafifçe germek için 1920x1280.</string>
     <string name="graphics_render">Oyun %1$d × %2$d çözünürlükte işlenir</string>
-    <string name="memory_desc">Horizon yerel koddur (Rust): Java yığını yoktur ve ihtiyaç duyduğu belleği kullanır. Bu sınır oyun dosyalarını hazırlayan Java 25 içindir (Hazırla / onar).</string>
+    <string name="memory_desc">Horizon yerel koddur (Rust): Java yığını yoktur ve ihtiyaç duyduğu belleği kullanır. Bu sınır oyun dosyalarını hazırlayan Java 25 içindir (Yeniden indir/Onar).</string>
     <string name="memory_total">Cihaz RAM\'i: %1$d MB</string>
     <string name="memory_auto_desc">Horizon\'un kendi sınırları: adıma göre 512 MB ile 2 GB arası.</string>
     <string name="memory_heap">Java bellek sınırı</string>
@@ -315,7 +315,7 @@
     <string name="account_ely_login">Ely.by\'ye giriş yap</string>
     <string name="skin_title">Kostüm: %1$s</string>
     <string name="skin_microsoft_note">Kostüm ve pelerin Microsoft hesabından gelir. Onları minecraft.net\'te değiştir.</string>
-    <string name="mods_desc_mods">Horizon modları (.hmod): içerik modları ve kod modları (WebAssembly, Compass Enhanced gibi; yalnızca 64 bit cihazlar). Fabric ve NeoForge .jar dosyaları Horizon\'da çalışmaz.</string>
+    <string name="mods_desc_mods">Horizon ve Pojarush modları (.hmod, .hnmod): içerik, WebAssembly ve Pojarush için derlenmiş sürümüyle yüklenen yerel modlar. Kod içeren modlar 64 bit cihaz ister. Fabric ve NeoForge .jar dosyaları Horizon\'da çalışmaz.</string>
     <string name="mods_desc_resource">Java Edition kaynak paketleri (pack.mcmeta içeren .zip).</string>
     <string name="mods_desc_shaders">Horizon gölgelendirici paketleri (.hshader) önerilen biçimdir. Klasik OptiFine/Iris .zip paketleri deneysel çalışır, ağır olanlar görsel hatalar gösterebilir.</string>
     <string name="mods_folder">Klasör: %1$s</string>
@@ -422,7 +422,7 @@
     <string name="wallpaper_none_short">Yok</string>
     <string name="menu_button_icon_default_short">Varsayılan</string>
     <string name="sounds_question">Sesler eklensin mi?</string>
-    <string name="sounds_question_desc">Minecraft sesleri indirmeyi büyütür ve hazırlığı uzatır. Onları daha sonra Diğer → Oyun dosyaları\'ndan ekleyebilirsin.</string>
+    <string name="sounds_question_desc">Minecraft sesleri indirmeyi büyütür ve hazırlığı uzatır. Onları daha sonra Oyna sayfasındaki “Yeniden indir/Onar” ile ekleyebilirsin.</string>
     <string name="yes">Evet</string>
     <string name="no">Hayır</string>
     <string name="play_preparing">Hazırlanıyor…</string>

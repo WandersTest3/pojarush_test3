@@ -301,7 +301,7 @@
     <string name="graphics_screen">Екран: %1$d × %2$d</string>
     <string name="graphics_stretch">Якщо співвідношення сторін не збігається з екраном, гра розтягується на весь екран. Використовуйте дедалі квадратніші роздільності, щоб розтягнути картинку вбік, наприклад 1920x1280, щоб трохи розтягнути її з якістю Full HD.</string>
     <string name="graphics_render">Гра рендериться в %1$d × %2$d</string>
-    <string name="memory_desc">Horizon — нативний код (Rust): у нього немає купи Java, він використовує потрібну йому пам’ять. Цей ліміт — для Java 25, яка готує файли гри (Підготувати / виправити).</string>
+    <string name="memory_desc">Horizon — нативний код (Rust): у нього немає купи Java, він використовує потрібну йому пам’ять. Цей ліміт — для Java 25, яка готує файли гри (Завантажити знову/Виправити).</string>
     <string name="memory_total">ОЗП пристрою: %1$d МБ</string>
     <string name="memory_auto_desc">Власні ліміти Horizon: від 512 МБ до 2 ГБ залежно від етапу.</string>
     <string name="memory_heap">Ліміт пам’яті Java</string>
@@ -315,7 +315,7 @@
     <string name="account_ely_login">Увійти в Ely.by</string>
     <string name="skin_title">Скін: %1$s</string>
     <string name="skin_microsoft_note">Скін і плащ беруться з облікового запису Microsoft. Змініть їх на minecraft.net.</string>
-    <string name="mods_desc_mods">Моди Horizon (.hmod): контент-моди й моди з кодом (WebAssembly, як Compass Enhanced; лише 64-бітні пристрої). Файли .jar Fabric і NeoForge у Horizon не працюють.</string>
+    <string name="mods_desc_mods">Моди Horizon і Pojarush (.hmod, .hnmod): з контентом, WebAssembly та нативні, які встановлюються у версії, скомпільованій для Pojarush. Модам із кодом потрібен 64-бітний пристрій. Файли .jar Fabric і NeoForge у Horizon не працюють.</string>
     <string name="mods_desc_resource">Пакети ресурсів Java Edition (.zip з pack.mcmeta).</string>
     <string name="mods_desc_shaders">Пакети шейдерів Horizon (.hshader) — рекомендований формат. Класичні .zip OptiFine/Iris працюють експериментально, важкі можуть мати графічні вади.</string>
     <string name="mods_folder">Папка: %1$s</string>
@@ -422,7 +422,7 @@
     <string name="wallpaper_none_short">Немає</string>
     <string name="menu_button_icon_default_short">Типовий</string>
     <string name="sounds_question">Додати звуки?</string>
-    <string name="sounds_question_desc">Звуки Minecraft збільшують завантаження й подовжують підготовку. Їх можна додати пізніше в Інше → Файли гри.</string>
+    <string name="sounds_question_desc">Звуки Minecraft збільшують завантаження й подовжують підготовку. Їх можна додати пізніше кнопкою «Завантажити знову/Виправити» на сторінці гри.</string>
     <string name="yes">Так</string>
     <string name="no">Ні</string>
     <string name="play_preparing">Підготовка…</string>

@@ -269,4 +269,6 @@
     <string name="registry_problem_license">其许可证不允许分发编译版本</string>
     <string name="registry_problem_waiting">尚未为 Pojarush 编译</string>
     <string name="third_party_licenses_read">阅读许可证</string>
+    <string name="sounds_question_desc">Minecraft 的声音会让下载更大、准备更久。之后可以在“开始游戏”页用“重新下载/修复”添加。</string>
+    <string name="mods_desc_mods">Horizon 和 Pojarush 模组（.hmod、.hnmod）：内容模组、WebAssembly 模组，以及以 Pojarush 编译版安装的原生模组。含代码的模组需要 64 位设备。Fabric 和 NeoForge 的 .jar 文件无法在 Horizon 中运行。</string>
 </resources>

@@ -75,6 +75,31 @@ def press(label, exact=True):
     return False
 
 
+def where(label):
+    """The centre of what is labelled [label], or None."""
+    return next(((x, y) for text, x, y in nodes() if text == label), None)
+
+
+def hold(x, y, name, seconds=3):
+    """A picture taken while a finger rests on a point."""
+    finger = subprocess.Popen(["adb", "shell", f"input swipe {x} {y} {x} {y} {seconds * 1000}"])
+    time.sleep(1.5)
+    shot(name)
+    finger.wait()
+    time.sleep(0.5)
+
+
+def preference(name, key):
+    m = re.search(rf'name="{key}"[^>]*?(?:value="([^"]*)"|>([^<]*)<)', sh(f"cat {DATA}/shared_prefs/{name}.xml"))
+    return (m.group(1) or m.group(2)) if m else None
+
+
+def expect(what, value, wanted):
+    print(f"{'ok ' if value == wanted else 'BAD'} {what}: {value} (wanted {wanted})", flush=True)
+    if value != wanted:
+        failures.append(f"{what}: {value} instead of {wanted}")
+
+
 def back():
     sh("input keyevent 4")
     time.sleep(1)
@@ -144,9 +169,16 @@ def launcher(apk):
     sh(f"mkdir -p {folder}")
     for f in local.iterdir():
         adb("push", str(f), f"{folder}/{f.name}")
+    # The last game ended with an error nobody saw yet.
+    home = f"{GAME}/home"
+    sh(f"mkdir -p {home}")
+    sh(f"echo 1 > {home}/running; echo 1 > {home}/exit-code; echo 'Mod alpha needs beta >=1.0' > {home}/exit-reason")
     own()
     start()
+    shot("00-after-a-crash")
+    press("Tenho tudo sob controle")
     shot("01-play")
+    hold(700, 560, "01-play-crouched")
     for page in ("Info", "Contas", "Logs", "Reportar problema", "Doação", "Baixar novamente/Consertar"):
         if press(page):
             time.sleep(1.5)
@@ -159,10 +191,55 @@ def launcher(apk):
             if page == "Controles" and press("Exportar"):
                 time.sleep(1.5)
                 shot("30-export")
-                sh("input swipe 1200 800 1200 300 400")
+                sh("input swipe 700 850 700 720 400")
                 time.sleep(1)
                 shot("31-export-more")
-                back()
+                press("Continuar")
+                shot("32-export-icons")
+                press("Sim")
+                time.sleep(3)
+                shot("33-export-save")
+                press("SAVE") or press("Save") or press("Salvar")
+                time.sleep(3)
+                print(sh("ls -la /sdcard/Download /sdcard/Documents; cd /sdcard/Download && for f in *.zip; do unzip -l \"$f\"; done"), flush=True)
+            if page == "Pacotes":
+                press("Baixar")
+                time.sleep(4)
+                shot("40-pojarush-mods")
+                press("Horizon")
+                time.sleep(6)
+                shot("41-horizon-mods")
+                for n in range(3):
+                    sh("input swipe 1400 900 1400 150 250")
+                    time.sleep(1)
+                shot("42-horizon-mods-more")
+                continue
+            if page == "Interface":
+                at = where("85%")
+                if at:
+                    tap(*at)
+                    sh("input keyevent 123; input keyevent 67; input keyevent 67; input keyevent 67; input text 95")
+                    time.sleep(1)
+                    shot("50-typed-size")
+                    press("OK")
+                    time.sleep(1)
+                    expect("typed font size", preference("pojarush_controls", "font_scale"), "0.95")
+                sh("input swipe 1400 900 1400 200 500")
+                time.sleep(1)
+                if press("Cores do launcher"):
+                    pass
+                at = next(((x, y) for text, x, y in nodes() if text.startswith("#")), None)
+                if at:
+                    tap(*at)
+                sh("input swipe 1400 900 1400 100 500")
+                time.sleep(1)
+                shot("51-colour")
+                bars = {t: (x, y) for t, x, y in nodes() if t in ("R", "G", "B")}
+                for channel, x in (("R", 600), ("G", 900), ("B", 1100)):
+                    if channel in bars:
+                        tap(x, bars[channel][1])
+                shot("52-colour-picked")
+                print("accent:", preference("pojarush_controls", "accent_color"), bars, [t for t, _, _ in nodes()][:40], flush=True)
             sh("input swipe 1400 900 1400 200 500")
             time.sleep(1.5)
             shot(f"1{n}-{page}-more")

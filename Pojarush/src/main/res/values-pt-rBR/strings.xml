@@ -107,7 +107,7 @@
     <string name="graphics_stretch">Se a proporção não for de acordo com a proporção da tela o jogo irá esticar para encaixar. Use resoluções cada vez mais quadradas para esticar a tela para os lados, por exemplo 1920x1280 para esticar levemente mantendo a qualidade FullHD</string>
     <string name="graphics_render">O jogo renderiza em %1$d × %2$d</string>
     <string name="memory_title">Memória RAM (Java)</string>
-    <string name="memory_desc">O Horizon em si é código nativo (Rust): não tem heap Java e usa a memória de que precisa. Este limite vale para o Java 25 que prepara os arquivos do jogo (Preparar / reparar).</string>
+    <string name="memory_desc">O Horizon em si é código nativo (Rust): não tem heap Java e usa a memória de que precisa. Este limite vale para o Java 25 que prepara os arquivos do jogo (Baixar novamente/Consertar).</string>
     <string name="memory_total">RAM do aparelho: %1$d MB</string>
     <string name="memory_auto">Automático</string>
     <string name="memory_auto_desc">Os limites do próprio Horizon: de 512 MB a 2 GB conforme a etapa.</string>
@@ -133,7 +133,7 @@
     <string name="mods_tab_mods">Mods</string>
     <string name="mods_tab_resource">Resource packs</string>
     <string name="mods_tab_shaders">Shaders</string>
-    <string name="mods_desc_mods">Mods do Horizon (.hmod): mods de conteúdo e mods de código (WebAssembly, como o Compass Enhanced; só em aparelhos 64 bits). Arquivos .jar de Fabric e NeoForge não rodam no Horizon.</string>
+    <string name="mods_desc_mods">Mods do Horizon e do Pojarush (.hmod, .hnmod): de conteúdo, WebAssembly e nativos, que instalam na versão compilada para o Pojarush. Mods com código precisam de aparelho 64 bits. Arquivos .jar de Fabric e NeoForge não rodam no Horizon.</string>
     <string name="mods_desc_resource">Resource packs do Java Edition (.zip com pack.mcmeta).</string>
     <string name="mods_desc_shaders">Shader packs próprios do Horizon (.hshader) são o formato recomendado. Packs clássicos OptiFine/Iris .zip rodam de forma experimental e os mais pesados podem ter falhas visuais.</string>
     <string name="mods_empty">Nada instalado.</string>
@@ -421,7 +421,7 @@
     <string name="wallpaper_none_short">Nenhum</string>
     <string name="menu_button_icon_default_short">Padrão</string>
     <string name="sounds_question">Incluir sons?</string>
-    <string name="sounds_question_desc">Os sons do Minecraft deixam o download maior e a preparação mais demorada. Dá para incluí-los depois em Outros → Arquivos do jogo.</string>
+    <string name="sounds_question_desc">Os sons do Minecraft deixam o download maior e a preparação mais demorada. Dá para incluí-los depois em “Baixar novamente/Consertar”, na tela Jogar.</string>
     <string name="yes">Sim</string>
     <string name="no">Não</string>
     <string name="play_preparing">Preparando…</string>

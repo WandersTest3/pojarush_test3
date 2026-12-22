@@ -301,7 +301,7 @@
     <string name="graphics_screen">Pantalla: %1$d × %2$d</string>
     <string name="graphics_stretch">Si la proporción no coincide con la de la pantalla, el juego se estira para llenarla. Usa resoluciones cada vez más cuadradas para estirar la imagen a los lados, por ejemplo 1920x1280 para estirarla un poco manteniendo la calidad Full HD.</string>
     <string name="graphics_render">El juego se renderiza a %1$d × %2$d</string>
-    <string name="memory_desc">Horizon es código nativo (Rust): no tiene heap de Java y usa la memoria que necesita. Este límite es para el Java 25 que prepara los archivos del juego (Preparar / reparar).</string>
+    <string name="memory_desc">Horizon es código nativo (Rust): no tiene heap de Java y usa la memoria que necesita. Este límite es para el Java 25 que prepara los archivos del juego (Descargar de nuevo/Reparar).</string>
     <string name="memory_total">RAM del dispositivo: %1$d MB</string>
     <string name="memory_auto_desc">Límites propios de Horizon: de 512 MB a 2 GB según el paso.</string>
     <string name="memory_heap">Límite de memoria de Java</string>
@@ -315,7 +315,7 @@
     <string name="account_ely_login">Iniciar sesión en Ely.by</string>
     <string name="skin_title">Skin: %1$s</string>
     <string name="skin_microsoft_note">La skin y la capa vienen de tu cuenta Microsoft. Cámbialas en minecraft.net.</string>
-    <string name="mods_desc_mods">Mods de Horizon (.hmod): mods de contenido y de código (WebAssembly, como Compass Enhanced; solo dispositivos de 64 bits). Los .jar de Fabric y NeoForge no funcionan en Horizon.</string>
+    <string name="mods_desc_mods">Mods de Horizon y Pojarush (.hmod, .hnmod): de contenido, WebAssembly y nativos, que se instalan en la versión compilada para Pojarush. Los mods con código necesitan un dispositivo de 64 bits. Los .jar de Fabric y NeoForge no funcionan en Horizon.</string>
     <string name="mods_desc_resource">Paquetes de recursos de Java Edition (.zip con pack.mcmeta).</string>
     <string name="mods_desc_shaders">Los paquetes de shaders de Horizon (.hshader) son el formato recomendado. Los .zip clásicos de OptiFine/Iris funcionan de forma experimental y los pesados pueden mostrar fallos visuales.</string>
     <string name="mods_folder">Carpeta: %1$s</string>
@@ -422,7 +422,7 @@
     <string name="wallpaper_none_short">Ninguno</string>
     <string name="menu_button_icon_default_short">Predeterminado</string>
     <string name="sounds_question">¿Incluir sonidos?</string>
-    <string name="sounds_question_desc">Los sonidos de Minecraft hacen la descarga más grande y la preparación más larga. Puedes añadirlos después en Otros → Archivos del juego.</string>
+    <string name="sounds_question_desc">Los sonidos de Minecraft hacen la descarga más grande y la preparación más larga. Puedes añadirlos después con «Descargar de nuevo/Reparar» en la página Jugar.</string>
     <string name="yes">Sí</string>
     <string name="no">No</string>
     <string name="play_preparing">Preparando…</string>

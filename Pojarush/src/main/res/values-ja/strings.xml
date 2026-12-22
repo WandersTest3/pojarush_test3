@@ -269,4 +269,6 @@
     <string name="registry_problem_license">ライセンスがコンパイル済みの配布を許可していません</string>
     <string name="registry_problem_waiting">Pojarush 用にはまだコンパイルされていません</string>
     <string name="third_party_licenses_read">ライセンスを読む</string>
+    <string name="sounds_question_desc">Minecraft のサウンドを含めるとダウンロードが大きくなり、準備も長くなります。後からプレイ画面の「再ダウンロード/修復」で追加できます。</string>
+    <string name="mods_desc_mods">Horizon と Pojarush のMod（.hmod、.hnmod）: コンテンツ、WebAssembly、そして Pojarush 用にコンパイルされた版で入るネイティブMod。コードを含むModには64ビット端末が必要です。Fabric や NeoForge の .jar は Horizon では動きません。</string>
 </resources>
