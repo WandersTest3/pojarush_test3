@@ -18,8 +18,11 @@ mods that only use the API's hooks; one that changes the game's own functions (`
 `[[native.*]]` tables, or `internals`) can't be compiled this way. `tools/mods/compile_mods.py` does it:
 
 - The **Compile mods** workflow (Actions, Run workflow) goes over Horizon's catalog and publishes the compiled copies,
-  each with its license and a link to its source, where the launcher's **Packs** page looks for them. `url` compiles
-  one that is in no catalog and leaves it as the run's artifact.
+  each with its license and a link to its source, where the launcher's **Packs** page looks for them. It stops after
+  some five hours: run it again for the mods that are left. `url` compiles one that is in no catalog and leaves it as
+  the run's artifact.
+- The game refuses a WebAssembly mod made with a version of the mod API whose calls or data it changed since, so the
+  workflow compiles those of the catalog again too, from the source in their package.
 - On a computer: `python3 tools/mods/compile_mods.py one --engine horizon --tool <cargo-horizon-mod> --url <https://...hmod> --out built`.
 
 The old `.hnmod` packages (`horizon-native.json`) belong to an API no game reads any more. Picking one in the launcher

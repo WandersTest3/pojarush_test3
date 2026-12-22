@@ -24,8 +24,9 @@ Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and
 | `Pojarush/src/main/assets/horizon-wasm-std.wasm` | The standard library the game links WebAssembly mods with, made for one engine: `cargo-horizon-mod horizon-mod wasm-std <file>` |
 | `runtimes/jre-25/` | Java 25 for arm64 and 32-bit arm (from Zalith Launcher 2), downloaded by the app on the first preparation |
 | `horizon/` | Horizon's code with the Android port (`crates/horizon-android`, `horizon-client/src/android.rs`); `horizon/ENGINE` is the commit of Horizon it is based on |
-| `tools/mods/compile_mods.py` | Compiles native mods to WebAssembly; the **Compile mods** workflow, started by hand, runs it over Horizon's catalog and publishes the result in the release `mods-<engine>` |
+| `tools/mods/compile_mods.py` | Compiles the catalog's mods to WebAssembly for this game; the **Compile mods** workflow, started by hand, runs it and publishes the result in the release `mods-<engine>` |
 | `tools/ci/` | The **Emulator test** workflow (pushes to `ci/launcher` and `ci/game`): opens the launcher and the game in an Android emulator |
+| `.github/workflows/engine.yml` | **Engine for phones**: builds the game's libraries for both ABIs on GitHub, as `horizon/android/build-android.sh` does on a computer |
 | `backend/worker/` | The Cloudflare Worker for problem reports and supporter cards ([backend/README.md](../backend/README.md)) |
 | `tools/donors.py` | Grants donations and manages the supporter cards on the `donors` branch |
 | `horizon/mods/pojarush-zoom/` | Pojarush's zoom mod |

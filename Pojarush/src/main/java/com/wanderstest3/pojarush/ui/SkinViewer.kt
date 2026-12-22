@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import com.wanderstest3.pojarush.SkinData
+import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -49,9 +50,9 @@ fun SkinViewer(
         if (headOnly && !spin) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) {
-            // 30 pictures a second: as smooth as this resolution shows, for a fraction of the work.
+            // Some 30 pictures a second: as smooth as this resolution shows, for a fraction of the work.
+            delay(FRAME_MS)
             val now = withFrameNanos { it }
-            if (now - last < FRAME_NANOS) continue
             val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
             last = now
             if (!headOnly) ticks += dt * 20f
@@ -88,7 +89,7 @@ fun SkinViewer(
     }
 }
 
-private const val FRAME_NANOS = 30_000_000L
+private const val FRAME_MS = 24L
 
 class SkinPainter {
     private val raster = Raster(PPU)

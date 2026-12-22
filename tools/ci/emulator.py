@@ -152,11 +152,33 @@ def start():
 
 
 def finish():
-    (OUT / "logcat.txt").write_text(adb("logcat", "-d", "-v", "threadtime", timeout=300))
-    log = (OUT / "logcat.txt").read_text(errors="replace")
+    try:
+        log = adb("logcat", "-d", "-v", "threadtime", timeout=300)
+    except subprocess.TimeoutExpired:
+        log = ""
+        failures.append("the emulator stopped answering")
+    (OUT / "logcat.txt").write_text(log)
     crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "Fatal signal" in l or "ANR in" in l]
     print("\n".join(["-- crashes --", *crashes, "-- problems --", *failures]), flush=True)
     return 1 if crashes else 0
+
+
+def colour():
+    """Red, green and blue one after the other: each stays as it was left."""
+    bars = {t: y for t, _, y in nodes() if t in ("R", "G", "B")}
+    left = {}
+    for channel, x, shift in (("R", 500, 16), ("G", 900, 8), ("B", 1200, 0)):
+        if channel not in bars:
+            failures.append(f"no bar for {channel}")
+            return
+        tap(x, bars[channel])
+        time.sleep(1)
+        value = int(preference("pojarush_controls", "accent_color") or 0) & 0xFFFFFF
+        for other, (bits, was) in left.items():
+            expect(f"{other} after {channel}", value >> bits & 255, was)
+        left[channel] = (shift, value >> shift & 255)
+    print("picked:", left, flush=True)
+    shot("52-colour-picked")
 
 
 def launcher(apk):
@@ -178,6 +200,10 @@ def launcher(apk):
     shot("00-after-a-crash")
     press("Tenho tudo sob controle")
     shot("01-play")
+    # What the launcher costs while it is only being looked at.
+    sh(f"dumpsys gfxinfo {PKG} reset")
+    print(sh(f"top -b -d 8 -n 2 -p {sh(f'pidof {PKG}').strip()} | tail -1"), flush=True)
+    print(sh(f"dumpsys gfxinfo {PKG} | grep -E 'Total frames|Janky|50th|90th'; dumpsys meminfo {PKG} | grep -E 'TOTAL|Native Heap|Dalvik Heap|Graphics'"), flush=True)
     hold(700, 560, "01-play-crouched")
     for page in ("Info", "Contas", "Logs", "Reportar problema", "Doação", "Baixar novamente/Consertar"):
         if press(page):
@@ -224,23 +250,17 @@ def launcher(apk):
                     press("OK")
                     time.sleep(1)
                     expect("typed font size", preference("pojarush_controls", "font_scale"), "0.95")
-                sh("input swipe 1400 900 1400 200 500")
+                sh("input swipe 2100 900 2100 200 500")
                 time.sleep(1)
-                if press("Cores do launcher"):
-                    pass
                 at = next(((x, y) for text, x, y in nodes() if text.startswith("#")), None)
                 if at:
                     tap(*at)
-                sh("input swipe 1400 900 1400 100 500")
-                time.sleep(1)
+                for _ in range(2):
+                    sh("input swipe 2100 900 2100 250 500")
+                    time.sleep(1)
                 shot("51-colour")
-                bars = {t: (x, y) for t, x, y in nodes() if t in ("R", "G", "B")}
-                for channel, x in (("R", 600), ("G", 900), ("B", 1100)):
-                    if channel in bars:
-                        tap(x, bars[channel][1])
-                shot("52-colour-picked")
-                print("accent:", preference("pojarush_controls", "accent_color"), bars, [t for t, _, _ in nodes()][:40], flush=True)
-            sh("input swipe 1400 900 1400 200 500")
+                colour()
+            sh("input swipe 2100 900 2100 200 500")
             time.sleep(1.5)
             shot(f"1{n}-{page}-more")
     return finish()
