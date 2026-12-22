@@ -5,7 +5,7 @@ name: Preparation test
 # result with a computer's. Minecraft is downloaded from Mojang and stays in the run.
 on:
   push:
-    branches: [ci/prepare]
+    branches: ['ci/prepare*']
   workflow_dispatch:
 
 permissions:
@@ -68,6 +68,10 @@ jobs:
           python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root" "$RUNNER_TEMP/arm64-v8a/files/pojarush/horizon/prepare"
 
       - name: Prepare as the app does, 32 bits
+        timeout-minutes: 15
         run: |
+          # Only some of these machines still run 32-bit programs.
+          lscpu | grep -i "op-mode\|model name"
+          lscpu | grep -q "32-bit" || { echo "::notice::not tried on 32 bits: this machine has none"; exit 0; }
           bash tools/ci/prepare_as_phone.sh armeabi-v7a "$RUNNER_TEMP"
           python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root" "$RUNNER_TEMP/armeabi-v7a/files/pojarush/horizon/prepare"
