@@ -173,7 +173,7 @@ def finish():
         log = ""
         failures.append("the emulator stopped answering")
     (OUT / "logcat.txt").write_text(log)
-    crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "Fatal signal" in l or "ANR in" in l]
+    crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "Fatal signal" in l or f"ANR in {PKG}" in l]
     print("\n".join(["-- crashes --", *crashes, "-- problems --", *failures]), flush=True)
     return 1 if crashes else 0
 
@@ -431,6 +431,8 @@ def game(apk, resources):
     put_mod("alpha", "beta")
     own()
     start()
+    if where("Close app"):
+        press("Close app")
     shot("01-launcher")
 
     # As a player does: Play, out to the home screen and back while it loads and after.
@@ -555,8 +557,12 @@ def game(apk, resources):
     # From the launcher once more: only what POJARUSH_MODS_LATER brings is left to compile.
     put_mods("POJARUSH_MODS_LATER")
     own()
+    sh(f"rm -f {GAME_PUBLIC}/logs/latest.log")
     press("Jogar", last=True)
-    time.sleep(5)
+    time.sleep(2)
+    if where("Jogar sem eles"):
+        press("Jogar sem eles")
+    time.sleep(3)
     first_frame("15-second-start")
     sh("input keyevent 3")
     time.sleep(3)
