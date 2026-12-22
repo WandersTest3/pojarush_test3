@@ -18,5 +18,5 @@ It stays under Horizon's license, LGPL-3.0-or-later ([`LICENSE`](LICENSE)), and 
 | `third_party/android-activity/` | Android's main thread doesn't wait for a game that is busy |
 | `third_party/wgpu-hal/src/vulkan/pipeline_store.rs` | The pipelines the graphics driver compiled, kept from one start to the next |
 
-Elsewhere, a comment that starts with "Pojarush:" marks a change. Horizon's launcher for computers, its Java tests and its
-own workflows are left out.
+Elsewhere, a comment that starts with "Pojarush:" marks a change. Horizon's launcher and packages
+for computers, its servers for mods and telemetry, its Java tests and its own workflows are left out.
