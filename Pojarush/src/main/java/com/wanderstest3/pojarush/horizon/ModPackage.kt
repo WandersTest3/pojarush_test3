@@ -1,6 +1,7 @@
 package com.wanderstest3.pojarush.horizon
 
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipFile
 import org.json.JSONObject
@@ -15,6 +16,9 @@ enum class ModKind {
 
     /** The old native format (`.hnmod`, `horizon-native.json`), which no game reads any more. */
     LEGACY,
+
+    /** A WebAssembly mod of an older mod API, which this game refuses: it has to be compiled again. */
+    OUTDATED,
 }
 
 data class ModDependency(val id: String, val version: String, val optional: Boolean, val url: String)
@@ -47,6 +51,9 @@ object ModPackage {
 
     private val known = ConcurrentHashMap<String, Stamp>()
 
+    /** The SHA-256 of the files known to be [ModKind.OUTDATED]. */
+    internal var outdated: () -> Set<String> = { HorizonManager.outdatedMods }
+
     /** What [file] says it is, or null when it isn't a mod. Read again only when it changes. */
     fun read(file: File): ModInfo? {
         val manifest = if (file.isDirectory) File(file, MANIFEST) else file
@@ -61,9 +68,26 @@ object ModPackage {
         ZipFile(file).use { zip ->
             fun text(name: String): String? = zip.getEntry(name)?.takeIf { it.size in 0..MANIFEST_LIMIT }
                 ?.let { zip.getInputStream(it).bufferedReader().use { r -> r.readText() } }
-            text(MANIFEST)?.let { return parse(it, file.nameWithoutExtension) }
+            text(MANIFEST)?.let {
+                val info = parse(it, file.nameWithoutExtension)
+                val code = zip.getEntry("mod.wasm") != null
+                return if (code && outdated().let { all -> all.isNotEmpty() && sha256(file) in all }) info?.copy(kind = ModKind.OUTDATED) else info
+            }
             return text(OLD_MANIFEST)?.let { old(it) }
         }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun old(text: String): ModInfo? {

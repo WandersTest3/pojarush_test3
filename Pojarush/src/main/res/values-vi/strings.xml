@@ -272,4 +272,7 @@
     <string name="sounds_question_desc">Âm thanh của Minecraft làm bản tải lớn hơn và chuẩn bị lâu hơn. Bạn có thể thêm sau bằng “Tải lại/Sửa chữa” ở trang Chơi.</string>
     <string name="mods_desc_mods">Mod của Horizon và Pojarush (.hmod, .hnmod): nội dung, WebAssembly và mod gốc, được cài bằng bản biên dịch cho Pojarush. Mod có mã cần thiết bị 64 bit. Tệp .jar của Fabric và NeoForge không chạy trong Horizon.</string>
     <string name="loading_mod">Đang chuẩn bị mod %1$s lần đầu…</string>
+    <string name="mod_outdated">Làm cho Horizon cũ: không chạy ở đây. Bản mới sẽ có trong thẻ Tải xuống sau khi được biên dịch</string>
+    <string name="outdated_import_title">Mod cũ</string>
+    <string name="outdated_import_body">%1$s được làm cho Horizon cũ nên trò chơi này không nhận. Mod chạy bằng bản biên dịch cho Pojarush.</string>
 </resources>

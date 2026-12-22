@@ -472,4 +472,7 @@
     <string name="registry_problem_waiting">Non ancora compilata per Pojarush</string>
     <string name="third_party_licenses_read">Leggi le licenze</string>
     <string name="loading_mod">Prima preparazione della mod %1$s…</string>
+    <string name="mod_outdated">Fatto per un Horizon vecchio: qui non funziona. La nuova versione appare nella scheda Scarica quando viene compilata</string>
+    <string name="outdated_import_title">Mod non aggiornata</string>
+    <string name="outdated_import_body">%1$s è stata fatta per un Horizon vecchio e questo gioco la rifiuta. Funziona con la versione compilata per Pojarush.</string>
 </resources>

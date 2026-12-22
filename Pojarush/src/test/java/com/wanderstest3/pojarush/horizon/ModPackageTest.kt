@@ -68,6 +68,21 @@ class ModPackageTest {
     }
 
     @Test
+    fun aModTheGameRefusesIsOutdatedByItsBytes() {
+        val manifest = "horizon-mod.toml" to "id = \"clumps\"\nname = \"Clumps\"\nversion = \"26.3.2\"\n[wasm]\nmodule = \"mod.wasm\"\n"
+        val file = mod(".hmod", manifest, "mod.wasm" to "old")
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        val before = ModPackage.outdated
+        try {
+            ModPackage.outdated = { setOf(digest) }
+            assertEquals(ModKind.OUTDATED, ModPackage.read(file)!!.kind)
+            assertEquals(ModKind.READY, ModPackage.read(mod(".hmod", manifest, "mod.wasm" to "new"))!!.kind)
+        } finally {
+            ModPackage.outdated = before
+        }
+    }
+
+    @Test
     fun versionsAsCargoReadsThem() {
         fun ok(want: String, have: String) = assertTrue("$have fits $want", ModVersions.matches(want, have))
         fun no(want: String, have: String) = assertFalse("$have fits $want", ModVersions.matches(want, have))

@@ -160,7 +160,9 @@ object ModRegistry {
 
     /** The version of [entry] in the game's folder, as its own files say; null without one. */
     fun installedVersion(entry: RegistryEntry, installed: List<PackEntry>): String? = when {
-        entry.packKind == PackKind.MOD -> installed.firstOrNull { it.id == entry.id }?.let { it.info?.version.orEmpty() }
+        // One this game refuses is there to be replaced, by the same version too.
+        entry.packKind == PackKind.MOD -> installed.firstOrNull { it.id == entry.id }
+            ?.let { if (it.info?.kind == ModKind.OUTDATED) "" else it.info?.version.orEmpty() }
         else -> installedFile(entry)?.let { entry.version }
     }
 

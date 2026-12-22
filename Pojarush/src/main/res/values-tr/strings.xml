@@ -472,4 +472,7 @@
     <string name="registry_problem_waiting">Henüz Pojarush için derlenmedi</string>
     <string name="third_party_licenses_read">Lisansları oku</string>
     <string name="loading_mod">%1$s modu ilk kez hazırlanıyor…</string>
+    <string name="mod_outdated">Eski bir Horizon için yapılmış: burada çalışmaz. Yeni sürümü derlenince İndir sekmesinde olur</string>
+    <string name="outdated_import_title">Eski mod</string>
+    <string name="outdated_import_body">%1$s eski bir Horizon için yapılmış ve bu oyun onu kabul etmiyor. Pojarush için derlenen sürümle çalışır.</string>
 </resources>

@@ -472,4 +472,7 @@
     <string name="registry_problem_waiting">Belum dikompilasi untuk Pojarush</string>
     <string name="third_party_licenses_read">Baca lisensi</string>
     <string name="loading_mod">Menyiapkan mod %1$s untuk pertama kali…</string>
+    <string name="mod_outdated">Dibuat untuk Horizon lama: tidak berjalan di sini. Versi barunya ada di tab Unduh setelah dikompilasi</string>
+    <string name="outdated_import_title">Mod usang</string>
+    <string name="outdated_import_body">%1$s dibuat untuk Horizon lama dan ditolak oleh game ini. Mod ini berjalan dengan versi yang dikompilasi untuk Pojarush.</string>
 </resources>

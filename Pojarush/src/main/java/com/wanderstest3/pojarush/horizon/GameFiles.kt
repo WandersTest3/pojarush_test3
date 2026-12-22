@@ -18,8 +18,8 @@ data class PackEntry(
     val info: ModInfo? = null,
 )
 
-/** The mod picked is source code for the game itself (`.hnmod`, or a native `.hmod`): only the
- * version compiled for this Pojarush runs. */
+/** The mod picked is source code for the game itself (`.hnmod`, or a native `.hmod`), or was
+ * compiled for an older one: only the version compiled for this Pojarush runs. */
 class NeedsCompiling(val info: ModInfo) : IOException("${info.name} ${info.version}")
 
 object GameFiles {
@@ -46,6 +46,8 @@ object GameFiles {
                 PackKind.MOD -> {
                     val info = ModPackage.read(f)
                     if (info?.kind == ModKind.READY && info.id !in enabled) setModEnabled(info.id, true)
+                    // The game would spend a while compiling it and then refuse it.
+                    if (info?.kind == ModKind.OUTDATED && enabled[info.id] != false) setModEnabled(info.id, false)
                     PackEntry(f, info?.name ?: f.nameWithoutExtension, info?.id, info?.takeIf { it.kind == ModKind.READY }?.let { enabled[it.id] ?: true }, info)
                 }
                 PackKind.RESOURCE -> PackEntry(f, f.nameWithoutExtension.ifEmpty { f.name }, packId(f), packId(f) in packs)

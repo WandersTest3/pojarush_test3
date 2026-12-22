@@ -272,4 +272,7 @@
     <string name="sounds_question_desc">Minecraft のサウンドを含めるとダウンロードが大きくなり、準備も長くなります。後からプレイ画面の「再ダウンロード/修復」で追加できます。</string>
     <string name="mods_desc_mods">Horizon と Pojarush のMod（.hmod、.hnmod）: コンテンツ、WebAssembly、そして Pojarush 用にコンパイルされた版で入るネイティブMod。コードを含むModには64ビット端末が必要です。Fabric や NeoForge の .jar は Horizon では動きません。</string>
     <string name="loading_mod">Mod「%1$s」を初めて準備しています…</string>
+    <string name="mod_outdated">古い Horizon 用のため、ここでは動きません。新しいビルドはコンパイル後に「ダウンロード」タブに出ます</string>
+    <string name="outdated_import_title">古い Mod</string>
+    <string name="outdated_import_body">%1$s は古い Horizon 用に作られたため、このゲームでは使えません。Pojarush 用にコンパイルされた版で動きます。</string>
 </resources>

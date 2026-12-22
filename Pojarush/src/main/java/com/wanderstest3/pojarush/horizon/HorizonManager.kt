@@ -156,13 +156,17 @@ object HorizonManager {
 
     @Volatile private var appContext: Context? = null
 
+    /** When the app starts, before anything here is asked for. */
+    fun attach(context: Context) {
+        appContext = context
+    }
+
     /** Whether the last Prepare took the sounds, for trying it again the same way. */
     fun lastSounds(context: Context): Boolean =
         context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).getBoolean("sounds", true)
 
     fun prepare(context: Context, withSounds: Boolean) {
         if (isBusy()) return
-        appContext = context.applicationContext
         context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).edit().putBoolean("sounds", withSounds).apply()
         val chosen = com.wanderstest3.pojarush.controls.ControlSettings(context).javaHeapMb
         javaHeapMb = if (android.os.Process.is64Bit()) chosen else (if (chosen > 0) chosen else 1024).coerceAtMost(1024)
@@ -674,8 +678,9 @@ object HorizonManager {
         appContext?.assets?.list("pojarush-mods").orEmpty().map { it.removeSuffix(".hmod") }.toSet()
     }
 
-    /** The SHA-256 of the catalog's files this game refuses, made with an older mod API: they
-     * wait for the "Compile mods" workflow, as native mods do. */
+    /** The SHA-256 of the catalog's files this game refuses, made with an older mod API (it only
+     * finds out after compiling them): they wait for the "Compile mods" workflow, as native mods
+     * do. */
     val outdatedMods: Set<String> by lazy {
         appContext?.assets?.open("outdated-mods.txt")?.bufferedReader()?.useLines { lines -> lines.map { it.substringBefore(' ') }.toSet() }.orEmpty()
     }

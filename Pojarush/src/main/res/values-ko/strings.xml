@@ -272,4 +272,7 @@
     <string name="sounds_question_desc">Minecraft 사운드를 포함하면 다운로드가 커지고 준비가 길어집니다. 나중에 플레이 화면의 “다시 다운로드/복구”로 추가할 수 있습니다.</string>
     <string name="mods_desc_mods">Horizon 및 Pojarush 모드(.hmod, .hnmod): 콘텐츠, WebAssembly, 그리고 Pojarush용으로 컴파일된 버전으로 설치되는 네이티브 모드. 코드가 있는 모드는 64비트 기기가 필요합니다. Fabric 및 NeoForge .jar 파일은 Horizon에서 실행되지 않습니다.</string>
     <string name="loading_mod">모드 %1$s을(를) 처음 준비하는 중…</string>
+    <string name="mod_outdated">이전 Horizon용이라 여기서는 실행되지 않습니다. 새 빌드는 컴파일되면 다운로드 탭에 나옵니다</string>
+    <string name="outdated_import_title">오래된 모드</string>
+    <string name="outdated_import_body">%1$s은(는) 이전 Horizon용이라 이 게임이 받아들이지 않습니다. Pojarush용으로 컴파일된 버전으로 실행됩니다.</string>
 </resources>

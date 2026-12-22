@@ -56,6 +56,7 @@ import com.wanderstest3.pojarush.horizon.GameFiles
 import com.wanderstest3.pojarush.horizon.HorizonManager
 import com.wanderstest3.pojarush.horizon.ModChecks
 import com.wanderstest3.pojarush.horizon.ModInfo
+import com.wanderstest3.pojarush.horizon.ModKind
 import com.wanderstest3.pojarush.horizon.ModPackage
 import com.wanderstest3.pojarush.horizon.ModRegistry
 import com.wanderstest3.pojarush.horizon.NeedsCompiling
@@ -200,7 +201,7 @@ private fun InstalledRow(entry: PackEntry, onToggle: (Boolean) -> Unit, onDelete
                     if (!info?.version.isNullOrEmpty()) Text(info!!.version, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (!info?.authors.isNullOrEmpty()) Small(stringResource(R.string.mod_menu_by, info!!.authors.joinToString(", ")))
-                if (info != null && entry.enabled == null) Text(stringResource(R.string.native_not_compiled), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                if (info != null && entry.enabled == null) Text(stringResource(if (info.kind == ModKind.OUTDATED) R.string.mod_outdated else R.string.native_not_compiled), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
             entry.enabled?.let { on -> Switch(checked = on, onCheckedChange = onToggle) }
             IconAction(R.drawable.ic_px_trash, stringResource(R.string.controls_delete), size = 32.dp, onClick = onDelete)
@@ -269,10 +270,10 @@ private fun NativeModDialog(info: ModInfo, onDismiss: () -> Unit, onInstalled: (
     val entry = found?.getOrNull()
     PojarushAlert(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.native_import_title)) },
+        title = { Text(stringResource(if (info.kind == ModKind.OUTDATED) R.string.outdated_import_title else R.string.native_import_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.native_import_body, info.name))
+                Text(stringResource(if (info.kind == ModKind.OUTDATED) R.string.outdated_import_body else R.string.native_import_body, info.name))
                 val result = found
                 when {
                     result == null -> Hint(stringResource(R.string.native_import_searching))

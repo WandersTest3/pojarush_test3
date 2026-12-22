@@ -14,6 +14,7 @@ class PojarushApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Paths.init(this)
+        com.wanderstest3.pojarush.horizon.HorizonManager.attach(this)
         Accounts.init(this)
         com.wanderstest3.pojarush.ui.UiPrefs.load(this)
         if (!inGame) Thread {

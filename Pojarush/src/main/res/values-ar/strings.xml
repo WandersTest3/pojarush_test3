@@ -272,4 +272,7 @@
     <string name="sounds_question_desc">أصوات Minecraft تجعل التنزيل أكبر والتحضير أطول. يمكنك إضافتها لاحقًا عبر «إعادة التنزيل/إصلاح» في صفحة اللعب.</string>
     <string name="mods_desc_mods">تعديلات Horizon وPojarush (‎.hmod و‎.hnmod): محتوى وWebAssembly وأصلية تُثبَّت بنسختها المترجمة لـ Pojarush. التعديلات التي فيها شيفرة تحتاج جهاز 64 بت. ملفات ‎.jar الخاصة بـ Fabric وNeoForge لا تعمل في Horizon.</string>
     <string name="loading_mod">يجري تجهيز التعديل %1$s لأول مرة…</string>
+    <string name="mod_outdated">صُنع لإصدار أقدم من Horizon: لا يعمل هنا. ستجد إصداره الجديد في تبويب التنزيل بعد تجميعه</string>
+    <string name="outdated_import_title">مود قديم</string>
+    <string name="outdated_import_body">%1$s صُنع لإصدار أقدم من Horizon، وهذه اللعبة ترفضه. يعمل بالإصدار المجمّع لـ Pojarush.</string>
 </resources>

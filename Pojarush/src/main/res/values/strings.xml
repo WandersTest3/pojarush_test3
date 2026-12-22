@@ -472,4 +472,7 @@
     <string name="registry_problem_waiting">Not compiled for Pojarush yet</string>
     <string name="third_party_licenses_read">Read the licenses</string>
     <string name="loading_mod">Preparing the mod %1$s for the first time…</string>
+    <string name="mod_outdated">Built for an older Horizon: it doesn\'t run here. Its new build is in the Download tab once it is compiled</string>
+    <string name="outdated_import_title">Outdated mod</string>
+    <string name="outdated_import_body">%1$s was built for an older Horizon, and this game refuses it. It runs from the version compiled for Pojarush.</string>
 </resources>

@@ -272,4 +272,7 @@
     <string name="sounds_question_desc">Minecraft 的音效會讓下載更大、準備更久。之後可以在「開始遊戲」頁用「重新下載/修復」加入。</string>
     <string name="mods_desc_mods">Horizon 和 Pojarush 模組（.hmod、.hnmod）：內容模組、WebAssembly 模組，以及以 Pojarush 編譯版安裝的原生模組。含程式碼的模組需要 64 位元裝置。Fabric 和 NeoForge 的 .jar 檔案無法在 Horizon 中執行。</string>
     <string name="loading_mod">首次準備模組 %1$s…</string>
+    <string name="mod_outdated">為舊版 Horizon 製作，在這裡無法執行。新版編譯完成後會出現在「下載」分頁</string>
+    <string name="outdated_import_title">過時的模組</string>
+    <string name="outdated_import_body">%1$s 是為舊版 Horizon 製作的，本遊戲不接受它。它需要使用為 Pojarush 編譯的版本。</string>
 </resources>
