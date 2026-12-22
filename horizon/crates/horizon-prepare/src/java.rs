@@ -439,7 +439,8 @@ impl Jdk {
     }
 
     /// [`Self::java`], ended once `log_path` has the line `finished`: some phones' JVMs don't
-    /// exit after their work.
+    /// exit after their work. Nor do they after an error in their main thread, which is what is
+    /// returned then.
     pub fn java_until(
         &self,
         args: &[String],
@@ -463,6 +464,15 @@ fn logged(path: &Path, line: &str) -> bool {
     fs::read(path).is_ok_and(|b| String::from_utf8_lossy(&b).contains(line))
 }
 
+/// The error that ended the main thread, as the JVM logs it: the first cause when it has several.
+fn main_error(log: &str) -> Option<String> {
+    let from = log.find("Exception in thread \"main\"")?;
+    let error = &log[from..];
+    let cause = error.lines().rev().find_map(|l| l.split_once("Caused by: "));
+    let first = || error.lines().next().unwrap_or_default().to_owned();
+    Some(cause.map_or_else(first, |(_, cause)| cause.trim().to_owned()))
+}
+
 fn run(command: Command, log: &fs::File, done: Option<(&Path, &str)>) -> Result<(), String> {
     let out = log.try_clone().map_err(|e| e.to_string())?;
     let err = log.try_clone().map_err(|e| e.to_string())?;
@@ -483,6 +493,7 @@ fn run(command: Command, log: &fs::File, done: Option<(&Path, &str)>) -> Result<
     // A slow phone runs one JVM for many minutes: a line a minute shows the launcher it lives.
     let mut said = 0u64;
     let mut seen: Option<Instant> = None;
+    let mut died: Option<Instant> = None;
     let mut checked = Instant::now();
     loop {
         let minutes = start.elapsed().as_secs() / 60;
@@ -502,6 +513,15 @@ fn run(command: Command, log: &fs::File, done: Option<(&Path, &str)>) -> Result<
                 checked = Instant::now();
                 if logged(path, line) {
                     seen = Some(Instant::now());
+                } else if let Some(error) = fs::read(path)
+                    .ok()
+                    .and_then(|b| main_error(&String::from_utf8_lossy(&b)))
+                {
+                    if died.get_or_insert_with(Instant::now).elapsed() > LINGER {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err(format!("{program} stopped with an error: {error}"));
+                    }
                 }
             }
             if seen.is_some_and(|t| t.elapsed() > LINGER) {
@@ -606,7 +626,7 @@ mod tests {
             "--nocapture",
         ]);
         let log = fs::File::create(dir.join("tool.log")).unwrap();
-        run(tool, &log).unwrap();
+        run(tool, &log, None).unwrap();
         recorded("run");
         // The version probe, through a shim that re-execs the fake tool
         // (the probe's `-version` argument would not parse as libtest's).
@@ -632,6 +652,22 @@ mod tests {
             recorded("probe");
         }
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_error_in_the_main_thread_is_told_by_its_first_cause() {
+        assert_eq!(main_error("[main/INFO]: Starting provider\n"), None);
+        assert_eq!(
+            main_error("x\nException in thread \"main\" java.lang.Error: no\n\tat a.b(C.java:1)\n")
+                .as_deref(),
+            Some("Exception in thread \"main\" java.lang.Error: no")
+        );
+        let log = "[12:00:00] [main/INFO]: [STDERR]: Exception in thread \"main\" \
+                   java.util.concurrent.CompletionException: java.lang.Error: NaN\n\
+                   [12:00:00] [main/INFO]: [STDERR]: \tat a.b(C.java:1)\n\
+                   [12:00:00] [main/INFO]: [STDERR]: Caused by: java.lang.Error: NaN\n\
+                   [12:00:00] [main/INFO]: [STDERR]: \tat a.c(C.java:2)\n";
+        assert_eq!(main_error(log).as_deref(), Some("java.lang.Error: NaN"));
     }
 
     #[test]

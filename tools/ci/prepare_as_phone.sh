@@ -21,6 +21,21 @@ chmod +x "$phone"/lib/*
 cp -r Pojarush/src/main/assets/horizon "$app/horizon/prepare"
 cp -r "$temp/minecraft" "$app/horizon/minecraft"
 for file in universal "$part"; do tar xJf "$temp/$file.tar.xz" -C "$app/runtimes/jre-25"; done
+if [ "$abi" = armeabi-v7a ]; then
+  # JavaRuntime.fixMath, with its own numbers.
+  python3 - "$app/runtimes/jre-25/lib/server/libjvm.so" <<'EOF'
+import re
+import sys
+source = open("Pojarush/src/main/java/com/wanderstest3/pojarush/JavaRuntime.kt").read()
+at = int(re.search(r"MATH_ENTRY = (0x[0-9a-f]+)L", source)[1], 16)
+was, now = (bytes.fromhex(re.search(rf'MATH_ENTRY_{n} = "([0-9a-f]+)"', source)[1]) for n in ("WAS", "NOW"))
+with open(sys.argv[1], "r+b") as library:
+    library.seek(at)
+    assert library.read(len(was)) == was, "another build of Java"
+    library.seek(at)
+    library.write(now)
+EOF
+fi
 in=/data/pojarush
 ln -sf "$in/lib/libpojajava.so" "$app/horizon/java/bin/java"
 cat > "$phone/run.sh" <<EOF
