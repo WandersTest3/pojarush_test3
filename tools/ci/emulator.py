@@ -336,6 +336,22 @@ class Game:
         self.lines = self.socket.makefile("r")
         self.socket.sendall(f"auth {end['token']}\n".encode())
 
+    @classmethod
+    def watched(cls):
+        """The socket that `agentControl` opens in a player's own game. `--control-socket` would make
+        the window an agent's, whose mouse the game takes without asking the system."""
+        self = cls.__new__(cls)
+        path = f"{DATA}/cache/horizon-control.sock"
+        for _ in range(60):
+            if path in sh(f"ls {path}"):
+                break
+            time.sleep(1)
+        sh("setenforce 0")
+        print(adb("forward", "tcp:47001", f"localfilesystem:{path}").strip(), flush=True)
+        self.socket = socket.create_connection(("127.0.0.1", 47001), timeout=300 * PATIENCE)
+        self.lines = self.socket.makefile("r")
+        return self
+
     def __call__(self, line):
         self.socket.sendall(f"{line}\n".encode())
         reply = self.lines.readline().strip()
@@ -424,6 +440,57 @@ def first_frame(name, limit=600, restless=False, last=""):
 
 
 GAME_PUBLIC = "/data/media/0/Pojarush_Test3/horizon/game"
+# The game's points on the screen: 960x432 (`fixed_width`) at GUI scale 1 on 2400x1080.
+POINT = 2.5
+
+
+def touch(play, label, wait=60):
+    """Taps a button of the game by its label."""
+    until = time.time() + wait * PATIENCE
+    while True:
+        for b in play("screen").get("buttons", []):
+            if b["label"].startswith(label) and b["enabled"]:
+                tap(int((b["x"] + b["w"] / 2) * POINT), int((b["y"] + b["h"] / 2) * POINT))
+                return True
+        if time.time() > until:
+            failures.append(f"the game has no button {label}")
+            return False
+        time.sleep(2)
+
+
+def by_hand():
+    """Into a world and about it with fingers alone: the buttons walk, a drag on the screen looks."""
+    play = Game.watched()
+    if any(b["label"].startswith("Continue") for b in play("screen").get("buttons", [])):
+        touch(play, "Continue")
+        time.sleep(2)
+    touch(play, "Singleplayer")
+    time.sleep(3)
+    shot("06-worlds")
+    touch(play, "Create New World")
+    time.sleep(3)
+    if any(b["label"].startswith("Create New World") for b in play("screen").get("buttons", [])):
+        touch(play, "Create New World")
+    play(f"wait-for loaded --timeout {280 * PATIENCE:.0f}")
+    time.sleep(8)
+    look("06-by-hand")
+
+    def player():
+        s = play("status")
+        return (s.get("player") or {}).get("position"), s.get("yaw")
+    before = player()
+    sh("input swipe 208 844 208 844 2500", timeout=300)
+    time.sleep(2)
+    walked = player()
+    sh("input swipe 1300 500 1700 500 400", timeout=300)
+    time.sleep(2)
+    looked = player()
+    print(f"by hand: {before} -> {walked} -> {looked}", flush=True)
+    if before[0] == walked[0]:
+        failures.append("the forward button doesn't walk")
+    if walked[1] == looked[1]:
+        failures.append("a drag doesn't turn the view")
+    look("06-by-hand-walked")
 
 
 def game(apk, resources):
@@ -435,6 +502,7 @@ def game(apk, resources):
     print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
     put_mods("POJARUSH_MODS")
     put_mod("alpha", "beta")
+    sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt")
     own()
     start()
     if where("Close app"):
@@ -479,6 +547,10 @@ def game(apk, resources):
     sh("input keyevent 224; wm dismiss-keyguard")
     time.sleep(5)
     look("06-screen-off-and-on")
+    try:
+        by_hand()
+    except Exception as e:
+        failures.append(f"by hand: {type(e).__name__}: {e}")
     tail()
 
     # The game dies: the launcher has to say so and stay usable.

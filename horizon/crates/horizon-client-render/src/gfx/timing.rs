@@ -72,6 +72,11 @@ pub(in crate::gfx) const MARKER: &str =
 impl GpuTimer {
     /// The features timing uses that the adapter has (none: no timing).
     pub fn features(adapter: &wgpu::Adapter) -> wgpu::Features {
+        // Pojarush: phone drivers fault on timestamp readbacks after a GPU reset, and the terrain's
+        // calibration by timestamps keeps the first start waiting for ten seconds.
+        if cfg!(target_os = "android") && std::env::var_os("HORIZON_GPU_TIMER").is_none() {
+            return wgpu::Features::empty();
+        }
         adapter.features()
             & (wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)
     }
