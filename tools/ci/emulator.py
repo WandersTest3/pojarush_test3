@@ -148,6 +148,8 @@ def install(apk):
     sh(f"appops set {PKG} MANAGE_EXTERNAL_STORAGE allow")
     sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
     sh("settings put secure immersive_mode_confirmations confirmed")
+    # Google's images: their home screen can be too slow here, and its window would be on top.
+    sh("settings put global hide_error_dialogs 1")
     account = {"name": "Wanders_Test3", "microsoft": False, "ely": False}
     prefs("pojarush_accounts", list=json.dumps([account]), active="offline:wanders_test3")
     prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE)
@@ -171,7 +173,7 @@ def finish():
         log = ""
         failures.append("the emulator stopped answering")
     (OUT / "logcat.txt").write_text(log)
-    crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "Fatal signal" in l or "ANR in" in l]
+    crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "Fatal signal" in l or f"ANR in {PKG}" in l]
     print("\n".join(["-- crashes --", *crashes, "-- problems --", *failures]), flush=True)
     return 1 if crashes else 0
 
@@ -204,6 +206,16 @@ def put_mod(name, needs):
     sh(f"mkdir -p {GAME_PUBLIC}/mods")
     adb("push", str(path), f"{GAME_PUBLIC}/mods/{name}.hmod")
     sh("chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
+
+
+def put_mods(variable):
+    """Installs the mods in the folder that an environment variable names, if it is there."""
+    folder = os.environ.get(variable)
+    if folder:
+        sh(f"mkdir -p {GAME_PUBLIC}/mods")
+        for f in sorted(Path(folder).glob("*.hmod")):
+            adb("push", str(f), f"{GAME_PUBLIC}/mods/{f.name}")
+        sh("chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
 
 
 def installed_mods():
@@ -381,13 +393,19 @@ def tail():
     print(log, flush=True)
 
 
-def first_frame(name, limit=600, restless=False):
+def log_head():
+    """How the game's log begins: with its time, so another for each start."""
+    return sh(f"head -n 3 {GAME_PUBLIC}/logs/latest.log 2>/dev/null").strip()
+
+
+def first_frame(name, limit=600, restless=False, last=""):
     """Waits for the game's first frame, with pictures of the loading screen on the way; a
-    [restless] player goes out and comes back all the time."""
+    [restless] player goes out and comes back all the time. [last] is the log_head() of the
+    start before this one."""
     limit *= PATIENCE
     began = time.time()
     for n in range(10_000):
-        if "first frame after" in sh(f"cat {GAME_PUBLIC}/logs/latest.log 2>/dev/null"):
+        if log_head() != last and "first frame after" in sh(f"cat {GAME_PUBLIC}/logs/latest.log 2>/dev/null"):
             break
         if time.time() - began > limit:
             failures.append(f"{name}: no first frame after {limit} s")
@@ -415,14 +433,12 @@ def game(apk, resources):
     sh(f"mkdir -p {root}")
     print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
     print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
-    mods = os.environ.get("POJARUSH_MODS")
-    if mods:
-        sh(f"mkdir -p {GAME_PUBLIC}/mods")
-        for f in sorted(Path(mods).glob("*.hmod")):
-            adb("push", str(f), f"{GAME_PUBLIC}/mods/{f.name}")
+    put_mods("POJARUSH_MODS")
     put_mod("alpha", "beta")
     own()
     start()
+    if where("Close app"):
+        press("Close app")
     shot("01-launcher")
 
     # As a player does: Play, out to the home screen and back while it loads and after.
@@ -544,10 +560,16 @@ def game(apk, resources):
     print("still running after quitting:", running() or "no", flush=True)
     tail()
 
-    # From the launcher once more: there is nothing left to compile.
+    # From the launcher once more: only what POJARUSH_MODS_LATER brings is left to compile.
+    put_mods("POJARUSH_MODS_LATER")
+    own()
+    last = log_head()
     press("Jogar", last=True)
-    time.sleep(5)
-    first_frame("15-second-start")
+    time.sleep(2)
+    if where("Jogar sem eles"):
+        press("Jogar sem eles")
+    time.sleep(3)
+    first_frame("15-second-start", last=last)
     sh("input keyevent 3")
     time.sleep(3)
     tail()
