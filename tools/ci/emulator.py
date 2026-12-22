@@ -512,6 +512,19 @@ def game(apk, resources):
         start()
         time.sleep(3)
         look("13-world-again")
+        # The resources load again while the player is away: they come with a new renderer.
+        log = f"cat {GAME_PUBLIC}/logs/latest.log"
+        before = sh(log).count("rebuilt on the same device")
+        for line in ("key f3 down", "key t tap", "key f3 up"):
+            play(line)
+        sh("input keyevent 3")
+        began = time.time()
+        while sh(log).count("rebuilt on the same device") == before and time.time() - began < 240:
+            time.sleep(3)
+        print(f"loaded again behind the home screen after {time.time() - began:.0f} s", flush=True)
+        time.sleep(5)
+        start()
+        lit("13-loaded-again-away", 60)
         play("quit")
         for _ in range(20):
             if not running():
