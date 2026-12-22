@@ -148,6 +148,8 @@ def install(apk):
     sh(f"appops set {PKG} MANAGE_EXTERNAL_STORAGE allow")
     sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
     sh("settings put secure immersive_mode_confirmations confirmed")
+    # Google's images: their home screen can be too slow here, and its window would be on top.
+    sh("settings put global hide_error_dialogs 1")
     account = {"name": "Wanders_Test3", "microsoft": False, "ely": False}
     prefs("pojarush_accounts", list=json.dumps([account]), active="offline:wanders_test3")
     prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE)
@@ -213,6 +215,7 @@ def put_mods(variable):
         sh(f"mkdir -p {GAME_PUBLIC}/mods")
         for f in sorted(Path(folder).glob("*.hmod")):
             adb("push", str(f), f"{GAME_PUBLIC}/mods/{f.name}")
+        sh("chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
 
 
 def installed_mods():
