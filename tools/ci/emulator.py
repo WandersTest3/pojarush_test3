@@ -457,6 +457,10 @@ def first_frame(name, limit=600, restless=False, last=""):
 GAME_PUBLIC = "/data/media/0/Pojarush_Test3/horizon/game"
 
 
+def labels(menu):
+    return [b.get("label") for b in menu.get("widgets", [])]
+
+
 def touch(play, label, wait=60):
     """Taps something of the game's menus by its label."""
     wide = max(map(int, re.findall(r"\d+", sh("wm size").splitlines()[-1])))
@@ -468,7 +472,13 @@ def touch(play, label, wait=60):
                 x, y, w, h = b["bounds"]
                 scale = wide / menu["gui_size"][0]
                 tap(int((x + w / 2) * scale), int((y + h / 2) * scale))
-                return True
+                # The system, busy with a software GPU, may lose a tap: again if nothing changed.
+                for _ in range(5):
+                    time.sleep(2)
+                    if labels(play("ui")) != labels(menu):
+                        return True
+                sh("input keyevent 224; wm dismiss-keyguard")
+                break
         if time.time() > until:
             broken.append(f"the game has no button {label}")
             return False
@@ -563,6 +573,13 @@ def game(apk, resources):
     sh("input keyevent 224; wm dismiss-keyguard")
     time.sleep(5)
     look("06-screen-off-and-on")
+    # Another theme's colours over the system: Android would start the activity again, and the game with it.
+    before = running()
+    sh("cmd overlay enable --user 0 com.android.theme.font.notoserifsource || true; cmd overlay enable-exclusive --user 0 --category com.android.internal.systemui.navbar.threebutton")
+    time.sleep(8)
+    print("overlays:", sh("cmd overlay list --user 0 android"), flush=True)
+    if running() != before:
+        broken.append("the game closed when the system's theme changed")
     try:
         by_hand()
     except Exception as e:

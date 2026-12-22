@@ -1680,6 +1680,7 @@ fn title_and_pause_init_post_list_and_remove_own_controls() {
                 "accessibility-settings",
                 "options",
                 "quit-game",
+                "button-20",
                 "not-affiliated-with-mojang-or-microsoft",
             ]
         );
@@ -1694,6 +1695,7 @@ fn title_and_pause_init_post_list_and_remove_own_controls() {
                 "options.accessibility",
                 "menu.options",
                 "menu.quit",
+                "horizon.mods.screen.title",
                 "horizon.title.not_affiliated",
             ]
         );
