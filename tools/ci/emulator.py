@@ -23,6 +23,8 @@ GAME = f"{DATA}/files/pojarush/horizon"
 OUT = Path("shots")
 LANGUAGE = os.environ.get("POJARUSH_LANGUAGE", "pt-BR")
 failures = []
+# What a player can't do without: the test fails on these.
+broken = []
 
 
 # How much longer than usual to wait: an emulator that translates a phone's ARM code is slow.
@@ -174,8 +176,8 @@ def finish():
         failures.append("the emulator stopped answering")
     (OUT / "logcat.txt").write_text(log)
     crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "Fatal signal" in l or f"ANR in {PKG}" in l]
-    print("\n".join(["-- crashes --", *crashes, "-- problems --", *failures]), flush=True)
-    return 1 if crashes else 0
+    print("\n".join(["-- crashes --", *crashes, "-- problems --", *failures, "-- broken --", *broken]), flush=True)
+    return 1 if crashes or broken else 0
 
 
 def colour():
@@ -251,13 +253,10 @@ def launcher(apk):
         if press(page):
             time.sleep(1.5)
             shot("02-" + re.sub(r"\W+", "_", page))
-            if page == "Info":
-                for _ in range(3):
-                    sh("input swipe 1500 850 1500 250 400")
-                time.sleep(1)
-                shot("03-info-end")
-                if not where("Licenças de terceiros"):
-                    failures.append("Info has no licenses")
+            if page == "Info" and press("Licenças de terceiros"):
+                time.sleep(2)
+                shot("03-licenses")
+                back()
             back()
     for n, page in enumerate(("Controles", "Mouse", "Pacotes", "Gráficos", "Editor NBT", "Música", "Interface", "Outros")):
         if press(page, exact=False):
@@ -268,7 +267,7 @@ def launcher(apk):
                 time.sleep(3)
                 shot("30-export")
                 there = [text for text, _, _ in nodes()]
-                for name in ("Pojarush", "Zalith Launcher", "PojavLauncher", "FCL", "DroidBridge", "Continuar"):
+                for name in ("Pojarush", "Zalith", "PojavLauncher", "Fold Craft", "DroidBridge", "Continuar"):
                     if not any(name in text for text in there):
                         failures.append(f"the export window hides {name}")
                 press("Continuar")
@@ -456,20 +455,22 @@ def first_frame(name, limit=600, restless=False, last=""):
 
 
 GAME_PUBLIC = "/data/media/0/Pojarush_Test3/horizon/game"
-# The game's points on the screen: 960x432 (`fixed_width`) at GUI scale 1 on 2400x1080.
-POINT = 2.5
 
 
 def touch(play, label, wait=60):
-    """Taps a button of the game by its label."""
+    """Taps something of the game's menus by its label."""
+    wide = max(map(int, re.findall(r"\d+", sh("wm size").splitlines()[-1])))
     until = time.time() + wait * PATIENCE
     while True:
-        for b in play("screen").get("buttons", []):
-            if b["label"].startswith(label) and b["enabled"]:
-                tap(int((b["x"] + b["w"] / 2) * POINT), int((b["y"] + b["h"] / 2) * POINT))
+        menu = play("ui")
+        for b in menu.get("widgets", []):
+            if (b.get("label") or "").startswith(label) and b["enabled"]:
+                x, y, w, h = b["bounds"]
+                scale = wide / menu["gui_size"][0]
+                tap(int((x + w / 2) * scale), int((y + h / 2) * scale))
                 return True
         if time.time() > until:
-            failures.append(f"the game has no button {label}")
+            broken.append(f"the game has no button {label}")
             return False
         time.sleep(2)
 
@@ -477,15 +478,12 @@ def touch(play, label, wait=60):
 def by_hand():
     """Into a world and about it with fingers alone: the buttons walk, a drag on the screen looks."""
     play = Game.watched()
-    if any(b["label"].startswith("Continue") for b in play("screen").get("buttons", [])):
-        touch(play, "Continue")
-        time.sleep(2)
     touch(play, "Singleplayer")
     time.sleep(3)
     shot("06-worlds")
     touch(play, "Create New World")
     time.sleep(3)
-    if any(b["label"].startswith("Create New World") for b in play("screen").get("buttons", [])):
+    if any((b.get("label") or "").startswith("Create New World") for b in play("ui").get("widgets", [])):
         touch(play, "Create New World")
     play(f"wait-for loaded --timeout {280 * PATIENCE:.0f}")
     time.sleep(8)
@@ -503,9 +501,9 @@ def by_hand():
     looked = player()
     print(f"by hand: {before} -> {walked} -> {looked}", flush=True)
     if before[0] == walked[0]:
-        failures.append("the forward button doesn't walk")
+        broken.append("the forward button doesn't walk")
     if walked[1] == looked[1]:
-        failures.append("a drag doesn't turn the view")
+        broken.append("a drag doesn't turn the view")
     look("06-by-hand-walked")
 
 
@@ -566,7 +564,7 @@ def game(apk, resources):
     try:
         by_hand()
     except Exception as e:
-        failures.append(f"by hand: {type(e).__name__}: {e}")
+        broken.append(f"by hand: {type(e).__name__}: {e}")
     tail()
 
     # The game dies: the launcher has to say so and stay usable.

@@ -1,13 +1,12 @@
 id = "keystrokes_port"
 name = "Keystrokes (PR Port)"
-version = "3.0.1"
+version = "3.0.2"
 description = "Your movement keys, mouse buttons and space bar in a corner, lit while held, with clicks per second. A port of Horizon's official Keystrokes 3.0.1 (MIT) to the Pojarush mod API."
 
 authors = ["Horizon", "Wanders_Test3"]
-api = "0.1"
+api = "0.2"
 side = "client"
-capabilities = ["render", "input", "ui", "storage"]
-experimental = ["render", "input", "ui"]
+capabilities = ["registries"]
 minecraft = "26.3"
 license = "MIT"
 icon = "assets/keystrokes_port/icon.png"

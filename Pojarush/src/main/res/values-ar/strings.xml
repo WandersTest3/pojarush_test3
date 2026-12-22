@@ -269,7 +269,6 @@
     <string name="registry_problem_error">تعذّرت ترجمته لـ Pojarush</string>
     <string name="registry_problem_license">رخصته لا تسمح بتوزيع نسخة مترجمة</string>
     <string name="registry_problem_waiting">لم يُترجم لـ Pojarush بعد</string>
-    <string name="third_party_licenses_read">قراءة الرخص</string>
     <string name="sounds_question_desc">أصوات Minecraft تجعل التنزيل أكبر والتحضير أطول. يمكنك إضافتها لاحقًا عبر «إعادة التنزيل/إصلاح» في صفحة اللعب.</string>
     <string name="mods_desc_mods">تعديلات Horizon وPojarush (‎.hmod و‎.hnmod): محتوى وWebAssembly وأصلية تُثبَّت بنسختها المترجمة لـ Pojarush. التعديلات التي فيها شيفرة تحتاج جهاز 64 بت. ملفات ‎.jar الخاصة بـ Fabric وNeoForge لا تعمل في Horizon.</string>
     <string name="loading_mod">يجري تجهيز التعديل %1$s لأول مرة…</string>

@@ -97,6 +97,10 @@ actions! {
     DebugImprovedTransparency, "key.debug.improvedTransparency", None;
     Emote, "key.emote", Some(KeyCode::KeyB);
     Fullbright, "key.fullbright", None;
+    Zoom, "key.pojarush.zoom", Some(KeyCode::KeyC);
+    ShaderPacks, "key.pojarush.shaders", Some(KeyCode::KeyO);
+    ReloadShaders, "key.pojarush.reload_shaders", Some(KeyCode::KeyR);
+    Mods, "key.pojarush.mods", Some(KeyCode::KeyM);
     HotbarPrevious, "pad.hotbarPrevious", None;
     HotbarNext, "pad.hotbarNext", None;
     Radial, "pad.radial", None;

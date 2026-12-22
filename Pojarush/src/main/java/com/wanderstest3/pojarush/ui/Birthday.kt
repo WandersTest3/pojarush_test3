@@ -282,6 +282,7 @@ fun InfoDialog(onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.fillMaxWidth().clickable { openSite(context) }.padding(vertical = 4.dp),
                     )
+                    Licenses()
                     HorizontalDivider()
                     Text(stringResource(R.string.ownership), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
@@ -292,8 +293,6 @@ fun InfoDialog(onDismiss: () -> Unit) {
                             Text("${c.by} · ${c.license}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    HorizontalDivider()
-                    Licenses()
                     HorizontalDivider()
                     Text(stringResource(R.string.info_minecraft), style = MaterialTheme.typography.bodySmall)
                 }
@@ -308,9 +307,7 @@ fun InfoDialog(onDismiss: () -> Unit) {
 private fun Licenses() {
     val context = LocalContext.current
     var shown by remember { mutableStateOf<List<String>>(emptyList()) }
-    Text(stringResource(R.string.third_party_licenses), fontWeight = FontWeight.Bold)
-    Text(stringResource(R.string.third_party_licenses_desc), style = MaterialTheme.typography.bodySmall)
-    AreaButton(stringResource(R.string.third_party_licenses_read)) {
+    AreaButton(stringResource(R.string.third_party_licenses)) {
         shown = context.assets.list("licenses").orEmpty().sorted().flatMap { name ->
             listOf(name.substringBeforeLast('.')) + context.assets.open("licenses/$name").bufferedReader().use { it.readText() }.split(Regex("\\n\\s*\\n"))
         }
@@ -322,6 +319,7 @@ private fun Licenses() {
         title = { Text(stringResource(R.string.third_party_licenses)) },
         text = {
             androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Text(stringResource(R.string.third_party_licenses_desc)) }
                 items(shown.size) { Text(shown[it], style = MaterialTheme.typography.bodySmall) }
             }
         },

@@ -35,6 +35,8 @@ pub(super) struct ModModels {
 
 const MOD_CAPE: &str = "horizon/modcape";
 
+/// In place of a mod's package: a picture of Pojarush's own, in the game itself.
+pub(super) const OWN: &str = ":pojarush";
 /// Small textures to one 128 by 128 model slot: two columns of four 64 by 32 cells.
 const CELLS_PER_SLOT: usize = 8;
 
@@ -365,7 +367,12 @@ impl Game<'_> {
         if self.mod_models.failed.contains_key(&key) {
             return None;
         }
-        let image = horizon_mods::Package::read_file(path, file)
+        let bytes = if path == Path::new(OWN) {
+            Some(include_bytes!("../../../assets/pojarush/mod_menu.png").to_vec())
+        } else {
+            horizon_mods::Package::read_file(path, file)
+        };
+        let image = bytes
             .and_then(|b| horizon_client::hud::decode_bytes(&b).ok())
             .filter(|(w, h, _)| (1..=128).contains(w) && (1..=128).contains(h));
         let Some((iw, ih, pixels)) = image else {

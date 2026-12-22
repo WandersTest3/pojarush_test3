@@ -471,7 +471,6 @@
     <string name="registry_problem_error">Konnte nicht für Pojarush kompiliert werden</string>
     <string name="registry_problem_license">Die Lizenz erlaubt keine Weitergabe einer kompilierten Kopie</string>
     <string name="registry_problem_waiting">Noch nicht für Pojarush kompiliert</string>
-    <string name="third_party_licenses_read">Lizenzen lesen</string>
     <string name="loading_mod">Mod %1$s wird zum ersten Mal vorbereitet …</string>
     <string name="mod_outdated">Für ein älteres Horizon gebaut: läuft hier nicht. Die neue Version erscheint im Tab „Herunterladen“, sobald sie kompiliert ist</string>
     <string name="outdated_import_title">Veralteter Mod</string>

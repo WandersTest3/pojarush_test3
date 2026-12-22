@@ -1504,7 +1504,6 @@ impl Loading {
                 .options
                 .draw_overlays(batch, &gui.atlas, self.menu.cursor.pixel());
         } else if let Some(title) = &mut self.menu.title {
-            title.mods = self.settings.mods.installed.len();
             title.poll_backup();
             if std::mem::take(&mut title.onboarding_finished) {
                 // Options.onboardingAccessibilityFinished.

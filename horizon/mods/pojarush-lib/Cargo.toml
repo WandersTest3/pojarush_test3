@@ -1,14 +1,12 @@
 [package]
 name = "pojarush-lib"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2024"
+license-file = "LICENSE.txt"
 publish = false
-description = "Pojarush Lib: config files, settings pages, translations, events, scheduler, keys, HUD panels and text helpers for Pojarush/Horizon WebAssembly mods."
-
-[lib]
-path = "src/lib.rs"
+description = "What Pojarush's mods share: settings in one line each, and drawing helpers."
 
 [dependencies]
-horizon-mod-sdk = { path = "../../crates/horizon-mod-sdk" }
+horizon-mod-api = { path = "../../crates/horizon-mod-api" }
 
 [workspace]

@@ -560,6 +560,7 @@ impl OptionsUi {
                 ));
                 out.push(button(cx + 4.0, h - 28.0, 150.0, tr("gui.done"), Act::Done));
             }
+            Page::ShaderPacks => (out, top, bottom, content) = self.shader_list(s, w, h),
             // Drawn by `pack_screen` and `mods_screen`.
             Page::Packs | Page::Mods => {}
             _ => {

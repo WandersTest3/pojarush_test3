@@ -2273,6 +2273,8 @@ struct Game<'a> {
     frame_drawn: bool,
     /// Pojarush's own mods (api 0.1, `game/pojarush/pojarush_mods.rs`).
     pmods: pojarush_mods::PojarushMods,
+    /// Pojarush's own zoom and FPS counter (`game/pojarush/own.rs`).
+    own: own::Own,
     /// A Stun Slam's second hit (`slam` control command): the slot that attacks on the tick
     /// after the first slot's attack.
     slam_next: Option<usize>,
@@ -3787,7 +3789,7 @@ impl Game<'_> {
                     && self.fight.arena_watched())
                 .then_some((0, 0)),
                 viewed: self.viewed_tickets(),
-                view_distance: self.settings.render_distance.clamp(2, 32),
+                view_distance: self.settings.view_distance().clamp(2, 32),
                 // As written: DistanceManager.getPlayerTicketLevel floors the level, not the
                 // distance (the integrated server raises its window's option to 2 itself).
                 simulation_distance: self.settings.simulation_distance,
@@ -10566,7 +10568,7 @@ impl Game<'_> {
                     // MouseHandler.onScroll: the hotbar (or the spectator
                     // menu) takes the wheel only when no screen is open; a
                     // book, lectern, sign or prompt drawn over gameplay is one.
-                    if self.hotbar_takes_wheel() && !self.mod_wheel(d) {
+                    if self.hotbar_takes_wheel() && !self.own_wheel(d) && !self.mod_wheel(d) {
                         let scroll =
                             self.mouse
                                 .on_scroll(raw_x, raw_y, discrete, wheel_sensitivity);
@@ -11367,6 +11369,7 @@ impl Game<'_> {
                     }
                     if !exporting {
                         self.extras_frame(elapsed);
+                        self.own_frame(elapsed);
                         self.mods_frame(elapsed);
                     }
                     let completed_live_frame = self.take_live_frame_update();
@@ -11485,7 +11488,7 @@ impl Game<'_> {
                     if let Some(server) = &self.integrated {
                         server.set_paused(self.pause);
                         server.set_distances(
-                            self.settings.render_distance,
+                            self.settings.view_distance(),
                             self.settings.simulation_distance,
                             self.settings.entity_distance,
                         );
@@ -12368,6 +12371,7 @@ impl<'a> Game<'a> {
             server_tick_deadline: None,
             frame_drawn: true,
             pmods: Default::default(),
+            own: Default::default(),
             slam_next: None,
             mod_models: Default::default(),
             voice_chat: Default::default(),

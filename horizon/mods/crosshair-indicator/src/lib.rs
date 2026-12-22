@@ -1,71 +1,49 @@
-use horizon_mod_sdk::{
-    Mod, Registration, game,
-    render::{self, FillShape, Rect, Shape},
-};
+//! Crosshair Indicator: four corners around the crosshair while it is on another player.
+use mod_api::{CameraType, ClientHost, CrosshairTarget, EntityRef, GuiLayerPostEvent, Hooks};
 
-const PLAYER: &str = "minecraft:player";
-const SIZE: f32 = 15.0;
-const RANGE: f32 = 8.0;
-const PIXELS: [(f32, f32); 12] = [
-    (4.0, 4.0),
-    (5.0, 4.0),
-    (9.0, 4.0),
-    (10.0, 4.0),
-    (4.0, 5.0),
-    (10.0, 5.0),
-    (4.0, 9.0),
-    (10.0, 9.0),
-    (4.0, 10.0),
-    (5.0, 10.0),
-    (9.0, 10.0),
-    (10.0, 10.0),
+/// The corners' pixels from the crosshair's middle one.
+const PIXELS: [[f32; 2]; 12] = [
+    [-3.0, -3.0],
+    [-2.0, -3.0],
+    [2.0, -3.0],
+    [3.0, -3.0],
+    [-3.0, -2.0],
+    [3.0, -2.0],
+    [-3.0, 2.0],
+    [3.0, 2.0],
+    [-3.0, 3.0],
+    [-2.0, 3.0],
+    [2.0, 3.0],
+    [3.0, 3.0],
 ];
+const WHITE: u32 = 0xFFFF_FFFF;
 
-struct CrosshairIndicator {
-    shown: Option<(f32, f32)>,
+#[derive(Default)]
+pub struct CrosshairIndicator;
+
+fn on_player(host: &dyn ClientHost) -> bool {
+    let Some(CrosshairTarget::Entity { entity, .. }) = host.crosshair_target() else {
+        return false;
+    };
+    is_player(host, entity)
+}
+fn is_player(host: &dyn ClientHost, entity: EntityRef) -> bool {
+    entity.kind(host).is_some_and(|kind| kind.id(host) == "minecraft:player")
 }
 
-impl CrosshairIndicator {
-    fn on_player() -> bool {
-        if game::camera().perspective != game::Perspective::FirstPerson {
-            return false;
-        }
-        game::entities(RANGE).iter().any(|e| e.targeted && !e.mine && e.kind == PLAYER)
-    }
-
-    fn update(&mut self) {
-        let want = Self::on_player().then(render::gui_size);
-        if want == self.shown {
+#[mod_api::horizon_mod]
+impl Hooks for CrosshairIndicator {
+    fn gui_layer_post(&self, host: &dyn ClientHost, event: &mut GuiLayerPostEvent<'_>) {
+        if event.layer != "minecraft:crosshair"
+            || host.camera_type() != CameraType::FirstPerson
+            || !on_player(host)
+        {
             return;
         }
-        self.shown = want;
-        let Some((w, h)) = want else {
-            render::set_hud(&[]);
-            return;
-        };
-        let x0 = ((w - SIZE) / 2.0).floor();
-        let y0 = ((h - SIZE) / 2.0).floor();
-        let shapes: Vec<Shape> = PIXELS
-            .iter()
-            .map(|&(x, y)| {
-                Shape::Fill(FillShape {
-                    rect: Rect { x: x0 + x, y: y0 + y, w: 1.0, h: 1.0 },
-                    color: 0xFFFF_FFFF,
-                })
-            })
-            .collect();
-        render::set_hud(&shapes);
+        // The crosshair's 15 px sprite is centred on the screen, its middle pixel at 7.
+        let [x, y] = event.draw.size().map(|side| ((side - 15.0) / 2.0).floor() + 7.0);
+        for [dx, dy] in PIXELS {
+            event.draw.fill([x + dx, y + dy, 1.0, 1.0], WHITE);
+        }
     }
 }
-
-impl Mod for CrosshairIndicator {
-    fn init() -> Result<(Self, Registration), String> {
-        Ok((CrosshairIndicator { shown: None }, Registration::new().on_tick()))
-    }
-
-    fn tick(&mut self, _tick: u64) {
-        self.update();
-    }
-}
-
-horizon_mod_sdk::export_mod!(CrosshairIndicator);

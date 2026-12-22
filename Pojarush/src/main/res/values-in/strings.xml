@@ -471,7 +471,6 @@
     <string name="registry_problem_error">Tidak dapat dikompilasi untuk Pojarush</string>
     <string name="registry_problem_license">Lisensinya tidak mengizinkan membagikan salinan terkompilasi</string>
     <string name="registry_problem_waiting">Belum dikompilasi untuk Pojarush</string>
-    <string name="third_party_licenses_read">Baca lisensi</string>
     <string name="loading_mod">Menyiapkan mod %1$s untuk pertama kali…</string>
     <string name="mod_outdated">Dibuat untuk Horizon lama: tidak berjalan di sini. Versi barunya ada di tab Unduh setelah dikompilasi</string>
     <string name="outdated_import_title">Mod usang</string>

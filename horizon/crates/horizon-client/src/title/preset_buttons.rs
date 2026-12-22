@@ -155,9 +155,8 @@ impl Title {
                     .does(crate::widgets::Action::Exit),
                 );
                 // Pojarush: a mod's icon button in the top right corner (Mod Menu's).
-                if let Some(label) = &self.mod_button {
-                    buttons.push(b(w - 24.0, 4.0, 20.0, label, true, 20));
-                }
+                let mods = lang::get_or("horizon.mods.screen.title", "Mods");
+                buttons.push(b(w - 24.0, 4.0, 20.0, &mods, true, 20));
                 buttons
             }
             Mode::Select { worlds, selected } => {

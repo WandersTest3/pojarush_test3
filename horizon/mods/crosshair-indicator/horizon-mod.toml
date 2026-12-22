@@ -1,12 +1,11 @@
 id = "crosshair_indicator"
 name = "Crosshair Indicator (PR Port)"
-version = "1.0.3"
+version = "1.0.4"
 description = "Port of SwimmingDog1 and MGC8's Crosshair Indicator to Horizon. Your crosshair shows four corners while it is on a player's hitbox you can swing at. Needs Horizon API level 24."
 authors = ["SwimmingDog1", "MGC8", "Wanders_Test3 (Horizon port)"]
-api = "0.1"
+api = "0.2"
 side = "client"
-capabilities = ["game-read", "render"]
-experimental = ["render"]
+capabilities = ["registries"]
 minecraft = "26.3"
 license = "CC0-1.0"
 icon = "assets/crosshair_indicator/icon.png"

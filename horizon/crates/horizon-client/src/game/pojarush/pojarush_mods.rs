@@ -94,9 +94,6 @@ pub(super) struct PojarushMods {
     /// A `ui` mod's screen or settings page while it is up.
     #[cfg(feature = "mods")]
     screen: Option<ModScreen>,
-    /// The mod whose title-screen button was just clicked: its screen may open over the title.
-    #[cfg(feature = "mods")]
-    title_click: Option<usize>,
     /// The HUD font's advances for `render.text-width`, made once.
     #[cfg(feature = "mods")]
     pub(super) font_widths: std::sync::Arc<[f32]>,
@@ -238,13 +235,6 @@ impl Game<'_> {
     pub(super) fn mods_chat(&mut self, _line: &str) {}
     pub(super) fn draw_mod_panels(&self, _batch: &mut HudBatch, _corners: &mut Corners) {}
     pub(super) fn open_mod_screen(&mut self, _owner: usize, _settings: bool) {}
-    pub(super) fn mod_title_button(&mut self) {}
-    pub(super) fn mod_button_icon(&mut self) -> Option<[f32; 4]> {
-        None
-    }
-    pub(super) fn mods_title_button(&self) -> Option<(usize, String)> {
-        None
-    }
     pub(super) fn pr_close_mod_screen(&mut self, _tell: bool) {}
     pub(super) fn draw_mod_screen(&mut self, _batch: &mut HudBatch) {}
     pub(super) fn mod_page_see_through(&self) -> bool {
@@ -265,26 +255,15 @@ impl Game<'_> {
     }
     pub(super) fn mod_world_gizmos(&self, _: &mut horizon_client::gizmos::Gizmos) {}
 }
-/// The folder in `horizon-mods/` with the mods that are part of the launcher.
+/// The mods of api 0.1 whose work the game does itself: a copy left in the folder stays out.
 #[cfg(feature = "mods")]
-const BUILTIN_DIR: &str = ".builtin";
-
-/// Where the launcher keeps the mods that are part of it: the folder `POJARUSH_BUILTIN_MODS`
-/// names (the launcher's private storage on Android), else `.builtin` in `horizon-mods/`.
-#[cfg(feature = "mods")]
-fn builtin_dir(mods_dir: &std::path::Path) -> std::path::PathBuf {
-    std::env::var_os("POJARUSH_BUILTIN_MODS")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| mods_dir.join(BUILTIN_DIR), std::path::PathBuf::from)
-}
-
-/// A mod of the launcher's own (a folder named `.builtin`).
-#[cfg(feature = "mods")]
-fn is_builtin(path: &std::path::Path) -> bool {
-    path.parent()
-        .and_then(|p| p.file_name())
-        .is_some_and(|n| n == BUILTIN_DIR)
-}
+const BUILT_IN: [&str; 5] = [
+    "pojarush_fps",
+    "pojarush_ggtu",
+    "pojarush_modmenu",
+    "pojarush_shaders",
+    "pojarush_zoom",
+];
 
 #[cfg(feature = "mods")]
 impl Game<'_> {
@@ -296,19 +275,11 @@ impl Game<'_> {
         let mut paths = horizon_mods::find(&dir);
         paths.retain(|p| !dev.contains(p));
         paths.extend(dev.iter().cloned());
-        // The launcher's own mods: always on, after the player's (whose copies of them stay
-        // off), and left out of the Mods page.
-        let builtin = horizon_mods::find(&builtin_dir(&dir));
-        let builtin_ids: Vec<String> = builtin
-            .iter()
-            .filter_map(|p| horizon_mods::Package::read(p).ok())
-            .map(|p| p.manifest.id)
-            .collect();
+        // What some mods did is in the game now (`own.rs`).
         paths.retain(|p| {
             horizon_mods::Package::read(p)
-                .map_or(true, |pkg| !builtin_ids.contains(&pkg.manifest.id))
+                .map_or(true, |pkg| !BUILT_IN.contains(&pkg.manifest.id.as_str()))
         });
-        paths.extend(builtin);
         // A dev mod is on whatever the list says.
         let dev_ids: Vec<String> = dev
             .iter()
@@ -316,11 +287,7 @@ impl Game<'_> {
             .map(|p| p.manifest.id)
             .collect();
         let enabled = &self.settings.mods.enabled;
-        let on = |id: &str| {
-            enabled.contains(id)
-                || dev_ids.iter().any(|d| d == id)
-                || builtin_ids.iter().any(|b| b == id)
-        };
+        let on = |id: &str| enabled.contains(id) || dev_ids.iter().any(|d| d == id);
         let mods = Mods::load_for(self.mod_runs(), &paths, on, vanilla_command);
         self.pmods.mods = mods;
         let chosen = &self.settings.mods;
@@ -376,9 +343,7 @@ impl Game<'_> {
         let mut infos = Vec::new();
         let mut config = Vec::new();
         for (i, e) in self.pmods.mods.entries().iter().enumerate() {
-            if matches!(&e.status, Status::Failed(r) if r.contains(horizon_mods::manifest::UPSTREAM))
-                || is_builtin(&e.path)
-            {
+            if matches!(&e.status, Status::Failed(r) if r.contains(horizon_mods::manifest::UPSTREAM)) {
                 continue;
             }
             let problem = match &e.status {
@@ -415,6 +380,7 @@ impl Game<'_> {
                 mod_list::ModInfo {
                     name: name.clone(),
                     version: m.version.clone(),
+                    minecraft: m.minecraft.clone(),
                     authors: m.authors.clone(),
                     license: m.license.clone(),
                     homepage: Some(m.contact.homepage.clone()).filter(|h| !h.is_empty()),
@@ -905,6 +871,7 @@ impl Game<'_> {
     /// Once per frame: the frame hook, and dev mods' rebuilds.
     pub(super) fn mods_frame(&mut self, elapsed: Duration) {
         self.reload_dev_mods();
+        self.hud_drag_frame();
         if !self.pmods.mods.is_running() {
             return;
         }
@@ -930,15 +897,6 @@ impl Game<'_> {
             }
             due
         });
-        let button = self.pmods.mods.title_button();
-        let icon = self.mod_button_icon();
-        if let Some(title) = self.title.as_mut() {
-            let label = button.map(|(_, l)| l);
-            if title.mod_button != label {
-                title.mod_button = label;
-            }
-            title.mod_icon = icon;
-        }
         if due {
             self.pmods.mods.publish_directory();
             let packs = horizon_client::shader_pack_list::scan(&Self::shader_packs_dir())
@@ -980,10 +938,7 @@ impl Game<'_> {
                 horizon_mods::UiRequest::ShaderPacks => self.open_shader_page(Page::ShaderPacks),
                 horizon_mods::UiRequest::ModList => {
                     self.pmods.screen = None;
-                    if self.screen == Screen::Playing && self.title.is_none() {
-                        self.capture(false);
-                    }
-                    self.open_options_at(self.title.is_some(), Page::Mods);
+                    self.open_mod_list();
                 }
                 horizon_mods::UiRequest::SetOption(key, value) => {
                     if let Err(e) = self.apply_option(&key, &value) {
@@ -1000,38 +955,12 @@ impl Game<'_> {
                     self.audio.play_unshared(&event, at, volume, pitch);
                 }
                 horizon_mods::UiRequest::ReloadShaderPack => {
-                    self.pack_ids = None;
-                    if let Some(renderer) = &mut self.renderer {
-                        renderer.unload_shader_pack();
-                    }
+                    self.reload_shader_pack();
                 }
             }
         }
     }
-    /// The mod button of the title screen and pause menu: its mod and label.
-    pub(super) fn mods_title_button(&self) -> Option<(usize, String)> {
-        self.pmods.mods.title_button()
-    }
-    /// The atlas rectangle of the icon of the mod with the title-screen button.
-    pub(super) fn mod_button_icon(&mut self) -> Option<[f32; 4]> {
-        let (owner, _) = self.pmods.mods.title_button()?;
-        let e = self.pmods.mods.entries().get(owner)?;
-        let icon = e.manifest.as_ref()?.icon.clone();
-        if icon.is_empty() {
-            return None;
-        }
-        let path = e.path.clone();
-        self.model_texture(&path, &icon)
-    }
-    /// The title screen's mod button: its mod hears the click, and may open its screen.
-    pub(super) fn mod_title_button(&mut self) {
-        let Some((owner, _)) = self.pmods.mods.title_button() else { return };
-        self.pmods.title_click = Some(owner);
-        self.pmods.mods.ui_select(owner, horizon_mods::TITLE_BUTTON, 0);
-        self.show_mod_output();
-        self.pmods.title_click = None;
-    }
-    fn open_shader_page(&mut self, page: Page) {
+    pub(super) fn open_shader_page(&mut self, page: Page) {
         let from = self.pmods.settings_from.take();
         self.pmods.screen = None;
         if self.screen == Screen::Playing && self.title.is_none() {
@@ -1508,10 +1437,9 @@ impl Game<'_> {
     /// its settings page (`settings`, the mod's `installed` index).
     pub(super) fn open_mod_screen(&mut self, owner: usize, settings: bool) {
         // Only the settings page is drawn at the title (Options > Mods); a
-        // mod's own screen waits for a world, unless its title button opened it.
-        let from_title = self.pmods.title_click.take() == Some(owner);
+        // mod's own screen waits for a world, unless it is one it draws itself.
         let canvas = self.pmods.mods.screen(owner).is_some_and(|s| s.canvas);
-        if self.title.is_some() && !settings && !from_title && !canvas {
+        if self.title.is_some() && !settings && !canvas {
             return;
         }
         let mut settings = settings;

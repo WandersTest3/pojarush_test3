@@ -269,7 +269,6 @@
     <string name="registry_problem_error">คอมไพล์สำหรับ Pojarush ไม่ได้</string>
     <string name="registry_problem_license">สัญญาอนุญาตไม่ให้เผยแพร่ฉบับที่คอมไพล์</string>
     <string name="registry_problem_waiting">ยังไม่ได้คอมไพล์สำหรับ Pojarush</string>
-    <string name="third_party_licenses_read">อ่านสัญญาอนุญาต</string>
     <string name="sounds_question_desc">เสียงของ Minecraft ทำให้ดาวน์โหลดใหญ่ขึ้นและเตรียมนานขึ้น เพิ่มภายหลังได้ที่ “ดาวน์โหลดใหม่/ซ่อมแซม” ในหน้าเล่น</string>
     <string name="mods_desc_mods">ม็อดของ Horizon และ Pojarush (.hmod, .hnmod): เนื้อหา, WebAssembly และเนทีฟซึ่งติดตั้งเป็นเวอร์ชันที่คอมไพล์สำหรับ Pojarush ม็อดที่มีโค้ดต้องใช้อุปกรณ์ 64 บิต ไฟล์ .jar ของ Fabric และ NeoForge ใช้ใน Horizon ไม่ได้</string>
     <string name="loading_mod">กำลังเตรียมม็อด %1$s ครั้งแรก…</string>

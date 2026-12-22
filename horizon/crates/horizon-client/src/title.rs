@@ -543,9 +543,7 @@ pub struct Title {
     pub last_server: String,
     /// `skipMultiplayerWarning`, synchronized with `options.txt` the same way.
     pub skip_multiplayer_warning: bool,
-    /// A mod's button where Realms is, by its label (Mod Menu's "Mods").
-    pub mod_button: Option<String>,
-    /// The atlas rectangle of that mod's icon.
+    /// The atlas rectangle of the Mods button's icon.
     pub mod_icon: Option<[f32; 4]>,
     pub saves: PathBuf,
     /// The prepared resource root: the flat preset list and block registry.
@@ -1359,7 +1357,6 @@ impl Title {
             pending_realms_create: None,
             last_server: String::new(),
             skip_multiplayer_warning: false,
-            mod_button: None,
             mod_icon: None,
             saves,
             resources: resources.to_owned(),

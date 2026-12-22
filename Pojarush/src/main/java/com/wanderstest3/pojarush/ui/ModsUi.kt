@@ -181,7 +181,7 @@ fun ModsPage() {
         }
     }
     val away by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 1 } }
-    if (away) ToTopButton(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 64.dp)) { scope.launch { list.toTop() } }
+    if (away) ToTopButton(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) { scope.launch { list.toTop() } }
     }
 }
 

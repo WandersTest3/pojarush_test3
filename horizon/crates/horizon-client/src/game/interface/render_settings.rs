@@ -208,7 +208,7 @@ impl Game<'_> {
         // A render distance that went down frees the peak view's sections and
         // meshes: ask every thread's heap to give the memory back now, and
         // again once the smaller view has settled (`update_world`, #19332).
-        if render_distance_changed && self.settings.render_distance < old_radius {
+        if render_distance_changed && self.settings.view_distance() < old_radius {
             self.release_when_settled = true;
             // Armed afresh: only the unloads this shrink causes count (`update_world`).
             self.release_last_unload = None;
@@ -279,15 +279,15 @@ impl Game<'_> {
     /// Only enabled LOD worlds extend the renderer's range, never simulation.
     pub(super) fn terrain_distance(&self) -> i32 {
         if self.lod.is_some() {
-            self.settings.render_distance.max(self.lod_distance() as i32)
+            self.settings.view_distance().max(self.lod_distance() as i32)
         } else {
-            self.settings.render_distance
+            self.settings.view_distance()
         }
     }
 
     /// The client streams to its chosen distance within the server's one-chunk margin.
     pub(super) fn streaming_render_distance(&self, server_distance: Option<i32>) -> i32 {
-        let distance = self.settings.render_distance;
+        let distance = self.settings.view_distance();
         server_distance.map_or(distance, |server| {
             distance.min(server.saturating_add(1)).max(2)
         })
@@ -299,7 +299,7 @@ impl Game<'_> {
     /// scale follow; the streaming radius keeps its own one-chunk margin.
     pub(super) fn effective_render_distance(&self) -> i32 {
         effective_render_distance(
-            self.settings.render_distance,
+            self.settings.view_distance(),
             self.remote
                 .as_ref()
                 .map_or(0, |remote| remote.view_distance),

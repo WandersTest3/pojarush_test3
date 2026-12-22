@@ -471,7 +471,6 @@
     <string name="registry_problem_error">Не удалось скомпилировать для Pojarush</string>
     <string name="registry_problem_license">Лицензия не разрешает распространять скомпилированную копию</string>
     <string name="registry_problem_waiting">Ещё не скомпилирован для Pojarush</string>
-    <string name="third_party_licenses_read">Читать лицензии</string>
     <string name="loading_mod">Первая подготовка мода %1$s…</string>
     <string name="mod_outdated">Сделан для старого Horizon: здесь не работает. Новая версия появится на вкладке «Скачать», когда её скомпилируют</string>
     <string name="outdated_import_title">Устаревший мод</string>

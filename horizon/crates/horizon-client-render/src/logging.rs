@@ -936,7 +936,7 @@ mod tests {
             .into_iter()
             .flat_map(|msg| match msg {
                 Out::Write { lines, .. } => lines,
-                Out::Flush(_) => Vec::new(),
+                Out::Flush(_) | Out::Roll => Vec::new(),
             })
             .collect();
         assert_eq!(logged.len(), total);

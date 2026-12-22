@@ -269,7 +269,6 @@
     <string name="registry_problem_error">Không thể biên dịch cho Pojarush</string>
     <string name="registry_problem_license">Giấy phép không cho phép chia sẻ bản biên dịch</string>
     <string name="registry_problem_waiting">Chưa được biên dịch cho Pojarush</string>
-    <string name="third_party_licenses_read">Đọc giấy phép</string>
     <string name="sounds_question_desc">Âm thanh của Minecraft làm bản tải lớn hơn và chuẩn bị lâu hơn. Bạn có thể thêm sau bằng “Tải lại/Sửa chữa” ở trang Chơi.</string>
     <string name="mods_desc_mods">Mod của Horizon và Pojarush (.hmod, .hnmod): nội dung, WebAssembly và mod gốc, được cài bằng bản biên dịch cho Pojarush. Mod có mã cần thiết bị 64 bit. Tệp .jar của Fabric và NeoForge không chạy trong Horizon.</string>
     <string name="loading_mod">Đang chuẩn bị mod %1$s lần đầu…</string>
