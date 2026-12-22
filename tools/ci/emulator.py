@@ -499,11 +499,16 @@ def by_hand():
     time.sleep(8)
     look("06-by-hand")
 
+    fingers(play, "06-by-hand-walked")
+
+
+def fingers(play, picture):
+    """Holds the forward button and drags on the screen: the player has to walk and look."""
     def player():
         s = play("status")
         return (s.get("player") or {}).get("position"), s.get("yaw")
     before = player()
-    sh("input swipe 208 844 208 844 2500", timeout=300)
+    sh("input swipe 226 695 226 695 2500", timeout=300)
     time.sleep(2)
     walked = player()
     sh("input swipe 1300 500 1700 500 400", timeout=300)
@@ -514,12 +519,12 @@ def by_hand():
         broken.append("the forward button doesn't walk")
     if walked[1] == looked[1]:
         broken.append("a drag doesn't turn the view")
-    look("06-by-hand-walked")
+    look(picture)
 
 
 def game(apk, resources):
     install(apk)
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, fixed_resolution=True, fixed_width=960, fixed_height=432)
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
     root = f"{GAME}/prepare/.local/horizon-client"
     sh(f"mkdir -p {root}")
     print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
@@ -626,6 +631,7 @@ def game(apk, resources):
         play("status")
         play("move forward 3")
         look("11-moved")
+        fingers(play, "11-by-hand")
         play("open-inventory")
         time.sleep(4)
         look("12-inventory")
