@@ -190,10 +190,9 @@ API level 10 (capability `ui`): `ui::mods()` and `ui::open_mod_settings(id)` for
 `ui::shader_pack()`, `ui::set_shader_pack(name)`, `ui::open_shader_options()`, `ui::open_shader_packs()` and
 `ui::reload_shader_pack()` for shaders.
 
-Level 11: `ui::set_title_button(label)` puts a small mod icon next to the language and accessibility icons on the
-title screen and in the pause menu (the click reaches `ui_select` with id `0xFFFFFF00`); `ui::set_video_button(label)`
-puts a button at the top of Video Settings (id `0xFFFFFF01`); `ui::open_mod_list()` opens the game's Mod Menu screen
-(list on the left, details on the right).
+Level 11: `ui::open_mod_list()` opens the game's Mod Menu screen (list on the left, details on the right). Since
+Pojarush 3.0.0 `ui::set_title_button` and `ui::set_video_button` show nothing: the title screen and the pause menu have
+the game's own Mods button, and a mod's settings open from the Mod Menu.
 
 GeckoLib-style models (level 11, capability `render`): put the Bedrock geometry (`<name>.geo.json`, the format of
 GeckoLib and Blockbench), the animations (`<name>.animation.json`) and the PNG texture (up to 128x128) in the mod's
@@ -333,29 +332,33 @@ render::set_perspective(Perspective::FirstPerson);
 
 Full examples in this repository:
 
-- `horizon/mods/pojarush-zoom`: its own key, the mouse wheel, zoom, a settings page and saved settings.
 - `horizon/mods/pojarush-autototem`: reads the inventory, puts a totem in the off hand when the last one is used and
   shows a totem counter above the XP level.
-- `horizon/mods/keystrokes-port`: a port of Horizon's official Keystrokes 3.0.1 (MIT) to the Pojarush API.
-- `horizon/mods/pojarush-fps`: text in Minecraft's font on the HUD, enlarged with `render::set_hud_scale` (a function
-  of Pojarush's Horizon), adjustable size and position and saved settings. With it installed, the launcher turns off
-  Horizon's own overlay.
-- `horizon/mods/pojarush-modmenu`: a Mod Menu like Fabric's (key M or the small icon on the title screen and in the
-  pause menu): a list with icon, name and description on the left, details, links and settings of the chosen mod on
-  the right.
-- `horizon/mods/pojarush-shaders`: Iris's shader shortcuts (O opens the packs, K toggles, R reloads) and the
-  "Shader Packs..." button in Video Settings, which opens the Iris-style packs screen.
 - `horizon/mods/acvcape`: a port of Acv Cape (Java, Bedrock and Dungeons II capes, favorites, No Cape). The capes'
   textures are not in the repository: `horizon/mods/acvcape/fetch-capes.sh ACV-Cape-Fabric-<version>.jar` copies them
   from the jar.
 - `horizon/mods/combat-hitboxes`: a port of Combat Hitboxes (Apache-2.0).
-- `horizon/mods/pojarush-firstperson`: your own body in first person (level 17), the vanilla hand optional, F6.
+- `horizon/mods/pr-punshi`: both arms in view, with their size, place and movement on a settings page.
 - `horizon/mods/pojarush-3dskinlayers`: an unofficial test port of 3D Skin Layers, by tr7zw (all credit to the
   original author; do not redistribute): the skin's second layer as 3D voxels.
-- `horizon/mods/pojarush-ggtu`: PR GGTU, the world drawn smaller and rebuilt at the screen's size, sharpened, with
-  generated frames between the drawn ones (level 25, `render::set_upscaler`).
 - `horizon/crates/horizon-mod-sdk/examples/`: `welcome`, `coords-hud`, `beacons`, `ruby-content`, `predator-missile`.
 - The full API contract: `horizon/crates/horizon-mod-sdk/wit/horizon.wit`.
+
+Made with the mod API of Horizon itself (`api = "0.2"`, `horizon/docs/modding/`), compiled to WebAssembly with
+`cargo horizon-mod build --wasm`. Their settings are a line each, their page, their key on Controls and their texts
+(`assets/<id>/lang/`) are the game's, and what they do with the world is the game's own code. The shared part is
+`horizon/mods/pojarush-lib`:
+
+- `horizon/mods/keystrokes-port`: a port of Horizon's official Keystrokes 3.0.1 (MIT): a HUD layer, the player's keys and
+  two settings.
+- `horizon/mods/crosshair-indicator`: what the crosshair is on, in a few lines.
+- `horizon/mods/pojarush-firstperson`: your own body in first person, a key (F6) and a setting.
+- `horizon/mods/pojarush-veinminer`: a server mod: breaks a tree or a vein as the player would, with a command and a file
+  for each player in the world's folder.
+
+The zoom, the FPS counter, GGTU, the Mod Menu and the shader pack list were mods until 2.1.35. They are part of the game
+now (`horizon/crates/horizon-client-render/src/pojarush.rs`, `horizon/crates/horizon-client/src/game/pojarush/own.rs`),
+set in the graphics menu's Pojarush page; copies of those mods are not loaded.
 
 More mods, and how to publish your own: https://github.com/WandersTest3/Pojarush_Test3-Mods
 

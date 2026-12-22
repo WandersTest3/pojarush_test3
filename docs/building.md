@@ -31,12 +31,11 @@ Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and
 | `.github/workflows/prepare.yml` | **Preparation test** (pushes to `ci/prepare*`): prepares Minecraft on an ARM machine with the APK's own programs, the Java the app downloads and Android's C library, for 64 and 32 bits, and compares the result with a computer's |
 | `backend/worker/` | The Cloudflare Worker for problem reports and supporter cards ([backend/README.md](../backend/README.md)) |
 | `tools/donors.py` | Grants donations and manages the supporter cards on the `donors` branch |
-| `horizon/mods/pojarush-zoom/` | Pojarush's zoom mod |
+| `horizon/crates/horizon-client/src/game/pojarush/own.rs` | Pojarush's zoom, FPS counter, GGTU and Mods button; what they are set to is in `horizon-client-render/src/pojarush.rs` |
+| `horizon/mods/pojarush-lib/` | What Pojarush's mods of Horizon's mod API share |
+| `horizon/mods/pojarush-veinminer/` | Pojarush's Vein Miner |
 | `horizon/mods/pojarush-autototem/` | Pojarush's Auto Totem mod |
 | `horizon/mods/keystrokes-port/` | Keystrokes, ported from Horizon's official mod |
-| `horizon/mods/pojarush-fps/` | Pojarush's FPS mod |
-| `horizon/mods/pojarush-modmenu/` | Pojarush's Mod Menu |
-| `horizon/mods/pojarush-shaders/` | Pojarush's shaders mod (Iris shortcuts) |
 | `horizon/mods/pojarush-geckodemo/` | An example of the GeckoLib-style model API |
 | `horizon/mods/pojarush-firstperson/` | Pojarush's first-person body mod |
 | `horizon/mods/pojarush-3dskinlayers/` | A test port of 3D Skin Layers (tr7zw) |
