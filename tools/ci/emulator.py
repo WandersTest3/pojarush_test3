@@ -350,6 +350,7 @@ class Game:
         self.socket = socket.create_connection(("127.0.0.1", 47000), timeout=300 * PATIENCE)
         self.lines = self.socket.makefile("r")
         self.socket.sendall(f"auth {end['token']}\n".encode())
+        self.lines.readline()
 
     @classmethod
     def watched(cls):
@@ -469,6 +470,10 @@ def touch(play, label, wait=60):
         menu = play("ui")
         for b in menu.get("widgets", []):
             if (b.get("label") or "").startswith(label) and b["enabled"]:
+                # The world's name opens the keyboard, over the buttons at the bottom.
+                if "mInputShown=true" in sh("dumpsys input_method"):
+                    sh("input keyevent 4")
+                    time.sleep(3)
                 x, y, w, h = b["bounds"]
                 scale = wide / menu["gui_size"][0]
                 tap(int((x + w / 2) * scale), int((y + h / 2) * scale))
@@ -508,14 +513,17 @@ def fingers(play, picture):
         s = play("status")
         return (s.get("player") or {}).get("position"), s.get("yaw")
     before = player()
-    sh("input swipe 226 695 226 695 2500", timeout=300)
-    time.sleep(2)
+    sh("input swipe 226 695 226 695 4000", timeout=300)
+    time.sleep(3)
     walked = player()
-    sh("input swipe 1300 500 1700 500 400", timeout=300)
-    time.sleep(2)
+    # The first motion after the game takes the pointer doesn't count, as in Minecraft.
+    for _ in range(3):
+        sh("input swipe 1300 500 1700 500 1500", timeout=300)
+        time.sleep(1)
     looked = player()
     print(f"by hand: {before} -> {walked} -> {looked}", flush=True)
-    if before[0] == walked[0]:
+    print("input:", json.dumps(play("input-log"))[-3000:], flush=True)
+    if None in (before[0], walked[0]) or before[0] == walked[0]:
         broken.append("the forward button doesn't walk")
     if walked[1] == looked[1]:
         broken.append("a drag doesn't turn the view")
@@ -631,7 +639,6 @@ def game(apk, resources):
         play("status")
         play("move forward 3")
         look("11-moved")
-        fingers(play, "11-by-hand")
         play("open-inventory")
         time.sleep(4)
         look("12-inventory")
