@@ -101,6 +101,13 @@ def expect(what, value, wanted):
         failures.append(f"{what}: {value} instead of {wanted}")
 
 
+def memory(label):
+    """What the launcher holds, and what is left of this computer's memory."""
+    held = sh(f"dumpsys meminfo {PKG} | grep -E 'TOTAL PSS|Native Heap:|Graphics:|Java Heap:'")
+    free = [l.split()[1] for l in open("/proc/meminfo") if l.startswith("MemAvailable")]
+    print(f"memory, {label}: " + " ".join(held.split()) + f"; computer: {int(free[0]) // 1024} MB free", flush=True)
+
+
 def back():
     sh("input keyevent 4")
     time.sleep(1)
@@ -260,10 +267,12 @@ def launcher(apk):
                 press("Horizon")
                 time.sleep(6)
                 shot("41-horizon-mods")
-                for n in range(3):
+                memory("the catalog")
+                for _ in range(3):
                     sh("input swipe 1400 900 1400 150 250")
                     time.sleep(1)
                 shot("42-horizon-mods-more")
+                memory("the catalog, scrolled")
                 continue
             if page == "Interface":
                 at = where("85%")
@@ -288,6 +297,7 @@ def launcher(apk):
             sh("input swipe 2100 900 2100 200 500")
             time.sleep(1.5)
             shot(f"1{n}-{page}-more")
+            memory(page)
     return finish()
 
 

@@ -1,6 +1,5 @@
 package com.wanderstest3.pojarush.ui
 
-import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -77,13 +78,18 @@ private fun Tile(selected: Boolean, wide: Boolean = false, onClick: () -> Unit, 
     ) { content() }
 }
 
+private val pictures = android.util.LruCache<String, ImageBitmap>(96)
+
 @Composable
 private fun Picture(file: File, size: androidx.compose.ui.unit.Dp) {
-    val bitmap = remember(file.absolutePath, file.lastModified()) {
-        runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
+    val key = "${file.absolutePath}:${file.lastModified()}"
+    val bitmap by produceState(pictures.get(key), key) {
+        value = pictures.get(key) ?: withContext(Dispatchers.IO) {
+            runCatching { com.wanderstest3.pojarush.Pictures.decode(file, 160)?.asImageBitmap() }.getOrNull()
+        }?.also { pictures.put(key, it) }
     }
-    if (bitmap != null) {
-        Image(bitmap, contentDescription = file.nameWithoutExtension, modifier = Modifier.size(size), contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
+    bitmap?.let {
+        Image(it, contentDescription = file.nameWithoutExtension, modifier = Modifier.size(size), contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
     }
 }
 

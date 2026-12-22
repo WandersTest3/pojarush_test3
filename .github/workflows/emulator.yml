@@ -58,7 +58,8 @@ jobs:
           keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
             -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
           for i in 1 2 3; do
-            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && exit 0
+            # Gradle's memory is the emulator's afterwards.
+            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; free -m; exit 0; }
             sleep 40
           done
           exit 1
@@ -80,6 +81,13 @@ jobs:
           ram-size: 6144M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: python3 tools/ci/emulator.py launcher Pojarush/build/outputs/apk/release/Pojarush-x86_64-release.apk shots
+
+      - &after
+        name: What this computer says
+        if: always()
+        run: |
+          free -m
+          sudo dmesg | tail -n 25
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -204,7 +212,8 @@ jobs:
           keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
             -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
           for i in 1 2 3; do
-            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && exit 0
+            # Gradle's memory is the emulator's afterwards.
+            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; free -m; exit 0; }
             sleep 40
           done
           exit 1
@@ -236,6 +245,8 @@ jobs:
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: python3 tools/ci/emulator.py game Pojarush/build/outputs/apk/release/Pojarush-x86_64-release.apk shots "$RUNNER_TEMP/res.tar"
+
+      - *after
 
       - uses: actions/upload-artifact@v4
         if: always()

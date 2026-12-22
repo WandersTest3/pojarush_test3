@@ -2,7 +2,6 @@ package com.wanderstest3.pojarush.controls
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import com.wanderstest3.pojarush.Paths
 import java.io.File
@@ -171,7 +170,8 @@ object HudImages {
 
     fun has(ref: String): Boolean = file(ref) != null
 
-    fun decode(ref: String): Bitmap? = file(ref)?.let { BitmapFactory.decodeFile(it.absolutePath) }
+    /** The picture for a button, which is hardly ever wider than this on a screen. */
+    fun decode(ref: String): Bitmap? = file(ref)?.let { com.wanderstest3.pojarush.Pictures.decode(it, 384) }
 
     /** The images [layout]'s buttons and sticks show, each once. */
     fun used(layout: ControlLayout): List<File> =

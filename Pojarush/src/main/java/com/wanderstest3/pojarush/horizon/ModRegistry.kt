@@ -1,10 +1,10 @@
 package com.wanderstest3.pojarush.horizon
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import com.wanderstest3.pojarush.BuildConfig
 import com.wanderstest3.pojarush.Http
+import com.wanderstest3.pojarush.Pictures
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -152,19 +152,10 @@ object ModRegistry {
     fun icon(url: String): Bitmap? {
         icons.get(url)?.let { return it }
         val bitmap = runCatching {
-            Http.client.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) small(r.body.bytes()) else null }
+            Http.client.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) Pictures.decode(r.body.bytes(), 128) else null }
         }.getOrNull() ?: return null
         icons.put(url, bitmap)
         return bitmap
-    }
-
-    /** A list shows icons at some 44 dp: a bigger picture only takes memory. */
-    private fun small(bytes: ByteArray): Bitmap? {
-        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
-        var sample = 1
-        while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= 128) sample *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
     /** The version of [entry] in the game's folder, as its own files say; null without one. */

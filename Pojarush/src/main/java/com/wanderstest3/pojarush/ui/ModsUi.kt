@@ -1,7 +1,6 @@
 package com.wanderstest3.pojarush.ui
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -174,16 +173,19 @@ fun ModsPage() {
     }
 }
 
+private val modIcons = android.util.LruCache<String, ImageBitmap>(64)
+
 @Composable
 private fun InstalledRow(entry: PackEntry, onToggle: (Boolean) -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
     val info = entry.info
     var open by rememberSaveable(entry.file.path) { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
-    val icon by produceState<ImageBitmap?>(null, entry.file.path, entry.file.lastModified()) {
-        value = info?.let { i ->
-            withContext(Dispatchers.IO) { ModPackage.icon(entry.file, i)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
-        }
+    val picture = "${entry.file.path}:${entry.file.lastModified()}"
+    val icon by produceState(modIcons.get(picture), picture) {
+        value = modIcons.get(picture) ?: info?.let { i ->
+            withContext(Dispatchers.IO) { ModPackage.icon(entry.file, i)?.let { com.wanderstest3.pojarush.Pictures.decode(it, 128)?.asImageBitmap() } }
+        }?.also { modIcons.put(picture, it) }
     }
     Column(
         modifier = Modifier.fillMaxWidth().liquidGlass(shape).clip(shape)
