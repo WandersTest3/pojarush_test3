@@ -218,7 +218,7 @@ def launcher(apk):
                 at = where("85%")
                 if at:
                     tap(*at)
-                    sh("input keyevent 123; input keyevent 67; input keyevent 67; input keyevent 67; input text 95")
+                    sh("input text 95")
                     time.sleep(1)
                     shot("50-typed-size")
                     press("OK")

@@ -264,6 +264,11 @@ pub(super) async fn open_adapter(
         limits.max_storage_buffer_binding_size,
         limits.max_texture_array_layers,
     ));
+    // Pojarush: only where the launcher names a cache folder; desktop drivers keep their own.
+    #[cfg(not(target_os = "macos"))]
+    if let Some(folder) = std::env::var_os("HORIZON_CACHE_DIR").filter(|f| !f.is_empty()) {
+        horizon_hdr::keep_pipelines_in(std::path::Path::new(&folder).join("pipelines"));
+    }
     let desc = wgpu::DeviceDescriptor {
         label: Some("Horizon device"),
         required_features: features,

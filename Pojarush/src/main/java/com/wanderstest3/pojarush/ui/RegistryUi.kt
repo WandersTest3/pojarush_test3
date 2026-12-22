@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,33 +113,50 @@ fun CatalogControls(c: Catalog) {
         }
         c.loading = false
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        c.sources.forEach { id ->
-            FilterChip(selected = c.source == id, onClick = {
-                if (c.source != id) {
-                    c.entries = emptyList()
-                    c.page = 0
-                    c.source = id
+    val search = @Composable { modifier: Modifier ->
+        OutlinedTextField(
+            value = c.query,
+            onValueChange = { c.query = it; c.page = 0 },
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.registry_search)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_px_search), contentDescription = null, tint = AccentText, modifier = Modifier.size(18.dp)) },
+            trailingIcon = { if (c.query.isNotEmpty()) IconAction(R.drawable.ic_px_close, stringResource(R.string.cancel), size = 26.dp) { c.query = ""; c.page = 0 } },
+            modifier = modifier,
+        )
+    }
+    // On one line where it fits: a phone on its side has little height to spare.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 620.dp
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Sources(c)
+                if (wide) search(Modifier.weight(1f))
+                AreaButton(stringResource(R.string.registry_refresh), enabled = !c.loading) { c.reload++ }
+                AreaButton(stringResource(R.string.registry_open_site)) {
+                    val site = if (modrinth) Modrinth.site(c.kind) else ModRegistry.site(c.source)
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site))) }
                 }
-            }, label = { OneLine(sourceName(id)) })
-        }
-        AreaButton(stringResource(R.string.registry_refresh), enabled = !c.loading) { c.reload++ }
-        AreaButton(stringResource(R.string.registry_open_site)) {
-            val site = if (modrinth) Modrinth.site(c.kind) else ModRegistry.site(c.source)
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site))) }
+            }
+            if (!wide) search(Modifier.fillMaxWidth())
         }
     }
-    OutlinedTextField(
-        value = c.query,
-        onValueChange = { c.query = it; c.page = 0 },
-        singleLine = true,
-        label = { Text(stringResource(R.string.registry_search)) },
-        modifier = Modifier.fillMaxWidth(),
-    )
     c.error?.let { Hint(stringResource(R.string.registry_failed, it)) }
     if (c.loading) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
         Hint(stringResource(R.string.registry_loading))
+    }
+}
+
+@Composable
+private fun Sources(c: Catalog) {
+    c.sources.forEach { id ->
+        FilterChip(selected = c.source == id, onClick = {
+            if (c.source != id) {
+                c.entries = emptyList()
+                c.page = 0
+                c.source = id
+            }
+        }, label = { OneLine(sourceName(id)) })
     }
 }
 

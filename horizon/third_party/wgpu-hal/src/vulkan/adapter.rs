@@ -3241,8 +3241,11 @@ impl super::Adapter {
                 .map_err(super::map_host_device_oom_err)?
         };
 
+        let pipelines = super::pipeline_store::PipelineStore::open(&raw_device, &self.phd_capabilities.properties);
+
         let shared = Arc::new(super::DeviceShared {
             reached: Default::default(),
+            pipelines,
             raw: raw_device,
             family_index,
             queue_flags,
@@ -3281,6 +3284,8 @@ impl super::Adapter {
             #[cfg(windows)]
             dxgi_interop: wgpu_sync::OnceCell::new(),
         });
+
+        super::pipeline_store::keep_saving(&shared);
 
         let relay_semaphores = super::RelaySemaphores::new(&shared)?;
 

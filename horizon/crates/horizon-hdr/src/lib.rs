@@ -128,6 +128,13 @@ fn metadata(peak: f32, black: f32) -> ash::vk::HdrMetadataEXT<'static> {
         .max_frame_average_light_level(0.0)
 }
 
+/// Pojarush: keeps the pipelines the Vulkan driver compiles in `folder` from one run to the next
+/// (`third_party/wgpu-hal/src/vulkan/pipeline_store.rs`). For the devices opened after it.
+#[cfg(not(target_os = "macos"))]
+pub fn keep_pipelines_in(folder: std::path::PathBuf) {
+    wgpu::hal::vulkan::pipeline_store::keep_in(folder);
+}
+
 /// Creates an empty driver-managed [`wgpu::PipelineCache`] when `device` supports
 /// `PIPELINE_CACHE`. Safe because `data: None` passes no untrusted serialized cache bytes.
 pub fn empty_pipeline_cache(

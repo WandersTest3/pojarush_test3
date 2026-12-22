@@ -300,6 +300,7 @@ impl MemoryProperties {
 }
 
 impl super::Device {
+
     /// # Safety
     ///
     /// - `vk_image` must be created respecting `desc`
@@ -2421,10 +2422,7 @@ impl crate::Device for super::Device {
                 .render_pass(raw_pass)
         }];
 
-        let pipeline_cache = desc
-            .cache
-            .map(|it| it.raw)
-            .unwrap_or(vk::PipelineCache::null());
+        let pipeline_cache = self.shared.pipeline_cache(desc.cache);
 
         let mut raw_vec = {
             profiling::scope!("vkCreateGraphicsPipelines");
@@ -2504,10 +2502,7 @@ impl crate::Device for super::Device {
                 .stage(compiled.create_info)
         }];
 
-        let pipeline_cache = desc
-            .cache
-            .map(|it| it.raw)
-            .unwrap_or(vk::PipelineCache::null());
+        let pipeline_cache = self.shared.pipeline_cache(desc.cache);
 
         let mut raw_vec = {
             profiling::scope!("vkCreateComputePipelines");
@@ -2636,10 +2631,7 @@ impl crate::Device for super::Device {
                 .groups(&groups)
         }];
 
-        let pipeline_cache = desc
-            .cache
-            .map(|it| it.raw)
-            .unwrap_or(vk::PipelineCache::null());
+        let pipeline_cache = self.shared.pipeline_cache(desc.cache);
 
         let fns = self
             .shared

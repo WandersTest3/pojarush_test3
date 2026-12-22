@@ -43,6 +43,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 
 val DefaultAccent = Color(0xFF8F09E6)
 
@@ -421,8 +425,14 @@ fun SliderValue(label: String, value: Float, range: ClosedFloatingPointRange<Flo
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
     if (!typing || !typeable) return
-    var text by remember { mutableStateOf(numberIn(display(value))?.let { if (it % 1f == 0f) it.toInt().toString() else it.toString() }.orEmpty()) }
-    val typed = text.replace(',', '.').toFloatOrNull()
+    // Opens with the number selected: typing replaces it.
+    var text by remember {
+        val now = numberIn(display(value))?.let { if (it % 1f == 0f) it.toInt().toString() else it.toString() }.orEmpty()
+        mutableStateOf(TextFieldValue(now, TextRange(0, now.length)))
+    }
+    val focus = remember { FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val typed = text.text.replace(',', '.').toFloatOrNull()
     val valid = typed != null && typed in minOf(low!!, high!!)..maxOf(low, high)
     fun done() {
         if (!valid) return
@@ -436,7 +446,8 @@ fun SliderValue(label: String, value: Float, range: ClosedFloatingPointRange<Flo
         text = {
             androidx.compose.material3.OutlinedTextField(
                 value = text,
-                onValueChange = { t -> text = t.filter { it.isDigit() || it == '.' || it == ',' || it == '-' }.take(8) },
+                onValueChange = { t -> if (t.text.length <= 8 && t.text.all { it.isDigit() || it in ".,-" }) text = t },
+                modifier = Modifier.focusRequester(focus),
                 singleLine = true,
                 isError = !valid,
                 label = { Text("${display(range.start)} – ${display(range.endInclusive)}") },

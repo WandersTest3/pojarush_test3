@@ -19,7 +19,7 @@ Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and
 |---|---|
 | `Pojarush/` | The Android app (Kotlin, Compose) |
 | `Pojarush/src/main/jniLibs/<abi>/` | `libhorizon_android.so` (the game), `libhorizon_prepare.so`, `libpojajava.so`, `libc++_shared.so` |
-| `Pojarush/src/main/assets/horizon/` | The preparation bundle, kept out of Git: `research-lock.json`, `crates/horizon-prepare/src/exporters.rs`, the exporters' Java sources and `exporters/` (precompiled classes and `manifest.json`). The build stops (`verifyPrepareBundle`) when any of it is missing or the classes don't match the sources |
+| `Pojarush/src/main/assets/horizon/` | The preparation bundle, kept out of Git: `research-lock.json`, `crates/horizon-prepare/src/exporters.rs`, the exporters' Java sources and `exporters/` (precompiled classes and `manifest.json`). The build stops (`verifyPrepareBundle`) when any of it is missing or the classes don't match the sources. `tools/prepare_bundle.py` makes it |
 | `Pojarush/src/main/assets/controls/` | Default controls |
 | `Pojarush/src/main/assets/horizon-wasm-std.wasm` | The standard library the game links WebAssembly mods with, made for one engine: `cargo-horizon-mod horizon-mod wasm-std <file>` |
 | `runtimes/jre-25/` | Java 25 for arm64 and 32-bit arm (from Zalith Launcher 2), downloaded by the app on the first preparation |

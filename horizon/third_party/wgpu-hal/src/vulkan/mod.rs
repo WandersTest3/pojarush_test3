@@ -32,6 +32,7 @@ mod device;
 mod drm;
 mod instance;
 mod memory;
+pub mod pipeline_store;
 mod pnext_chain;
 mod sampler;
 mod semaphore_list;
@@ -669,6 +670,8 @@ struct DeviceShared {
     extension_fns: DeviceExtensionFunctions,
     vendor_id: u32,
     pipeline_cache_validation_key: [u8; 16],
+    /// Pojarush: takes the pipelines created without a cache.
+    pipelines: Option<pipeline_store::PipelineStore>,
     timestamp_period: f32,
     private_caps: PrivateCapabilities,
     workarounds: Workarounds,
@@ -697,8 +700,20 @@ struct DeviceShared {
     drop_guard: Option<crate::DropGuard>,
 }
 
+impl DeviceShared {
+    /// The cache a pipeline is created with: its own, or the one kept on disk.
+    fn pipeline_cache(&self, own: Option<&PipelineCache>) -> vk::PipelineCache {
+        own.map(|it| it.raw)
+            .or_else(|| self.pipelines.as_ref().map(|it| it.raw))
+            .unwrap_or(vk::PipelineCache::null())
+    }
+}
+
 impl Drop for DeviceShared {
     fn drop(&mut self) {
+        if let Some(pipelines) = &self.pipelines {
+            unsafe { self.raw.destroy_pipeline_cache(pipelines.raw, None) };
+        }
         for &raw in self.render_passes.lock().values() {
             unsafe { self.raw.destroy_render_pass(raw, None) };
         }
