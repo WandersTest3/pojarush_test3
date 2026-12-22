@@ -1,0 +1,22 @@
+# Horizon in Pojarush
+
+This folder is [Horizon](https://github.com/horizon-rust/horizon) at the commit named in [`ENGINE`](ENGINE), a nightly of
+20 December 2026, with the changes [Wanders_Test3](https://github.com/WandersTest3) made for Pojarush, an Android launcher.
+They were last changed on 22 December 2026. It is not Horizon's own release, and its problems are not Horizon's to answer.
+
+It stays under Horizon's license, LGPL-3.0-or-later ([`LICENSE`](LICENSE)), and what came from
+[Starling](https://github.com/starling-client/starling) under the MIT license keeps it ([`LICENSE-starling`](LICENSE-starling)).
+
+## What Pojarush changes
+
+| Where | What |
+|---|---|
+| `android/`, `crates/horizon-android/`, `crates/horizon-client/src/android.rs` | The game as an Android library, and what the launcher's touch controls talk to |
+| `crates/horizon-client/src/game/pojarush/` | Pojarush's own mods, voice chat and settings in the game |
+| `crates/horizon-mods/`, `crates/horizon-mod-sdk/`, `crates/cargo-pojarush-mod/`, `mods/` | Pojarush's mod API (0.1) and the mods made with it |
+| `crates/horizon-mod-wasm/` | WebAssembly mods compiled inside the game's own process, without the code nothing in them can reach |
+| `third_party/android-activity/` | Android's main thread doesn't wait for a game that is busy |
+| `third_party/wgpu-hal/src/vulkan/pipeline_store.rs` | The pipelines the graphics driver compiled, kept from one start to the next |
+
+Elsewhere, a comment that starts with "Pojarush:" marks a change. Horizon's launcher for computers, its Java tests and its
+own workflows are left out.

@@ -332,8 +332,9 @@ impl Game<'_> {
         depth: usize,
         contents: &mut dyn FnMut(&serde_json::Map<String, serde_json::Value>) -> Option<Text>,
     ) -> Text {
-        let plain = o.get("plain").and_then(|v| v.as_bool()) == Some(true);
-        let interpret = o.get("interpret").and_then(|v| v.as_bool()) == Some(true);
+        // A command's `true` arrives as the byte its SNBT stands for.
+        let plain = horizon_client::component::style_flag(o.get("plain")) == Some(true);
+        let interpret = horizon_client::component::style_flag(o.get("interpret")) == Some(true);
         let separator = match o.get("separator") {
             Some(sep) => horizon_client::component::to_text_with(
                 sep,
@@ -468,8 +469,9 @@ impl Game<'_> {
         depth: usize,
     ) -> Option<serde_json::Value> {
         use serde_json::Value;
-        let plain = o.get("plain").and_then(|v| v.as_bool()) == Some(true);
-        let interpret = o.get("interpret").and_then(|v| v.as_bool()) == Some(true);
+        // A command's `true` arrives as the byte its SNBT stands for.
+        let plain = horizon_client::component::style_flag(o.get("plain")) == Some(true);
+        let interpret = horizon_client::component::style_flag(o.get("interpret")) == Some(true);
         // `DEFAULT_NO_STYLE_SEPARATOR`: ", " with no style. The separator is
         // part of the contents, resolved here as `NbtContents.resolve` does.
         let separator = match o.get("separator").cloned() {
