@@ -89,7 +89,7 @@ object ModRegistry {
             if (sha.isNotEmpty()) revokedFiles += sha else revokedIds += r.optString("id")
         }
         val out = root.getJSONArray("projects").objects()
-            .filter { it.optString("id") !in revokedIds }
+            .filter { it.optString("id") !in revokedIds && it.optString("id") !in HorizonManager.builtinIds }
             .mapNotNull { entry(it, source, revokedFiles, compiled) }
             .sortedWith(compareBy<RegistryEntry> { it.problem != null }.thenByDescending { it.downloads }.thenBy { it.name.lowercase() })
         cached[source] = out
@@ -123,7 +123,7 @@ object ModRegistry {
         val native = base.kind == "native-mod"
         val build = compiled?.optJSONObject(base.id)
         if (build == null || build.optString("status") != "ok") {
-            if (!native) return base
+            if (!native && base.sha256 !in HorizonManager.outdatedMods) return base
             val problem = when (build?.optString("status")) {
                 null -> RegistryEntry.Problem.WAITING
                 "mixin" -> RegistryEntry.Problem.MIXIN

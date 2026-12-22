@@ -665,6 +665,17 @@ object HorizonManager {
 
     val builtinModsDir: File get() = File(privateRoot, ".builtin")
 
+    /** The ids of the mods that come in the launcher. */
+    val builtinIds: Set<String> by lazy {
+        appContext?.assets?.list("pojarush-mods").orEmpty().map { it.removeSuffix(".hmod") }.toSet()
+    }
+
+    /** The SHA-256 of the catalog's files this game refuses, made with an older mod API: they
+     * wait for the "Compile mods" workflow, as native mods do. */
+    val outdatedMods: Set<String> by lazy {
+        appContext?.assets?.open("outdated-mods.txt")?.bufferedReader()?.useLines { lines -> lines.map { it.substringBefore(' ') }.toSet() }.orEmpty()
+    }
+
     /** The mods that come in the launcher, always on. */
     fun builtinMods(): List<PackEntry> = builtinModsDir.listFiles { f -> f.isFile && f.name.endsWith(".hmod") }.orEmpty()
         .mapNotNull { f -> ModPackage.read(f)?.let { PackEntry(f, it.name, it.id, true, it) } }
