@@ -649,6 +649,12 @@ impl ApplicationHandler for Split<'_> {
         }
     }
 
+    /// Pojarush: Android takes the window's surface away while the activity is in the background.
+    #[cfg(target_os = "android")]
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        self.host.suspended(event_loop);
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if self.surfaces.is_empty() {
             return self.host.window_event(event_loop, id, event);

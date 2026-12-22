@@ -206,6 +206,13 @@ impl Loading {
                 if let Some(stop) = &boot_paint_stop {
                     stop.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
+                // Android took the window while the graphics device opened: the next one
+                // (`resumed`) starts over.
+                #[cfg(target_os = "android")]
+                if crate::android::window_gone() {
+                    log::info!("Horizon: the window went away while the renderer started: {e}");
+                    return;
+                }
                 self.error = Some(e);
                 event_loop.exit();
                 return;
@@ -307,6 +314,9 @@ impl Loading {
         // would build renderers for a window that isn't there.
         #[cfg(target_os = "android")]
         if self.off_screen() {
+            if let Some(renderer) = &mut self.renderer {
+                renderer.retry_surface();
+            }
             event_loop.set_control_flow(ControlFlow::WaitUntil(
                 Instant::now() + Duration::from_millis(50),
             ));

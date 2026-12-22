@@ -2472,6 +2472,8 @@ pub struct Renderer {
     pub suspended: bool,
     /// Pojarush: the surface Android took away ([`Self::suspend_surface`]).
     surface_suspended: bool,
+    /// When [`Self::retry_surface`] last tried.
+    surface_tried: Instant,
     /// Why the last window frame was not drawn; `None` once one is (`not_drawn`).
     not_drawn: Option<NotDrawn>,
     /// The reason the frame being drawn names at its way out, for `render` to settle.
@@ -5877,6 +5879,7 @@ impl Renderer {
             info,
             suspended: !drawable_size(size.width, size.height, max_side),
             surface_suspended: false,
+            surface_tried: Instant::now(),
             not_drawn: None,
             refusal: None,
             acquire_validation_failures: 0,
@@ -6276,6 +6279,20 @@ impl Renderer {
         self.suspended = !drawable_size(self.config.width, self.config.height, max);
         self.recreate_surface()
     }
+    /// Pojarush: [`Self::resume_surface`] twice a second while there is a window and no surface,
+    /// for a window that is back without another event (it went while the game was busy).
+    pub fn retry_surface(&mut self) {
+        use winit::raw_window_handle::HasWindowHandle as _;
+        if !self.surface_suspended || self.surface_tried.elapsed() < Duration::from_millis(500) {
+            return;
+        }
+        self.surface_tried = Instant::now();
+        if self.window.window_handle().is_ok()
+            && let Err(e) = self.resume_surface()
+        {
+            log::warn!("Horizon renderer: the window surface did not come back: {e}");
+        }
+    }
     /// Reattach a window after surface loss or a failed renderer replacement.
     pub fn recreate_surface(&mut self) -> Result<()> {
         self.queue.wait();
@@ -6295,7 +6312,18 @@ impl Renderer {
         self.surface = None;
         let surface = match spare {
             Some(surface) => surface,
-            None => self.instance.create_surface(self.window.clone())?,
+            None => match self.instance.create_surface(self.window.clone()) {
+                Ok(surface) => surface,
+                // Pojarush: Android has taken the window away, which is no reason to end the
+                // game: `resume_surface` makes the surface once the window is back.
+                Err(e) if cfg!(target_os = "android") => {
+                    log::info!("Horizon renderer: no window to draw in for now ({e})");
+                    self.suspended = true;
+                    self.surface_suspended = true;
+                    return Ok(());
+                }
+                Err(e) => return Err(e.into()),
+            },
         };
         let configured = Self::configure(
             &self.device,

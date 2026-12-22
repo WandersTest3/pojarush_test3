@@ -300,7 +300,6 @@ impl MemoryProperties {
 }
 
 impl super::Device {
-
     /// # Safety
     ///
     /// - `vk_image` must be created respecting `desc`

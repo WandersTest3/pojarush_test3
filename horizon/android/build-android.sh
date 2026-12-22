@@ -29,6 +29,13 @@ export AR_x86_64_linux_android="$TC/llvm-ar"
 export RANLIB_x86_64_linux_android="$TC/llvm-ranlib"
 export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TC/x86_64-linux-android$API-clang"
 
+# Functions that compiled to the same code are kept once and relocations are packed (Android 6 and
+# newer read them), so that the APK is smaller. These replace .cargo/config.toml's flags.
+FLAGS="-Zthreads=8 -Clink-arg=-Wl,--icf=all -Clink-arg=-Wl,--pack-dyn-relocs=android"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="$FLAGS"
+export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS="$FLAGS"
+export CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="$FLAGS"
+
 cd "$HORIZON"
 for ABI in ${ABIS:-arm64-v8a armeabi-v7a}; do
   case "$ABI" in

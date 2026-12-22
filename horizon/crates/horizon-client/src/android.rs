@@ -6,11 +6,6 @@
 //! thread once per frame (`game/android_bridge.rs`).
 
 use android_activity::AndroidApp;
-use jni::{
-    JNIEnv,
-    objects::{JClass, JString},
-    sys::{JNI_FALSE, JNI_TRUE, jboolean, jfloat, jint},
-};
 use std::{
     collections::VecDeque,
     sync::{
@@ -42,6 +37,14 @@ pub fn set_field(fraction: f32) {
 
 pub fn in_background() -> bool {
     BACKGROUND.load(Ordering::Relaxed)
+}
+
+/// Whether Android has taken the game's window away, or is about to: a window whose screen is gone
+/// has no size.
+pub fn window_gone() -> bool {
+    APP.get()
+        .and_then(AndroidApp::native_window)
+        .is_none_or(|window| window.width() <= 0)
 }
 
 pub fn ready() -> bool {

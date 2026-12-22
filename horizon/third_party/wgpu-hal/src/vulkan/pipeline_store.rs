@@ -30,6 +30,9 @@ pub fn keep_in(folder: PathBuf) {
 pub(super) struct PipelineStore {
     pub raw: vk::PipelineCache,
     path: PathBuf,
+    /// Where the last run's file is until this run has worked with it for a while.
+    trying: PathBuf,
+    /// How much of the driver's data the file holds.
     saved: AtomicUsize,
 }
 
@@ -40,9 +43,9 @@ fn checksum(data: &[u8]) -> [u8; 8] {
 }
 
 impl PipelineStore {
-    /// The store of this driver and GPU, or `None` when it is off or the driver has no cache. A
-    /// file is taken away while it is in use and comes back with the first [`Self::save`]: one that
-    /// makes the driver crash is not read twice.
+    /// The store of this driver and GPU, or `None` when it is off or the driver has no cache. The
+    /// file goes by another name until the first [`Self::save`]: one that makes the driver crash is
+    /// not read twice.
     pub fn open(device: &ash::Device, properties: &vk::PhysicalDeviceProperties) -> Option<Self> {
         let folder = FOLDER.get()?;
         fs::create_dir_all(folder).ok()?;
@@ -54,15 +57,16 @@ impl PipelineStore {
             "{:x}-{:x}-{:x}-{name}.bin",
             properties.vendor_id, properties.device_id, properties.driver_version
         );
-        // Another driver's, or one left by a run that ended before it saved.
+        // Another driver's, or one the last run ended with before it had worked for a while.
         for old in fs::read_dir(folder).into_iter().flatten().flatten() {
             if old.file_name().to_str() != Some(name.as_str()) {
                 let _ = fs::remove_file(old.path());
             }
         }
         let path = folder.join(name);
-        let file = fs::read(&path).unwrap_or_default();
-        let _ = fs::remove_file(&path);
+        let trying = path.with_extension("trying");
+        let _ = fs::rename(&path, &trying);
+        let file = fs::read(&trying).unwrap_or_default();
         let data = file
             .strip_prefix(MAGIC.as_slice())
             .and_then(|rest| rest.split_at_checked(8))
@@ -72,12 +76,16 @@ impl PipelineStore {
             let info = vk::PipelineCacheCreateInfo::default().initial_data(data);
             unsafe { device.create_pipeline_cache(&info, None) }
         };
-        let raw = create(data).or_else(|_| create(&[])).ok()?;
-        log::info!("Compiled pipelines kept from the last run: {} KB", data.len() / 1024);
+        let (raw, kept) = match create(data) {
+            Ok(raw) => (raw, data.len()),
+            Err(_) => (create(&[]).ok()?, 0),
+        };
+        log::info!("Compiled pipelines kept from the last run: {} KB", kept / 1024);
         Some(Self {
             raw,
             path,
-            saved: AtomicUsize::new(0),
+            trying,
+            saved: AtomicUsize::new(kept),
         })
     }
 
@@ -88,7 +96,11 @@ impl PipelineStore {
         let asked = unsafe {
             (device.fp_v1_0().get_pipeline_cache_data)(device.handle(), self.raw, &mut size, core::ptr::null_mut())
         };
-        if asked != vk::Result::SUCCESS || size == 0 || size > LIMIT || size == self.saved.load(Ordering::Relaxed) {
+        if asked != vk::Result::SUCCESS || size == 0 || size > LIMIT {
+            return;
+        }
+        if size == self.saved.load(Ordering::Relaxed) {
+            let _ = fs::rename(&self.trying, &self.path);
             return;
         }
         let Ok(data) = (unsafe { device.get_pipeline_cache_data(self.raw) }) else {
@@ -100,6 +112,7 @@ impl PipelineStore {
         file.extend_from_slice(&data);
         let part = self.path.with_extension("part");
         if fs::write(&part, &file).and_then(|()| fs::rename(&part, &self.path)).is_ok() {
+            let _ = fs::remove_file(&self.trying);
             self.saved.store(data.len(), Ordering::Relaxed);
             log::info!("Compiled pipelines saved: {} KB", data.len() / 1024);
         }

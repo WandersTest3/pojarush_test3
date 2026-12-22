@@ -11,6 +11,8 @@ use jni::{
 };
 use std::sync::atomic::Ordering;
 
+mod tls;
+
 /// The mod API level this game serves, kept in the library for the launcher to read without
 /// running it (`horizon_mods::api_level::MARK`).
 #[used]

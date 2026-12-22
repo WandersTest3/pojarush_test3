@@ -17,7 +17,7 @@ use std::{path::PathBuf, time::Duration};
 #[cfg(feature = "mods")]
 use {
     super::Screen,
-    super::{execution_role::ExecutionRole, lan::LanHost},
+    super::execution_role::ExecutionRole,
     horizon_client::{
         extras::Corner,
         extras_hud,
@@ -79,21 +79,6 @@ pub(super) struct PojarushMods {
     /// levels' chunks to read.
     #[cfg(feature = "mods")]
     pub(super) world: bool,
-    /// Blocks server mods set, by dimension, made before that level's next
-    /// tick.
-    #[cfg(feature = "mods")]
-    pub(super) block_writes: Vec<(String, horizon_mods::BlockChange)>,
-    /// What server mods asked for beyond blocks (commands, items, menus),
-    /// made at the end of the tick.
-    #[cfg(feature = "mods")]
-    pub(super) actions: Vec<Output>,
-    /// The server mod whose menu a player has open (its id, the menu's slots
-    /// and its window), by the player's UUID.
-    #[cfg(feature = "mods")]
-    pub(super) menu_owner: std::collections::HashMap<String, (String, usize, i32)>,
-    /// Stack sizes other than 64, once a mod gives items.
-    #[cfg(feature = "mods")]
-    pub(super) stack_sizes: Option<std::sync::Arc<std::collections::HashMap<String, u32>>>,
     /// `command.run` lines for this window's own world, run on the next tick:
     /// run at once, their chat lines would reach the mods while their output
     /// is still being shown, and a mod answering its own lines would recurse.
@@ -300,9 +285,6 @@ fn is_builtin(path: &std::path::Path) -> bool {
         .and_then(|p| p.file_name())
         .is_some_and(|n| n == BUILTIN_DIR)
 }
-
-/// What the launcher writes beside a game it built with native mods: their ids under `mods`.
-const BUILD_INFO: &str = "native-mods.json";
 
 #[cfg(feature = "mods")]
 impl Game<'_> {
@@ -851,7 +833,7 @@ impl Game<'_> {
             // The server checks the player's permissions; its feedback shows.
             Some(false) => {
                 for line in lines {
-                    self.send_chat(&format!("/{line}"));
+                    let _ = self.send_chat(&format!("/{line}"));
                 }
             }
             None => self.pmods.quiet.push((mod_id, lines)),
@@ -1089,10 +1071,6 @@ impl Game<'_> {
     /// What mods showed: client mods' lines into the chat, server mods'
     /// to their players.
     pub(super) fn show_mod_output(&mut self) {
-        self.route_mod_output(None);
-    }
-    /// [`Game::show_mod_output`], with the hub when it is out of `self.lan`.
-    pub(super) fn route_mod_output(&mut self, mut host: Option<&mut LanHost>) {
         for output in self.pmods.mods.drain() {
             let line = match output {
                 Output::Chat { name, text } => {
@@ -1109,7 +1087,7 @@ impl Game<'_> {
                         // Dropped.
                     } else if self.remote.is_some() {
                         // The server checks the player's permissions.
-                        self.send_chat(&format!("/{line}"));
+                        let _ = self.send_chat(&format!("/{line}"));
                     } else {
                         self.pmods.commands.push(line);
                     }

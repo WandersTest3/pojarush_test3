@@ -793,7 +793,8 @@ impl ApplicationHandler for Game<'_> {
         // Behind another app nothing is drawn: a tick's time between turns keeps a server
         // connection and a save going without holding a core.
         #[cfg(target_os = "android")]
-        if self.renderer.as_ref().is_some_and(|r| r.surface_suspended()) {
+        if let Some(renderer) = self.renderer.as_mut().filter(|r| r.surface_suspended()) {
+            renderer.retry_surface();
             event_loop.set_control_flow(ControlFlow::WaitUntil(
                 Instant::now() + Duration::from_millis(50),
             ));
