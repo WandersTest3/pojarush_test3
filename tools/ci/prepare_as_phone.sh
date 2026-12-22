@@ -9,8 +9,10 @@ set -euo pipefail
 abi=$1 temp=$(realpath "$2")
 case "$abi" in
   arm64-v8a) part=bin-arm64 image=aarch64 platform=linux/arm64 heap= ;;
-  # As on a phone of 32 bits (prepare, weakDeviceJava).
-  armeabi-v7a) part=bin-arm image=arm platform=linux/arm/v7 heap="-Xmx1024M -XX:+UseSerialGC -XX:TieredStopAtLevel=1" ;;
+  # As on a phone of 32 bits (HorizonManager.prepare and weakDeviceJava).
+  armeabi-v7a) part=bin-arm image=arm platform=linux/arm/v7
+    weak=$(grep -o 'is64Bit() -> " -XX[^"]*' Pojarush/src/main/java/com/wanderstest3/pojarush/horizon/HorizonManager.kt | cut -d'"' -f2)
+    heap="-Xmx1024M${weak:?no options for 32 bits in HorizonManager.kt}" ;;
   *) echo "unknown ABI $abi" >&2; exit 1 ;;
 esac
 phone="$temp/$abi"

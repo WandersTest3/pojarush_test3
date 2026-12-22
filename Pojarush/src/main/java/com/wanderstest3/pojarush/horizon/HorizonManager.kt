@@ -139,7 +139,8 @@ object HorizonManager {
 
     /** On a 32-bit phone or one with little memory, the Java exporters run with the serial
      * collector and the quick compiler only: less memory and less time spent compiling, which
-     * is most of a short run there. */
+     * is most of a short run there. A 32-bit Java also has to leave out the profile of exception
+     * handlers: it marks them in the wrong word of memory, over and over, and never ends. */
     private fun weakDeviceJava(): String {
         val total = runCatching {
             val info = android.app.ActivityManager.MemoryInfo()
@@ -148,7 +149,7 @@ object HorizonManager {
         }.getOrDefault(0L)
         val small = total in 1 until 4L * 1024 * 1024 * 1024
         return when {
-            !android.os.Process.is64Bit() -> " -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+            !android.os.Process.is64Bit() -> " -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:-ProfileExceptionHandlers"
             small -> " -XX:+UseSerialGC"
             else -> ""
         }
