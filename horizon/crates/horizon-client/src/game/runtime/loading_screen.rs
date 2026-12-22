@@ -90,9 +90,18 @@ impl Loading {
     /// the title is on the screen holds the title back by that build. Wait for
     /// one title frame first, unless a world is waiting to open.
     pub(super) fn ready_for_handoff(&self) -> bool {
+        // Pojarush: without a window (Android took it, or hasn't given it yet) the world
+        // renderer has nothing to draw on.
+        if self.off_screen() {
+            return false;
+        }
         self.title_drawn
             || self.menu.pending.is_some()
             || self.ui_at.is_none_or(|at| at.elapsed() >= TITLE_FRAME_WAIT)
+    }
+    /// Whether there is no window surface to draw on: Android's activity is not on screen.
+    fn off_screen(&self) -> bool {
+        self.window.is_none() || self.renderer.as_ref().is_some_and(|r| r.surface_suspended())
     }
     /// `start_game` joins the world resources before the mods hear `client_setup`, and that join
     /// blocks the event loop. The game takes over only once their worker is done, so the title
@@ -108,6 +117,13 @@ impl Loading {
     }
     pub(super) fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
+            // Android gives the window's surface back when the activity returns.
+            #[cfg(target_os = "android")]
+            if let Some(renderer) = &mut self.renderer
+                && let Err(e) = renderer.resume_surface()
+            {
+                log::warn!("Horizon: the window surface did not come back: {e}");
+            }
             return;
         }
         // The Window constructor: created fullscreen when options.txt or --fullscreen says so.
@@ -190,6 +206,13 @@ impl Loading {
                 if let Some(stop) = &boot_paint_stop {
                     stop.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
+                // Android took the window while the graphics device opened: the next one
+                // (`resumed`) starts over.
+                #[cfg(target_os = "android")]
+                if crate::android::window_gone() {
+                    log::info!("Horizon: the window went away while the renderer started: {e}");
+                    return;
+                }
                 self.error = Some(e);
                 event_loop.exit();
                 return;
@@ -222,7 +245,12 @@ impl Loading {
     }
     /// The menu bundle arrived: rebuild the loading screen with the real atlas
     /// and title panorama.
-    pub(super) fn set_ui(&mut self, gui: UiResources, root: PathBuf) {
+    pub(super) fn set_ui(
+        &mut self,
+        gui: UiResources,
+        root: PathBuf,
+        source: horizon_assets::resource_source::ResourceSource,
+    ) {
         log::info!(
             "Horizon: loading the title artwork after {} ms",
             self.started.elapsed().as_millis()
@@ -233,7 +261,7 @@ impl Loading {
             .map_or_else(Vec::new, |options| pack_finders::data_packs(&options.mods));
         super::startup_menu::list_menu_mods(&mut self.settings.mods);
         self.menu
-            .set_root(root, &self.settings, additional.into(), &gui.splashes);
+            .set_root(root, source, &self.settings, additional.into(), &gui.splashes);
         self.gui = Some(gui);
         self.title_drawn = false;
         horizon_client::ui_theme::reset_atlas();
@@ -280,6 +308,18 @@ impl Loading {
         if horizon_threads::stop_requests() > 0 {
             // No world is open yet: nothing to save.
             event_loop.exit();
+            return;
+        }
+        // Android's activity went behind another app: what the loader delivers waits, as it
+        // would build renderers for a window that isn't there.
+        #[cfg(target_os = "android")]
+        if self.off_screen() {
+            if let Some(renderer) = &mut self.renderer {
+                renderer.retry_surface();
+            }
+            event_loop.set_control_flow(ControlFlow::WaitUntil(
+                Instant::now() + Duration::from_millis(50),
+            ));
             return;
         }
         if let Err(error) = self.poll_menu_resources() {
@@ -401,7 +441,11 @@ impl Loading {
         let audio = if !options.execution_role.is_client() {
             Audio::silent(&loaded.pack.source)
         } else {
-            Audio::with_device(&loaded.pack.source, &self.settings.sound_device)
+            Audio::with_device(
+                &loaded.pack.source,
+                &self.settings.sound_device,
+                self.settings.directional_audio(),
+            )
         };
         // The menu read its language from the prepared root alone (`set_root`) and
         // `load_resources` skips it on this path: read it again with the mods' layers, in the
@@ -436,6 +480,8 @@ impl Loading {
         };
         drop(game_step);
         let game_ms = game_at.elapsed().as_millis();
+        game.dynamic_textures
+            .set_max_side(renderer.max_texture_side());
         game.renderer = Some(renderer);
         game.apply_first_launch_preset();
         game.resize_state = Some(game.resize_state_of(window.inner_size()));

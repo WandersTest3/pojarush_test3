@@ -25,8 +25,6 @@ pub(super) struct ModModels {
     /// When each playing animation (by serial) started, in seconds.
     started: HashMap<u64, f64>,
     frame: u64,
-    /// Mods' icons in the icon slots, by slot.
-    icons: Vec<Option<(Key, [f32; 4])>>,
     /// Downloaded skins' pixels, by atlas name, for `render.player-skin`.
     pub(super) downloaded: HashMap<String, Arc<[u8]>>,
     /// The skin `render.player-skin` last gave.

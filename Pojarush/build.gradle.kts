@@ -6,10 +6,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val starling = (project.findProperty("starling") as String?) == "true"
-val starlingVersion: String = if (!starling) "" else Regex("^VERSION_NAME = \"([^\"]+)\"", RegexOption.MULTILINE)
-    .find(rootProject.file("horizon-starling/packaging/android/build_apk.py").readText())!!.groupValues[1]
-
 fun secret(env: String, file: String): String =
     System.getenv(env) ?: rootProject.file(file).takeIf { it.isFile }?.readText()?.trim() ?: ""
 
@@ -30,13 +26,8 @@ android {
         targetSdk = 34
         versionCode = (project.property("pojarush_version_code") as String).toInt()
         versionName = project.property("pojarush_version_name") as String
-        if (starling) {
-            applicationIdSuffix = ".starling"
-            versionNameSuffix = "-starling"
-        }
-        manifestPlaceholders["appLabel"] = if (starling) "Pojarush Starling" else "@string/app_name"
-        buildConfigField("Boolean", "STARLING", starling.toString())
-        buildConfigField("String", "STARLING_VERSION", "\"$starlingVersion\"")
+        // The engine the compiled mods are for: their release is mods-<this> (.github/workflows/mods.yml).
+        buildConfigField("String", "ENGINE", "\"${rootProject.file("horizon/ENGINE").readText().trim().take(7)}\"")
         buildConfigField("String", "OAUTH_CLIENT_ID", "\"${secret("OAUTH_CLIENT_ID", ".oauth_client_id.txt")}\"")
     }
 
@@ -69,24 +60,10 @@ android {
         abi {
             isEnable = true
             reset()
-            if (starling) include("arm64-v8a") else include("arm64-v8a", "armeabi-v7a")
+            // Another one, such as x86_64 for an emulator: -Ppojarush_abis=x86_64
+            include(*(project.findProperty("pojarush_abis") as String? ?: "arm64-v8a,armeabi-v7a").split(",").toTypedArray())
             isUniversalApk = false
         }
-    }
-
-    if (starling) {
-        sourceSets.getByName("main").jniLibs.setSrcDirs(listOf("src/starling/jniLibs"))
-        sourceSets.getByName("main").assets.setSrcDirs(listOf(layout.buildDirectory.dir("starling-assets").get().asFile))
-        sourceSets.getByName("main").java.srcDir("src/starling/java")
-        sourceSets.getByName("main").res.srcDir("src/starling/res")
-        val merged = layout.buildDirectory.file("starling-manifest/AndroidManifest.xml").get().asFile
-        merged.parentFile.mkdirs()
-        merged.writeText(
-            file("src/main/AndroidManifest.xml").readText()
-                .replaceFirst("    <queries>", file("src/starling/manifest-permissions.xml").readText() + "\n    <queries>")
-                .replaceFirst("    </application>", file("src/starling/manifest-application.xml").readText() + "    </application>")
-        )
-        sourceSets.getByName("main").manifest.srcFile(merged)
     }
 
     packaging {
@@ -110,8 +87,30 @@ android {
     }
 }
 
+/** The licenses of the engine and of the code in it, which the Others page shows. */
+abstract class StageLicenses : DefaultTask() {
+    @get:InputFiles
+    abstract val texts: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val folder = output.get().asFile.resolve("licenses")
+        folder.deleteRecursively()
+        texts.files.forEach { it.copyTo(folder.resolve(if (it.name == "LICENSE") "Horizon (LGPL-3.0-or-later).txt" else it.name)) }
+    }
+}
+
+val stageLicenses = tasks.register<StageLicenses>("stageLicenses") {
+    val engine = rootProject.file("horizon")
+    texts.from(engine.resolve("LICENSE"), engine.resolve("THIRD_PARTY_NOTICES.md"), engine.resolve("LICENSES/MIT.txt"))
+}
+
 androidComponents {
     onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(stageLicenses, StageLicenses::output)
         val base = (project.property("pojarush_version_code") as String).toInt()
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }?.identifier
@@ -149,65 +148,45 @@ dependencies {
     testImplementation("org.json:json:20240303")
 }
 
-if (starling) {
-    val stageStarlingAssets = tasks.register<Sync>("stageStarlingAssets") {
-        val base = rootProject.file("horizon-starling")
-        into(layout.buildDirectory.dir("starling-assets"))
-        from("src/main/assets") { exclude("horizon/**") }
-        into("horizon") {
-            from(base) {
-                include("research-lock.json", "crates/horizon-prepare/src/exporters.rs", "mods/horizon/src/test/java/**/*.java", "exporters/**")
-            }
-        }
-        into("licenses") {
-            from(base) { include("LICENSE", "THIRD_PARTY_NOTICES.md") }
-            from(base.resolve("licenses"))
-        }
-    }
-    tasks.named("preBuild") { dependsOn(stageStarlingAssets) }
-}
-
 // The preparation bundle (research-lock.json, the exporters' sources and their precompiled classes) lives in
 // src/main/assets/horizon, outside Git. An APK without all of it cannot prepare the game ("VanillaHeightmapOracle.java:
 // No such file or directory"), so the build stops instead of shipping one.
-if (!starling) {
-    val verifyPrepareBundle = tasks.register("verifyPrepareBundle") {
-        val root = file("src/main/assets/horizon")
-        inputs.dir(root).optional()
-        doLast {
-            fun fail(why: String): Nothing = throw GradleException(
-                "Preparation bundle incomplete: $why.\nPut the full bundle in ${root.path} " +
-                    "(research-lock.json, crates/horizon-prepare/src/exporters.rs, mods/horizon/src/test/java/dev/horizonlab/parity/*.java " +
-                    "and exporters/ with manifest.json and its classes), for example from the last release APK's assets/horizon."
-            )
-            val parity = File(root, "mods/horizon/src/test/java/dev/horizonlab/parity")
-            val compiler = File(root, "crates/horizon-prepare/src/exporters.rs")
-            val lock = File(root, "research-lock.json")
-            val manifestFile = File(root, "exporters/manifest.json")
-            for (f in listOf(compiler, lock, manifestFile)) if (!f.isFile) fail("${f.relativeTo(root)} is missing")
-            val sources = parity.walkTopDown().filter { it.isFile && it.extension == "java" }.toList()
-            if (sources.isEmpty()) fail("no exporter sources in ${parity.relativeTo(root)}")
-            @Suppress("UNCHECKED_CAST")
-            val manifest = groovy.json.JsonSlurper().parse(manifestFile) as Map<String, Any?>
-            val classes = manifest["classes"] as? Map<String, String> ?: fail("exporters/manifest.json lists no classes")
-            fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-            for ((name, hash) in classes) {
-                val cls = File(root, "exporters/$name")
-                if (!cls.isFile) fail("exporters/$name is missing")
-                if (sha256(cls.readBytes()) != hash) fail("exporters/$name does not match the manifest")
-            }
-            // horizon-prepare's key (crates/horizon-prepare/src/exporters.rs): the classes are used only when it matches.
-            val digest = MessageDigest.getInstance("SHA-256")
-            digest.update("exporters-v1 --release -proc:none -encoding UTF-8".toByteArray())
-            digest.update(compiler.readText().replace("\r", "").toByteArray())
-            for (f in sources.sortedBy { it.relativeTo(root).invariantSeparatorsPath } + lock) {
-                val data = f.readBytes().filter { it != '\r'.code.toByte() }.toByteArray()
-                digest.update("${f.relativeTo(root).invariantSeparatorsPath}\u0000${data.size}\u0000".toByteArray())
-                digest.update(data)
-            }
-            val key = digest.digest().joinToString("") { "%02x".format(it) }
-            if (manifest["key"] != key) fail("the exporters' classes were built from other sources (key $key)")
+val verifyPrepareBundle = tasks.register("verifyPrepareBundle") {
+    val root = file("src/main/assets/horizon")
+    inputs.dir(root).optional()
+    doLast {
+        fun fail(why: String): Nothing = throw GradleException(
+            "Preparation bundle incomplete: $why.\nPut the full bundle in ${root.path} " +
+                "(research-lock.json, crates/horizon-prepare/src/exporters.rs, mods/horizon/src/test/java/dev/horizonlab/parity/*.java " +
+                "and exporters/ with manifest.json and its classes), for example from the last release APK's assets/horizon."
+        )
+        val parity = File(root, "mods/horizon/src/test/java/dev/horizonlab/parity")
+        val compiler = File(root, "crates/horizon-prepare/src/exporters.rs")
+        val lock = File(root, "research-lock.json")
+        val manifestFile = File(root, "exporters/manifest.json")
+        for (f in listOf(compiler, lock, manifestFile)) if (!f.isFile) fail("${f.relativeTo(root)} is missing")
+        val sources = parity.walkTopDown().filter { it.isFile && it.extension == "java" }.toList()
+        if (sources.isEmpty()) fail("no exporter sources in ${parity.relativeTo(root)}")
+        @Suppress("UNCHECKED_CAST")
+        val manifest = groovy.json.JsonSlurper().parse(manifestFile) as Map<String, Any?>
+        val classes = manifest["classes"] as? Map<String, String> ?: fail("exporters/manifest.json lists no classes")
+        fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        for ((name, hash) in classes) {
+            val cls = File(root, "exporters/$name")
+            if (!cls.isFile) fail("exporters/$name is missing")
+            if (sha256(cls.readBytes()) != hash) fail("exporters/$name does not match the manifest")
         }
+        // horizon-prepare's key (crates/horizon-prepare/src/exporters.rs): the classes are used only when it matches.
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update("exporters-v1 --release -proc:none -encoding UTF-8".toByteArray())
+        digest.update(compiler.readText().replace("\r", "").toByteArray())
+        for (f in sources.sortedBy { it.relativeTo(root).invariantSeparatorsPath } + lock) {
+            val data = f.readBytes().filter { it != '\r'.code.toByte() }.toByteArray()
+            digest.update("${f.relativeTo(root).invariantSeparatorsPath}\u0000${data.size}\u0000".toByteArray())
+            digest.update(data)
+        }
+        val key = digest.digest().joinToString("") { "%02x".format(it) }
+        if (manifest["key"] != key) fail("the exporters' classes were built from other sources (key $key)")
     }
-    tasks.named("preBuild") { dependsOn(verifyPrepareBundle) }
 }
+tasks.named("preBuild") { dependsOn(verifyPrepareBundle) }

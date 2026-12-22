@@ -49,9 +49,6 @@ class PlaylistPlayer(
     var paused = false
         private set
 
-    val playing: Boolean
-        get() = runCatching { player?.isPlaying == true }.getOrDefault(false)
-
     val nowPlaying: String?
         get() = current?.let(MusicLibrary::title)
 

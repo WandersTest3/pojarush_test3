@@ -68,7 +68,7 @@ fun WallpaperBackground() {
     val file = found ?: return
     val stamp = file.lastModified()
     val media = Modifier.fillMaxSize()
-    Box(Modifier.fillMaxSize().backdropArea()) {
+    Box(Modifier.fillMaxSize()) {
         if (ControlLayouts.isVideo(file.name)) {
             androidx.compose.runtime.key(file.absolutePath, stamp) {
                 AndroidView(
@@ -175,44 +175,7 @@ private class WallpaperVideoView(context: Context, private val file: File, priva
         return true
     }
 
-    private var live: LiveBlur? = null
-    private var liveStrength = 0f
-    private var onFrame: ((android.graphics.Bitmap) -> Unit)? = null
-    private var grab: android.graphics.Bitmap? = null
-    private var lastGrab = 0L
-
-    fun setLiveBlur(strength: Float, sink: (android.graphics.Bitmap) -> Unit) {
-        onFrame = sink
-        if (strength != liveStrength) {
-            liveStrength = strength
-            live = if (strength >= 1f) LiveBlur(strength) else null
-        }
-    }
-
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
-        val sink = onFrame ?: return
-        if (liveStrength < 1f || videoW <= 0 || videoH <= 0) return
-        val now = android.os.SystemClock.uptimeMillis()
-        if (!GpuBlur && now - lastGrab < 50L) return
-        lastGrab = now
-        val w = if (GpuBlur) 320 else 160
-        val h = (w * videoH / videoW).coerceIn(1, w * 2)
-        val target = grab?.takeIf { it.width == w && it.height == h }
-            ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { grab = it }
-        val frame = runCatching { getBitmap(target) }.getOrNull() ?: return
-        if (GpuBlur) {
-            flip = 1 - flip
-            val out = shown[flip]?.takeIf { it.width == w && it.height == h }
-                ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { shown[flip] = it }
-            android.graphics.Canvas(out).drawBitmap(frame, 0f, 0f, null)
-            sink(out)
-        } else {
-            live?.let { sink(it.blur(frame)) }
-        }
-    }
-
-    private val shown = arrayOfNulls<android.graphics.Bitmap>(2)
-    private var flip = 0
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
 
     fun release() {
         runCatching { player?.release() }
@@ -341,7 +304,7 @@ fun InterfaceSettings(settings: ControlSettings) {
             settings.menuBackground = it
             UiPrefs.menuBackground = it
         }
-        SettingSlider(stringResource(R.string.font_size), settings.fontScale, 0.70f..1.50f, 0.05f, { "${Math.round(it * 100)}%" }, default = 1.00f) {
+        SettingSlider(stringResource(R.string.font_size), settings.fontScale, 0.70f..1.50f, 0.05f, { "${Math.round(it * 100)}%" }, default = ControlSettings.FONT_SCALE) {
             settings.fontScale = it
             UiPrefs.fontScale = it
         }
@@ -400,7 +363,7 @@ fun ExtrasSettings(settings: ControlSettings) {
         Hint(stringResource(R.string.clean_junk_desc))
     }
     GameDateCard(settings)
-    if (com.wanderstest3.pojarush.BuildConfig.STARLING) LicensesCard()
+    LicensesCard()
 }
 
 @Composable
@@ -420,33 +383,32 @@ private fun GameDateCard(settings: ControlSettings) {
     }
 }
 
+/** The licenses of the engine and of what it is made with, as the APK carries them. */
 @Composable
 private fun LicensesCard() {
     val context = LocalContext.current
-    var text by remember { mutableStateOf<String?>(null) }
+    var shown by remember { mutableStateOf<List<String>>(emptyList()) }
     PojarushCard {
         CardTitle(stringResource(R.string.third_party_licenses))
         Hint(stringResource(R.string.third_party_licenses_desc))
-        androidx.compose.material3.OutlinedButton(onClick = {
-            text = runCatching {
-                context.assets.list("licenses").orEmpty().sorted().joinToString("\n\n") { name ->
-                    "== $name ==\n" + context.assets.open("licenses/$name").bufferedReader().use { it.readText() }
-                }
-            }.getOrNull()
-        }) { Text(stringResource(R.string.third_party_licenses)) }
+        AreaButton(stringResource(R.string.third_party_licenses_read)) {
+            shown = context.assets.list("licenses").orEmpty().sorted().flatMap { name ->
+                listOf(name.substringBeforeLast('.')) + context.assets.open("licenses/$name").bufferedReader().use { it.readText() }.split(Regex("\\n\\s*\\n"))
+            }
+        }
     }
-    text?.let { t ->
-        com.wanderstest3.pojarush.ui.PojarushAlert(
-            onDismissRequest = { text = null },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { text = null }) { Text("OK") } },
-            title = { Text(stringResource(R.string.third_party_licenses)) },
-            text = {
-                androidx.compose.foundation.layout.Box(Modifier.heightIn(max = 420.dp)) {
-                    Text(t, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))
-                }
-            },
-        )
-    }
+    if (shown.isNotEmpty()) PojarushAlert(
+        onDismissRequest = { shown = emptyList() },
+        modifier = WideDialog,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { shown = emptyList() }) { Text(stringResource(R.string.ok)) } },
+        title = { Text(stringResource(R.string.third_party_licenses)) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(shown.size) { Text(shown[it], style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
+            }
+        },
+    )
 }
 
 fun formatBytes(bytes: Long): String = when {

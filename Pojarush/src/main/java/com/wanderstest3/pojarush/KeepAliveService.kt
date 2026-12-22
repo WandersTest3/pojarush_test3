@@ -18,6 +18,10 @@ abstract class KeepAliveService : Service() {
     protected abstract val notificationId: Int
     protected abstract val title: Int
     protected abstract val body: Int
+
+    /** Whether the processor stays on with the screen off. */
+    protected open val awake: Boolean = false
+
     protected open fun openIntent(): Intent =
         Intent.makeMainActivity(android.content.ComponentName(this, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -55,7 +59,7 @@ abstract class KeepAliveService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-        if (wakeLock == null) {
+        if (awake && wakeLock == null) {
             wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pojarush:${javaClass.simpleName}")
                 .apply {
@@ -104,4 +108,5 @@ class PrepareKeepAliveService : KeepAliveService() {
     override val notificationId = 3002
     override val title = R.string.keep_alive_prepare_title
     override val body = R.string.keep_alive_prepare_body
+    override val awake = true
 }

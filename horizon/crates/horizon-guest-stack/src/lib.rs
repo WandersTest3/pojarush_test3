@@ -218,6 +218,9 @@ unsafe fn call_on_stack(top: usize, run: &mut &mut dyn FnMut()) {
 pub fn prepare_main() {
     if let Err(error) = prepare() {
         eprintln!("GuestStackUnavailable: {error}");
+        // Pojarush: ending here closes the game on a phone with nothing to show for it. The game
+        // itself needs far less stack, and each guest entry still checks (`check_current`).
+        #[cfg(not(target_os = "android"))]
         std::process::exit(1);
     }
 }
@@ -320,7 +323,7 @@ fn refuse(why: String) -> Result<(), &'static str> {
 }
 
 /// A refusal where nothing could be measured: the reason, and the requirement.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn unmeasured(why: &str) -> Result<(), &'static str> {
     refuse(format!("{why}; needs {} KiB", REQUIRED / 1024))
 }
@@ -383,6 +386,11 @@ fn inspect_current() -> Result<(), &'static str> {
             }
             Some(false) => {}
         }
+    }
+    // Pojarush: the game runs on a thread android-activity makes (third_party/android-activity
+    // gives it this stack), never on the process's main thread, which is Android's UI thread.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
         let mut attr = std::mem::MaybeUninit::<libc::pthread_attr_t>::uninit();
         // SAFETY: pthread_self is live and attr is writable. Destroy only on success.
         unsafe {
@@ -461,15 +469,7 @@ fn inspect_current() -> Result<(), &'static str> {
         windows
     )))]
     return Err("GuestStackUnavailable: stack inspection is unsupported on this platform");
-    // Pojarush: the room below this frame, as stacker knows the thread's stack (the one
-    // `run_main` grew, or a thread's own, by `pthread_getattr_np`).
-    #[cfg(target_os = "android")]
-    match stacker::remaining_stack() {
-        Some(room) if room >= REQUIRED => Ok(()),
-        Some(room) => too_small(room, "the room left on this thread's stack"),
-        None => refuse("cannot measure the calling thread's stack".to_owned()),
-    }
-    #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
+    #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple", windows))]
     Ok(())
 }
 

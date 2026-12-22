@@ -206,10 +206,12 @@ class EditorBackgroundView(context: Context, private val interactive: Boolean = 
             canvas.restore()
         }
         paint.style = Paint.Style.FILL
-        postInvalidateOnAnimation()
+        // 60 pictures a second at most: the game may be loading behind it.
+        postInvalidateDelayed(FRAME_MS)
     }
 
     private companion object {
+        const val FRAME_MS = 15L
         const val HOLD_MS = 300L
     }
 }

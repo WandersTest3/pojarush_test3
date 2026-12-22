@@ -81,7 +81,10 @@ fn run(silent: bool, opened: &Sender<bool>, commands: &Receiver<Command>) {
         match open() {
             Ok(speech) => speech,
             Err(e) => {
-                log::error!("Error while loading the narrator: {e}");
+                // Pojarush: Android has none, which is no error.
+                if !cfg!(target_os = "android") {
+                    log::error!("Error while loading the narrator: {e}");
+                }
                 let _ = opened.send(false);
                 return;
             }

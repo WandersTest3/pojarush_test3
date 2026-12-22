@@ -33,7 +33,7 @@ impl Game<'_> {
             * glam::Mat4::from_rotation_z(std::f32::consts::PI);
         let quads = player_preview_quads(verts, gui, None, &self.gui.atlas.sprites);
         let start = batch.vertices.len();
-        for (_, p, uv, color) in quads {
+        for (_, p, uv, color, _) in quads {
             batch.quad_3d(p, uv, color);
         }
         batch.depth_since(start, [x0, y0, x1, y1]);
@@ -53,7 +53,7 @@ impl Game<'_> {
         follow: bool,
     ) {
         let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-        let look = if follow { self.cursor } else { (cx, cy) };
+        let look = if follow { self.cursor.input() } else { (cx, cy) };
         if entity == "player" || entity == "player:back" {
             let size = ((y1 - y0) / 2.3).min((x1 - x0) / 1.2);
             self.draw_player_preview_at(batch, x0, y0, x1, y1, size, 0.0625, look, entity == "player:back");
@@ -103,7 +103,7 @@ impl Game<'_> {
             * glam::Mat4::from_rotation_x((y_angle * 20.0).to_radians());
         let quads = player_preview_quads(verts, gui, None, &atlas.sprites);
         let start = batch.vertices.len();
-        for (_, p, uv, color) in quads {
+        for (_, p, uv, color, _) in quads {
             batch.quad_3d(p, uv, color);
         }
         batch.depth_since(start, [x0, y0, x1, y1]);

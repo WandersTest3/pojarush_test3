@@ -63,14 +63,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-fun ReportButton(onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_px_report), contentDescription = null, tint = AccentText, modifier = Modifier.size(18.dp))
-        Text("  " + stringResource(R.string.report_button), fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
 fun ReportPage(onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

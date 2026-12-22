@@ -10,32 +10,19 @@ import org.json.JSONArray
 
 enum class PackKind { MOD, RESOURCE, SHADER }
 
-data class ModInfo(
-    val id: String,
-    val name: String,
-    val version: String,
-    val description: String,
-    val authors: List<String>,
-    val side: String,
-    val api: String,
-    val capabilities: List<String>,
-    val links: List<Pair<String, String>>,
-    val icon: ByteArray?,
-    val minecraft: String = "",
-    val license: String = "",
-)
-
 data class PackEntry(
     val file: File,
     val name: String,
     val id: String?,
     val enabled: Boolean?,
+    val info: ModInfo? = null,
 )
 
-object GameFiles {
-    private val idPattern = Regex("""(?m)^\s*id\s*=\s*"([a-z0-9_]{1,64})"""")
-    private val namePattern = Regex("""(?m)^\s*name\s*=\s*"([^"]*)"""")
+/** The mod picked is source code for the game itself (`.hnmod`, or a native `.hmod`), or was
+ * compiled for an older one: only the version compiled for this Pojarush runs. */
+class NeedsCompiling(val info: ModInfo) : IOException("${info.name} ${info.version}")
 
+object GameFiles {
     fun dir(kind: PackKind): File = when (kind) {
         PackKind.MOD -> HorizonManager.modsDir
         PackKind.RESOURCE -> HorizonManager.resourcePacksDir
@@ -57,10 +44,11 @@ object GameFiles {
         return files.map { f ->
             when (kind) {
                 PackKind.MOD -> {
-                    val manifest = readManifest(f)
-                    val id = manifest?.first
-                    if (id != null && id !in enabled) setModEnabled(id, true)
-                    PackEntry(f, manifest?.second ?: f.nameWithoutExtension, id, null)
+                    val info = ModPackage.read(f)
+                    if (info?.kind == ModKind.READY && info.id !in enabled) setModEnabled(info.id, true)
+                    // The game would spend a while compiling it and then refuse it.
+                    if (info?.kind == ModKind.OUTDATED && enabled[info.id] != false) setModEnabled(info.id, false)
+                    PackEntry(f, info?.name ?: f.nameWithoutExtension, info?.id, info?.takeIf { it.kind == ModKind.READY }?.let { enabled[it.id] ?: true }, info)
                 }
                 PackKind.RESOURCE -> PackEntry(f, f.nameWithoutExtension.ifEmpty { f.name }, packId(f), packId(f) in packs)
                 PackKind.SHADER -> PackEntry(f, f.nameWithoutExtension.ifEmpty { f.name }, null, null)
@@ -109,62 +97,6 @@ object GameFiles {
             PackKind.RESOURCE -> setPackEnabled(entry.file, on)
             PackKind.SHADER -> {}
         }
-    }
-
-    private fun manifestText(file: File): String? =
-        if (file.isDirectory) {
-            File(file, "horizon-mod.toml").takeIf { it.isFile }?.readText()
-        } else {
-            ZipFile(file).use { zip ->
-                val entry = zip.getEntry("horizon-mod.toml")
-                if (entry == null) null else zip.getInputStream(entry).bufferedReader().use { it.readText() }
-            }
-        }
-
-    private fun tomlString(text: String, key: String): String? =
-        Regex("""(?m)^\s*${Regex.escape(key)}\s*=\s*"((?:[^"\\]|\\.)*)"""").find(text)?.groupValues?.get(1)
-            ?.replace("\\\"", "\"")?.replace("\\n", "\n")?.replace("\\\\", "\\")
-
-    private fun tomlList(text: String, key: String): List<String> {
-        val body = Regex("""(?m)^\s*${Regex.escape(key)}\s*=\s*\[([^\]]*)\]""").find(text)?.groupValues?.get(1) ?: return emptyList()
-        return Regex(""""((?:[^"\\]|\\.)*)"""").findAll(body).map { it.groupValues[1] }.toList()
-    }
-
-    private fun entryBytes(file: File, names: List<String>): ByteArray? = runCatching {
-        if (file.isDirectory) {
-            names.map { File(file, it) }.firstOrNull { it.isFile }?.readBytes()
-        } else {
-            ZipFile(file).use { zip ->
-                names.firstNotNullOfOrNull { n -> zip.getEntry(n)?.let { e -> zip.getInputStream(e).use { it.readBytes() } } }
-            }
-        }
-    }.getOrNull()
-
-    fun modInfo(file: File): ModInfo? {
-        val text = runCatching { manifestText(file) }.getOrNull() ?: return null
-        val id = idPattern.find(text)?.groupValues?.get(1) ?: return null
-        val links = listOf("homepage", "sources", "issues", "license").mapNotNull { k -> tomlString(text, k)?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { k to it } }
-        val iconNames = listOfNotNull(tomlString(text, "icon")?.trimStart('/')) + listOf("icon.png", "assets/$id/icon.png", "pack.png")
-        return ModInfo(
-            id = id,
-            name = tomlString(text, "name") ?: file.nameWithoutExtension,
-            version = tomlString(text, "version").orEmpty(),
-            description = tomlString(text, "description").orEmpty(),
-            authors = tomlList(text, "authors"),
-            side = tomlString(text, "side").orEmpty(),
-            api = tomlString(text, "api").orEmpty(),
-            capabilities = tomlList(text, "capabilities"),
-            links = links,
-            icon = entryBytes(file, iconNames),
-            minecraft = tomlString(text, "minecraft").orEmpty(),
-            license = tomlString(text, "license").orEmpty(),
-        )
-    }
-
-    private fun readManifest(file: File): Pair<String, String?>? {
-        val text = runCatching { manifestText(file) }.getOrNull() ?: return null
-        val id = idPattern.find(text)?.groupValues?.get(1) ?: return null
-        return id to namePattern.find(text)?.groupValues?.get(1)
     }
 
     private fun readEnabled(): Map<String, Boolean> {
@@ -223,10 +155,7 @@ object GameFiles {
         if (kind == PackKind.MOD && ext == "jar") {
             throw IOException("Fabric and NeoForge .jar mods do not run in Horizon; use a Horizon .hmod file")
         }
-        if (kind == PackKind.MOD && ext == "hnmod") {
-            throw IOException("Native mods (.hnmod) must be built into the game; this launcher cannot load them")
-        }
-        if (ext !in extensions(kind)) throw IOException("Expected: " + extensions(kind).joinToString(", ") { ".$it" })
+        if (ext !in extensions(kind) && !(kind == PackKind.MOD && ext == "hnmod")) throw IOException("Expected: " + extensions(kind).joinToString(", ") { ".$it" })
         val safe = safeName(raw)
         val target = dir(kind).apply { mkdirs() }.let { d ->
             var f = File(d, safe)
@@ -271,9 +200,13 @@ object GameFiles {
             setPackEnabled(target, true)
             return PackEntry(target, target.nameWithoutExtension, packId(target), true)
         }
-        val manifest = if (kind == PackKind.MOD) readManifest(target) else null
-        if (manifest != null) setModEnabled(manifest.first, true)
-        return PackEntry(target, manifest?.second ?: target.nameWithoutExtension, manifest?.first, manifest?.let { true })
+        val info = if (kind == PackKind.MOD) ModPackage.read(target) else null
+        if (info != null) {
+            // The same mod under another file name would load twice.
+            list(PackKind.MOD).filter { it.id == info.id && it.file != target }.forEach { it.file.deleteRecursively() }
+            setModEnabled(info.id, true)
+        }
+        return PackEntry(target, info?.name ?: target.nameWithoutExtension, info?.id, info?.let { true }, info)
     }
 
     private fun sameBytes(a: File, b: File): Boolean {
@@ -307,7 +240,10 @@ object GameFiles {
         val zip = runCatching { ZipFile(file) }.getOrElse { throw IOException("Not a valid zip file") }
         zip.use {
             when (kind) {
-                PackKind.MOD -> if (it.getEntry("horizon-mod.toml") == null) throw IOException("horizon-mod.toml is missing")
+                PackKind.MOD -> {
+                    val info = ModPackage.read(file) ?: throw IOException("horizon-mod.toml is missing or broken")
+                    if (info.kind != ModKind.READY) throw NeedsCompiling(info)
+                }
                 PackKind.RESOURCE -> if (it.getEntry("pack.mcmeta") == null) {
                     val inner = it.entries().asSequence().map { e -> e.name }
                         .filter { n -> n.endsWith("/pack.mcmeta") && n.count { c -> c == '/' } == 1 }

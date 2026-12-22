@@ -2,6 +2,11 @@
 //! (the same model as native mods: required and optional, semver on `horizon-mod.toml`
 //! versions, one library copy shared by its dependents). Every refusal names its reason for the
 //! Mods page.
+
+// Link the bridge into the SDK's second DLL without exposing it to wasm guests.
+#[cfg(all(windows, feature = "sdk-render"))]
+use mod_render as _;
+
 mod calls;
 pub mod compile_budget;
 #[cfg(all(test, unix))]
@@ -16,8 +21,11 @@ mod load_times;
 mod module_cache;
 pub use compile_child::compile_child;
 mod prepared;
+mod progress;
+pub use progress::compiling;
 mod registration_capabilities;
 mod runtime;
+mod trim;
 // Why this thread's last guest call answered nothing, for the generated proxies' errors.
 use runtime::{LoadCallFailure, take_refusal as wasm_call_refusal};
 #[allow(
@@ -66,6 +74,12 @@ pub(crate) fn native_only_hook(name: &str) -> Option<&'static str> {
         // package cannot declare: a wasm mod is refused the call and never answered.
         "http_response" => Some(
             "http_response: HTTP requests are native-only (`http_get` needs a native package's `[native] http`)",
+        ),
+        "client_http_response" => Some(
+            "client_http_response: HTTP requests are native-only (`http_get` needs a native package's `[native] http`)",
+        ),
+        "websocket_event" => Some(
+            "websocket_event: WebSockets are native-only (`websocket_open` needs a native package's `[native] websocket`)",
         ),
         _ => None,
     }
@@ -122,10 +136,6 @@ pub enum Refusal {
     /// doesn't have: it was built against another version of that call. A missing call may be one
     /// this game dropped or one added after it, and the package records nothing that says which.
     Call { call: String, changed: bool },
-    /// The mod imports `call` (`Owner::method`), a call wasm mods may no longer make (the system
-    /// clipboard). A build with this game's mod API has no such call for wasm, so a mod that still
-    /// uses it fails to compile and must drop the call.
-    Denied { call: String },
     /// Two mods of one linked group were built against different mod APIs.
     MixedGroup { first: String, second: String },
     /// The game has no shared Rust standard library beside its executable.
@@ -193,10 +203,6 @@ impl std::fmt::Display for Refusal {
             } => write!(
                 f,
                 "calls `{call}`, which this game doesn't have: it was built for an older or newer game and needs a build for this one"
-            ),
-            Self::Denied { call } => write!(
-                f,
-                "imports `{call}`, which wasm mods may no longer use: rebuild it with this game's mod API, without calling it"
             ),
             Self::MixedGroup { first, second } => write!(
                 f,
@@ -486,6 +492,28 @@ pub fn refusal(id: &str) -> Option<Refusal> {
         })
 }
 
+/// Pojarush: the module cache is in `HORIZON_CACHE_DIR` where the launcher sets one: Android's
+/// shared storage has no owners or modes, so a cache in the game folder is refused there.
+fn cache_folder(game_dir: &Path) -> std::path::PathBuf {
+    std::env::var_os("HORIZON_CACHE_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(|| game_dir.to_path_buf(), std::path::PathBuf::from)
+        .join(module_cache::CACHE_DIR)
+}
+
+/// The shared Rust standard library: beside the executable, or `HORIZON_WASM_STD` (an Android
+/// game is a library in the app's process, whose executable is the system's).
+fn std_member() -> Option<Vec<u8>> {
+    let path = std::env::var_os("HORIZON_WASM_STD")
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            let exe = std::env::current_exe().ok()?;
+            Some(exe.with_file_name("horizon-wasm-std.wasm"))
+        })?;
+    std::fs::read(path).ok()
+}
+
 /// Loads the wasm mods selected by the actual startup arguments, once at startup.
 /// `player_dir` is the client's already resolved options directory, not the shared game/cache
 /// directory. Dedicated startup reads properties in its game directory instead.
@@ -497,7 +525,7 @@ pub fn load_installed(
     let game_dir = &launch.context.game_dir;
     let dev = &launch.context.dev_mods;
     let budget = compile_budget::CompileBudget::read(launch, player_dir);
-    let mut cache = module_cache::ModuleCache::new(game_dir.join(module_cache::CACHE_DIR));
+    let mut cache = module_cache::ModuleCache::new(cache_folder(game_dir));
     if let Ok(budget) = budget.as_ref() {
         cache.budget = *budget;
     }
@@ -580,9 +608,7 @@ pub fn load_installed(
             ..Loaded::default()
         },
         Ok(_) => {
-            let std = std::env::current_exe()
-                .ok()
-                .and_then(|exe| std::fs::read(exe.with_file_name("horizon-wasm-std.wasm")).ok());
+            let std = std_member();
             load_available_std(
                 std.as_deref(),
                 packages,

@@ -85,8 +85,11 @@ fn a_call_linked_by_name_reaches_the_games_method() {
     })
 }
 
+/// Pojarush: mods built with an SDK that still had the clipboard calls load. `serve` answers both
+/// without the clipboard (`wasm_clipboard_imports_are_denied_without_a_host`), so they read and
+/// write nothing.
 #[test]
-fn old_wasm_clipboard_imports_are_refused_until_rebuilt() {
+fn old_wasm_clipboard_imports_load() {
     crate::test_stack::on_guest_stack(|| {
         for call in [
             ("ClientHost", "clipboard_text"),
@@ -95,14 +98,7 @@ fn old_wasm_clipboard_imports_are_refused_until_rebuilt() {
             let name = import(call);
             let key = crate::calls::key(name);
             let bytes = member(&[name], &[entry(key)], "i64.const 0");
-            assert_eq!(
-                load(&[("old_widget", &bytes)])
-                    .err()
-                    .expect("clipboard import must be refused"),
-                Refusal::Denied {
-                    call: key.to_owned(),
-                }
-            );
+            assert!(load(&[("old_widget", &bytes)]).is_ok(), "{key}");
         }
     })
 }

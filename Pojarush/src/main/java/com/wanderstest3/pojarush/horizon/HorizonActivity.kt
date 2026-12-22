@@ -40,11 +40,15 @@ class HorizonActivity : GameActivity() {
         const val EXTRA_HOME = "horizon_home"
         const val EXTRA_LOGS = "horizon_logs"
         const val EXTRA_CACHE = "horizon_cache"
-        const val EXTRA_PREWARM = "horizon_prewarm"
+        const val EXTRA_WASM_STD = "horizon_wasm_std"
         const val EXTRA_GRAPHICS_API = "horizon_graphics_api"
         const val EXTRA_SKIN_MODEL = "horizon_skin_model"
         const val EXTRA_SKIN_PATH = "horizon_skin_path"
+        const val EXTRA_CAPE_PATH = "horizon_cape_path"
         const val EXTRA_DATE = "horizon_date"
+
+        /** How long a closing game may take to save its world before its process is ended. */
+        private const val SAVE_LIMIT_MS = 12_000L
     }
 
     private var imeHeight = 0
@@ -84,7 +88,19 @@ class HorizonActivity : GameActivity() {
         if (content.translationY != shift) content.translationY = shift
     }
 
+    /** The system ended the game's process behind another app and makes its window again, or
+     * the window was opened without a game to start: back to the launcher, which starts it. */
+    private fun backToLauncher() {
+        finish()
+        startActivity(
+            android.content.Intent(this, com.wanderstest3.pojarush.MainActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
+        Process.killProcess(Process.myPid())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState != null || !intent.hasExtra(EXTRA_ARGS)) backToLauncher()
         val args = intent.getStringArrayListExtra(EXTRA_ARGS).orEmpty()
         val gameDir = intent.getStringExtra(EXTRA_GAME_DIR).orEmpty()
         val home = intent.getStringExtra(EXTRA_HOME).orEmpty()
@@ -107,10 +123,12 @@ class HorizonActivity : GameActivity() {
             Os.setenv("HORIZON_OFFLINE_SKIN", it, true)
             Os.setenv("HORIZON_OFFLINE_SKIN_MODEL", if (skinModel == "slim") "slim" else "classic", true)
         } ?: Os.unsetenv("HORIZON_OFFLINE_SKIN")
+        intent.getStringExtra(EXTRA_CAPE_PATH)?.takeIf { it.isNotEmpty() }?.let { Os.setenv("HORIZON_OFFLINE_CAPE", it, true) }
         intent.getStringExtra(EXTRA_CACHE)?.takeIf { it.isNotEmpty() }?.let {
             File(it).mkdirs()
             Os.setenv("HORIZON_CACHE_DIR", it, true)
         }
+        intent.getStringExtra(EXTRA_WASM_STD)?.takeIf { it.isNotEmpty() }?.let { Os.setenv("HORIZON_WASM_STD", it, true) }
         (intent.getStringExtra(EXTRA_GRAPHICS_API) ?: settings.graphicsApi).let {
             if (it == "auto") Os.unsetenv("HORIZON_GRAPHICS_API") else Os.setenv("HORIZON_GRAPHICS_API", it, true)
         }
@@ -136,11 +154,7 @@ class HorizonActivity : GameActivity() {
         Os.setenv("POJARUSH_MODS_DIR", HorizonManager.modsDir.absolutePath, true)
         HorizonManager.modDataDir.mkdirs()
         Os.setenv("POJARUSH_MOD_DATA_DIR", HorizonManager.modDataDir.absolutePath, true)
-        File(home, "exit-code").delete()
-        if (com.wanderstest3.pojarush.BuildConfig.STARLING) {
-            runCatching { Os.setenv("STARLING_APK", packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString(), true) }
-            runCatching { Os.setenv("RUST_MIN_STACK", if (Process.is64Bit()) "16777216" else "8388608", false) }
-        }
+        GameExit.started()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (ControlSettings(this).keepAlive) KeepAliveService.start(this, GameKeepAliveService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -168,27 +182,13 @@ class HorizonActivity : GameActivity() {
         mSurfaceView?.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) applyResolution()
         }
-        if (intent.getBooleanExtra(EXTRA_PREWARM, false)) {
-            HorizonBridge.setMuted(true)
-            prewarmed = true
-            hide(true)
-            window.decorView.postDelayed({
-                startActivity(
-                    android.content.Intent(this, com.wanderstest3.pojarush.MainActivity::class.java)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)
-                )
-            }, 120)
-        }
         val view = HorizonOverlay(this)
         overlay = view
         addContentView(
             view,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
-        if (!prewarmed) {
-            makeOpaque()
-            coverIfLoading()
-        }
+        coverWhileLoading()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (overlay?.back() != true) tapKey(KeyEvent.KEYCODE_ESCAPE)
@@ -198,13 +198,11 @@ class HorizonActivity : GameActivity() {
 
     private var overlay: HorizonOverlay? = null
     private var backDown = false
-    private var prewarmed = false
 
     val music by lazy { GameMusic(this) }
 
     override fun onResume() {
         super.onResume()
-        revealIfAsked()
         music.onResume()
     }
 
@@ -213,39 +211,23 @@ class HorizonActivity : GameActivity() {
         super.onPause()
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
-        super.onNewIntent(intent)
-        revealIfAsked()
+    override fun onStart() {
+        super.onStart()
+        HorizonBridge.setBackground(false)
     }
 
-    private fun revealIfAsked() {
-        if (!prewarmed || !HorizonManager.consumeReveal()) return
-        prewarmed = false
-        hide(false)
-        HorizonBridge.setMuted(false)
-        coverIfLoading()
-        // Turning the window opaque re-lays it out: after the first frame shown, not before it.
-        window.decorView.post { makeOpaque() }
+    override fun onStop() {
+        HorizonBridge.setBackground(true)
+        super.onStop()
     }
 
-    private fun hide(hidden: Boolean) {
-        val flags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-        if (hidden) window.addFlags(flags) else window.clearFlags(flags)
-        window.attributes = window.attributes.apply { alpha = if (hidden) 0f else 1f }
-    }
-
-    private fun makeOpaque() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) runCatching { setTranslucent(false) }
-    }
-
-    private fun coverIfLoading() {
-        if (HorizonBridge.isReady()) return
+    private fun coverWhileLoading() {
         val cover = LoadingCover(this)
         addContentView(
             cover,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
-        cover.start {}
+        cover.start { window.setBackgroundDrawableResource(android.R.color.black) }
     }
 
     fun applyResolution() {
@@ -309,23 +291,6 @@ class HorizonActivity : GameActivity() {
         else super.onKeyUp(event.keyCode, event)
     }
 
-    fun versionName(): String = com.wanderstest3.pojarush.BuildConfig.STARLING_VERSION
-
-    fun releaseBuild(): Boolean = false
-
-    fun restart() {
-        runOnUiThread {
-            if (com.wanderstest3.pojarush.BuildConfig.STARLING) {
-                startActivity(
-                    android.content.Intent().setClassName(this, "io.github.juanluci.starling.LauncherActivity")
-                        .putExtra("io.github.juanluci.starling.AFTER", Process.myPid())
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
-            finish()
-        }
-    }
-
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
@@ -335,10 +300,16 @@ class HorizonActivity : GameActivity() {
 
     override fun onDestroy() {
         micHandler.removeCallbacks(micPoll)
-        KeepAliveService.stop(this, GameKeepAliveService::class.java)
         music.release()
+        KeepAliveService.stop(this, GameKeepAliveService::class.java)
+        GameExit.closed()
+        // The game saves its world and ends the process by itself; one that doesn't answer is
+        // ended here, so it never stays behind with the screen.
+        Thread {
+            Thread.sleep(SAVE_LIMIT_MS)
+            Process.killProcess(Process.myPid())
+        }.start()
+        HorizonBridge.quit()
         super.onDestroy()
-        if (isFinishing && !prewarmed) HorizonManager.archiveLog(ControlSettings(this).cleanLogs)
-        Process.killProcess(Process.myPid())
     }
 }

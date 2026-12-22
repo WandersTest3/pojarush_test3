@@ -158,6 +158,7 @@ impl ModuleCache {
             .0
             .update((horizon_guest_stack::HOST_HEADROOM as u64).to_le_bytes());
         engine.precompile_compatibility_hash().hash(&mut digest);
+        digest.0.update([crate::trim::VERSION]);
         format!("{:x}", digest.0.finalize())
     }
 
@@ -214,7 +215,7 @@ impl ModuleCache {
             }
             #[cfg(not(unix))]
             let _ = why;
-            return Module::new(engine, bytes).map(|module| (module, Source::Compiled));
+            return compile(engine, bytes).map(|module| (module, Source::Compiled));
         }
         let path = self.entry_path(&Self::key(engine, bytes));
         if let Some(module) = self.load_cached(engine, &path) {
@@ -257,7 +258,7 @@ impl ModuleCache {
         }
         #[cfg(test)]
         self.compiles.fetch_add(1, Ordering::Relaxed);
-        let module = Module::new(engine, bytes)?;
+        let module = compile(engine, bytes)?;
         if let Err(why) = self.write(&path, &module) {
             log::debug!("wasm module cache write {}: {why}", path.display());
         }
@@ -593,6 +594,14 @@ fn check_permissions(metadata: &fs::Metadata) -> io::Result<()> {
     }
     #[allow(unreachable_code)]
     Ok(())
+}
+
+/// Pojarush: compiles a member without the code nothing in it can reach (`trim`).
+pub(crate) fn compile(engine: &Engine, bytes: &[u8]) -> wasmtime::Result<Module> {
+    crate::progress::compile(|| match crate::trim::trim(bytes) {
+        Some(less) => Module::new(engine, less).or_else(|_| Module::new(engine, bytes)),
+        None => Module::new(engine, bytes),
+    })
 }
 
 #[cfg(test)]

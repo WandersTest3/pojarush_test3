@@ -32,10 +32,11 @@ Both APKs update each other, so you can switch at any time.
 ## What you get
 
 - **Touch controls:** ready-made Pojarush and Bedrock layouts for phones and tablets, a full editor, an icon pack,
-  import of layouts from Zalith Launcher, Fold Craft Launcher and PojavLauncher, and export to each of them (and to
-  Amethyst and MojoLauncher). Layouts carry a name, version, author and description.
+  import of layouts from ZalithLauncher2, Fold Craft Launcher, PojavLauncher and DroidBridge, and export to each of
+  them (and to Cryogenic Launcher, ZalithLauncher, Pojav Glow·Worm, Amethyst and MojoLauncher). Layouts carry a name,
+  version, author and description.
 - **Mods, resource packs and shaders:** OptiFine/Iris shader packs, Java Edition resource packs and `.hmod` mods,
-  installed from the **Packs** page (Pojarush Mods and Modrinth) or from a file.
+  installed from the **Packs** page (Pojarush Mods, Horizon's catalog and Modrinth) or from a file.
 - **Accounts and skins:** Microsoft, Ely.by and offline accounts, with a skin preview.
 - **Make it yours:** wallpapers (including videos), launcher color, fonts, menu music, mouse cursor and floating menu
   icon.
@@ -52,7 +53,7 @@ With storage access, everything is in `Pojarush_Test3/` at the root of the phone
 | `horizon/game/saves/` | Worlds |
 | `horizon/game/resourcepacks/` | Resource packs |
 | `horizon/game/shaderpacks/` | Shader packs |
-| `horizon/game/horizon-mods/` | Mods (`.hmod`) |
+| `horizon/game/mods/` | Mods (`.hmod`) |
 | `horizon/game/screenshots/` | Screenshots |
 | `horizon/game/logs/` | Game logs (`latest.log`), useful when reporting a problem |
 | `controls/` | Control layouts (`.json`) |
@@ -62,7 +63,15 @@ Button icons live in `Android/data/com.wanderstest3.pojarush/files/hud_image/`, 
 ## Mods
 
 Find mods for Pojarush on the [Pojarush Mods](https://wanderstest3.github.io/Pojarush_Test3-Mods/) site, or straight
-from the **Packs** page of the launcher. Fabric, Forge and NeoForge `.jar` mods don't run in Horizon.
+from the **Packs** page of the launcher, which also opens Horizon's own catalog:
+
+- Content and WebAssembly mods install and run as they are.
+- Native mods (`.hnmod`, or `.hmod` with Rust source inside) are made to be compiled together with the game on a
+  computer. Pojarush installs the version compiled for it to WebAssembly by the **Compile mods** workflow; the ones
+  that change the game's own code can't be compiled that way yet, and the catalog says so.
+
+Mods that need others bring them along, and the launcher warns before starting a game that would refuse to open.
+Fabric, Forge and NeoForge `.jar` mods don't run in Horizon.
 
 ## For creators
 
@@ -74,8 +83,8 @@ from the **Packs** page of the launcher. Fabric, Forge and NeoForge `.jar` mods 
 ## Credits and license
 
 - Created and maintained by **Wanders_Test3**. See [LICENSE](LICENSE).
-- [Horizon](https://github.com/horizon-rust/horizon) (MIT), in `horizon/`.
-- Horizon's wasm mod runtime (LGPL-3.0-or-later), in `horizon/vendor/horizon-wasm-mods`.
+- [Horizon](https://github.com/horizon-rust/horizon) (LGPL-3.0-or-later), in `horizon/`, with Pojarush's changes under
+  the same license. The app shows its license and notices in **Other**.
 - The Java runtime used to prepare the game comes from Zalith Launcher 2.
 - PR GGTU (`horizon/mods/pojarush-ggtu`) is inspired by [NeoGGTU](https://github.com/Lakussik/GGTU); it was written from
   scratch and uses none of NeoGGTU's code.

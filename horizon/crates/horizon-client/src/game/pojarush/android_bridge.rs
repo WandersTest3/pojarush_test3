@@ -25,7 +25,9 @@ struct TouchPointer {
 
 thread_local! {
     static POINTER: Cell<TouchPointer> = Cell::new(TouchPointer::default());
-    static SMOOTH: Cell<(Option<Instant>, u32)> = const { Cell::new((None, 0)) };
+    /// The last frame, the smooth ones in a row, and since when everything is loaded.
+    static SMOOTH: Cell<(Option<Instant>, u32, Option<Instant>)> =
+        const { Cell::new((None, 0, None)) };
     static FIELD: Cell<Option<f32>> = const { Cell::new(None) };
 }
 
@@ -33,6 +35,7 @@ const PRESS_DELAY_MS: u128 = 120;
 const PRESS_SLOP: f64 = 12.0;
 const READY_FRAMES: u32 = 12;
 const READY_GAP_MS: u128 = 90;
+const READY_ANYWAY_MS: u128 = 2500;
 
 impl Game<'_> {
     pub(super) fn android_frame(&mut self, event_loop: &ActiveEventLoop) {
@@ -68,7 +71,7 @@ impl Game<'_> {
             drawn.unwrap_or(gui_h)
         };
         android::set_field(if gui_h > 0.0 { bottom / gui_h } else { 1.0 });
-        let master = if android::muted() { 0.0 } else { self.settings.master_volume };
+        let master = if android::in_background() { 0.0 } else { self.settings.master_volume };
         if self.audio.master != master {
             self.audio.master = master;
         }
@@ -77,18 +80,16 @@ impl Game<'_> {
                 && self.res.rest.get().is_some()
                 && self.renderer.is_some();
             let now = Instant::now();
-            let (last, count) = SMOOTH.get();
+            let (last, count, since) = SMOOTH.get();
+            let since = if loaded { since.or(Some(now)) } else { None };
             let smooth = last.is_some_and(|l| now.duration_since(l).as_millis() < READY_GAP_MS);
             let count = if loaded && smooth { count + 1 } else { 0 };
-            SMOOTH.set((Some(now), count));
-            if count >= READY_FRAMES {
+            SMOOTH.set((Some(now), count, since));
+            // A phone that never draws this fast shows its title all the same.
+            if count >= READY_FRAMES
+                || since.is_some_and(|s| now.duration_since(s).as_millis() >= READY_ANYWAY_MS)
+            {
                 android::set_ready();
-            }
-        }
-        if android::muted() && android::ready() {
-            let until = Instant::now() + std::time::Duration::from_millis(1000);
-            while android::muted() && Instant::now() < until {
-                std::thread::sleep(std::time::Duration::from_millis(20));
             }
         }
         if let Some(size) = self.window.as_ref().map(|w| w.inner_size()) {

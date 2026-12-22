@@ -153,7 +153,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getString("custom_font", "").orEmpty()
         set(v) = prefs.edit().putString("custom_font", v).apply()
     var fontScale: Float
-        get() = prefs.getFloat("font_scale", 1.00f).coerceIn(0.70f, 1.50f)
+        get() = prefs.getFloat("font_scale", FONT_SCALE).coerceIn(0.70f, 1.50f)
         set(v) = prefs.edit().putFloat("font_scale", v.coerceIn(0.70f, 1.50f)).apply()
     var language: String
         get() = prefs.getString("language", "").orEmpty()
@@ -180,9 +180,6 @@ class ControlSettings(context: Context) {
     var wallpaperVolume: Float
         get() = prefs.getFloat("wallpaper_volume", 0f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("wallpaper_volume", v.coerceIn(0f, 1f)).apply()
-    var menuMusic: String
-        get() = prefs.getString("menu_music", "").orEmpty()
-        set(v) = prefs.edit().putString("menu_music", v).apply()
     var menuMusicVolume: Float
         get() = prefs.getFloat("menu_music_volume", 0.6f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("menu_music_volume", v.coerceIn(0f, 1f)).apply()
@@ -204,12 +201,6 @@ class ControlSettings(context: Context) {
     var wallpaperOnboardingDone: Boolean
         get() = prefs.getBoolean("wallpaper_onboarding_done", false)
         set(v) = prefs.edit().putBoolean("wallpaper_onboarding_done", v).apply()
-    var modsEnabled: Boolean
-        get() = prefs.getBoolean("mods_enabled", true)
-        set(v) = prefs.edit().putBoolean("mods_enabled", v).apply()
-    var shadersEnabled: Boolean
-        get() = prefs.getBoolean("shaders_enabled", true)
-        set(v) = prefs.edit().putBoolean("shaders_enabled", v).apply()
 
     fun renderSize(viewWidth: Int, viewHeight: Int): Pair<Int, Int> =
         if (fixedResolution) fixedWidth.coerceIn(64, 7680) to fixedHeight.coerceIn(64, 4320)
@@ -220,6 +211,7 @@ class ControlSettings(context: Context) {
 
     companion object {
         private const val PREFS = "pojarush_controls"
+        const val FONT_SCALE = 0.85f
         val GRAPHICS_APIS = listOf("auto", "vulkan", "opengl")
     }
 }
@@ -266,7 +258,7 @@ object ControlLayouts {
     fun import(context: Context, uri: Uri): Entry {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IllegalArgumentException("Empty file")
-        // A .zip holds the layout and the HUD icons it uses (as Pojarush and Cryogenic export it).
+        // A .zip holds the layout and the HUD icons it uses.
         val text = if (bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
             HudImages.importLayoutZip(bytes) ?: throw IllegalArgumentException("No layout (.json) in the zip")
         } else {
@@ -283,12 +275,14 @@ object ControlLayouts {
         return Entry("file:${file.name}", layout.name, true)
     }
 
-    /** Writes the layout for [target]; with [withImages], a .zip of it and the HUD icons it
-     * uses (under images/, in their folders), which Pojarush and Cryogenic Launcher import whole. */
+    /** Writes the layout for [target]; with [withImages], a .zip of it and of the HUD icons it
+     * uses, which are in a .zip of their own beside it. */
     fun export(context: Context, id: String, defaultName: String, uri: Uri, target: ExportTarget = ExportTarget.POJARUSH, withImages: Boolean = false) {
         val layout = load(context, id, defaultName)
         val text = when {
-            target == ExportTarget.POJARUSH && id.startsWith("file:") -> File(dir, id.removePrefix("file:")).readText()
+            // One that is in Pojarush's format goes as it is, with whatever this version doesn't know of.
+            target == ExportTarget.POJARUSH && id.startsWith("file:") ->
+                File(dir, id.removePrefix("file:")).readText().takeIf { org.json.JSONObject(it).has("pojarush") } ?: ControlLayout.write(layout)
             else -> ControlExport.write(layout, target)
         }
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IllegalArgumentException("Cannot write")
@@ -433,14 +427,6 @@ object ControlLayouts {
         target.writeText(ControlLayout.write(layout.copy(name = name.trim().ifEmpty { target.nameWithoutExtension })))
         if (existing != null && existing != target) existing.delete()
         return "file:${target.name}"
-    }
-
-    fun rename(id: String, name: String): String {
-        if (!id.startsWith("file:")) return id
-        val file = File(dir, id.removePrefix("file:"))
-        if (!file.isFile) return id
-        val layout = ControlLayout.parse(file.readText(), file.nameWithoutExtension)
-        return saveNamed(layout, id, name)
     }
 
     fun nameOf(id: String, fallback: String): String = runCatching {

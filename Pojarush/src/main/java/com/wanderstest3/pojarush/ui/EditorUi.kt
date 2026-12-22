@@ -459,7 +459,7 @@ private fun ButtonEditor(
     val h = dpOf(b.height)
     val imageRes = remember(b.style?.image) {
         b.style?.image?.takeIf { it.isNotEmpty() }?.let { ref ->
-            com.wanderstest3.pojarush.controls.HudImages.decode(ref)?.let { it.width to it.height }
+            com.wanderstest3.pojarush.controls.HudImages.file(ref)?.let(com.wanderstest3.pojarush.Pictures::size)
         }
     }
     SettingNumber(stringResource(R.string.editor_width), w, 8f..400f, 1f, "dp") { v ->

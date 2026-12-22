@@ -43,6 +43,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 
 val DefaultAccent = Color(0xFF8F09E6)
 
@@ -77,7 +81,6 @@ val AccentText: Color get() = mix(UiPrefs.accent, Color.White, 0.45f)
 
 val BackgroundTop: Color get() = mix(Color(0xFF07070A), UiPrefs.accent, 0.06f)
 val BackgroundBottom: Color get() = mix(Color(0xFF0B0B10), UiPrefs.accent, 0.14f)
-val CardBorder: Color get() = mix(Color(0xFF1C1C22), UiPrefs.accent, 0.35f)
 
 fun pojarushColors(accent: Color) = darkColorScheme(
     primary = preciseAccent(accent),
@@ -105,7 +108,7 @@ object UiPrefs {
     var minecraftFont by androidx.compose.runtime.mutableStateOf(true)
     var customFont by androidx.compose.runtime.mutableStateOf("")
     var fontMode by androidx.compose.runtime.mutableStateOf("minecraft")
-    var fontScale by androidx.compose.runtime.mutableStateOf(1.00f)
+    var fontScale by androidx.compose.runtime.mutableStateOf(com.wanderstest3.pojarush.controls.ControlSettings.FONT_SCALE)
 
     fun load(context: android.content.Context) {
         val s = com.wanderstest3.pojarush.controls.ControlSettings(context)
@@ -311,9 +314,6 @@ fun PojarushAlert(
 
 fun fmt(v: Float): String = String.format(Locale.ROOT, "%.2f", v)
 
-fun stepsFor(range: ClosedFloatingPointRange<Float>, step: Float): Int =
-    (Math.round((range.endInclusive - range.start) / step) - 1).coerceAtLeast(0)
-
 @Composable
 fun ResetButton(enabled: Boolean, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.35f)
@@ -391,23 +391,92 @@ fun SettingSlider(
                 onValueChangeFinished = { onDone(current) },
                 range = range,
                 modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                marks = marksFor(range, step),
             )
             SliderStepButton(true, enabled = current < range.endInclusive - step / 2f) { nudge(1) }
-            SliderValue(display(current))
+            SliderValue(label, current, range, display) {
+                current = it
+                onDone(it)
+            }
         }
     }
 }
 
+private fun numberIn(text: String): Float? = Regex("-?\\d+(?:[.,]\\d+)?").find(text)?.value?.replace(',', '.')?.toFloatOrNull()
+
+/** The number beside a slider, as the slider shows it ("85%"). A tap types an exact one, even
+ * between two marks. */
 @Composable
-private fun SliderValue(text: String) {
+fun SliderValue(label: String, value: Float, range: ClosedFloatingPointRange<Float>, display: (Float) -> String, onType: (Float) -> Unit) {
+    var typing by remember { mutableStateOf(false) }
+    val low = numberIn(display(range.start))
+    val high = numberIn(display(range.endInclusive))
+    val typeable = low != null && high != null && low != high
+    val shape = RoundedCornerShape(8.dp)
     Text(
-        text,
-        modifier = Modifier.padding(start = 8.dp).widthIn(min = 44.dp),
+        display(value),
+        modifier = Modifier.padding(start = 6.dp).clip(shape)
+            .then(if (typeable) Modifier.border(1.dp, AccentText.copy(alpha = 0.35f), shape).clickable { typing = true } else Modifier)
+            .padding(horizontal = 6.dp, vertical = 4.dp).widthIn(min = 40.dp),
         style = MaterialTheme.typography.bodyMedium,
         color = AccentText,
         maxLines = 1,
         softWrap = false,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
+    if (!typing || !typeable) return
+    // Opens with the number selected: typing replaces it.
+    var text by remember {
+        val now = numberIn(display(value))?.let { if (it % 1f == 0f) it.toInt().toString() else it.toString() }.orEmpty()
+        mutableStateOf(TextFieldValue(now, TextRange(0, now.length)))
+    }
+    val focus = remember { FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val typed = text.text.replace(',', '.').toFloatOrNull()
+    val valid = typed != null && typed in minOf(low!!, high!!)..maxOf(low, high)
+    fun done() {
+        if (!valid) return
+        typing = false
+        val exact = range.start + (typed!! - low!!) / (high!! - low) * (range.endInclusive - range.start)
+        onType((Math.round(exact * 10000f) / 10000f).coerceIn(range))
+    }
+    PojarushAlert(
+        onDismissRequest = { typing = false },
+        title = { Text(label) },
+        text = {
+            androidx.compose.material3.OutlinedTextField(
+                value = text,
+                onValueChange = { t -> if (t.text.length <= 8 && t.text.all { it.isDigit() || it in ".,-" }) text = t },
+                modifier = Modifier.focusRequester(focus),
+                singleLine = true,
+                isError = !valid,
+                label = { Text("${display(range.start)} – ${display(range.endInclusive)}") },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
+            )
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { done() }, enabled = valid) { Text(androidx.compose.ui.res.stringResource(com.wanderstest3.pojarush.R.string.ok)) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { typing = false }) { Text(androidx.compose.ui.res.stringResource(com.wanderstest3.pojarush.R.string.cancel)) }
+        },
+    )
+}
+
+/** Where a slider's dots go, from 0 to 1: at each value it can take, or at every few round ones
+ * (such as each 5%) when those would be too many to tell apart. */
+fun marksFor(range: ClosedFloatingPointRange<Float>, step: Float): List<Float> {
+    val span = range.endInclusive - range.start
+    val steps = Math.round(span / step)
+    val every = listOf(1, 2, 5, 10, 20, 25, 50, 100, 200, 500).firstOrNull { steps / it <= 40 } ?: return emptyList()
+    if (every == 1) return List(steps + 1) { it / steps.coerceAtLeast(1).toFloat() }
+    val gap = every * step
+    val round = generateSequence(kotlin.math.floor(range.start / gap + 1.001f) * gap) { it + gap }.takeWhile { it < range.endInclusive - gap * 0.01f }
+    return listOf(0f) + round.map { (it - range.start) / span } + 1f
 }
 
 /** A slider with a thin track and a small knob: a touch or a drag anywhere on it sets the value. */
@@ -417,6 +486,7 @@ fun ThinSlider(
     onValueChange: (Float) -> Unit,
     range: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
+    marks: List<Float> = emptyList(),
     onValueChangeFinished: (() -> Unit)? = null,
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -458,6 +528,10 @@ fun ThinSlider(
         drawLine(inactive, androidx.compose.ui.geometry.Offset(pad, y), androidx.compose.ui.geometry.Offset(size.width - pad, y), track, cap)
         val cx = pad + usable * fraction
         drawLine(accent, androidx.compose.ui.geometry.Offset(pad, y), androidx.compose.ui.geometry.Offset(cx, y), track, cap)
+        for (mark in marks) {
+            val x = pad + usable * mark
+            drawCircle(if (x <= cx) Color.White.copy(alpha = 0.9f) else accent, 1.5.dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
+        }
         drawCircle(accent, 7.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, y))
         drawCircle(Color.White.copy(alpha = 0.85f), 7.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, y), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
     }
@@ -554,6 +628,7 @@ fun SettingNumber(
                 onValueChangeFinished = { onDone(current) },
                 range = range,
                 modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                marks = marksFor(range, step),
             )
             SliderStepButton(true, enabled = current < range.endInclusive) { nudge(1) }
         }
