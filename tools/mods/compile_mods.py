@@ -37,6 +37,7 @@ GAME = "26.3"
 RECIPE = 1
 MAX_MOD = 64 * 1024 * 1024
 TIMEOUT = 15 * 60
+ROOM = 4 * 1024 ** 3
 # Licenses that let anyone hand out a compiled copy. A mod under several needs all of them here.
 FREE = {
     "0BSD", "AGPL-3.0-only", "AGPL-3.0-or-later", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause",
@@ -188,6 +189,9 @@ def compile_one(engine, tool, data, origin):
     takes as the SDK, always at the same path: the next mod reuses the compiled mod API."""
     folder = Path(engine).resolve() / "target" / "mods" / "mod"
     folder.mkdir(parents=True, exist_ok=True)
+    # What hundreds of mods leave there fills a disk: then the next one starts from nothing.
+    if shutil.disk_usage(folder).free < ROOM:
+        shutil.rmtree(folder / "target", ignore_errors=True)
     for old in folder.iterdir():
         if old.name != "target":
             shutil.rmtree(old) if old.is_dir() and not old.is_symlink() else old.unlink()
@@ -241,6 +245,11 @@ def build(a):
         entry = {"version": mod["version"], "key": mod["key"]}
         try:
             data = get(mod["url"])
+        except OSError as e:
+            # Not the mod's fault: the next run tries it again.
+            print(f"[{n}/{len(job['build'])}] {mod['id']}: not downloaded, {e}", flush=True)
+            continue
+        try:
             if hashlib.sha256(data).hexdigest() != mod["sha256"]:
                 raise Refused("error", "the download does not match the catalog's SHA-256")
             origin = (f"License: {mod['license']}\nSource code: {mod['url']}\n(SHA-256 {mod['sha256']})\n"
@@ -253,8 +262,11 @@ def build(a):
             entry |= {"status": "ok", "file": name, "size": len(packed), "sha256": hashlib.sha256(packed).hexdigest()}
         except Refused as e:
             entry |= {"status": e.status, "note": e.note}
-        except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
+        except (ValueError, KeyError, zipfile.BadZipFile) as e:
             entry |= {"status": "error", "note": f"{type(e).__name__}: {e}"[:300]}
+        except OSError as e:
+            print(f"[{n}/{len(job['build'])}] {mod['id']}: not compiled this time, {e}", flush=True)
+            continue
         results[mod["id"]] = entry
         print(f"[{n}/{len(job['build'])}] {mod['id']}: {entry['status']} {entry.get('note', entry.get('size', ''))} "
               f"({time.time() - started:.0f} s)", flush=True)

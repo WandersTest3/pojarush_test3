@@ -54,6 +54,7 @@ jobs:
 
       - name: Rust
         run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift
           rustup toolchain install "$(cat horizon/tools/ci/rust-version)" --profile minimal \
             --component rust-src --target wasm32-unknown-unknown
 
