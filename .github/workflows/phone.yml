@@ -84,6 +84,7 @@ jobs:
         run: |
           cp phones/arm64-v8a/libhorizon_android.so Pojarush/src/main/jniLibs/arm64-v8a/
           cp engine/horizon-wasm-std.wasm Pojarush/src/main/assets/
+          python3 tools/ci/translated_environment.py
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
           keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
@@ -107,8 +108,8 @@ jobs:
 
       - uses: reactivecircus/android-emulator-runner@v2
         env:
-          POJARUSH_MODS: mods
-          POJARUSH_PATIENCE: '4'
+          POJARUSH_MODS_LATER: mods
+          POJARUSH_PATIENCE: '3'
         with:
           api-level: 34
           target: google_apis

@@ -206,6 +206,15 @@ def put_mod(name, needs):
     sh("chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
 
 
+def put_mods(variable):
+    """Installs the mods in the folder that an environment variable names, if it is there."""
+    folder = os.environ.get(variable)
+    if folder:
+        sh(f"mkdir -p {GAME_PUBLIC}/mods")
+        for f in sorted(Path(folder).glob("*.hmod")):
+            adb("push", str(f), f"{GAME_PUBLIC}/mods/{f.name}")
+
+
 def installed_mods():
     return sorted(sh(f"ls {GAME_PUBLIC}/mods").split())
 
@@ -415,11 +424,7 @@ def game(apk, resources):
     sh(f"mkdir -p {root}")
     print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
     print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
-    mods = os.environ.get("POJARUSH_MODS")
-    if mods:
-        sh(f"mkdir -p {GAME_PUBLIC}/mods")
-        for f in sorted(Path(mods).glob("*.hmod")):
-            adb("push", str(f), f"{GAME_PUBLIC}/mods/{f.name}")
+    put_mods("POJARUSH_MODS")
     put_mod("alpha", "beta")
     own()
     start()
@@ -544,7 +549,9 @@ def game(apk, resources):
     print("still running after quitting:", running() or "no", flush=True)
     tail()
 
-    # From the launcher once more: there is nothing left to compile.
+    # From the launcher once more: only what POJARUSH_MODS_LATER brings is left to compile.
+    put_mods("POJARUSH_MODS_LATER")
+    own()
     press("Jogar", last=True)
     time.sleep(5)
     first_frame("15-second-start")
