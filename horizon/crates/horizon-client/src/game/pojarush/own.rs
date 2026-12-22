@@ -1,6 +1,9 @@
 //! Pojarush's own zoom, FPS counter and GGTU at work (`horizon_client::pojarush` has what they
 //! are set to), its keys, and the Mods button of the title screen and the pause menu.
-use super::{Game, Screen};
+use super::{
+    Game, Screen,
+    mod_input::{ModUpscaler, ModZoom},
+};
 use horizon_client::{
     hud::{HudBatch, rgba},
     options_ui::Page,
@@ -22,6 +25,8 @@ pub(super) struct Own {
     zoom: f32,
     /// The counter's top left corner while it is dragged, in its own pixels.
     dragged: Option<(f32, f32)>,
+    /// The HUD area held with the mouse, and the cursor's last position in GUI pixels.
+    mouse: Option<(usize, f32, f32)>,
 }
 impl Default for Own {
     fn default() -> Self {
@@ -30,6 +35,7 @@ impl Default for Own {
             target: 1.0,
             zoom: 1.0,
             dragged: None,
+            mouse: None,
         }
     }
 }
@@ -109,13 +115,20 @@ impl Game<'_> {
         }
         self.own.zooming
     }
-    /// Once a frame: the title's Mods button, and the zoom's way to where it goes. A screen over
+    /// Once a frame: the title's Mods button, the fingers on HUD areas, and the zoom's way to where it goes. A screen over
     /// the world lets the key go.
     pub(super) fn own_frame(&mut self, elapsed: Duration) {
         if self.title.is_some() {
             let icon = self.mods_button_icon();
             if let Some(title) = self.title.as_mut() {
                 title.mod_icon = icon;
+            }
+        }
+        #[cfg(target_os = "android")]
+        {
+            crate::android::set_hud_drag_areas(self.hud_areas());
+            for (area, dx, dy, done) in crate::android::take_hud_drag_moves() {
+                self.drag_hud_area(area, dx, dy, done);
             }
         }
         let own = &self.settings.own;
@@ -128,11 +141,26 @@ impl Game<'_> {
             self.own.zoom = zoom_step(self.own.zoom, self.own.target, speed, elapsed.as_secs_f32());
         }
     }
-    /// The zoom now, and how much of a turn the camera makes under it; none at the usual view.
-    pub(super) fn own_zoom(&self) -> Option<(f32, f32)> {
-        let zoom = self.own.zoom;
-        let turn = if self.settings.own.on(Opt::ZoomSteady) { (1.0 / zoom).min(1.0) } else { 1.0 };
-        (zoom != 1.0).then_some((zoom, turn))
+    /// The zoom while playing: Pojarush's, else the strongest one a mod asks for. The spyglass's
+    /// own view wins.
+    pub(super) fn mod_zoom(&self) -> Option<ModZoom> {
+        if !self.native_playing() || self.scoping() {
+            return None;
+        }
+        let factor = self.own.zoom;
+        if factor != 1.0 {
+            let steady = self.settings.own.on(Opt::ZoomSteady);
+            let turn = if steady { (1.0 / factor).min(1.0) } else { 1.0 };
+            return Some(ModZoom { factor, smooth: false, turn });
+        }
+        #[cfg(feature = "mods")]
+        return self.pmods.mods.zoom().map(|z| ModZoom {
+            factor: z.factor,
+            smooth: z.smooth,
+            turn: z.turn,
+        });
+        #[cfg(not(feature = "mods"))]
+        None
     }
 
     fn fps_counter(&self, width: f32, height: f32) -> Option<Counter> {
@@ -157,8 +185,12 @@ impl Game<'_> {
         let at = self.own.dragged.unwrap_or((room.0 * part(Opt::FpsX), room.1 * part(Opt::FpsY)));
         Some(Counter { lines, scale, pad, size, room, at })
     }
-    /// The FPS counter, over everything the game draws.
+    /// The FPS counter, over everything the game draws; not in a screenshot, which is of the game
+    /// and not of its frame rate.
     pub(super) fn draw_fps_counter(&self, batch: &mut HudBatch) {
+        if self.renderer.as_ref().is_some_and(|r| r.screenshot.is_some()) {
+            return;
+        }
         let Some(c) = self.fps_counter(batch.width, batch.height) else {
             return;
         };
@@ -206,18 +238,97 @@ impl Game<'_> {
         }
     }
 
-    /// GGTU as the renderer takes it, while it is on: frames rebuilt from several need the
-    /// game's own picture, which a shader pack replaces.
-    pub(super) fn ggtu(&self) -> Option<super::mod_input::ModUpscaler> {
-        let own = &self.settings.own;
-        own.on(Opt::Ggtu).then(|| super::mod_input::ModUpscaler {
-            render_scale: own.get(Opt::GgtuScale) as u32,
-            temporal: own.on(Opt::GgtuRebuild) && self.settings.horizon.shader_pack.is_empty(),
-            sharpness: own.get(Opt::GgtuSharpness) as f32 / 100.0,
-            frame_generation: own.frame_generation(),
-        })
+    /// The HUD areas that can be dragged: the FPS counter's and the mods'.
+    fn hud_areas(&self) -> Vec<(usize, [f32; 4])> {
+        #[cfg(feature = "mods")]
+        let mut areas = self.pmods.mods.hud_drag_areas();
+        #[cfg(not(feature = "mods"))]
+        let mut areas = Vec::new();
+        areas.extend(self.fps_area().map(|area| (FPS_AREA, area)));
+        areas
+    }
+    fn drag_hud_area(&mut self, area: usize, dx: f32, dy: f32, done: bool) {
+        if area == FPS_AREA {
+            self.drag_fps(dx, dy, done);
+            return;
+        }
+        #[cfg(feature = "mods")]
+        self.pmods.mods.push_hud_drag(area, dx, dy, done);
+    }
+    /// The left button over a HUD area while the cursor is free, in any screen: the drag starts
+    /// and the click goes no further. Release ends it. True when the event is taken.
+    pub(super) fn hud_mouse(&mut self, pressed: bool) -> bool {
+        let (x, y) = self.cursor.input();
+        if !pressed {
+            let held = self.own.mouse.take();
+            if let Some((area, last_x, last_y)) = held {
+                self.drag_hud_area(area, x - last_x, y - last_y, true);
+            }
+            return held.is_some();
+        }
+        if self.captured {
+            return false;
+        }
+        let within = |at: f32, start: f32, length: f32| (start - 2.0..=start + length + 2.0).contains(&at);
+        let mut areas = self.hud_areas().into_iter().rev();
+        let hit = areas.find(|(_, r)| within(x, r[0], r[2]) && within(y, r[1], r[3]));
+        self.own.mouse = hit.map(|(area, _)| (area, x, y));
+        self.own.mouse.is_some()
+    }
+    /// The cursor moved: a held HUD area follows it.
+    pub(super) fn hud_mouse_move(&mut self) {
+        let (x, y) = self.cursor.input();
+        if let Some((area, last_x, last_y)) = self.own.mouse {
+            self.drag_hud_area(area, x - last_x, y - last_y, false);
+            self.own.mouse = Some((area, x, y));
+        }
     }
 
+    /// The upscaler: GGTU while it is on, else the one the first mod running one asks for. Frames
+    /// rebuilt from several need the game's own picture, which a shader pack replaces.
+    pub(super) fn mod_upscaler(&self) -> Option<ModUpscaler> {
+        let own = &self.settings.own;
+        if own.on(Opt::Ggtu) {
+            return Some(ModUpscaler {
+                render_scale: own.get(Opt::GgtuScale) as u32,
+                temporal: own.on(Opt::GgtuRebuild) && self.settings.horizon.shader_pack.is_empty(),
+                sharpness: own.get(Opt::GgtuSharpness) as f32 / 100.0,
+                frame_generation: own.frame_generation(),
+            });
+        }
+        #[cfg(feature = "mods")]
+        return self.pmods.mods.upscaler().map(|u| ModUpscaler {
+            render_scale: u.render_scale,
+            temporal: u.temporal,
+            sharpness: u.sharpness,
+            frame_generation: u.frame_generation,
+        });
+        #[cfg(not(feature = "mods"))]
+        None
+    }
+
+    /// The shader pack list, or the running pack's options over it, from anywhere.
+    pub(super) fn open_shader_page(&mut self, page: Page) {
+        let from = self.pmods.settings_from.take();
+        #[cfg(feature = "mods")]
+        {
+            self.pmods.screen = None;
+        }
+        if self.screen == Screen::Playing && self.title.is_none() {
+            self.capture(false);
+        }
+        match from {
+            Some(from) => self.open_options_at(self.title.is_some(), from),
+            None => self.open_options(self.title.is_some()),
+        }
+        self.ui.options.show(Page::ShaderPacks);
+        self.settings.shader_packs =
+            horizon_client::shader_pack_list::scan(&Self::shader_packs_dir());
+        if page == Page::ShaderOptions {
+            self.settings.shader_options = None;
+            self.ui.options.show(Page::ShaderOptions);
+        }
+    }
     /// Reads the running shader pack again from its files.
     pub(super) fn reload_shader_pack(&mut self) {
         self.pack_ids = None;
@@ -265,18 +376,18 @@ mod tests {
             game.pr_key_event(KeyCode::KeyC, true, false);
             assert!(game.own_wheel(1.0));
             game.own_frame(second);
-            let (zoom, turn) = game.own_zoom().unwrap();
-            assert!(zoom > 11.0 && turn < 0.1, "{zoom} {turn}");
+            let zoom = game.mod_zoom().unwrap();
+            assert!(zoom.factor > 11.0 && zoom.turn < 0.1);
             game.pr_key_event(KeyCode::KeyC, false, false);
             game.own_frame(second);
-            assert!(game.own_zoom().is_none() && !game.own_wheel(1.0));
+            assert!(game.mod_zoom().is_none() && !game.own_wheel(1.0));
             // Alternating, the key's release changes nothing and a second press ends it.
             game.settings.own.set(Opt::ZoomKey, 1);
             for zoomed in [true, false] {
                 game.pr_key_event(KeyCode::KeyC, true, false);
                 game.pr_key_event(KeyCode::KeyC, false, false);
                 game.own_frame(second);
-                assert_eq!(game.own_zoom().is_some(), zoomed);
+                assert_eq!(game.mod_zoom().is_some(), zoomed);
             }
         });
     }

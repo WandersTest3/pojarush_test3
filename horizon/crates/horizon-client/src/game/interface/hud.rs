@@ -74,6 +74,7 @@ impl Game<'_> {
         self.draw_link_prompt(batch);
         self.draw_command_prompt(batch);
         self.draw_mod_shapes_always(batch);
+        self.draw_fps_counter(batch);
         // The ToastManager draws over every screen, the title and the
         // options included: the narrator's and the mods' toasts follow the
         // player there.

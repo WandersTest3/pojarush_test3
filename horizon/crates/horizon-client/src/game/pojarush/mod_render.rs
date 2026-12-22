@@ -92,10 +92,6 @@ impl Game<'_> {
     /// The mods' HUD shapes that stay over everything (`set-hud-always`).
     pub(super) fn draw_mod_shapes_always(&self, batch: &mut HudBatch) {
         self.draw_mod_layers(batch, true);
-        // A screenshot is of the game, not of its frame rate.
-        if self.renderer.as_ref().is_none_or(|r| r.screenshot.is_none()) {
-            self.draw_fps_counter(batch);
-        }
     }
     fn draw_mod_layers(&self, batch: &mut HudBatch, always: bool) {
         for (scale, shapes, on_top) in self.pmods.mods.hud_layers_always() {

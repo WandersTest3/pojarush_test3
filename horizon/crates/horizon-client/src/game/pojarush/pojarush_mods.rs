@@ -56,10 +56,6 @@ pub(super) struct PojarushMods {
     started_for: Option<Vec<String>>,
     /// The options page a mod's settings page was opened from, to go back to.
     pub(super) settings_from: Option<horizon_client::options_ui::Page>,
-    /// A mod's draggable HUD area held with the mouse: the mod and the
-    /// cursor's last position in GUI pixels.
-    #[cfg(feature = "mods")]
-    pub(super) hud_mouse: Option<(usize, f32, f32)>,
     /// When dev mods were last checked for a rebuild.
     #[cfg(feature = "mods")]
     checked: Option<Instant>,
@@ -93,7 +89,7 @@ pub(super) struct PojarushMods {
     remote_tree: Option<Dispatcher>,
     /// A `ui` mod's screen or settings page while it is up.
     #[cfg(feature = "mods")]
-    screen: Option<ModScreen>,
+    pub(super) screen: Option<ModScreen>,
     /// The HUD font's advances for `render.text-width`, made once.
     #[cfg(feature = "mods")]
     pub(super) font_widths: std::sync::Arc<[f32]>,
@@ -129,7 +125,7 @@ const FONT_CHARS: u32 = 0x250;
 /// A `ui` mod's own screen, or its settings page from Options > Mods: the
 /// widgets the mod pushed, laid out and drawn with the menus' own widgets.
 #[cfg(feature = "mods")]
-struct ModScreen {
+pub(super) struct ModScreen {
     /// The running mod's index in `mods.mods.entries()`.
     owner: usize,
     /// Opened from Options > Mods: Done and Esc return there.
@@ -871,7 +867,6 @@ impl Game<'_> {
     /// Once per frame: the frame hook, and dev mods' rebuilds.
     pub(super) fn mods_frame(&mut self, elapsed: Duration) {
         self.reload_dev_mods();
-        self.hud_drag_frame();
         if !self.pmods.mods.is_running() {
             return;
         }
@@ -958,24 +953,6 @@ impl Game<'_> {
                     self.reload_shader_pack();
                 }
             }
-        }
-    }
-    pub(super) fn open_shader_page(&mut self, page: Page) {
-        let from = self.pmods.settings_from.take();
-        self.pmods.screen = None;
-        if self.screen == Screen::Playing && self.title.is_none() {
-            self.capture(false);
-        }
-        match from {
-            Some(from) => self.open_options_at(self.title.is_some(), from),
-            None => self.open_options(self.title.is_some()),
-        }
-        self.ui.options.show(Page::ShaderPacks);
-        self.settings.shader_packs =
-            horizon_client::shader_pack_list::scan(&Self::shader_packs_dir());
-        if page == Page::ShaderOptions {
-            self.settings.shader_options = None;
-            self.ui.options.show(Page::ShaderOptions);
         }
     }
     /// `/command` typed in chat: true when a mod owns it.

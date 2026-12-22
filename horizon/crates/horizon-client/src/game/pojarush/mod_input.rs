@@ -17,10 +17,6 @@ pub(super) struct ModUse {
 
 #[cfg(not(feature = "mods"))]
 impl Game<'_> {
-    pub(super) fn mod_hud_mouse(&mut self, _pressed: bool) -> bool {
-        false
-    }
-    pub(super) fn mod_hud_mouse_move(&mut self) {}
     pub(super) fn sandbox_mod_use(&mut self, _button: MouseButton, _pressed: bool) -> bool {
         false
     }
@@ -29,16 +25,10 @@ impl Game<'_> {
     pub(super) fn mod_wheel(&mut self, _steps: f32) -> bool {
         false
     }
-    pub(super) fn mod_zoom(&self) -> Option<ModZoom> {
-        None
-    }
     pub(super) fn mod_minimap(&self) -> Option<ModMinimap> {
         None
     }
     pub(super) fn mod_far_terrain(&self) -> Option<ModFarTerrain> {
-        None
-    }
-    pub(super) fn mod_upscaler(&self) -> Option<ModUpscaler> {
         None
     }
     pub(super) fn mod_camera_offset(&self) -> Option<[f32; 3]> {
@@ -279,9 +269,8 @@ impl Game<'_> {
     /// A mouse button while playing: a mod's key bound to it
     /// (`key.mouse.4`...), as `mod_key`.
     pub(super) fn mod_mouse_key(&mut self, button: MouseButton, pressed: bool) {
-        let name = horizon_client::keybinds::mouse_name(button);
-        self.own_key(&name, pressed);
         if self.pmods.mods.has_keys() {
+            let name = horizon_client::keybinds::mouse_name(button);
             self.pmods.mods.key(&name, pressed);
         }
     }
@@ -290,98 +279,14 @@ impl Game<'_> {
     pub(super) fn mod_wheel(&mut self, steps: f32) -> bool {
         self.pmods.mods.wheel(steps)
     }
-    /// Playing, with nothing over the world: mods' keys and zoom apply.
-    fn mod_playing(&self) -> bool {
-        self.screen == Screen::Playing
-            && self.title.is_none()
-            && self.sign_edit.is_none()
-            && self.book.is_none()
-    }
-    /// The left button over a mod's draggable HUD area (`render.set-hud-drag`)
-    /// while the cursor is free, in any screen: the drag starts and the click
-    /// goes no further. Release ends it. True when the event is taken.
-    pub(super) fn mod_hud_mouse(&mut self, pressed: bool) -> bool {
-        let (x, y) = self.cursor.input();
-        if !pressed {
-            return match self.pmods.hud_mouse.take() {
-                Some((i, lx, ly)) => {
-                    self.drag_hud_area(i, x - lx, y - ly, true);
-                    true
-                }
-                None => false,
-            };
-        }
-        if self.captured {
-            return false;
-        }
-        let hit = self.hud_areas().into_iter().rev().find(|(_, r)| {
-            x >= r[0] - 2.0 && x <= r[0] + r[2] + 2.0 && y >= r[1] - 2.0 && y <= r[1] + r[3] + 2.0
-        });
-        let Some((i, _)) = hit else {
-            return false;
-        };
-        self.pmods.hud_mouse = Some((i, x, y));
-        true
-    }
-    /// The cursor moved: a held HUD area follows it.
-    pub(super) fn mod_hud_mouse_move(&mut self) {
-        let (x, y) = self.cursor.input();
-        if let Some((i, lx, ly)) = self.pmods.hud_mouse {
-            self.drag_hud_area(i, x - lx, y - ly, false);
-            self.pmods.hud_mouse = Some((i, x, y));
-        }
-    }
-    /// The HUD areas that can be dragged: the FPS counter's and the mods'.
-    fn hud_areas(&self) -> Vec<(usize, [f32; 4])> {
-        let mut areas = self.pmods.mods.hud_drag_areas();
-        areas.extend(self.fps_area().map(|area| (super::own::FPS_AREA, area)));
-        areas
-    }
-    fn drag_hud_area(&mut self, area: usize, dx: f32, dy: f32, done: bool) {
-        if area == super::own::FPS_AREA {
-            self.drag_fps(dx, dy, done);
-        } else {
-            self.pmods.mods.push_hud_drag(area, dx, dy, done);
-        }
-    }
-    /// Once a frame, before the mods run: the fingers on HUD areas.
-    pub(super) fn hud_drag_frame(&mut self) {
-        #[cfg(target_os = "android")]
-        {
-            crate::android::set_hud_drag_areas(self.hud_areas());
-            for (i, dx, dy, done) in crate::android::take_hud_drag_moves() {
-                self.drag_hud_area(i, dx, dy, done);
-            }
-        }
-    }
     /// Once a frame, before the mods run: a screen that opened lets their
     /// held keys up.
     pub(super) fn mod_input_frame(&mut self) {
-        let playing = self.mod_playing();
+        let playing = self.native_playing();
         if self.pmods.playing && !playing {
             self.pmods.mods.release_keys();
         }
         self.pmods.playing = playing;
-    }
-    /// The strongest zoom a mod asks for, while playing; the spyglass's
-    /// own view wins.
-    pub(super) fn mod_zoom(&self) -> Option<ModZoom> {
-        if !self.mod_playing() || self.scoping() {
-            return None;
-        }
-        if let Some((factor, turn)) = self.own_zoom() {
-            return Some(ModZoom {
-                factor,
-                smooth: false,
-                turn,
-            });
-        }
-        let z = self.pmods.mods.zoom()?;
-        Some(ModZoom {
-            factor: z.factor,
-            smooth: z.smooth,
-            turn: z.turn,
-        })
     }
     /// The minimap the first mod showing one asks for.
     pub(super) fn mod_minimap(&self) -> Option<ModMinimap> {
@@ -399,19 +304,6 @@ impl Game<'_> {
             blocks_per_pixel: m.blocks_per_pixel,
             rotate: m.rotate,
             round: m.round,
-        })
-    }
-    /// GGTU's upscaler, else the one the first mod running one asks for.
-    pub(super) fn mod_upscaler(&self) -> Option<ModUpscaler> {
-        if let Some(ggtu) = self.ggtu() {
-            return Some(ggtu);
-        }
-        let u = self.pmods.mods.upscaler()?;
-        Some(ModUpscaler {
-            render_scale: u.render_scale,
-            temporal: u.temporal,
-            sharpness: u.sharpness,
-            frame_generation: u.frame_generation,
         })
     }
     /// The third-person camera offset the first mod placing the camera asks

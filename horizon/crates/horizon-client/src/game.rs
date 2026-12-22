@@ -9856,7 +9856,7 @@ impl Game<'_> {
         }
         // A Pojarush mod's HUD element under the pointer takes the left button (dragging it).
         if let WindowEvent::MouseInput { state, button: MouseButton::Left, .. } = &event
-            && self.mod_hud_mouse(*state == ElementState::Pressed)
+            && self.hud_mouse(*state == ElementState::Pressed)
         {
             return;
         }
@@ -10402,7 +10402,7 @@ impl Game<'_> {
                     if let Some(b) = self.pointer_metrics() {
                         let previous = self.cursor;
                         self.cursor = b.project(position);
-                        self.mod_hud_mouse_move();
+                        self.hud_mouse_move();
                         let editor_active = self.active_editor_overlay().is_some();
                         if !editor_active && self.studio_mouse_dragged(b.width) {
                             return Ok(());
@@ -10836,6 +10836,7 @@ impl Game<'_> {
                                     .mouse_button(&self.settings.keys, &input, true);
                             }
                             self.extras_mouse(button, pressed);
+                            self.own_key(&input, pressed);
                             self.mod_mouse_key(button, pressed);
                             self.voice_chat_key(
                                 &horizon_client::keybinds::mouse_name(button),
