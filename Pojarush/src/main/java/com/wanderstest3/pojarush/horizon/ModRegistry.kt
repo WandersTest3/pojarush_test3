@@ -2,12 +2,15 @@ package com.wanderstest3.pojarush.horizon
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
+import com.wanderstest3.pojarush.BuildConfig
+import com.wanderstest3.pojarush.Http
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
-import okhttp3.OkHttpClient
+import java.util.concurrent.ConcurrentHashMap
+import okhttp3.CacheControl
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class RegistryEntry(
@@ -26,7 +29,14 @@ data class RegistryEntry(
     val downloads: Long,
     val source: Int = HORIZON,
     val slug: String = "",
+    /** A native mod, run from the version Pojarush compiled to WebAssembly. */
+    val compiled: Boolean = false,
+    /** Why it can't be installed here, or null when it can. */
+    val problem: Problem? = null,
 ) {
+    /** Why a native mod has no compiled version. */
+    enum class Problem { MIXIN, ERROR, LICENSE, WAITING }
+
     companion object {
         const val HORIZON = 0
         const val MODRINTH = 1
@@ -35,149 +45,190 @@ data class RegistryEntry(
 
     val packKind: PackKind?
         get() = when (kind) {
-            "mod" -> PackKind.MOD
+            "mod", "native-mod" -> PackKind.MOD
             "resourcepack" -> PackKind.RESOURCE
-            "shader" -> PackKind.SHADER
+            "shader", "shaderpack" -> PackKind.SHADER
             else -> null
         }
 }
 
+/** The mods, packs and shaders of Pojarush's and Horizon's catalogs. */
 object ModRegistry {
-    const val SITE = "https://playhorizon.dev/mods"
-    const val POJARUSH_SITE = "https://wanderstest3.github.io/Pojarush_Test3-Mods/"
-    private const val GAME = "26.3"
+    private const val SITE = "https://playhorizon.dev/mods"
+    private const val POJARUSH_SITE = "https://wanderstest3.github.io/Pojarush_Test3-Mods/"
     private const val INDEX = "https://horizon-rust.github.io/horizon-mods/index.json"
     private const val POJARUSH_INDEX = POJARUSH_SITE + "index.json"
+
+    /** Horizon's native mods as this repository's "Compile mods" workflow builds them. */
+    private const val COMPILED = "https://github.com/WandersTest3/Pojarush_Test3/releases/download/mods-${BuildConfig.ENGINE}/"
 
     fun site(source: Int): String = if (source == RegistryEntry.POJARUSH) POJARUSH_SITE else SITE
 
     fun page(entry: RegistryEntry): String? =
         if (entry.source == RegistryEntry.POJARUSH) POJARUSH_SITE + "mod.html?id=" + android.net.Uri.encode(entry.id) else null
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val cached = ConcurrentHashMap<Int, List<RegistryEntry>>()
 
-    private val cached = java.util.concurrent.ConcurrentHashMap<Int, List<RegistryEntry>>()
-    private val icons = HashMap<String, Bitmap?>()
-
-    fun cachedEntries(source: Int = RegistryEntry.POJARUSH): List<RegistryEntry>? = cached[source]
-
-    fun fetch(force: Boolean = false, source: Int = RegistryEntry.POJARUSH): List<RegistryEntry> {
-        if (!force) cached[source]?.let { return it }
-        val url = if (source == RegistryEntry.POJARUSH) POJARUSH_INDEX else INDEX
-        val request = Request.Builder().url(url).apply { if (force) header("Cache-Control", "no-cache") }.build()
-        val text = client.newCall(request).execute().use { r ->
+    private fun json(url: String, force: Boolean): JSONObject {
+        val request = Request.Builder().url(url).apply { if (force) cacheControl(CacheControl.FORCE_NETWORK) }.build()
+        Http.client.newCall(request).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            r.body?.string() ?: throw IOException("Empty index")
+            return JSONObject(r.body.string())
         }
-        val root = JSONObject(text)
-        val revoked = HashSet<String>()
+    }
+
+    fun fetch(source: Int, force: Boolean = false): List<RegistryEntry> {
+        if (!force) cached[source]?.let { return it }
+        val root = json(if (source == RegistryEntry.POJARUSH) POJARUSH_INDEX else INDEX, force)
+        // Without the list of compiled mods the rest of the catalog still opens.
+        val compiled = if (source == RegistryEntry.HORIZON) runCatching { json(COMPILED + "index.json", force).getJSONObject("mods") }.getOrNull() else null
+        val revokedFiles = HashSet<String>()
         val revokedIds = HashSet<String>()
-        root.optJSONArray("revoked")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val r = arr.optJSONObject(i) ?: continue
-                    val sha = r.optString("sha256")
-                if (sha.isNotEmpty()) revoked += sha else revokedIds += r.optString("id")
-            }
+        root.optJSONArray("revoked").objects().forEach { r ->
+            val sha = r.optString("sha256")
+            if (sha.isNotEmpty()) revokedFiles += sha else revokedIds += r.optString("id")
         }
-        val projects = root.getJSONArray("projects")
-        val out = ArrayList<RegistryEntry>()
-        for (i in 0 until projects.length()) {
-            val p = projects.getJSONObject(i)
-            if (p.optString("id") in revokedIds) continue
-            val versions = p.optJSONArray("versions") ?: continue
-            if (versions.length() == 0) continue
-            val v = (0 until versions.length()).map { versions.getJSONObject(it) }
-                .firstOrNull { it.optString("game") == GAME } ?: versions.getJSONObject(0)
-            val file = v.optJSONObject("file") ?: continue
-            val sha = file.optString("sha256")
-            if (sha in revoked) continue
-            val authors = p.optJSONArray("authors")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } }.orEmpty()
-            out += RegistryEntry(
-                id = p.optString("id"),
-                kind = p.optString("kind"),
-                name = p.optString("name").ifEmpty { p.optString("id") },
-                summary = p.optString("summary"),
-                authors = authors,
-                icon = p.optString("icon").takeIf { it.startsWith("https://") },
-                version = v.optString("version"),
-                game = v.optString("game"),
-                fileName = file.optString("name"),
-                url = file.optString("url"),
-                size = file.optLong("size"),
-                sha256 = sha,
-                downloads = p.optLong("downloads", 0L),
-                source = source,
-            )
-        }
-        out.sortByDescending { it.downloads }
+        val out = root.getJSONArray("projects").objects()
+            .filter { it.optString("id") !in revokedIds }
+            .mapNotNull { entry(it, source, revokedFiles, compiled) }
+            .sortedWith(compareBy<RegistryEntry> { it.problem != null }.thenByDescending { it.downloads }.thenBy { it.name.lowercase() })
         cached[source] = out
         return out
     }
 
-    fun icon(entry: RegistryEntry): Bitmap? {
-        val url = entry.icon ?: return null
-        synchronized(icons) { if (icons.containsKey(url)) return icons[url] }
-        val bitmap = runCatching {
-            client.newCall(Request.Builder().url(url).build()).execute().use { r ->
-                if (!r.isSuccessful) null else r.body?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+    private fun entry(p: JSONObject, source: Int, revoked: Set<String>, compiled: JSONObject?): RegistryEntry? {
+        val versions = p.optJSONArray("versions").objects()
+        val v = versions.firstOrNull { it.optString("game") == HorizonManager.VERSION } ?: versions.firstOrNull() ?: return null
+        val file = v.optJSONObject("file") ?: return null
+        if (file.optString("sha256") in revoked) return null
+        val authors = p.optJSONArray("authors")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } }.orEmpty()
+        val base = RegistryEntry(
+            id = p.optString("id"),
+            kind = p.optString("kind"),
+            name = p.optString("name").ifEmpty { p.optString("id") },
+            summary = p.optString("summary"),
+            authors = authors,
+            icon = p.optString("icon").takeIf { it.startsWith("https://") },
+            version = v.optString("version"),
+            game = v.optString("game"),
+            fileName = file.optString("name"),
+            url = file.optString("url"),
+            size = file.optLong("size"),
+            sha256 = file.optString("sha256"),
+            downloads = p.optLong("downloads", 0L),
+            source = source,
+        )
+        if (base.kind != "native-mod") return base
+        val build = compiled?.optJSONObject(base.id) ?: return base.copy(problem = RegistryEntry.Problem.WAITING, url = "")
+        if (build.optString("status") != "ok") {
+            val problem = when (build.optString("status")) {
+                "mixin" -> RegistryEntry.Problem.MIXIN
+                "license" -> RegistryEntry.Problem.LICENSE
+                else -> RegistryEntry.Problem.ERROR
             }
-        }.getOrNull()
-        synchronized(icons) { icons[url] = bitmap }
+            return base.copy(problem = problem, url = "")
+        }
+        val name = build.optString("file")
+        return base.copy(
+            version = build.optString("version").ifEmpty { base.version },
+            fileName = name,
+            url = COMPILED + name,
+            size = build.optLong("size"),
+            sha256 = build.optString("sha256"),
+            compiled = true,
+        )
+    }
+
+    private val icons = LruCache<String, Bitmap>(160)
+
+    fun cachedIcon(url: String): Bitmap? = icons.get(url)
+
+    fun icon(url: String): Bitmap? {
+        icons.get(url)?.let { return it }
+        val bitmap = runCatching {
+            Http.client.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) small(r.body.bytes()) else null }
+        }.getOrNull() ?: return null
+        icons.put(url, bitmap)
         return bitmap
     }
 
-    fun installedFile(entry: RegistryEntry): File? {
+    /** A list shows icons at some 44 dp: a bigger picture only takes memory. */
+    private fun small(bytes: ByteArray): Bitmap? {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+        var sample = 1
+        while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= 128) sample *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    /** The version of [entry] in the game's folder, as its own files say; null without one. */
+    fun installedVersion(entry: RegistryEntry, installed: List<PackEntry>): String? = when {
+        entry.packKind == PackKind.MOD -> installed.firstOrNull { it.id == entry.id }?.let { it.info?.version.orEmpty() }
+        else -> installedFile(entry)?.let { entry.version }
+    }
+
+    private fun installedFile(entry: RegistryEntry): File? {
         val kind = entry.packKind ?: return null
         val dir = GameFiles.dir(kind)
         val name = if (entry.source == RegistryEntry.MODRINTH) InstalledModrinth.file(entry.id) ?: return null else GameFiles.safeName(entry.fileName)
         val file = File(dir, name)
-        if (file.exists()) return file
-        val folder = File(dir, name.substringBeforeLast('.'))
-        return folder.takeIf { it.isDirectory }
-    }
-
-    fun olderVersions(entry: RegistryEntry): List<File> {
-        if (entry.source == RegistryEntry.MODRINTH || entry.packKind != PackKind.MOD) return emptyList()
-        val files = GameFiles.dir(PackKind.MOD).listFiles() ?: return emptyList()
-        return files.filter { f ->
-            f.isFile && f.name != GameFiles.safeName(entry.fileName) && f.name.endsWith(".hmod") &&
-                (f.name == "${entry.id}.hmod" || f.name.startsWith("${entry.id}-"))
-        }
+        return if (file.exists()) file else File(dir, name.substringBeforeLast('.')).takeIf { it.isDirectory }
     }
 
     fun install(entry: RegistryEntry, progress: (Float) -> Unit): PackEntry {
         val kind = entry.packKind ?: throw IOException("Not supported on Android")
-        installedFile(entry)?.let { existing -> return GameFiles.list(kind).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null) }
-        if (!entry.url.startsWith("https://")) throw IOException("Invalid download URL")
+        if (kind != PackKind.MOD) installedFile(entry)?.let { existing ->
+            return GameFiles.list(kind).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null)
+        }
         HorizonManager.ensureFolders()
-        val older = olderVersions(entry)
-        return GameFiles.install(kind, entry.fileName) { out ->
-            val digest = MessageDigest.getInstance("SHA-256")
-            client.newCall(Request.Builder().url(entry.url).build()).execute().use { r ->
-                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                val body = r.body ?: throw IOException("Empty download")
-                val total = body.contentLength().takeIf { it > 0 } ?: entry.size
-                body.byteStream().use { input ->
-                    val buf = ByteArray(64 * 1024)
-                    var done = 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        digest.update(buf, 0, n)
-                        done += n
-                        if (total > 0) progress((done.toFloat() / total).coerceIn(0f, 1f))
-                    }
-                }
+        val installed = GameFiles.install(kind, entry.fileName) { out -> download(entry, out, progress) }
+        if (kind == PackKind.MOD) installDependencies(installed.info, entry.source, HashSet<String>().apply { add(entry.id) })
+        return installed
+    }
+
+    private fun download(entry: RegistryEntry, out: java.io.OutputStream, progress: (Float) -> Unit) =
+        Http.download(entry.url, out, entry.size, "SHA-256", entry.sha256, progress)
+
+    /** The mods [info] can't run without, from the same catalog. One that isn't there is told
+     * before the game starts ([ModChecks]). */
+    private fun installDependencies(info: ModInfo?, source: Int, seen: HashSet<String>) {
+        for (dependency in info?.dependencies.orEmpty().filter { !it.optional }) {
+            if (!seen.add(dependency.id)) continue
+            if (GameFiles.list(PackKind.MOD).any { it.id == dependency.id && ModVersions.matches(dependency.version, it.info?.version.orEmpty()) }) continue
+            val entry = find(dependency, source) ?: continue
+            val added = runCatching { GameFiles.install(PackKind.MOD, entry.fileName) { out -> download(entry, out) {} } }.getOrNull() ?: continue
+            installDependencies(added.info, entry.source, seen)
+        }
+    }
+
+    /** What the catalogs have for a dependency, [first] looked in before the other one. */
+    fun find(dependency: ModDependency, first: Int = RegistryEntry.POJARUSH): RegistryEntry? =
+        listOf(first, RegistryEntry.POJARUSH, RegistryEntry.HORIZON).distinct().firstNotNullOfOrNull { source ->
+            runCatching { fetch(source) }.getOrNull()?.firstOrNull {
+                it.id == dependency.id && it.packKind == PackKind.MOD && it.problem == null && ModVersions.matches(dependency.version, it.version)
             }
-            val hex = digest.digest().joinToString("") { "%02x".format(it) }
-            if (entry.sha256.isNotEmpty() && !hex.equals(entry.sha256, ignoreCase = true)) {
-                throw IOException("SHA-256 mismatch")
-            }
-        }.also { older.forEach { it.delete() } }
+        }
+
+    /** The version that runs here of a native mod the player has as source code. */
+    fun compiledOf(id: String): RegistryEntry? =
+        listOf(RegistryEntry.POJARUSH, RegistryEntry.HORIZON).firstNotNullOfOrNull { source ->
+            fetch(source).firstOrNull { it.id == id && it.packKind == PackKind.MOD }
+        }
+}
+
+/** What would keep the game from starting with the mods that are on. */
+object ModChecks {
+    data class Missing(val mod: PackEntry, val dependency: ModDependency, val installed: String?)
+
+    fun missing(): List<Missing> {
+        val on = GameFiles.list(PackKind.MOD).filter { it.enabled == true }
+        val versions = (on + HorizonManager.builtinMods()).associate { it.id to it.info?.version.orEmpty() }
+        return on.flatMap { mod ->
+            mod.info?.dependencies.orEmpty()
+                .filter { d -> !d.optional && versions[d.id]?.let { ModVersions.matches(d.version, it) } != true }
+                .map { Missing(mod, it, versions[it.id]) }
+        }
     }
 }

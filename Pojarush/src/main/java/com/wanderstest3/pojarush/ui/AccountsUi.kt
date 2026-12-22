@@ -60,7 +60,12 @@ import com.wanderstest3.pojarush.Profile
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.SkinData
 import com.wanderstest3.pojarush.Skins
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -69,7 +74,7 @@ object SkinState {
     var version by mutableIntStateOf(0)
 }
 
-private enum class AccountKind { Microsoft, Ely, Off }
+private enum class AccountKind { Microsoft, Ely, Offline }
 
 @Composable
 private fun accountType(p: Profile): String = stringResource(
@@ -84,18 +89,18 @@ private fun accountType(p: Profile): String = stringResource(
 @Composable
 fun rememberSkin(profile: Profile?): SkinData? {
     val context = LocalContext.current
+    val settings = remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }
     var data by remember(profile?.key) { mutableStateOf<SkinData?>(null) }
     val version = SkinState.version
     LaunchedEffect(profile?.key, profile?.accessToken, version) {
-        data = profile?.let { loadSkin(it) }
+        data = profile?.let { SkinCache.read(it, version, settings.skinModel).await() }
     }
-    val settings = remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }
     val current = data ?: return null
     return if (profile?.microsoft == true || profile?.ely == true) current else current.copy(slim = settings.skinModel == "slim")
 }
 
-/** The accounts: pick one, add one (Microsoft, Ely.by or Off) or remove one, and the active
- * offline account's skin. */
+/** The accounts: pick one, add one (Microsoft, Ely.by or offline) or remove one, and the active
+ * offline account's skin and cape. */
 @Composable
 fun AccountsDialog(onDismiss: () -> Unit) {
     val profiles by Accounts.profiles.collectAsStateWithLifecycle()
@@ -146,7 +151,7 @@ fun AccountsDialog(onDismiss: () -> Unit) {
                         IconAction(R.drawable.ic_px_trash, stringResource(R.string.account_remove)) { removing = p }
                     }
                 }
-                AreaButton("+  " + stringResource(R.string.account_add), Modifier.fillMaxWidth()) { adding = true }
+                AreaButton("+  " + stringResource(R.string.account_add_button), Modifier.fillMaxWidth()) { adding = true }
                 active?.let { SkinOptions(it) }
             }
         },
@@ -166,7 +171,7 @@ fun IconAction(icon: Int, description: String, size: androidx.compose.ui.unit.Dp
     }
 }
 
-/** Adds an account: Microsoft, Ely.by or Off, side by side; [onAdded] once one is saved. */
+/** Adds an account: Microsoft, Ely.by or offline, side by side; [onAdded] once one is saved. */
 @Composable
 fun AddAccountPanel(onAdded: () -> Unit) {
     val context = LocalContext.current
@@ -200,7 +205,7 @@ fun AddAccountPanel(onAdded: () -> Unit) {
             listOf(
                 AccountKind.Microsoft to stringResource(R.string.account_type_microsoft),
                 AccountKind.Ely to stringResource(R.string.account_type_ely),
-                AccountKind.Off to stringResource(R.string.account_type_offline),
+                AccountKind.Offline to stringResource(R.string.account_type_offline),
             ).forEach { (k, label) ->
                 val shape = RoundedCornerShape(12.dp)
                 Box(
@@ -214,7 +219,7 @@ fun AddAccountPanel(onAdded: () -> Unit) {
             }
         }
         when (kind) {
-            AccountKind.Off -> {
+            AccountKind.Offline -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = name,
@@ -292,7 +297,7 @@ fun AccountsCard() {
     }
 }
 
-/** The skin of an offline (or Ely.by) account: pick a file, remove it, Steve or Alex arms. */
+/** The skin and cape of an offline (or Ely.by) account: pick a file, remove it, Steve or Alex arms. */
 @Composable
 fun SkinOptions(profile: Profile) {
     if (profile.microsoft) {
@@ -312,6 +317,13 @@ fun SkinOptions(profile: Profile) {
             }
             .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
     }
+    var hasCape by remember(profile.key, SkinState.version) { mutableStateOf(Skins.capeFile(profile).isFile) }
+    val capePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching { Skins.importCape(context, profile, uri) }
+            .onSuccess { SkinState.version++ }
+            .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+    }
     val settings = remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }
     var model by remember { mutableStateOf(settings.skinModel) }
     Text(stringResource(R.string.skin_title, profile.name), style = MaterialTheme.typography.titleSmall, color = AccentText, fontWeight = FontWeight.Bold)
@@ -320,6 +332,12 @@ fun SkinOptions(profile: Profile) {
         if (hasLocal) AreaButton(stringResource(R.string.skin_remove)) {
             Skins.clearLocal(profile)
             hasLocal = false
+            SkinState.version++
+        }
+        AreaButton(stringResource(R.string.cape_choose)) { capePicker.launch(arrayOf("image/png")) }
+        if (hasCape) AreaButton(stringResource(R.string.cape_remove)) {
+            Skins.clearCape(profile)
+            hasCape = false
             SkinState.version++
         }
     }
@@ -339,33 +357,52 @@ fun StaticHead(profile: Profile, size: androidx.compose.ui.unit.Dp) {
     else Box(Modifier.size(size))
 }
 
-/** The player's whole skin, turning, on the play page. */
+/** The player's whole skin, turning, on the play page; it crouches while it is held. */
 @Composable
 fun HomeSkin(profile: Profile?, modifier: Modifier = Modifier) {
     val data = rememberSkin(profile)
-    if (data?.skin != null) SkinViewer(data, modifier)
+    if (data?.skin != null) SkinViewer(data, modifier, crouches = true)
     else Box(modifier)
 }
 
-/** The account's skin, tried again a few times while the network or a fresh login is not ready. */
-private suspend fun loadSkin(profile: Profile): SkinData? {
-    repeat(4) { attempt ->
-        val data = runCatching { Skins.load(profile) }.getOrNull()
-        if (data?.skin != null || !(profile.microsoft || profile.ely)) return data
-        kotlinx.coroutines.delay(1500L * (attempt + 1))
+/** What each account's skin was last read as: several places show the same one at once. */
+private object SkinCache {
+    private class Read(val version: Int, val token: String, val skin: Deferred<SkinData?>)
+
+    private val reads = HashMap<String, Read>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Synchronized
+    fun read(profile: Profile, version: Int, arms: String): Deferred<SkinData?> {
+        val last = reads[profile.key]
+        if (last != null && last.version == version && last.token == profile.accessToken &&
+            (!last.skin.isCompleted || last.skin.getCompleted()?.skin != null)
+        ) return last.skin
+        val skin = scope.async { fetchSkin(profile, arms) }
+        reads[profile.key] = Read(version, profile.accessToken, skin)
+        return skin
     }
-    return runCatching { Skins.load(profile) }.getOrNull()
+
+    /** Tried again a few times while the network or a fresh login is not ready. */
+    private suspend fun fetchSkin(profile: Profile, arms: String): SkinData? {
+        repeat(4) { attempt ->
+            val data = runCatching { Skins.load(profile, arms) }.getOrNull()
+            if (data?.skin != null || !(profile.microsoft || profile.ely)) return data
+            kotlinx.coroutines.delay(1500L * (attempt + 1))
+        }
+        return null
+    }
 }
 
+/** The account's name and, in the corner, its head turning, in the same big pixels as the skin
+ * on the play page. */
 @Composable
-fun PlayerBadge(profile: Profile, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        modifier = modifier.clip(shape).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        StaticHead(profile, 30.dp)
-        Text(profile.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+fun PlayerBadge(profile: Profile, modifier: Modifier = Modifier) {
+    val data = rememberSkin(profile)
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(profile.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (data?.skin != null) SkinViewer(data, Modifier.size(38.dp), headOnly = true, pixels = 3)
+        else Box(Modifier.size(38.dp))
     }
 }

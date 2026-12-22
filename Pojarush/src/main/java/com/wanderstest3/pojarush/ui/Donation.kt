@@ -9,12 +9,10 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -34,13 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -87,23 +83,44 @@ object Donation {
     }
 }
 
-private enum class DonationStep { Prompt, Methods, PayPal, Pix }
+internal enum class DonationStep { Prompt, Methods, PayPal, Pix }
+
+/** The donation and info windows, which the Play page's buttons open. */
+class DonationState(context: Context) {
+    internal var stage by mutableStateOf(Donation.stage(context))
+    internal var step by mutableStateOf<DonationStep?>(null)
+    internal var automatic by mutableStateOf(false)
+
+    /** The donation button shows from the first time the window came up by itself. */
+    var buttonVisible by mutableStateOf(Donation.buttonVisible(context))
+        internal set
+    var info by mutableStateOf(false)
+
+    fun open() {
+        automatic = false
+        step = DonationStep.Prompt
+    }
+}
+
+@Composable
+fun rememberDonation(): DonationState {
+    val context = LocalContext.current
+    return remember { DonationState(context) }
+}
 
 val WideDialog = Modifier.fillMaxWidth(0.82f).widthIn(max = 760.dp)
 
 @Composable
-fun DonationHost(buttonModifier: Modifier = Modifier) {
+fun DonationHost(donation: DonationState) {
     val context = LocalContext.current
     var resumed by remember { mutableStateOf(true) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed = true }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { resumed = false }
     val state by HorizonManager.state.collectAsStateWithLifecycle()
     val busy = state is HorizonManager.State.Running
-
-    var stage by remember { mutableStateOf(Donation.stage(context)) }
-    var buttonVisible by remember { mutableStateOf(Donation.buttonVisible(context)) }
-    var step by remember { mutableStateOf<DonationStep?>(null) }
-    var automatic by remember { mutableStateOf(false) }
+    var stage by donation::stage
+    var step by donation::step
+    var automatic by donation::automatic
 
     LaunchedEffect(resumed, busy, step, stage) {
         if (!resumed || busy || step != null || stage >= Donation.STAGE_DONE) return@LaunchedEffect
@@ -115,7 +132,7 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
             Donation.setElapsed(context, elapsed)
         }
         Donation.showButton(context)
-        buttonVisible = true
+        donation.buttonVisible = true
         automatic = true
         step = DonationStep.Prompt
     }
@@ -127,53 +144,12 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
         }
     }
 
-    var info by remember { mutableStateOf(false) }
-    if (info) InfoDialog { info = false }
+    if (donation.info) InfoDialog { donation.info = false }
     if (!busy) BirthdayHost {
         Donation.showButton(context)
-        buttonVisible = true
+        donation.buttonVisible = true
         automatic = false
         step = DonationStep.Methods
-    }
-    val infoLabel = stringResource(R.string.info_short)
-    Row(
-        modifier = buttonModifier.padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        InfoChip(infoLabel, visible = false) {}
-        Box(Modifier.size(29.dp)) {
-            if (buttonVisible && step == null) {
-                val hop = remember { androidx.compose.animation.core.Animatable(0f) }
-                LaunchedEffect(Unit) {
-                    while (true) {
-                        delay(20_000)
-                        hop.animateTo(-9f, androidx.compose.animation.core.tween(150))
-                        hop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f))
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .graphicsLayer { translationY = hop.value * density }
-                        .size(29.dp)
-                        .liquidGlass(RoundedCornerShape(10.dp))
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            automatic = false
-                            step = DonationStep.Prompt
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.material3.Icon(
-                        androidx.compose.ui.res.painterResource(R.drawable.ic_px_dollar),
-                        contentDescription = null,
-                        tint = if (hop.isRunning || hop.value != 0f) Color(0xFFFFC83D) else Color(0xFF58D68D),
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-            }
-        }
-        InfoChip(infoLabel, visible = true) { info = true }
     }
 
     val current = step ?: return
@@ -293,19 +269,5 @@ fun DonationHost(buttonModifier: Modifier = Modifier) {
             confirmButton = {},
             dismissButton = { TextButton(onClick = { step = DonationStep.Methods }) { Text(stringResource(R.string.donation_back)) } },
         )
-    }
-}
-
-@Composable
-private fun InfoChip(label: String, visible: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        modifier = if (visible) Modifier.liquidGlass(shape).clip(shape).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp)
-        else Modifier.graphicsLayer { alpha = 0f }.padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_px_info), contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
     }
 }

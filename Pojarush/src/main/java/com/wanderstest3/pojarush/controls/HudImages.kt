@@ -89,8 +89,6 @@ object HudImages {
     fun sameImage(ref: String, file: File): Boolean =
         ref.isNotEmpty() && key(ref.substringAfterLast('/').substringBeforeLast('.').ifEmpty { ref }) == key(file.nameWithoutExtension)
 
-    fun folderOf(ref: String): String = file(ref)?.parentFile?.relativeTo(dir())?.path.orEmpty()
-
     /** Copies the launcher's own icon pack once per version, keeping its folders. */
     fun installBundled(context: Context) {
         val prefs = context.getSharedPreferences("pojarush_hud", Context.MODE_PRIVATE)
@@ -183,53 +181,53 @@ object HudImages {
             .mapNotNull { file(it) }
             .distinctBy { it.absolutePath }
 
-    /** Zips [images] into [uri], each in its folder under [dir] (an image from elsewhere at the top). */
+    /** Zips [images] into [uri]. */
     fun export(context: Context, images: List<File>, uri: Uri): Int {
-        val root = dir().canonicalFile
-        val names = HashSet<String>()
-        context.contentResolver.openOutputStream(uri)?.use { out ->
-            java.util.zip.ZipOutputStream(out.buffered()).use { zip ->
-                images.forEach { f ->
-                    val c = f.canonicalFile
-                    var path = if (c.path.startsWith(root.path + File.separator)) c.relativeTo(root).invariantSeparatorsPath else c.name
-                    var n = 2
-                    while (!names.add(path)) path = path.substringBeforeLast('.') + "_" + n++ + "." + path.substringAfterLast('.')
-                    zip.putNextEntry(java.util.zip.ZipEntry(path))
-                    c.inputStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
-                }
-            }
-        } ?: throw IllegalArgumentException("Cannot write the file")
+        val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IllegalArgumentException("Cannot write the file")
+        out.use { pack(it, images) }
         return images.size
     }
 
-    /** A layout with its icons, as one .zip: the layout at the top, each icon under images/ in
-     * its folder (an icon from elsewhere directly under images/). */
+    /** A layout and, in a .zip of their own beside it, its icons. */
     fun exportWithLayout(out: java.io.OutputStream, layoutName: String, layout: String, images: List<File>) {
-        val root = dir().canonicalFile
-        val names = HashSet<String>()
         java.util.zip.ZipOutputStream(out.buffered()).use { zip ->
             zip.putNextEntry(java.util.zip.ZipEntry(layoutName))
             zip.write(layout.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
-            images.forEach { f ->
-                val c = f.canonicalFile
-                var path = "images/" + if (c.path.startsWith(root.path + File.separator)) c.relativeTo(root).invariantSeparatorsPath else c.name
-                var n = 2
-                while (!names.add(path)) path = path.substringBeforeLast('.') + "_" + n++ + "." + path.substringAfterLast('.')
-                zip.putNextEntry(java.util.zip.ZipEntry(path))
-                c.inputStream().use { it.copyTo(zip) }
-                zip.closeEntry()
-            }
+            if (images.isEmpty()) return
+            zip.putNextEntry(java.util.zip.ZipEntry("images.zip"))
+            pack(zip, images)
+            zip.closeEntry()
         }
     }
 
-    /** A layout .zip's icons into the HUD images folder (keeping their folders under images/),
-     * and its layout's text; null without a .json in it. */
-    fun importLayoutZip(bytes: ByteArray): String? {
+    /** Writes a .zip of [images] to [out], left open: each in its folder under [dir], an image
+     * from elsewhere at the top. */
+    private fun pack(out: java.io.OutputStream, images: List<File>) {
+        val root = dir().canonicalFile
+        val names = HashSet<String>()
+        val zip = java.util.zip.ZipOutputStream(out)
+        images.forEach { f ->
+            val c = f.canonicalFile
+            var path = if (c.path.startsWith(root.path + File.separator)) c.relativeTo(root).invariantSeparatorsPath else c.name
+            var n = 2
+            while (!names.add(path)) path = path.substringBeforeLast('.') + "_" + n++ + "." + path.substringAfterLast('.')
+            zip.putNextEntry(java.util.zip.ZipEntry(path))
+            c.inputStream().use { it.copyTo(zip) }
+            zip.closeEntry()
+        }
+        zip.finish()
+    }
+
+    /** What a shared layout .zip holds: the layout (its first .json) and the pictures, loose or in
+     * a .zip beside it, by their path. */
+    class LayoutZip(val json: String?, val images: List<Pair<String, ByteArray>>)
+
+    internal fun readLayoutZip(input: java.io.InputStream): LayoutZip {
         var json: String? = null
         val images = ArrayList<Pair<String, ByteArray>>()
-        ZipInputStream(bytes.inputStream()).use { zip ->
+        fun read(input: java.io.InputStream, nested: Boolean) {
+            val zip = ZipInputStream(input)
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val path = entry.name.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." && it != ".." }
@@ -237,21 +235,30 @@ object HudImages {
                 if (entry.isDirectory || path.any { it.startsWith(".") || it == "__MACOSX" }) continue
                 val ext = base.substringAfterLast('.', "").lowercase()
                 when {
-                    ext == "json" && json == null -> json = String(zip.readBytes(), Charsets.UTF_8)
+                    ext == "json" && !nested && json == null -> json = String(zip.readBytes(), Charsets.UTF_8)
+                    ext == "zip" && !nested -> read(zip, true)
                     ext in IMAGE -> images += path.dropWhile { it.equals("images", true) }.joinToString("/").ifEmpty { base } to zip.readBytes()
                 }
             }
         }
+        input.use { read(it.buffered(), false) }
+        return LayoutZip(json, images)
+    }
+
+    /** A layout .zip's pictures into the HUD images folder, and its layout's text; null without a
+     * .json in it. A picture already there stays as it is. */
+    fun importLayoutZip(bytes: ByteArray): String? {
+        val zip = readLayoutZip(bytes.inputStream())
         val target = dir()
-        images.forEach { (path, data) ->
+        zip.images.forEach { (path, data) ->
             val out = File(target, path)
             if (!out.isFile) {
                 out.parentFile?.mkdirs()
                 out.writeBytes(data)
             }
         }
-        if (images.isNotEmpty()) synchronized(this) { indexedAt = 0L }
-        return json
+        if (zip.images.isNotEmpty()) synchronized(this) { indexedAt = 0L }
+        return zip.json
     }
 
     fun import(context: Context, uri: Uri): Int {

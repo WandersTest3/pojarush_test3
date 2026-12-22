@@ -9,10 +9,5 @@ description = "Guest stack reservations and executable startup without allocator
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# Pojarush: Android measures the room left on the calling thread (android-activity is patched
-# to start android_main on a guest-sized stack).
-[target.'cfg(target_os = "android")'.dependencies]
-stacker = "0.1"
-
 [lints]
 workspace = true

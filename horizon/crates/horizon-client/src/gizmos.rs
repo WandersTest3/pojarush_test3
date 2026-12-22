@@ -18,34 +18,6 @@ pub struct Line {
 pub struct Gizmos {
     pub lines: Vec<Line>,
     pub on_top: Vec<Line>,
-    /// Record each hitbox as an [`EntityBox`] (for mods) instead of drawing it.
-    pub record: bool,
-    /// What the next hitbox belongs to.
-    pub tag: Option<EntityTag>,
-    pub boxes: Vec<EntityBox>,
-}
-
-/// Who a recorded hitbox belongs to.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct EntityTag {
-    pub id: u32,
-    pub kind: String,
-    pub hurt_time: i32,
-    pub vehicle: Option<u32>,
-    pub own: bool,
-}
-
-/// One entity's hitbox as `EntityHitboxDebugRenderer` would draw it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct EntityBox {
-    pub tag: EntityTag,
-    pub min: [f64; 3],
-    pub max: [f64; 3],
-    pub position: [f64; 3],
-    pub eye_height: f32,
-    pub living: bool,
-    /// (x, y) rotations: pitch, yaw.
-    pub view: (f32, f32),
 }
 
 /// `CommonColors`.
@@ -380,19 +352,6 @@ impl Gizmos {
         living: bool,
         view: (f32, f32),
     ) {
-        let tag = self.tag.take();
-        if self.record {
-            self.boxes.push(EntityBox {
-                tag: tag.unwrap_or_default(),
-                min,
-                max,
-                position,
-                eye_height,
-                living,
-                view,
-            });
-            return;
-        }
         self.show_hitboxes(&HitboxView {
             min,
             max,

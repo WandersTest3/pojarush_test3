@@ -590,6 +590,23 @@ impl AndroidAppInner {
                                 trace!("Calling android_app_pre_exec_cmd({cmd_i})");
                                 ffi::android_app_pre_exec_cmd((*source).app, cmd_i);
 
+                                // Pojarush: the main thread waits for this one a few seconds only,
+                                // so a window can be gone by the time its command is read here:
+                                // then neither its start nor its end is told.
+                                let cmd = match cmd {
+                                    Some(MainEvent::InitWindow { .. })
+                                        if (*(*source).app).window.is_null() =>
+                                    {
+                                        None
+                                    }
+                                    Some(MainEvent::TerminateWindow { .. })
+                                        if self.native_window.read().unwrap().is_none() =>
+                                    {
+                                        None
+                                    }
+                                    cmd => cmd,
+                                };
+
                                 if let Some(cmd) = cmd {
                                     match cmd {
                                         MainEvent::ConfigChanged { .. } => {

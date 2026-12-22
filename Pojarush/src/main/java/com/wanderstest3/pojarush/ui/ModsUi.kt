@@ -1,21 +1,30 @@
 package com.wanderstest3.pojarush.ui
 
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -24,12 +33,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,197 +52,180 @@ import androidx.compose.ui.unit.dp
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.horizon.GameFiles
 import com.wanderstest3.pojarush.horizon.HorizonManager
-import com.wanderstest3.pojarush.controls.ControlSettings
+import com.wanderstest3.pojarush.horizon.ModChecks
+import com.wanderstest3.pojarush.horizon.ModInfo
+import com.wanderstest3.pojarush.horizon.ModPackage
+import com.wanderstest3.pojarush.horizon.ModRegistry
+import com.wanderstest3.pojarush.horizon.NeedsCompiling
+import com.wanderstest3.pojarush.horizon.PackEntry
 import com.wanderstest3.pojarush.horizon.PackKind
+import com.wanderstest3.pojarush.horizon.RegistryEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
+/** Mods, resource packs and shaders: what is installed, and the catalogs to download from. */
 @Composable
 fun ModsPage() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var browse by rememberSaveable { mutableStateOf(false) }
-    var creating by rememberSaveable { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
-    val settings = remember { ControlSettings(context) }
-    remember { settings.modsEnabled = true; settings.shadersEnabled = true }
     val kind = PackKind.entries[tab]
-    val entries = remember(tab, version) {
-        HorizonManager.ensureFolders()
-        HorizonManager.removeLegacyBundledMods(context)
-        HorizonManager.installBundledMods(context)
-        GameFiles.list(kind)
+    val entries by produceState<List<PackEntry>?>(null, kind, version) {
+        value = withContext(Dispatchers.IO) {
+            HorizonManager.ensureFolders()
+            HorizonManager.installBundledMods(context)
+            GameFiles.list(kind)
+        }
     }
-    val restart = { HorizonManager.restartPrewarm(context, com.wanderstest3.pojarush.Accounts.profile.value) }
     val failed = stringResource(R.string.controls_import_failed, "%s")
     val imported = stringResource(R.string.controls_imported, "%s")
-    val inboxText = stringResource(R.string.mods_inbox, "%s")
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        if (com.wanderstest3.pojarush.BuildConfig.STARLING && kind == PackKind.MOD) {
-            runCatching { com.wanderstest3.pojarush.horizon.NativeModProjects.toInbox(context, uri) }
-                .onSuccess { Toast.makeText(context, inboxText.replace("%s", it), Toast.LENGTH_LONG).show() }
-                .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
-            return@rememberLauncherForActivityResult
-        }
-        runCatching { GameFiles.import(context, kind, uri) }
-            .onSuccess {
-                version++
-                restart()
-                Toast.makeText(context, imported.replace("%s", it.name), Toast.LENGTH_SHORT).show()
-            }
-            .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
-    }
-    PojarushCard {
-        CardTitle(stringResource(R.string.nav_mods))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(R.string.mods_tab_mods, R.string.mods_tab_resource, R.string.mods_tab_shaders).forEachIndexed { i, label ->
-                FilterChip(selected = tab == i && !creating, onClick = { tab = i; creating = false }, label = { Text(stringResource(label), maxLines = 1, modifier = Modifier.basicMarquee()) })
-            }
-            if (com.wanderstest3.pojarush.BuildConfig.STARLING) {
-                FilterChip(selected = creating, onClick = { creating = true }, label = { Text(stringResource(R.string.mods_tab_create), maxLines = 1, modifier = Modifier.basicMarquee()) })
-            }
-        }
-        if (creating) {
-            NativeModCreator()
-            return@PojarushCard
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !browse, onClick = { browse = false }, label = { Text(stringResource(R.string.registry_tab_installed), maxLines = 1) })
-            FilterChip(selected = browse, onClick = { browse = true }, label = { Text(stringResource(R.string.registry_tab_download), maxLines = 1) })
-        }
-        if (browse) {
-            Hint(stringResource(R.string.registry_desc))
-            RegistryBrowser(kind) {
-                version++
-                restart()
-            }
-            return@PojarushCard
-        }
-        Hint(
-            stringResource(
-                when (kind) {
-                    PackKind.MOD -> R.string.mods_desc_mods
-                    PackKind.RESOURCE -> R.string.mods_desc_resource
-                    PackKind.SHADER -> R.string.mods_desc_shaders
-                }
-            )
-        )
-        if (entries.isEmpty()) Hint(stringResource(R.string.mods_empty))
-        if (kind == PackKind.MOD) {
-            entries.forEach { e ->
-                ModMenuCard(e, onDelete = {
-                    GameFiles.delete(kind, e)
-                    version++
-                    restart()
-                })
-            }
-        } else entries.forEach { e ->
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(e.name, modifier = Modifier.weight(1f).basicMarquee(), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-                if (e.enabled != null) {
-                    SettingSwitchInline(e.enabled) {
-                        GameFiles.setEnabled(kind, e, it)
+    var native by remember { mutableStateOf<ModInfo?>(null) }
+    var deleting by remember { mutableStateOf<PackEntry?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        scope.launch {
+            uris.forEach { uri ->
+                runCatching { withContext(Dispatchers.IO) { GameFiles.import(context, kind, uri) } }
+                    .onSuccess {
                         version++
-                        restart()
+                        Toast.makeText(context, imported.replace("%s", it.name), Toast.LENGTH_SHORT).show()
                     }
-                }
+                    .onFailure { e ->
+                        if (e is NeedsCompiling) native = e.info
+                        else Toast.makeText(context, failed.replace("%s", e.message.orEmpty()), Toast.LENGTH_LONG).show()
+                    }
+            }
+        }
+    }
+    native?.let { NativeModDialog(it, onDismiss = { native = null }) { version++ } }
+    deleting?.let { entry ->
+        PojarushAlert(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.delete_confirm_title)) },
+            text = { Text(stringResource(R.string.delete_confirm_text, entry.name)) },
+            confirmButton = {
                 TextButton(onClick = {
-                    GameFiles.delete(kind, e)
-                    version++
-                    restart()
-                }) { Text(stringResource(R.string.controls_delete)) }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.mods_import)) }
-            androidx.compose.material3.OutlinedButton(onClick = { FolderOpener.open(context, GameFiles.dir(kind)) }) { Text(stringResource(R.string.open_folder)) }
-        }
-        Hint(stringResource(R.string.mods_folder, GameFiles.dir(kind).absolutePath))
-        when (kind) {
-            PackKind.MOD -> Hint(stringResource(R.string.mods_restart))
-            PackKind.RESOURCE -> Hint(stringResource(R.string.mods_resource_switch))
-            PackKind.SHADER -> Hint(stringResource(R.string.mods_pick_in_game))
-        }
+                    deleting = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { GameFiles.delete(kind, entry) }
+                        version++
+                    }
+                }) { Text(stringResource(R.string.controls_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
-}
-
-@Composable
-private fun ModMenuCard(entry: com.wanderstest3.pojarush.horizon.PackEntry, onDelete: () -> Unit) {
-    val context = LocalContext.current
-    val info = remember(entry.file.path, entry.file.lastModified()) { GameFiles.modInfo(entry.file) }
-    val icon = remember(info) {
-        info?.icon?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
-    }
-    var open by rememberSaveable(entry.file.path) { mutableStateOf(false) }
-    val purple = androidx.compose.ui.graphics.Color(0xFF8F09E6)
-    androidx.compose.material3.Surface(
-        modifier = Modifier.fillMaxWidth().clickable { open = !open },
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+    val catalog = rememberCatalog(kind)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 72.dp),
     ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (icon != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = icon,
-                        contentDescription = null,
-                        filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
-                        modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(purple),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(entry.name.take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleLarge)
+        item(key = "tabs") {
+            PojarushCard {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(R.string.mods_tab_mods, R.string.mods_tab_resource, R.string.mods_tab_shaders).forEachIndexed { i, label ->
+                        FilterChip(selected = tab == i, onClick = { tab = i }, label = { OneLine(stringResource(label)) })
                     }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
-                        if (!info?.version.isNullOrEmpty()) Text(info!!.version, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (!info?.authors.isNullOrEmpty()) {
-                        Text(stringResource(R.string.mod_menu_by, info!!.authors.joinToString(", ")), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (!info?.description.isNullOrEmpty()) {
-                        Text(info!!.description, maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !browse, onClick = { browse = false }, label = { OneLine(stringResource(R.string.registry_tab_installed)) })
+                    FilterChip(selected = browse, onClick = { browse = true }, label = { OneLine(stringResource(R.string.registry_tab_download)) })
+                }
+                if (browse) CatalogControls(catalog)
+                else {
+                    Hint(
+                        stringResource(
+                            when (kind) {
+                                PackKind.MOD -> R.string.mods_desc_mods
+                                PackKind.RESOURCE -> R.string.mods_desc_resource
+                                PackKind.SHADER -> R.string.mods_desc_shaders
+                            }
+                        )
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AreaButton(stringResource(R.string.mods_import)) { picker.launch(arrayOf("*/*")) }
+                        AreaButton(stringResource(R.string.open_folder)) { FolderOpener.open(context, GameFiles.dir(kind)) }
                     }
                 }
             }
-            if (open) {
-                if (info != null) {
-                    Text(
-                        listOfNotNull(
-                            info.id,
-                            info.minecraft.takeIf { it.isNotEmpty() }?.let { "Minecraft $it" },
-                            info.api.takeIf { it.isNotEmpty() }?.let { "API $it" },
-                            info.side.takeIf { it.isNotEmpty() },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (info.license.isNotEmpty()) {
-                        Text("${stringResource(R.string.mod_menu_license)}: ${info.license}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (info.capabilities.isNotEmpty()) {
-                        Text(stringResource(R.string.mod_menu_capabilities, info.capabilities.joinToString(", ")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Text(entry.file.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    info?.links.orEmpty().forEach { (key, url) ->
-                        val label = when (key) {
-                            "homepage" -> R.string.mod_menu_homepage
-                            "sources" -> R.string.mod_menu_sources
-                            "issues" -> R.string.mod_menu_issues
-                            else -> R.string.mod_menu_license
+        }
+        if (browse) catalog(catalog, entries.orEmpty()) { version++ }
+        else {
+            val shown = entries
+            if (shown != null && shown.isEmpty()) item(key = "empty") { Hint(stringResource(R.string.mods_empty)) }
+            items(shown.orEmpty(), key = { it.file.path }) { entry ->
+                InstalledRow(
+                    entry,
+                    onToggle = { on ->
+                        scope.launch {
+                            withContext(Dispatchers.IO) { GameFiles.setEnabled(kind, entry, on) }
+                            version++
                         }
-                        TextButton(onClick = {
-                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                        }) { Text(stringResource(label), maxLines = 1) }
+                    },
+                    onDelete = { deleting = entry },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstalledRow(entry: PackEntry, onToggle: (Boolean) -> Unit, onDelete: () -> Unit) {
+    val context = LocalContext.current
+    val info = entry.info
+    var open by rememberSaveable(entry.file.path) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    val icon by produceState<ImageBitmap?>(null, entry.file.path, entry.file.lastModified()) {
+        value = info?.let { i ->
+            withContext(Dispatchers.IO) { ModPackage.icon(entry.file, i)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+        }
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().liquidGlass(shape).clip(shape)
+            .then(if (info != null) Modifier.clickable { open = !open } else Modifier).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (info != null) ModIcon(icon, entry.name)
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
+                    if (!info?.version.isNullOrEmpty()) Text(info!!.version, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!info?.authors.isNullOrEmpty()) Small(stringResource(R.string.mod_menu_by, info!!.authors.joinToString(", ")))
+                if (info != null && entry.enabled == null) Text(stringResource(R.string.native_not_compiled), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            }
+            entry.enabled?.let { on -> Switch(checked = on, onCheckedChange = onToggle) }
+            IconAction(R.drawable.ic_px_trash, stringResource(R.string.controls_delete), size = 32.dp, onClick = onDelete)
+        }
+        if (!info?.description.isNullOrEmpty()) {
+            Text(info!!.description.trim(), maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        }
+        if (open && info != null) {
+            Small(
+                listOfNotNull(
+                    info.id,
+                    info.minecraft.takeIf { it.isNotEmpty() }?.let { "Minecraft $it" },
+                    info.api.takeIf { it.isNotEmpty() }?.let { "API $it" },
+                    info.side.takeIf { it.isNotEmpty() },
+                ).joinToString(" · ")
+            )
+            if (info.license.isNotEmpty()) Small("${stringResource(R.string.mod_menu_license)}: ${info.license}")
+            if (info.capabilities.isNotEmpty()) Small(stringResource(R.string.mod_menu_capabilities, info.capabilities.joinToString(", ")))
+            if (info.dependencies.isNotEmpty()) Small(stringResource(R.string.mod_menu_depends, info.dependencies.joinToString(", ") { "${it.id} ${it.version}" }))
+            Small(entry.file.name)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                info.links.forEach { (key, url) ->
+                    val label = when (key) {
+                        "homepage" -> R.string.mod_menu_homepage
+                        "sources" -> R.string.mod_menu_sources
+                        "issues" -> R.string.mod_menu_issues
+                        else -> R.string.mod_menu_license
                     }
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onDelete) { Text(stringResource(R.string.controls_delete)) }
+                    TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }) { OneLine(stringResource(label)) }
                 }
             }
         }
@@ -235,65 +233,126 @@ private fun ModMenuCard(entry: com.wanderstest3.pojarush.horizon.PackEntry, onDe
 }
 
 @Composable
-private fun SettingSwitchInline(value: Boolean, onChange: (Boolean) -> Unit) {
-    var current by remember(value) { androidx.compose.runtime.mutableStateOf(value) }
-    Switch(checked = current, onCheckedChange = { current = it; onChange(it) })
+private fun Small(text: String) {
+    Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** A mod's picture, or its first letter. */
 @Composable
-private fun NativeModCreator() {
+internal fun ModIcon(icon: ImageBitmap?, name: String) {
+    val shape = RoundedCornerShape(8.dp)
+    if (icon != null) {
+        Image(icon, contentDescription = null, filterQuality = FilterQuality.None, modifier = Modifier.size(44.dp).clip(shape))
+        return
+    }
+    Box(Modifier.size(44.dp).clip(shape).background(Purple.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+        Text(name.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** A native mod picked from the phone's files: Rust source for the game itself. Looks up the
+ * version compiled for Pojarush and offers it. */
+@Composable
+private fun NativeModDialog(info: ModInfo, onDismiss: () -> Unit, onInstalled: () -> Unit) {
     val context = LocalContext.current
-    var id by rememberSaveable { mutableStateOf("") }
-    var name by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
-    var version by remember { mutableIntStateOf(0) }
-    val projects = remember(version) { com.wanderstest3.pojarush.horizon.NativeModProjects.list() }
-    val invalid = stringResource(R.string.modcreator_invalid)
-    val exists = stringResource(R.string.modcreator_exists)
-    val installed = stringResource(R.string.modcreator_installed, "%s")
-    val failed = stringResource(R.string.controls_import_failed, "%s")
-    Hint(stringResource(R.string.modcreator_desc))
-    androidx.compose.material3.OutlinedTextField(
-        value = id,
-        onValueChange = { id = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(32) },
-        label = { Text(stringResource(R.string.modcreator_id)) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val found by produceState<Result<RegistryEntry?>?>(null, info) {
+        value = runCatching { withContext(Dispatchers.IO) { ModRegistry.compiledOf(info.id) } }
+    }
+    val done = stringResource(R.string.registry_installed_toast, "%s")
+    val entry = found?.getOrNull()
+    PojarushAlert(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.native_import_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.native_import_body, info.name))
+                val result = found
+                when {
+                    result == null -> Hint(stringResource(R.string.native_import_searching))
+                    result.isFailure -> Hint(stringResource(R.string.registry_failed, result.exceptionOrNull()?.message.orEmpty()))
+                    entry == null -> Text(stringResource(R.string.native_import_none), color = MaterialTheme.colorScheme.error)
+                    entry.problem != null -> Text(problemText(entry.problem), color = MaterialTheme.colorScheme.error)
+                    else -> Text(stringResource(R.string.native_import_found, entry.version), color = AccentText)
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            if (entry != null && entry.problem == null) TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { ModRegistry.install(entry) {} } }
+                        .onSuccess {
+                            Toast.makeText(context, done.replace("%s", entry.name), Toast.LENGTH_SHORT).show()
+                            onInstalled()
+                            onDismiss()
+                        }
+                        .onFailure { error = it.message }
+                    busy = false
+                }
+            }) { Text(stringResource(R.string.registry_install)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
-    androidx.compose.material3.OutlinedTextField(
-        value = name,
-        onValueChange = { name = it.take(48) },
-        label = { Text(stringResource(R.string.modcreator_name)) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    androidx.compose.material3.OutlinedTextField(
-        value = description,
-        onValueChange = { description = it.take(200) },
-        label = { Text(stringResource(R.string.modcreator_description)) },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Button(onClick = {
-        val p = com.wanderstest3.pojarush.horizon.NativeModProjects
-        when {
-            !p.validId(id) -> Toast.makeText(context, invalid, Toast.LENGTH_SHORT).show()
-            java.io.File(p.root, id).exists() -> Toast.makeText(context, exists, Toast.LENGTH_SHORT).show()
-            else -> runCatching { p.create(id, name.ifBlank { id }, description) }
-                .onSuccess { version++; id = ""; name = ""; description = "" }
-                .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
-        }
-    }) { Text(stringResource(R.string.modcreator_create)) }
-    if (projects.isEmpty()) Hint(stringResource(R.string.modcreator_empty))
-    projects.forEach { dir ->
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(dir.name, modifier = Modifier.weight(1f).basicMarquee(), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = { FolderOpener.open(context, dir) }) { Text(stringResource(R.string.open_folder)) }
-            TextButton(onClick = {
-                runCatching { com.wanderstest3.pojarush.horizon.NativeModProjects.pack(context, dir) }
-                    .onSuccess { Toast.makeText(context, installed.replace("%s", it), Toast.LENGTH_LONG).show() }
-                    .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
-            }) { Text(stringResource(R.string.modcreator_pack)) }
+}
+
+/** Before the game starts, mods that need others that aren't there (the game would refuse to
+ * start): download those, or play without the mods that need them. */
+@Composable
+fun MissingModsDialog(missing: List<ModChecks.Missing>, onDismiss: () -> Unit, onReady: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val notFound = stringResource(R.string.mods_missing_not_found, "%s")
+    fun run(work: () -> Unit) {
+        busy = true
+        error = null
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { work() } }.onSuccess { onReady() }.onFailure { error = it.message ?: it.toString() }
+            busy = false
         }
     }
-    Hint(stringResource(R.string.modcreator_folder, com.wanderstest3.pojarush.horizon.NativeModProjects.root.absolutePath))
+    PojarushAlert(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(stringResource(R.string.mods_missing_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                missing.forEach { Text(stringResource(R.string.mods_missing_line, it.mod.name, "${it.dependency.id} ${it.dependency.version}".trim())) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                run {
+                    missing.map { it.dependency }.distinctBy { it.id }.forEach { dependency ->
+                        val entry = ModRegistry.find(dependency) ?: throw java.io.IOException(notFound.replace("%s", dependency.id))
+                        ModRegistry.install(entry) {}
+                    }
+                }
+            }) { Text(stringResource(R.string.mods_missing_download)) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                TextButton(enabled = !busy, onClick = {
+                    run { missing.map { it.mod }.distinctBy { it.file }.forEach { GameFiles.setEnabled(PackKind.MOD, it, false) } }
+                }) { Text(stringResource(R.string.mods_missing_play)) }
+            }
+        },
+    )
 }
+
+/** Why a native mod can't be installed here. */
+@Composable
+internal fun problemText(problem: RegistryEntry.Problem): String = stringResource(
+    when (problem) {
+        RegistryEntry.Problem.MIXIN -> R.string.registry_problem_mixin
+        RegistryEntry.Problem.ERROR -> R.string.registry_problem_error
+        RegistryEntry.Problem.LICENSE -> R.string.registry_problem_license
+        RegistryEntry.Problem.WAITING -> R.string.registry_problem_waiting
+    }
+)

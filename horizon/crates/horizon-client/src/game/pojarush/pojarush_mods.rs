@@ -278,9 +278,7 @@ impl Game<'_> {
     pub(super) fn mods_hide_hitboxes(&self) -> bool {
         false
     }
-    pub(super) fn mod_world_lines(&self) -> (Vec<horizon_client::gizmos::Line>, Vec<horizon_client::gizmos::Line>) {
-        (Vec::new(), Vec::new())
-    }
+    pub(super) fn mod_world_gizmos(&self, _: &mut horizon_client::gizmos::Gizmos) {}
 }
 /// The folder in `horizon-mods/` with the mods that are part of the launcher.
 #[cfg(feature = "mods")]
@@ -609,7 +607,7 @@ impl Game<'_> {
                 std::sync::Arc::from("")
             },
             options: self.mod_options(),
-            cursor: (self.screen != Screen::Playing || self.title.is_some()).then_some(self.cursor),
+            cursor: (self.screen != Screen::Playing || self.title.is_some()).then_some(self.cursor.input()),
             mobs: self.mod_mobs(),
             carried: self.mod_carried(),
             stack_sizes: self.mod_stack_sizes(),
@@ -657,77 +655,123 @@ impl Game<'_> {
             return std::sync::Arc::from([]);
         };
         let alpha = self.clock.fraction() as f32;
-        let mut g = horizon_client::gizmos::Gizmos {
-            record: true,
-            ..Default::default()
-        };
-        self.hitbox_gizmos(alpha, &mut g);
         let target = self
             .mob_hit()
             .filter(|&(_, d, _)| self.before_block(d))
             .map(|(i, _, _)| self.mobs[i].id);
+        let own = self.remote.as_ref().map_or(0, |r| r.entity_id as u32);
+        // The id's (hurt time, vehicle), read once: a farm shows hundreds of boxes.
+        let mobs: std::collections::HashMap<u32, (i32, Option<u32>)> = self
+            .mobs
+            .iter()
+            .map(|m| (m.id, (m.hurt_time, m.extra.mount)))
+            .collect();
         let at = [p.position.x, p.position.y, p.position.z];
         let max = f64::from(horizon_mods::ENTITIES_MAX);
-        let mut out: Vec<(f64, horizon_mods::ModEntity)> = g
-            .boxes
-            .into_iter()
-            .filter_map(|b| {
-                let d2 = (0..3).map(|i| (b.position[i] - at[i]).powi(2)).sum::<f64>();
-                (d2 <= max * max).then(|| {
-                    let targeted = !b.tag.own && b.tag.id != 0 && Some(b.tag.id) == target;
-                    (
-                        d2,
-                        horizon_mods::ModEntity {
-                            id: b.tag.id,
-                            kind: b.tag.kind,
-                            x: b.position[0],
-                            y: b.position[1],
-                            z: b.position[2],
-                            min_x: b.min[0],
-                            min_y: b.min[1],
-                            min_z: b.min[2],
-                            max_x: b.max[0],
-                            max_y: b.max[1],
-                            max_z: b.max[2],
-                            eye_height: b.eye_height,
-                            living: b.living,
-                            yaw: b.view.1,
-                            pitch: b.view.0,
-                            hurt_time: b.tag.hurt_time,
-                            vehicle: b.tag.vehicle,
-                            targeted,
-                            mine: b.tag.own,
-                        },
-                    )
-                })
-            })
-            .collect();
+        let mut out: Vec<(f64, horizon_mods::ModEntity)> = Vec::new();
+        self.for_each_debug_hitbox(alpha, |id, _, part_of, shape| {
+            // The dragon's parts belong to its own box.
+            if part_of.is_some() {
+                return;
+            }
+            let position = shape.position;
+            let d2 = (0..3).map(|i| (position[i] - at[i]).powi(2)).sum::<f64>();
+            if d2 > max * max {
+                return;
+            }
+            let mine = id == own;
+            let kind = if mine {
+                "minecraft:player".to_owned()
+            } else {
+                self.remote
+                    .as_ref()
+                    .and_then(|r| r.tracked_entity(id as i32))
+                    .map(|(kind, _)| kind.to_owned())
+                    .unwrap_or_default()
+            };
+            let (hurt_time, vehicle) = mobs.get(&id).copied().unwrap_or_default();
+            let [min, max] = shape.bounds;
+            out.push((
+                d2,
+                horizon_mods::ModEntity {
+                    id,
+                    kind,
+                    x: position[0],
+                    y: position[1],
+                    z: position[2],
+                    min_x: min[0],
+                    min_y: min[1],
+                    min_z: min[2],
+                    max_x: max[0],
+                    max_y: max[1],
+                    max_z: max[2],
+                    eye_height: shape.eye,
+                    living: shape.living,
+                    yaw: shape.view.1,
+                    pitch: shape.view.0,
+                    hurt_time,
+                    vehicle,
+                    targeted: !mine && Some(id) == target,
+                    mine,
+                },
+            ));
+        });
         out.sort_by(|a, b| a.0.total_cmp(&b.0));
         out.into_iter().map(|(_, e)| e).collect()
+    }
+    /// `recipes.give`: a creative player takes the stack as from the creative inventory; a
+    /// server hears it as `SetCreativeModeSlot` through the inventory's sync, and refuses it
+    /// unless creative.
+    fn mod_give(&mut self, item: &str, count: u32, components: &str) {
+        let Some(max) = self.items().get(item).map(|i| i.max_stack) else {
+            return;
+        };
+        if !self.creative {
+            return;
+        }
+        let (damage, extra) = horizon_client::item_data::command_components(components)
+            .map_or((0, None), |tag| {
+                horizon_client::item_data::decode_components(Some(&tag))
+            });
+        let _ = self.add_stack_to_inventory(ItemStack {
+            stack_id: horizon_core::provenance::StackId::NONE,
+            item: item.into(),
+            // One stack at most, as the creative inventory hands out.
+            count: count.min(max),
+            damage,
+            extra,
+        });
     }
     /// A running mod draws the hitboxes itself (`render.hide-hitboxes`).
     pub(super) fn mods_hide_hitboxes(&self) -> bool {
         self.pmods.mods.hides_hitboxes()
     }
-    /// The running mods' world shapes as gizmo lines: (depth-tested, on top).
-    pub(super) fn mod_world_lines(&self) -> (Vec<horizon_client::gizmos::Line>, Vec<horizon_client::gizmos::Line>) {
+    /// The running mods' world shapes (`render.world-lines`) into the frame's debug lines, while
+    /// a world shows with its HUD.
+    pub(super) fn mod_world_gizmos(&self, g: &mut horizon_client::gizmos::Gizmos) {
         use horizon_mods::WorldShape as S;
-        let mut lines = horizon_client::gizmos::Gizmos::default();
-        let mut top = horizon_client::gizmos::Gizmos::default();
+        if self.player.is_none() || self.ui.hide_gui {
+            return;
+        }
         let p = |w: &horizon_mods::WorldPos| [w.x, w.y, w.z];
         for (shapes, on_top) in self.pmods.mods.world_shapes() {
-            for (list, g) in [(shapes, &mut lines), (on_top, &mut top)] {
+            for (list, over) in [(shapes, false), (on_top, true)] {
+                let mut drawn = horizon_client::gizmos::Gizmos::default();
                 for shape in list {
                     match shape {
-                        S::Line(l) => g.line(p(&l.start), p(&l.end), l.color, l.width),
-                        S::Arrow(l) => g.arrow(p(&l.start), p(&l.end), l.color, l.width),
-                        S::Cuboid(b) => g.cuboid(p(&b.min), p(&b.max), b.color, b.width),
-                        S::Point(pt) => g.point(p(&pt.at), pt.color, pt.size),
+                        S::Line(l) => drawn.line(p(&l.start), p(&l.end), l.color, l.width),
+                        S::Arrow(l) => drawn.arrow(p(&l.start), p(&l.end), l.color, l.width),
+                        S::Cuboid(b) => drawn.cuboid(p(&b.min), p(&b.max), b.color, b.width),
+                        S::Point(pt) => drawn.point(p(&pt.at), pt.color, pt.size),
                     }
+                }
+                if over {
+                    g.on_top.append(&mut drawn.lines);
+                } else {
+                    g.lines.append(&mut drawn.lines);
                 }
             }
         }
-        (lines.lines, top.lines)
     }
     /// The first block along the player's view within
     /// [`horizon_mods::RAYCAST_MAX`] and its distance from the eye
@@ -1616,7 +1660,7 @@ impl Game<'_> {
             if !Self::mod_ui_shown(view_h, wy, 20.0) {
                 continue;
             }
-            let hover = ui::hovered(self.cursor, x, wy, MOD_UI_COLUMN, 20.0);
+            let hover = ui::hovered(self.cursor.input(), x, wy, MOD_UI_COLUMN, 20.0);
             let waiting = ms.binding.as_deref() == Some(k.name.as_str());
             let label = Self::mod_key_label(k, waiting);
             ui::button(
@@ -1644,7 +1688,7 @@ impl Game<'_> {
             }
             match w {
                 UiWidget::Button(b) => {
-                    let hover = ui::hovered(self.cursor, x, wy, col, 20.0);
+                    let hover = ui::hovered(self.cursor.input(), x, wy, col, 20.0);
                     let label = Text::literal(b.label.clone());
                     ui::button(
                         batch,
@@ -1659,7 +1703,7 @@ impl Game<'_> {
                     );
                 }
                 UiWidget::Slider(sl) => {
-                    let hover = ui::hovered(self.cursor, x, wy, col, 20.0);
+                    let hover = ui::hovered(self.cursor.input(), x, wy, col, 20.0);
                     let label = Text::literal(sl.label.clone());
                     ui::slider(
                         batch,
@@ -1692,7 +1736,7 @@ impl Game<'_> {
                 }
                 UiWidget::Entity(e) if e.entity == "column" => {}
                 UiWidget::Entity(e) => {
-                    let hover = ui::hovered(self.cursor, x, wy, col, wh);
+                    let hover = ui::hovered(self.cursor.input(), x, wy, col, wh);
                     batch.fill(atlas, x, wy, col, wh, if hover { 0x9057_197F } else { 0x6000_0000 });
                     if hover {
                         let rim = 0xFFB9_8CF2;
@@ -1740,7 +1784,7 @@ impl Game<'_> {
                     draw_list_rows(
                         batch,
                         atlas,
-                        self.cursor,
+                        self.cursor.input(),
                         &l.rows,
                         l.selected,
                         scroll.amount,
@@ -1771,7 +1815,7 @@ impl Game<'_> {
                 ms.page,
             );
         }
-        let hover = ui::hovered(self.cursor, cx - 100.0, batch.height - 27.0, 200.0, 20.0);
+        let hover = ui::hovered(self.cursor.input(), cx - 100.0, batch.height - 27.0, 200.0, 20.0);
         ui::button(
             batch,
             atlas,
@@ -1835,7 +1879,7 @@ impl Game<'_> {
             MouseButton::Middle => 2,
             _ => return true,
         };
-        let (x, y) = self.cursor;
+        let (x, y) = self.cursor.input();
         self.pmods.mods.pointer(owner, horizon_mods::PointerEvent { x, y, button, pressed });
         true
     }
@@ -1866,7 +1910,7 @@ impl Game<'_> {
             return;
         }
         let (w, h) = self.gui_size();
-        let cursor = self.cursor;
+        let cursor = self.cursor.input();
         if ui::hovered(cursor, (w / 2.0).floor() - 100.0, h - 27.0, 200.0, 20.0) {
             self.audio.play_button_click();
             self.pr_close_mod_screen(true);
@@ -1996,7 +2040,7 @@ impl Game<'_> {
     }
     /// A drag moved the cursor: the dragged slider follows it.
     pub(super) fn mod_screen_drag(&mut self) {
-        let cursor_y = self.cursor.1;
+        let cursor_y = self.cursor.input().1;
         if let Some(ms) = self.pmods.screen.as_ref()
             && let Some((from, start)) = ms.pan
         {
@@ -2033,7 +2077,7 @@ impl Game<'_> {
         let Some((steps, current, (dx, _, col, _))) = steps else {
             return;
         };
-        let position = Self::slider_position(self.cursor.0, cx + dx, col, steps);
+        let position = Self::slider_position(self.cursor.input().0, cx + dx, col, steps);
         if position != current {
             self.pmods.mods.ui_select(owner, id, position);
             self.show_mod_output();
@@ -2052,7 +2096,7 @@ impl Game<'_> {
     /// The wheel over a `list` scrolls it.
     pub(super) fn mod_screen_scroll(&mut self, delta: f32) {
         let (w, h) = self.gui_size();
-        let cursor = self.cursor;
+        let cursor = self.cursor.input();
         let Some(ms) = self.pmods.screen.as_mut() else {
             return;
         };

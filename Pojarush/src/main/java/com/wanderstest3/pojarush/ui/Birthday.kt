@@ -224,10 +224,11 @@ fun BirthdayHost(onGift: () -> Unit) {
 private data class Credit(val name: String, val by: String, val license: String)
 
 private val Credits = listOf(
-    Credit("Horizon", "Ludovic Marie and the Horizon contributors", "MIT"),
-    Credit("Horizon wasm mod runtime", "Horizon contributors", "LGPL-3.0-or-later"),
+    Credit("Horizon", "Ludovic Marie and the Horizon contributors", "LGPL-3.0-or-later"),
+    Credit("Starling (touch controls and gamepad input)", "Vasysik and the Starling contributors", "MIT"),
     Credit("wgpu-hal, naga", "gfx-rs developers", "MIT / Apache-2.0"),
     Credit("AMD FidelityFX SDK (optical flow)", "Advanced Micro Devices, Inc.", "MIT"),
+    Credit("Launcher icons in the controls export", "PojavLauncher, Zalith Launcher, Fold Craft Launcher, Amethyst and MojoLauncher", "GPL-3.0 / LGPL-3.0"),
     Credit("Pixelify Sans", "The Pixelify Sans Project Authors", "SIL OFL 1.1"),
     Credit("Pixelarticons", "Gerrit Halfmann", "MIT"),
     Credit("OpenJDK 25 (Java runtime from Zalith Launcher 2)", "OpenJDK contributors", "GPL-2.0 with Classpath Exception"),
@@ -257,6 +258,21 @@ fun InfoDialog(onDismiss: () -> Unit) {
         title = { Text(stringResource(R.string.info_title)) },
         text = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (creator != null) {
+                    // The creator watches what is being read: the head turns to the text and
+                    // follows the scroll, from the top lines down to the last ones.
+                    val read = if (scroll.maxValue > 0) scroll.value.toFloat() / scroll.maxValue else 0f
+                    val pitch by androidx.compose.animation.core.animateFloatAsState(-0.30f + read * 0.75f, label = "creator pitch")
+                    SkinViewer(
+                        creator,
+                        Modifier.size(width = 110.dp, height = 220.dp).align(Alignment.CenterVertically),
+                        spin = false,
+                        crouches = true,
+                        startAngle = 32f,
+                        headYaw = 0.35f,
+                        headPitch = pitch,
+                    )
+                }
                 Column(Modifier.weight(1f).heightIn(max = 300.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Pojarush v" + com.wanderstest3.pojarush.BuildConfig.VERSION_NAME.substringBefore('-'), fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.info_author))
@@ -278,20 +294,6 @@ fun InfoDialog(onDismiss: () -> Unit) {
                     }
                     HorizontalDivider()
                     Text(stringResource(R.string.info_minecraft), style = MaterialTheme.typography.bodySmall)
-                }
-                if (creator != null) {
-                    // The creator watches what is being read: the head turns to the text and
-                    // follows the scroll, from the top lines down to the last ones.
-                    val read = if (scroll.maxValue > 0) scroll.value.toFloat() / scroll.maxValue else 0f
-                    val pitch by androidx.compose.animation.core.animateFloatAsState(-0.30f + read * 0.75f, label = "creator pitch")
-                    SkinViewer(
-                        creator,
-                        Modifier.size(width = 110.dp, height = 220.dp).align(Alignment.CenterVertically),
-                        spin = false,
-                        startAngle = -32f,
-                        headYaw = -0.35f,
-                        headPitch = pitch,
-                    )
                 }
             }
         },

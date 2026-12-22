@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -56,6 +57,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.controls.HudImages
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 object HudState {
@@ -216,6 +220,7 @@ fun HudImageSlots(slots: List<Pair<String, String>>, onChange: (Int, String) -> 
 @Composable
 fun HudImagesSettings() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val version = HudState.version
     val count = remember(version) { HudImages.list().size }
     val failed = stringResource(R.string.controls_import_failed, "%s")
@@ -234,13 +239,26 @@ fun HudImagesSettings() {
         }
         lastError?.let { Toast.makeText(context, failed.replace("%s", it), Toast.LENGTH_LONG).show() }
     }
+    val exported = stringResource(R.string.hud_exported, "%s")
+    val exportFailed = stringResource(R.string.hud_export_failed, "%s")
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { HudImages.export(context, HudImages.list(), uri) } }
+            Toast.makeText(
+                context,
+                result.fold({ exported.replace("%s", it.toString()) }, { exportFailed.replace("%s", it.message.orEmpty()) }),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
     PojarushCard {
         CardTitle(stringResource(R.string.hud_title))
         Hint(stringResource(R.string.hud_desc))
         Hint(stringResource(R.string.hud_count, count))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { picker.launch(arrayOf("image/*", "application/zip")) }) { Text(stringResource(R.string.hud_import)) }
-            OutlinedButton(onClick = { FolderOpener.open(context, HudImages.dir()) }) { Text(stringResource(R.string.open_folder)) }
+            OutlinedButton(enabled = count > 0, onClick = { exporter.launch("Pojarush HUD images.zip") }) { Text(stringResource(R.string.hud_export)) }
         }
         Hint(stringResource(R.string.mods_folder, HudImages.dir().absolutePath))
     }

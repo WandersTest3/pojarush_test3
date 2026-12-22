@@ -134,9 +134,5 @@ object Accounts {
 
     fun setOfflineName(name: String) = save(Profile(name = name.trim()))
 
-    fun signOut() {
-        _profile.value?.let { remove(it.key) }
-    }
-
     fun isValidOfflineName(name: String): Boolean = name.trim().matches(Regex("[A-Za-z0-9_]{3,16}"))
 }

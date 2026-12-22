@@ -88,6 +88,8 @@ pub(super) fn page(p: &m::RecipePage) -> RecipePage {
                     .collect(),
                 fluid_inputs: Vec::new(),
                 fluid_outputs: Vec::new(),
+                extra_inputs: Vec::new(),
+                extra_outputs: Vec::new(),
                 note: r.note.clone(),
                 action: r.action,
             })
@@ -114,7 +116,11 @@ pub(super) fn event(e: BrowserEvent) -> Option<m::BrowserEvent> {
         } => m::BrowserEvent::SlotClicked(m::BrowserSlotClick {
             recipe,
             slot,
-            stack: browser_stack(stack),
+            // An empty slot is the mods' `minecraft:air`.
+            stack: stack.map_or_else(
+                || m::BrowserStack { item: "minecraft:air".to_owned(), count: 0, components: String::new() },
+                browser_stack,
+            ),
             right,
         }),
         BrowserEvent::Action(i) => m::BrowserEvent::Action(i),

@@ -300,7 +300,7 @@ impl Game<'_> {
     /// while the cursor is free, in any screen: the drag starts and the click
     /// goes no further. Release ends it. True when the event is taken.
     pub(super) fn mod_hud_mouse(&mut self, pressed: bool) -> bool {
-        let (x, y) = self.cursor;
+        let (x, y) = self.cursor.input();
         if !pressed {
             return match self.pmods.hud_mouse.take() {
                 Some((i, lx, ly)) => {
@@ -324,7 +324,7 @@ impl Game<'_> {
     }
     /// The cursor moved: a held HUD area follows it.
     pub(super) fn mod_hud_mouse_move(&mut self) {
-        let (x, y) = self.cursor;
+        let (x, y) = self.cursor.input();
         if let Some((i, lx, ly)) = self.pmods.hud_mouse {
             self.pmods.mods.push_hud_drag(i, x - lx, y - ly, false);
             self.pmods.hud_mouse = Some((i, x, y));

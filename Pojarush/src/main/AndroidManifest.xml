@@ -21,13 +21,15 @@
     <queries>
         <package android:name="ru.zdevs.zarchiver" />
         <package android:name="ru.zdevs.zarchiver.pro" />
+        <package android:name="com.russoviller.cryogenic" />
+        <package android:name="ca.dnamobile.javalauncher" />
     </queries>
 
     <application
         android:name=".PojarushApp"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="${appLabel}"
+        android:label="@string/app_name"
         android:theme="@style/Theme.Pojarush"
         android:appCategory="game"
         android:isGame="true"
@@ -106,7 +108,7 @@
 
         <activity
             android:name=".horizon.HorizonActivity"
-            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode|density"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|fontScale|fontWeightAdjustment|grammaticalGender"
             android:process=":horizon"
             android:launchMode="standard"
             android:exported="false"

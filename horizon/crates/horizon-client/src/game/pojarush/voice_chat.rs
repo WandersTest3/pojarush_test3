@@ -237,7 +237,7 @@ impl Game<'_> {
             let measure = |text: &str| HudBatch::text_width(&self.gui.atlas, text);
             vc::menu_draw(
                 [width, height],
-                [self.cursor.0, self.cursor.1],
+                [self.cursor.input().0, self.cursor.input().1],
                 &measure,
                 hotkeys,
             )
@@ -253,10 +253,10 @@ impl Game<'_> {
         }
     }
     pub(super) fn voice_screen_click(&mut self) {
-        vc::menu_click([self.cursor.0, self.cursor.1]);
+        vc::menu_click([self.cursor.input().0, self.cursor.input().1]);
     }
     pub(super) fn voice_screen_drag(&mut self) {
-        vc::menu_drag([self.cursor.0, self.cursor.1]);
+        vc::menu_drag([self.cursor.input().0, self.cursor.input().1]);
     }
     pub(super) fn voice_screen_release(&mut self) {
         vc::menu_release();

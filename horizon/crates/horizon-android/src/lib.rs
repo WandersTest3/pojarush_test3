@@ -188,14 +188,23 @@ pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nati
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nativeSetMuted<
+pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nativeSetBackground<
     'local,
 >(
     _env: JNIEnv<'local>,
     _class: JClass<'local>,
-    muted: jboolean,
+    background: jboolean,
 ) {
-    MUTED.store(muted != 0, Ordering::Relaxed);
+    BACKGROUND.store(background != 0, Ordering::Relaxed);
+}
+
+/// The activity is ending: the game saves its world and ends as after Quit.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nativeQuit<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) {
+    quit();
 }
 
 #[unsafe(no_mangle)]
