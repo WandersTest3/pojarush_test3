@@ -1,19 +1,15 @@
 name: Preparation test
 
-# Prepares Minecraft with the phone's own programs: horizon-prepare for arm64-v8a and the Java 25
-# the app downloads, on an ARM64 machine with Android's C library (Termux's Docker image).
-# Minecraft is downloaded from Mojang and stays in the run.
+# Prepares Minecraft with the phone's own programs, those of the APK (jniLibs) and the Java 25 it
+# downloads, on an ARM64 machine with Android's C library (Termux's Docker image), and compares the
+# result with a computer's. Minecraft is downloaded from Mojang and stays in the run.
 on:
   push:
     branches: [ci/prepare]
   workflow_dispatch:
-    inputs:
-      engine_run:
-        description: The "Engine for phones" run whose arm64-v8a programs to try (the last good one if empty)
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: prepare-${{ github.ref }}
@@ -38,21 +34,10 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      - name: The phone's programs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN: ${{ inputs.engine_run }}
+      - name: The phone's Java
         run: |
-          run=${RUN:-$(gh run list -w engine.yml -s success -L 1 --json databaseId -q '.[0].databaseId')}
-          echo "programs of run $run"
-          gh run download "$run" -n arm64-v8a -D programs
-          rm -f programs/libhorizon_android.so
-          cp Pojarush/src/main/jniLibs/arm64-v8a/libc++_shared.so programs/
-          chmod +x programs/*
-          ls -la programs
           java=$(grep -o 'https://raw[^"]*/runtimes/jre-25' Pojarush/src/main/java/com/wanderstest3/pojarush/JavaRuntime.kt)
-          for part in universal bin-arm64; do
+          for part in universal bin-arm64 bin-arm; do
             curl -sfL --retry 5 -o "$RUNNER_TEMP/$part.tar.xz" "$java/$part.tar.xz"
           done
 
@@ -77,8 +62,12 @@ jobs:
           time horizon/target/fast/horizon-prepare --prepare --root "$root" --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server" 2>&1 | tail -3
           python3 tools/prepare_bundle.py "$root"
 
-      - name: Prepare as the app does
-        run: bash tools/ci/prepare_as_phone.sh programs "$RUNNER_TEMP" Pojarush/src/main/assets/horizon
+      - name: Prepare as the app does, 64 bits
+        run: |
+          bash tools/ci/prepare_as_phone.sh arm64-v8a "$RUNNER_TEMP"
+          python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root" "$RUNNER_TEMP/arm64-v8a/files/pojarush/horizon/prepare"
 
-      - name: Compare
-        run: python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root/.local/horizon-client/26.3" "$RUNNER_TEMP/phone/files/pojarush/horizon/prepare/.local/horizon-client/26.3"
+      - name: Prepare as the app does, 32 bits
+        run: |
+          bash tools/ci/prepare_as_phone.sh armeabi-v7a "$RUNNER_TEMP"
+          python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root" "$RUNNER_TEMP/armeabi-v7a/files/pojarush/horizon/prepare"

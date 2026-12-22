@@ -1,33 +1,41 @@
 #!/bin/bash
 # Runs horizon-prepare as HorizonManager.runPrepare does, with Android's C library.
 #
-#     prepare_as_phone.sh PROGRAMS TEMP BUNDLE
+#     prepare_as_phone.sh ABI TEMP        (from the repository's folder)
 #
-# TEMP holds minecraft/ (fetch_minecraft.py), universal.tar.xz and bin-arm64.tar.xz.
+# TEMP holds minecraft/ (fetch_minecraft.py) and the parts of Java (JavaRuntime.kt); the phone's
+# folder is TEMP/ABI.
 set -euo pipefail
-programs=$(realpath "$1") temp=$(realpath "$2") bundle=$(realpath "$3")
-phone="$temp/phone"
+abi=$1 temp=$(realpath "$2")
+case "$abi" in
+  arm64-v8a) part=bin-arm64 image=aarch64 platform=linux/arm64 heap= ;;
+  # As on a phone of 32 bits (prepare, weakDeviceJava).
+  armeabi-v7a) part=bin-arm image=arm platform=linux/arm/v7 heap="-Xmx1024M -XX:+UseSerialGC -XX:TieredStopAtLevel=1" ;;
+  *) echo "unknown ABI $abi" >&2; exit 1 ;;
+esac
+phone="$temp/$abi"
 app="$phone/files/pojarush"
 mkdir -p "$app/horizon/java/bin" "$app/runtimes/jre-25" "$phone/cache/horizon-tmp" "$phone/lib"
-cp "$programs"/* "$phone/lib/"
-cp -r "$bundle" "$app/horizon/prepare"
+cp Pojarush/src/main/jniLibs/"$abi"/{libhorizon_prepare,libpojajava,libc++_shared}.so "$phone/lib/"
+chmod +x "$phone"/lib/*
+cp -r Pojarush/src/main/assets/horizon "$app/horizon/prepare"
 cp -r "$temp/minecraft" "$app/horizon/minecraft"
-for part in universal bin-arm64; do tar xJf "$temp/$part.tar.xz" -C "$app/runtimes/jre-25"; done
+for file in universal "$part"; do tar xJf "$temp/$file.tar.xz" -C "$app/runtimes/jre-25"; done
 in=/data/pojarush
 ln -sf "$in/lib/libpojajava.so" "$app/horizon/java/bin/java"
 cat > "$phone/run.sh" <<EOF
 unset LD_LIBRARY_PATH LD_PRELOAD PREFIX
-export JAVA_HOME=$in/files/pojarush/horizon/java POJARUSH_JAVA_HOME=$in/files/pojarush/runtimes/jre-25
-export PATH=\$JAVA_HOME/bin:/system/bin HOME=$in/files/pojarush/horizon TMPDIR=$in/cache/horizon-tmp
-export _JAVA_OPTIONS="-Djava.io.tmpdir=\$TMPDIR -Djava.awt.headless=true"
-cd $in/files/pojarush/horizon/prepare
-id; ls -ld /tmp /system/lib64/libz.so 2>&1
-java -version
-exec $in/lib/libhorizon_prepare.so --prepare --root $in/files/pojarush/horizon/prepare --minecraft-dir $in/files/pojarush/horizon/minecraft --server-jar $in/files/pojarush/horizon/minecraft/server-26.3.jar
+horizon=$in/files/pojarush/horizon
+export JAVA_HOME=\$horizon/java POJARUSH_JAVA_HOME=$in/files/pojarush/runtimes/jre-25
+export PATH=\$JAVA_HOME/bin:/system/bin HOME=\$horizon TMPDIR=$in/cache/horizon-tmp
+export _JAVA_OPTIONS="-Djava.io.tmpdir=\$TMPDIR -Djava.awt.headless=true $heap"
+${heap:+export HORIZON_PREPARE_HEAP=1024M}
+cd \$horizon/prepare
+exec $in/lib/libhorizon_prepare.so --prepare --root \$horizon/prepare --minecraft-dir \$horizon/minecraft --server-jar \$horizon/minecraft/server-26.3.jar
 EOF
 sudo chown -R 1000:1000 "$phone"
 code=0
-time sudo docker run --rm --privileged --user 1000:1000 -v "$phone:$in" --entrypoint /system/bin/sh termux/termux-docker:aarch64 "$in/run.sh" || code=$?
+sudo docker run --rm --privileged --platform "$platform" --user 1000:1000 -v "$phone:$in" --entrypoint /system/bin/sh "termux/termux-docker:$image" "$in/run.sh" || code=$?
 sudo chmod -R a+rX "$phone"
 if [ "$code" != 0 ]; then
   echo "exit code $code"

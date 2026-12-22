@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Says where two preparations of one game differ: compare_prepared.py ONE OTHER"""
+"""Says where two preparations of Minecraft differ: compare_prepared.py ROOT OTHER_ROOT"""
 import json
 import re
 import sys
 from pathlib import Path
 
-one, other = map(Path, sys.argv[1:3])
+one, other = (Path(p) / ".local/horizon-client/26.3" for p in sys.argv[1:3])
 LAMBDA = re.compile(r"0x[0-9a-f]{8,16}")
 
 
 def files(root):
-    return {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
+    return {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file() and p.suffix != ".log"}
 
 
 def plain(value):
