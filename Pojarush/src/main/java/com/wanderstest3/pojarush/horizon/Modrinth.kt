@@ -1,32 +1,24 @@
 package com.wanderstest3.pojarush.horizon
 
 import com.wanderstest3.pojarush.BuildConfig
+import com.wanderstest3.pojarush.Http
 import com.wanderstest3.pojarush.Paths
 import java.io.IOException
 import java.net.URLEncoder
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
 object Modrinth {
     private const val API = "https://api.modrinth.com/v2"
-    private const val GAME = "26.3"
+    private const val GAME = HorizonManager.VERSION
     const val PAGE = 30
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
 
     private fun get(url: String): String {
         val request = Request.Builder().url(url)
             .header("User-Agent", "WandersTest3/Pojarush_Test3/${BuildConfig.VERSION_NAME} (github.com/WandersTest3/Pojarush_Test3)")
             .build()
-        return client.newCall(request).execute().use { r ->
+        return Http.client.newCall(request).execute().use { r ->
             if (!r.isSuccessful) throw IOException("Modrinth HTTP ${r.code}")
             r.body.string()
         }
@@ -105,29 +97,9 @@ object Modrinth {
             InstalledModrinth.remember(entry.id, existing.name)
             return GameFiles.list(kind).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null)
         }
-        if (!file.url.startsWith("https://")) throw IOException("Invalid download URL")
         HorizonManager.ensureFolders()
         return GameFiles.install(kind, file.name) { out ->
-            val digest = MessageDigest.getInstance("SHA-512")
-            client.newCall(Request.Builder().url(file.url).build()).execute().use { r ->
-                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-                val body = r.body
-                val total = body.contentLength().takeIf { it > 0 } ?: file.size
-                body.byteStream().use { input ->
-                    val buf = ByteArray(64 * 1024)
-                    var done = 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        digest.update(buf, 0, n)
-                        done += n
-                        if (total > 0) progress((done.toFloat() / total).coerceIn(0f, 1f))
-                    }
-                }
-            }
-            val hex = digest.digest().joinToString("") { "%02x".format(it) }
-            if (file.sha512.isNotEmpty() && !hex.equals(file.sha512, ignoreCase = true)) throw IOException("SHA-512 mismatch")
+            Http.download(file.url, out, file.size, "SHA-512", file.sha512, progress)
         }.also { InstalledModrinth.remember(entry.id, it.file.name) }
     }
 }

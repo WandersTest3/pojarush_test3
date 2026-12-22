@@ -1,0 +1,574 @@
+#!/usr/bin/env python3
+"""Runs an APK in an Android emulator and takes pictures of it (.github/workflows/emulator.yml).
+
+    emulator.py launcher APK OUT                 every page and window of the launcher
+    emulator.py game APK OUT RESOURCES           starts the game with prepared files and plays with it
+
+It needs `adb` and an image that allows `adb root`. Only pictures and logs land in OUT.
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ElementTree
+import zipfile
+from pathlib import Path
+
+PKG = os.environ.get("POJARUSH_PACKAGE", "com.wanderstest3.pojarush")
+DATA = f"/data/data/{PKG}"
+GAME = f"{DATA}/files/pojarush/horizon"
+OUT = Path("shots")
+LANGUAGE = os.environ.get("POJARUSH_LANGUAGE", "pt-BR")
+failures = []
+
+
+# How much longer than usual to wait: an emulator that translates a phone's ARM code is slow.
+PATIENCE = float(os.environ.get("POJARUSH_PATIENCE", "1"))
+
+
+def adb(*args, timeout=120, binary=False):
+    r = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    return r.stdout if binary else (r.stdout + r.stderr).decode(errors="replace")
+
+
+def sh(command, timeout=120):
+    return adb("shell", command, timeout=timeout)
+
+
+def shot(name):
+    data = adb("exec-out", "screencap", "-p", binary=True)
+    (OUT / f"{name}.png").write_bytes(data)
+    print(f"picture {name}: {len(data)} bytes", flush=True)
+
+
+def nodes():
+    """Everything on the screen with a text or a description: (label, x, y)."""
+    for _ in range(4):
+        out = sh("uiautomator dump /sdcard/ui.xml && cat /sdcard/ui.xml")
+        start = out.find("<?xml")
+        if start >= 0:
+            break
+        time.sleep(1)
+    else:
+        return []
+    found = []
+    for n in ElementTree.fromstring(out[start:out.rfind(">") + 1]).iter("node"):
+        x0, y0, x1, y1 = map(int, re.findall(r"-?\d+", n.get("bounds", "0 0 0 0")))
+        for label in (n.get("text"), n.get("content-desc")):
+            if label:
+                found.append((label, (x0 + x1) // 2, (y0 + y1) // 2))
+    return found
+
+
+def tap(x, y):
+    sh(f"input tap {x} {y}")
+    time.sleep(1.2)
+
+
+def press(label, exact=True, last=False):
+    """Taps the first (or last) thing labelled [label]; False when it isn't on the screen."""
+    seen = nodes()
+    for text, x, y in reversed(seen) if last else seen:
+        if (text == label) if exact else (label.lower() in text.lower()):
+            tap(x, y)
+            return True
+    failures.append(f"not on the screen: {label} (there: {[t for t, _, _ in seen][:40]})")
+    print(failures[-1], flush=True)
+    return False
+
+
+def where(label):
+    """The centre of what is labelled [label], or None."""
+    return next(((x, y) for text, x, y in nodes() if text == label), None)
+
+
+def hold(x, y, name, seconds=3):
+    """A picture taken while a finger rests on a point."""
+    finger = subprocess.Popen(["adb", "shell", f"input swipe {x} {y} {x} {y} {seconds * 1000}"])
+    time.sleep(1.5)
+    shot(name)
+    finger.wait()
+    time.sleep(0.5)
+
+
+def preference(name, key):
+    m = re.search(rf'name="{key}"[^>]*?(?:value="([^"]*)"|>([^<]*)<)', sh(f"cat {DATA}/shared_prefs/{name}.xml"))
+    return (m.group(1) or m.group(2)) if m else None
+
+
+def expect(what, value, wanted):
+    print(f"{'ok ' if value == wanted else 'BAD'} {what}: {value} (wanted {wanted})", flush=True)
+    if value != wanted:
+        failures.append(f"{what}: {value} instead of {wanted}")
+
+
+def memory(label):
+    """What the launcher holds, and what is left of this computer's memory."""
+    held = sh(f"dumpsys meminfo {PKG} | grep -E 'TOTAL PSS|Native Heap:|Graphics:|Java Heap:'")
+    free = [l.split()[1] for l in open("/proc/meminfo") if l.startswith("MemAvailable")]
+    print(f"memory, {label}: " + " ".join(held.split()) + f"; computer: {int(free[0]) // 1024} MB free", flush=True)
+
+
+def back():
+    sh("input keyevent 4")
+    time.sleep(1)
+
+
+def prefs(name, **values):
+    def row(k, v):
+        if isinstance(v, bool):
+            return f'<boolean name="{k}" value="{str(v).lower()}" />'
+        if isinstance(v, int):
+            return f'<int name="{k}" value="{v}" />'
+        text = str(v).replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
+        return f'<string name="{k}">{text}</string>'
+    body = "\n".join(row(k, v) for k, v in values.items())
+    local = Path("/tmp/prefs.xml")
+    local.write_text(f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n{body}\n</map>\n")
+    sh(f"mkdir -p {DATA}/shared_prefs")
+    adb("push", str(local), f"{DATA}/shared_prefs/{name}.xml")
+
+
+def own():
+    """Gives the app the files that root put in its folders."""
+    user = sh(f"stat -c %u {DATA}").strip()
+    sh(f"chown -R {user}:{user} {DATA}/shared_prefs {DATA}/files && chmod -R go-rwx {DATA}/files && restorecon -R {DATA}")
+    sh(f"chown -R {user}:ext_data_rw /data/media/0/Android/data/{PKG}")
+
+
+def install(apk):
+    print(adb("install", "-r", "-g", apk, timeout=600), flush=True)
+    print(sh(f"getprop ro.product.cpu.abilist; dumpsys package {PKG} | grep -m1 primaryCpuAbi"), flush=True)
+    adb("root")
+    time.sleep(3)
+    adb("wait-for-device")
+    sh(f"appops set {PKG} MANAGE_EXTERNAL_STORAGE allow")
+    sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
+    sh("settings put secure immersive_mode_confirmations confirmed")
+    account = {"name": "Wanders_Test3", "microsoft": False, "ely": False}
+    prefs("pojarush_accounts", list=json.dumps([account]), active="offline:wanders_test3")
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE)
+    prefs("pojarush_donation", button_visible=True, stage=9)
+    prefs("pojarush_birthday", **{f"{k}_{y}": True for k in ("soon", "today", "late") for y in (2025, 2026, 2027)})
+    prefs("pojarush_launcher", asked_notifications=True)
+    skins = f"/data/media/0/Android/data/{PKG}/files/skins"
+    sh(f"mkdir -p {skins}")
+    adb("push", "Pojarush/src/main/assets/creator_skin.png", f"{skins}/offline_wanders_test3.png")
+
+
+def start():
+    sh(f"am start -W -n {PKG}/com.wanderstest3.pojarush.MainActivity")
+    time.sleep(6)
+
+
+def finish():
+    try:
+        log = adb("logcat", "-d", "-v", "threadtime", timeout=300)
+    except subprocess.TimeoutExpired:
+        log = ""
+        failures.append("the emulator stopped answering")
+    (OUT / "logcat.txt").write_text(log)
+    crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "Fatal signal" in l or "ANR in" in l]
+    print("\n".join(["-- crashes --", *crashes, "-- problems --", *failures]), flush=True)
+    return 1 if crashes else 0
+
+
+def colour():
+    """Red, green and blue one after the other: each stays as it was left."""
+    bars = {t: y for t, _, y in nodes() if t in ("R", "G", "B")}
+    left = {}
+    for channel, x, shift in (("R", 500, 16), ("G", 900, 8), ("B", 1200, 0)):
+        if channel not in bars:
+            failures.append(f"no bar for {channel}")
+            return
+        tap(x, bars[channel])
+        time.sleep(1)
+        value = int(preference("pojarush_controls", "accent_color") or 0) & 0xFFFFFF
+        for other, (bits, was) in left.items():
+            expect(f"{other} after {channel}", value >> bits & 255, was)
+        left[channel] = (shift, value >> shift & 255)
+    print("picked:", left, flush=True)
+    shot("52-colour-picked")
+
+
+def put_mod(name, needs):
+    """A content mod in the game's folder, as one installed by hand."""
+    path = Path(f"/tmp/{name}.hmod")
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("horizon-mod.toml", f'id = "{name}"\nname = "{name.title()}"\nversion = "1.0.0"\napi = "0.2"\n'
+                   f'authors = ["Test"]\ndescription = "A mod for the test."\ncapabilities = ["registries"]\n[dependencies]\n{needs} = ">=1.0"\n')
+        z.writestr(f"data/{name}/recipe/none.json", "{}")
+    sh(f"mkdir -p {GAME_PUBLIC}/mods")
+    adb("push", str(path), f"{GAME_PUBLIC}/mods/{name}.hmod")
+    sh("chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
+
+
+def installed_mods():
+    return sorted(sh(f"ls {GAME_PUBLIC}/mods").split())
+
+
+def launcher(apk):
+    install(apk)
+    put_mod("alpha", "beta")
+    local = Path("/tmp/fake")
+    local.mkdir(exist_ok=True)
+    (local / "horizon-resources.json").write_text("{}")
+    (local / "horizon-prepare.json").write_text('{"output_version": 5}')
+    folder = f"{GAME}/prepare/.local/horizon-client/26.3"
+    sh(f"mkdir -p {folder}")
+    for f in local.iterdir():
+        adb("push", str(f), f"{folder}/{f.name}")
+    # The last game ended with an error nobody saw yet.
+    home = f"{GAME}/home"
+    sh(f"mkdir -p {home}")
+    sh(f"echo 1 > {home}/running; echo 1 > {home}/exit-code; echo 'Mod alpha needs beta >=1.0' > {home}/exit-reason")
+    own()
+    start()
+    shot("00-after-a-crash")
+    press("Tenho tudo sob controle")
+    shot("01-play")
+    # What the launcher costs while it is only being looked at.
+    sh(f"dumpsys gfxinfo {PKG} reset")
+    print(sh(f"top -b -d 8 -n 2 -p {sh(f'pidof {PKG}').strip()} | tail -1"), flush=True)
+    print(sh(f"dumpsys gfxinfo {PKG} | grep -E 'Total frames|Janky|50th|90th'; dumpsys meminfo {PKG} | grep -E 'TOTAL|Native Heap|Dalvik Heap|Graphics'"), flush=True)
+    hold(700, 560, "01-play-crouched")
+    for page in ("Info", "Contas", "Logs", "Reportar problema", "Doação", "Baixar novamente/Consertar"):
+        if press(page):
+            time.sleep(1.5)
+            shot("02-" + re.sub(r"\W+", "_", page))
+            back()
+    for n, page in enumerate(("Controles", "Mouse", "Pacotes", "Gráficos", "Editor NBT", "Música", "Interface", "Outros")):
+        if press(page, exact=False):
+            time.sleep(2)
+            shot(f"1{n}-{page}")
+            if page == "Controles" and press("Exportar"):
+                time.sleep(1.5)
+                shot("30-export")
+                sh("input swipe 700 850 700 720 400")
+                time.sleep(1)
+                shot("31-export-more")
+                press("Continuar")
+                shot("32-export-icons")
+                press("Sim")
+                time.sleep(3)
+                shot("33-export-save")
+                press("SAVE") or press("Save") or press("Salvar")
+                time.sleep(3)
+                print(sh("ls -la /sdcard/Download /sdcard/Documents; cd /sdcard/Download && for f in *.zip; do unzip -l \"$f\"; done"), flush=True)
+            if page == "Pacotes":
+                press("Apagar")
+                shot("38-delete-a-mod")
+                press("Cancelar")
+                expect("mods after Cancel", installed_mods(), ["alpha.hmod"])
+                press("Apagar")
+                press("Apagar", last=True)
+                expect("mods after deleting", installed_mods(), [])
+                press("Baixar")
+                time.sleep(4)
+                shot("40-pojarush-mods")
+                press("Horizon")
+                time.sleep(6)
+                shot("41-horizon-mods")
+                memory("the catalog")
+                for _ in range(3):
+                    sh("input swipe 1400 900 1400 150 250")
+                    time.sleep(1)
+                shot("42-horizon-mods-more")
+                memory("the catalog, scrolled")
+                continue
+            if page == "Interface":
+                at = where("85%")
+                if at:
+                    tap(*at)
+                    sh("input text 95")
+                    time.sleep(1)
+                    shot("50-typed-size")
+                    press("OK")
+                    time.sleep(1)
+                    expect("typed font size", preference("pojarush_controls", "font_scale"), "0.95")
+                sh("input swipe 2100 900 2100 200 500")
+                time.sleep(1)
+                at = next(((x, y) for text, x, y in nodes() if text.startswith("#")), None)
+                if at:
+                    tap(*at)
+                for _ in range(2):
+                    sh("input swipe 2100 900 2100 250 500")
+                    time.sleep(1)
+                shot("51-colour")
+                colour()
+            sh("input swipe 2100 900 2100 200 500")
+            time.sleep(1.5)
+            shot(f"1{n}-{page}-more")
+            memory(page)
+    return finish()
+
+
+class Game:
+    """The running game's control socket (crates/horizon-client/src/control.rs), over adb."""
+
+    def __init__(self, endpoint, wait=240):
+        until = time.time() + wait * PATIENCE
+        while True:
+            text = sh(f"cat {endpoint} 2>/dev/null").strip()
+            if text.startswith("{"):
+                break
+            if time.time() > until:
+                raise RuntimeError("the game did not open its control socket")
+            time.sleep(2)
+        end = json.loads(text)
+        adb("forward", "tcp:47000", f"tcp:{end['port']}")
+        self.socket = socket.create_connection(("127.0.0.1", 47000), timeout=300 * PATIENCE)
+        self.lines = self.socket.makefile("r")
+        self.socket.sendall(f"auth {end['token']}\n".encode())
+
+    def __call__(self, line):
+        self.socket.sendall(f"{line}\n".encode())
+        reply = self.lines.readline().strip()
+        print(f"> {line}\n  {reply[:600]}", flush=True)
+        return json.loads(reply) if reply else {}
+
+
+def dark(name):
+    """Whether a picture is (almost) all black."""
+    from PIL import Image
+    small = Image.open(OUT / f"{name}.png").convert("L").resize((64, 32))
+    return sum(small.tobytes()) / (64 * 32) < 6
+
+
+def running():
+    return sh(f"pidof {PKG}:horizon").strip()
+
+
+def look(name):
+    shot(name)
+    if not running():
+        failures.append(f"{name}: the game is not running")
+    elif dark(name):
+        failures.append(f"{name}: the screen is black")
+
+
+def lit(name, seconds=25):
+    """The game draws again: a picture that isn't black, [seconds] after now at the latest."""
+    seconds *= PATIENCE
+    began = time.time()
+    while True:
+        shot(name)
+        if not running():
+            failures.append(f"{name}: the game is not running")
+            return
+        if not dark(name):
+            print(f"{name}: drawn within {time.time() - began:.1f} s", flush=True)
+            return
+        if time.time() - began > seconds:
+            failures.append(f"{name}: still black after {seconds} s")
+            return
+        time.sleep(0.5)
+
+
+def leave(pause):
+    """Out to the home screen and back, [pause] seconds at each."""
+    sh("input keyevent 3")
+    time.sleep(pause)
+    sh(f"am start -n {PKG}/com.wanderstest3.pojarush.MainActivity")
+    time.sleep(pause)
+
+
+def tail():
+    log = sh(f"tail -n 60 {GAME_PUBLIC}/logs/latest.log")
+    print(log, flush=True)
+
+
+def first_frame(name, limit=600, restless=False):
+    """Waits for the game's first frame, with pictures of the loading screen on the way; a
+    [restless] player goes out and comes back all the time."""
+    limit *= PATIENCE
+    began = time.time()
+    for n in range(10_000):
+        if "first frame after" in sh(f"cat {GAME_PUBLIC}/logs/latest.log 2>/dev/null"):
+            break
+        if time.time() - began > limit:
+            failures.append(f"{name}: no first frame after {limit} s")
+            break
+        if not running():
+            failures.append(f"{name}: the game ended while it loaded")
+            break
+        if n < 4 or n % 8 == 0:
+            look(f"{name}-loading-{n}")
+        if restless and n % 8 == 4:
+            leave((0.3, 1, 2.5)[n // 8 % 3])
+        time.sleep(3)
+    print(f"{name}: first frame after {time.time() - began:.0f} s", flush=True)
+    time.sleep(6)
+    look(f"{name}-title")
+
+
+GAME_PUBLIC = "/data/media/0/Pojarush_Test3/horizon/game"
+
+
+def game(apk, resources):
+    install(apk)
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, fixed_resolution=True, fixed_width=960, fixed_height=432)
+    root = f"{GAME}/prepare/.local/horizon-client"
+    sh(f"mkdir -p {root}")
+    print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
+    print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
+    mods = os.environ.get("POJARUSH_MODS")
+    if mods:
+        sh(f"mkdir -p {GAME_PUBLIC}/mods")
+        for f in sorted(Path(mods).glob("*.hmod")):
+            adb("push", str(f), f"{GAME_PUBLIC}/mods/{f.name}")
+    put_mod("alpha", "beta")
+    own()
+    start()
+    shot("01-launcher")
+
+    # As a player does: Play, out to the home screen and back while it loads and after.
+    press("Jogar", last=True)
+    time.sleep(2)
+    shot("01-missing-mods")
+    press("Jogar sem eles")
+    # The loading screen is there from the tap on, the launcher's own at first.
+    for n in range(3):
+        shot(f"02-tap-{n}")
+        if dark(f"02-tap-{n}"):
+            failures.append(f"02-tap-{n}: the screen is black")
+    look("02-start-now")
+    sh("input keyevent 3")
+    time.sleep(2)
+    shot("02-home-while-loading")
+    time.sleep(2)
+    sh(f"am start -n {PKG}/com.wanderstest3.pojarush.MainActivity")
+    time.sleep(1)
+    look("02-start-again")
+    first_frame("02-start", restless=True)
+    tail()
+    sh("input keyevent 3")
+    time.sleep(8)
+    shot("03-home")
+    print("in the background:", running(), sh(f"top -b -n 1 -p {running() or 1} | tail -2"), flush=True)
+    start()
+    look("04-back")
+    time.sleep(6)
+    look("04-back-later")
+    # In a hurry: the window changes hands while the game is busy with the one before.
+    for n, pause in enumerate((1, 1, 1, 0, 0.3, 0.6, 1, 1.5, 0.2, 0.5, 1, 0.8)):
+        leave(pause)
+        if n % 3 == 2:
+            lit(f"05-back-again-{n // 3}")
+    sh("input keyevent 26")
+    time.sleep(5)
+    sh("input keyevent 224; wm dismiss-keyguard")
+    time.sleep(5)
+    look("06-screen-off-and-on")
+    tail()
+
+    # The game dies: the launcher has to say so and stay usable.
+    sh(f"kill -9 {running()}")
+    time.sleep(3)
+    start()
+    shot("07-after-a-crash")
+    print([t for t, _, _ in nodes()][:30], flush=True)
+
+    # A world, with the control socket.
+    endpoint = f"{GAME}/control.json"
+    sh(f"rm -f {endpoint}")
+    args = ",".join(["--resources", f"{GAME}/prepare/.local/horizon-client/26.3", "--game-dir", "/storage/emulated/0/Pojarush_Test3/horizon/game",
+                     "--home", f"{GAME}/home", "--name", "Wanders_Test3", "--control-socket", endpoint])
+    extras = {
+        "horizon_game_dir": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_home": f"{GAME}/home",
+        "horizon_logs": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_cache": f"{GAME}/cache",
+        "horizon_wasm_std": f"{GAME}/horizon-wasm-std.wasm", "horizon_graphics_api": os.environ.get("POJARUSH_GRAPHICS", "auto"),
+        "horizon_skin_model": "slim", "horizon_date": "",
+        "horizon_skin_path": f"/storage/emulated/0/Android/data/{PKG}/files/skins/offline_wanders_test3.png",
+    }
+    command = f"am start -n {PKG}/com.wanderstest3.pojarush.horizon.HorizonActivity --esal horizon_args '{args}' "
+    command += " ".join(f"--es {k} '{v}'" for k, v in extras.items())
+    print(sh(command), flush=True)
+    try:
+        play = Game(endpoint)
+        play("hello")
+        play("screen")
+        play("click-button Continue")
+        time.sleep(3)
+        look("08-title")
+        play("options mods")
+        time.sleep(2)
+        look("09-mods")
+        play("key esc tap")
+        play("open Test 5 creative")
+        play(f"wait-for loaded --timeout {280 * PATIENCE:.0f}")
+        time.sleep(5)
+        look("10-world")
+        play("status")
+        play("move forward 3")
+        look("11-moved")
+        play("open-inventory")
+        time.sleep(4)
+        look("12-inventory")
+        play("close")
+        play("key f5 tap")
+        time.sleep(3)
+        look("13-third-person")
+        play("stats")
+        # Out of a world and back, then the game is left from the launcher's side.
+        sh("input keyevent 3")
+        time.sleep(6)
+        start()
+        time.sleep(3)
+        look("13-world-again")
+        # The resources load again while the player is away: they come with a new renderer.
+        log = f"cat {GAME_PUBLIC}/logs/latest.log"
+        before = sh(log).count("rebuilt on the same device")
+        for line in ("key f3 down", "key t tap", "key f3 up"):
+            play(line)
+        sh("input keyevent 3")
+        began = time.time()
+        while sh(log).count("rebuilt on the same device") == before and time.time() - began < 240 * PATIENCE:
+            time.sleep(3)
+        print(f"loaded again behind the home screen after {time.time() - began:.0f} s", flush=True)
+        time.sleep(5)
+        start()
+        lit("13-loaded-again-away", 60)
+        play("quit")
+        for _ in range(20):
+            if not running():
+                break
+            time.sleep(1)
+    except Exception as e:
+        failures.append(f"world: {type(e).__name__}: {e}")
+    time.sleep(5)
+    shot("14-after-quit")
+    print("still running after quitting:", running() or "no", flush=True)
+    tail()
+
+    # From the launcher once more: there is nothing left to compile.
+    press("Jogar", last=True)
+    time.sleep(5)
+    first_frame("15-second-start")
+    sh("input keyevent 3")
+    time.sleep(3)
+    tail()
+    adb("pull", f"{GAME_PUBLIC}/logs", str(OUT / "logs"))
+    adb("pull", f"{GAME_PUBLIC}/crash-reports", str(OUT / "crash-reports"))
+    return finish()
+
+
+def main():
+    global OUT
+    mode, apk, out = sys.argv[1:4]
+    OUT = Path(out)
+    OUT.mkdir(parents=True, exist_ok=True)
+    adb("wait-for-device")
+    sh("logcat -G 16M")
+    if mode == "launcher":
+        return launcher(apk)
+    if mode == "game":
+        return game(apk, sys.argv[4])
+    raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

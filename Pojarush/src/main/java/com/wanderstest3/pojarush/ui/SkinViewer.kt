@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,74 +20,83 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import com.wanderstest3.pojarush.R
+import androidx.compose.ui.input.pointer.positionChange
 import com.wanderstest3.pojarush.SkinData
-import kotlin.math.PI
+import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-enum class SkinAction(val label: Int) {
-    Idle(R.string.skin_action_idle),
-    Walk(R.string.skin_action_walk),
-    Run(R.string.skin_action_run),
-    Crouch(R.string.skin_action_crouch),
-    Jump(R.string.skin_action_jump),
-    Wave(R.string.skin_action_wave),
-}
-
+/** The skin in 3D, drawn in software at a low resolution so it looks like the game's own
+ * pixels. A drag turns it; with [crouches], it crouches for as long as it is held. */
 @Composable
 fun SkinViewer(
     data: SkinData,
     modifier: Modifier = Modifier,
     headOnly: Boolean = false,
-    action: SkinAction = SkinAction.Idle,
     spin: Boolean = true,
+    crouches: Boolean = false,
     startAngle: Float = 25f,
     headYaw: Float = 0f,
     headPitch: Float = 0f,
+    pixels: Int = PPU,
 ) {
     var angle by remember { mutableFloatStateOf(startAngle) }
     var ticks by remember { mutableFloatStateOf(0f) }
-    var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    var held by remember { mutableStateOf(false) }
+    val crouch by animateFloatAsState(if (held && crouches) 1f else 0f, tween(90), label = "crouch")
+    LaunchedEffect(headOnly, spin) {
+        if (headOnly && !spin) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) {
+            // Some 30 pictures a second: as smooth as this resolution shows, for a fraction of the work.
+            delay(FRAME_MS)
             val now = withFrameNanos { it }
             val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
             last = now
             if (!headOnly) ticks += dt * 20f
-            if (spin && !dragging) angle = (angle + dt * 37.5f) % 360f
-            if (!spin && headOnly) break
+            if (spin && !held) angle = (angle + dt * 37.5f) % 360f
         }
     }
     val paint = remember { Paint().apply { isFilterBitmap = false; isAntiAlias = false } }
-    val raster = remember { Raster() }
+    val raster = remember(pixels) { Raster(pixels) }
     Canvas(
         modifier = modifier.pointerInput(Unit) {
-            detectHorizontalDragGestures(
-                onDragStart = { dragging = true },
-                onDragEnd = { dragging = false },
-                onDragCancel = { dragging = false },
-            ) { change, dx ->
-                change.consume()
-                angle = (angle - dx * 0.6f) % 360f
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                held = true
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val dx = change.positionChange().x
+                        if (dx != 0f) {
+                            change.consume()
+                            angle = (angle - dx * 0.6f) % 360f
+                        }
+                    }
+                } finally {
+                    held = false
+                }
             }
         }
     ) {
         val a = angle
         val t = ticks
-        drawIntoCanvas { c -> drawModel(c.nativeCanvas, size.width, size.height, data, a, t, if (headOnly) SkinAction.Idle else action, paint, headOnly, raster, headYaw, headPitch) }
+        val low = crouch
+        drawIntoCanvas { c -> drawModel(c.nativeCanvas, size.width, size.height, data, a, t, low, paint, headOnly, raster, headYaw, headPitch) }
     }
 }
 
+private const val FRAME_MS = 24L
+
 class SkinPainter {
-    private val raster = Raster()
+    private val raster = Raster(PPU)
     private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
 
     fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, data: SkinData, angle: Float, ticks: Float) {
-        drawModel(canvas, width, height, data, angle, ticks, SkinAction.Idle, paint, false, raster)
+        drawModel(canvas, width, height, data, angle, ticks, 0f, paint, false, raster)
     }
 }
 
@@ -110,9 +122,10 @@ private const val HALF_SPAN = 16f
 private const val ABOVE = 6f
 private const val ROWS = 42
 
-private class Raster {
-    val width = (HALF_SPAN * 2 * PPU).toInt()
-    val height = ROWS * PPU
+/** The picture a skin is drawn into, [ppu] pixels for each of the skin's own. */
+private class Raster(val ppu: Int) {
+    val width = (HALF_SPAN * 2 * ppu).toInt()
+    val height = ROWS * ppu
     val color = IntArray(width * height)
     val depth = FloatArray(width * height)
     val bitmap: Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -120,7 +133,7 @@ private class Raster {
 
 private class Part(var x: Float = 0f, var y: Float = 0f, var z: Float = 0f, var xRot: Float = 0f, var zRot: Float = 0f, var yRot: Float = 0f)
 
-private class View(angle: Float, pitch: Float) {
+private class View(angle: Float, pitch: Float, private val ppu: Int) {
     private val cs = cos(Math.toRadians(angle.toDouble())).toFloat()
     private val sn = sin(Math.toRadians(angle.toDouble())).toFloat()
     private val cp = cos(pitch)
@@ -130,8 +143,8 @@ private class View(angle: Float, pitch: Float) {
     fun project(x: Float, y: Float, z: Float) {
         val sx = x * cs + z * sn
         val toward = x * sn - z * cs
-        out[0] = (sx + HALF_SPAN) * PPU
-        out[1] = (y * cp + toward * sp + 8f + ABOVE) * PPU
+        out[0] = (sx + HALF_SPAN) * ppu
+        out[1] = (y * cp + toward * sp + 8f + ABOVE) * ppu
         out[2] = toward * cp - y * sp
     }
 }
@@ -283,89 +296,39 @@ private class Rig {
     val rightLeg = Part()
     val leftLeg = Part()
     val cape = Part()
-    var lift = 0f
 }
 
-private fun pose(rig: Rig, action: SkinAction, ticks: Float, slim: Boolean) {
+/** The idle pose, going into the game's crouching one as [crouch] goes from 0 to 1. */
+private fun pose(rig: Rig, crouch: Float, ticks: Float, slim: Boolean) {
     val armY = if (slim) 2.5f else 2f
-    rig.head.apply { x = 0f; y = 0f; z = 0f; xRot = 0f; zRot = 0f; yRot = 0f }
-    rig.body.apply { x = 0f; y = 0f; z = 0f; xRot = 0f; zRot = 0f }
-    rig.rightArm.apply { x = -5f; y = armY; z = 0f; xRot = 0f; zRot = 0f }
-    rig.leftArm.apply { x = 5f; y = armY; z = 0f; xRot = 0f; zRot = 0f }
-    rig.rightLeg.apply { x = -1.9f; y = 12f; z = 0f; xRot = 0f; zRot = 0f }
-    rig.leftLeg.apply { x = 1.9f; y = 12f; z = 0f; xRot = 0f; zRot = 0f }
-    rig.cape.apply { x = 0f; y = 0f; z = 2f; xRot = 0.1f; zRot = 0f }
-    rig.lift = 0f
-    val (amount, speed) = when (action) {
-        SkinAction.Walk -> 0.7f to 0.7f
-        SkinAction.Run -> 1f to 1.1f
-        SkinAction.Crouch -> 0.35f to 0.35f
-        else -> 0f to 0f
-    }
-    val swing = ticks * speed * 0.6662f
-    rig.rightArm.xRot = cos(swing + PI.toFloat()) * amount
-    rig.leftArm.xRot = cos(swing) * amount
-    rig.rightLeg.xRot = cos(swing) * 1.4f * amount
-    rig.leftLeg.xRot = cos(swing + PI.toFloat()) * 1.4f * amount
-    rig.cape.xRot = 0.1f + amount * 0.6f + sin(swing * 2f) * 0.05f * amount
     val bob = cos(ticks * 0.09f) * 0.05f + 0.05f
-    rig.rightArm.zRot += bob
-    rig.leftArm.zRot -= bob
-    rig.rightArm.xRot += sin(ticks * 0.067f) * 0.05f
-    rig.leftArm.xRot -= sin(ticks * 0.067f) * 0.05f
-    when (action) {
-        SkinAction.Crouch -> {
-            rig.body.xRot = 0.5f
-            rig.body.y = 3.2f
-            rig.head.y = 4.2f
-            rig.rightArm.xRot += 0.4f
-            rig.leftArm.xRot += 0.4f
-            rig.rightArm.y = 5.2f
-            rig.leftArm.y = 5.2f
-            rig.rightLeg.z = 4f
-            rig.leftLeg.z = 4f
-            rig.rightLeg.y = 12.2f
-            rig.leftLeg.y = 12.2f
-            rig.cape.y = 3.2f
-            rig.cape.xRot += 0.5f
-        }
-        SkinAction.Jump -> {
-            val phase = (ticks % 16f) / 16f
-            val air = if (phase < 0.6f) sin(phase / 0.6f * PI.toFloat()) else 0f
-            rig.lift = -5f * air
-            rig.rightArm.zRot += 0.35f * air
-            rig.leftArm.zRot -= 0.35f * air
-            rig.rightLeg.xRot = -0.25f * air
-            rig.leftLeg.xRot = 0.25f * air
-            rig.cape.xRot += 0.4f * air
-        }
-        SkinAction.Wave -> {
-            rig.rightArm.xRot = -2.7f
-            rig.rightArm.zRot = -0.25f + sin(ticks * 0.45f) * 0.4f
-            rig.head.zRot = sin(ticks * 0.45f) * 0.04f
-        }
-        else -> Unit
-    }
-    for (p in listOf(rig.head, rig.body, rig.rightArm, rig.leftArm, rig.rightLeg, rig.leftLeg, rig.cape)) p.y += rig.lift
+    val sway = sin(ticks * 0.067f) * 0.05f
+    rig.head.apply { x = 0f; y = 4.2f * crouch; z = 0f; xRot = 0f; zRot = 0f; yRot = 0f }
+    rig.body.apply { x = 0f; y = 3.2f * crouch; z = 0f; xRot = 0.5f * crouch; zRot = 0f }
+    rig.rightArm.apply { x = -5f; y = armY + 3.2f * crouch; z = 0f; xRot = sway + 0.4f * crouch; zRot = bob }
+    rig.leftArm.apply { x = 5f; y = armY + 3.2f * crouch; z = 0f; xRot = -sway + 0.4f * crouch; zRot = -bob }
+    rig.rightLeg.apply { x = -1.9f; y = 12f + 0.2f * crouch; z = 4f * crouch; xRot = 0f; zRot = 0f }
+    rig.leftLeg.apply { x = 1.9f; y = 12f + 0.2f * crouch; z = 4f * crouch; xRot = 0f; zRot = 0f }
+    rig.cape.apply { x = 0f; y = 3.2f * crouch; z = 2f; xRot = 0.1f + 0.5f * crouch; zRot = 0f }
 }
 
 private val rigs = java.util.WeakHashMap<Raster, Rig>()
 
 private fun drawModel(
     canvas: android.graphics.Canvas, w: Float, h: Float, data: SkinData, angle: Float, ticks: Float,
-    action: SkinAction, paint: Paint, headOnly: Boolean, r: Raster,
+    crouch: Float, paint: Paint, headOnly: Boolean, r: Raster,
     headYaw: Float = 0f, headPitch: Float = 0f,
 ) {
     val skin = data.skin ?: return
     java.util.Arrays.fill(r.color, 0)
     java.util.Arrays.fill(r.depth, Float.NEGATIVE_INFINITY)
-    val view = View(angle, if (headOnly) 0f else 0.14f)
+    val view = View(angle, if (headOnly) 0f else 0.14f, r.ppu)
     val p = Painter(r, view)
     val tex = texelsOf(skin)
     val full = skin.height == skin.width
     val armW = if (data.slim) 3f else 4f
     val rig = synchronized(rigs) { rigs.getOrPut(r) { Rig() } }
-    pose(rig, action, ticks, data.slim)
+    pose(rig, crouch, ticks, data.slim)
     rig.head.xRot += headPitch
     rig.head.yRot += headYaw
     p.tex = tex
@@ -417,10 +380,10 @@ private fun drawModel(
     r.bitmap.setPixels(r.color, 0, r.width, 0, 0, r.width, r.height)
     paint.isFilterBitmap = false
     if (headOnly) {
-        val srcLeft = ((HALF_SPAN - 6.5f) * PPU).toInt()
-        val srcRight = ((HALF_SPAN + 6.5f) * PPU).toInt()
-        val srcTop = ((ABOVE - 0.5f) * PPU).toInt()
-        val srcBottom = ((ABOVE + 8.5f) * PPU).toInt()
+        val srcLeft = ((HALF_SPAN - 6.5f) * r.ppu).toInt()
+        val srcRight = ((HALF_SPAN + 6.5f) * r.ppu).toInt()
+        val srcTop = ((ABOVE - 0.5f) * r.ppu).toInt()
+        val srcBottom = ((ABOVE + 8.5f) * r.ppu).toInt()
         val headScale = min(w / (srcRight - srcLeft), h / (srcBottom - srcTop))
         val headW = (srcRight - srcLeft) * headScale
         val headH = (srcBottom - srcTop) * headScale
@@ -429,11 +392,11 @@ private fun drawModel(
         canvas.drawBitmap(r.bitmap, android.graphics.Rect(srcLeft, srcTop, srcRight, srcBottom), RectF(headLeft, headTop, headLeft + headW, headTop + headH), paint)
         return
     }
-    val scale = h * 0.82f / (32f * PPU)
+    val scale = h * 0.82f / (32f * r.ppu)
     val dw = r.width * scale
     val dh = r.height * scale
     val left = (w - dw) / 2f
-    val modelTop = (h - 32f * PPU * scale) / 2f
-    val top = modelTop - ABOVE * PPU * scale
+    val modelTop = (h - 32f * r.ppu * scale) / 2f
+    val top = modelTop - ABOVE * r.ppu * scale
     canvas.drawBitmap(r.bitmap, null, RectF(left, top, left + dw, top + dh), paint)
 }

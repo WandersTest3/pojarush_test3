@@ -2,9 +2,9 @@ package com.wanderstest3.pojarush.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,25 +24,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.controls.ControlLayouts
 import com.wanderstest3.pojarush.controls.ExportTarget
+import com.wanderstest3.pojarush.controls.LayoutLauncher
 import com.wanderstest3.pojarush.controls.LayoutInfo
 
-private fun formatOf(target: ExportTarget): Int = when (target.format) {
-    ExportTarget.Format.POJARUSH -> R.string.controls_export_format_pojarush
-    ExportTarget.Format.CRYOGENIC -> R.string.controls_export_format_cryogenic
-    ExportTarget.Format.ZALITH -> R.string.controls_export_format_zalith
-    ExportTarget.Format.FCL -> R.string.controls_export_format_fcl
-    ExportTarget.Format.POJAV -> R.string.controls_export_format_pojav
-    ExportTarget.Format.DROIDBRIDGE -> R.string.controls_export_format_droidbridge
+/** The launcher's icon: from the app on the phone when its logo is not ours to copy. */
+@Composable
+private fun LauncherIcon(launcher: LayoutLauncher, modifier: Modifier) {
+    val context = LocalContext.current
+    val installed = remember(launcher) {
+        launcher.app?.let { id -> runCatching { context.packageManager.getApplicationIcon(id).toBitmap(128, 128).asImageBitmap() }.getOrNull() }
+    }
+    if (installed != null) Image(installed, contentDescription = null, modifier = modifier)
+    else Image(painterResource(launcher.icon), contentDescription = null, modifier = modifier)
 }
 
-/** Picks the launcher a layout is exported for, each shown with its icon (Pojarush picked
- * first), then, for a launcher that draws the HUD icons, whether they go along. */
+/** Picks the format a layout is exported in, each with the launchers that read it (Pojarush's
+ * picked first), then, for one that holds the HUD icons, whether they go along. */
 @Composable
 fun ExportLauncherDialog(onDismiss: () -> Unit, onPick: (ExportTarget, Boolean) -> Unit) {
     var target by remember { mutableStateOf(ExportTarget.POJARUSH) }
@@ -60,32 +66,25 @@ fun ExportLauncherDialog(onDismiss: () -> Unit, onPick: (ExportTarget, Boolean) 
     PojarushAlert(
         onDismissRequest = onDismiss,
         modifier = WideDialog,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         title = { Text(stringResource(R.string.controls_export_for)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.controls_export_for_desc), style = MaterialTheme.typography.bodySmall)
-                ExportTarget.entries.chunked(2).forEach { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { t ->
-                            val shape = RoundedCornerShape(12.dp)
-                            Row(
-                                modifier = Modifier.weight(1f).liquidGlass(shape, selected = target == t).clip(shape)
-                                    .clickable { target = t }.padding(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Image(
-                                    painterResource(t.icon),
-                                    contentDescription = t.title,
-                                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)),
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    OneLine(t.title, style = MaterialTheme.typography.bodyLarge)
-                                    OneLine(stringResource(formatOf(t)), style = MaterialTheme.typography.bodySmall)
-                                }
+                ExportTarget.entries.forEach { t ->
+                    val shape = RoundedCornerShape(12.dp)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().liquidGlass(shape, selected = target == t).clip(shape)
+                            .clickable { target = t }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        t.launchers.forEach { launcher ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LauncherIcon(launcher, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)))
+                                Text(launcher.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                             }
                         }
-                        if (pair.size == 1) Box(Modifier.weight(1f))
                     }
                 }
             }

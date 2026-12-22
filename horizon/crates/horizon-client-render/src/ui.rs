@@ -1685,7 +1685,7 @@ static FIELD_BOTTOM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32
 pub fn note_field(bottom: f32) {
     use std::sync::atomic::Ordering;
     let bits = bottom.max(1.0).to_bits();
-    let _ = FIELD_BOTTOM.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
+    let _ = FIELD_BOTTOM.try_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
         (old == 0 || f32::from_bits(old) < bottom).then_some(bits)
     });
 }

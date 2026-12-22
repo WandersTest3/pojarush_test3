@@ -40,9 +40,13 @@ class LoadingCover(context: Context) : FrameLayout(context) {
     private var shown = 0
     private var card: DonorCard? = null
     private var lastSwap = started
+    private var lastTick = started
+    /** The time mods took to compile, which doesn't count as the game being slow. */
+    private var compiling = 0L
 
     init {
         isFocusable = true
+        isClickable = true
         setBackgroundColor(Color.BLACK)
         addView(EditorBackgroundView(context, interactive = true), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         val dp = resources.displayMetrics.density
@@ -102,15 +106,23 @@ class LoadingCover(context: Context) : FrameLayout(context) {
             override fun run() {
                 if (done) return
                 val now = SystemClock.uptimeMillis()
-                val elapsed = now - started
+                val mod = HorizonBridge.compilingMod()
+                if (mod != null) compiling += now - lastTick
+                lastTick = now
+                val elapsed = now - started - compiling
                 if (HorizonBridge.isReady() || elapsed > MAX_WAIT_MS) {
                     done = true
                     (parent as? ViewGroup)?.removeView(this@LoadingCover)
                     onReady()
                     return
                 }
-                if (elapsed > SLOW_MS) {
-                    status.text = context.getString(R.string.loading_game_slow)
+                val text = when {
+                    mod != null && mod != "std" -> context.getString(R.string.loading_mod, mod.replace('_', ' '))
+                    elapsed > SLOW_MS -> context.getString(R.string.loading_game_slow)
+                    else -> null
+                }
+                if (text != null) {
+                    if (status.text.toString() != text) status.text = text
                     status.visibility = View.VISIBLE
                 }
                 if (donors.size > 1 && now - lastSwap > SWAP_MS) {

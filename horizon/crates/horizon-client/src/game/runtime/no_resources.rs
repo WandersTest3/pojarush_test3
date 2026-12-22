@@ -57,12 +57,9 @@ impl Missing {
     fn with_ui<R>(
         &self,
         batch: &mut HudBatch,
+        cursor: (f32, f32),
         f: impl FnOnce(&mut horizon_client::ui_theme::Ui) -> R,
     ) -> R {
-        let cursor = (
-            self.pointer.0 as f32 / batch.scale,
-            self.pointer.1 as f32 / batch.scale,
-        );
         let mut ui = horizon_client::ui_theme::Ui::new(&self.gui.atlas, batch, cursor);
         let result = f(&mut ui);
         ui.finish();
@@ -71,7 +68,9 @@ impl Missing {
 
     fn draw(&mut self) {
         let mut batch = HudBatch::new(self.size(), self.settings.gui_scale_inputs());
-        self.with_ui(&mut batch, |ui| self.screen.draw(ui));
+        let cursor = Game::gui_metrics(self.size(), self.settings.gui_scale_inputs())
+            .project(self.pointer.into());
+        self.with_ui(&mut batch, cursor.pixel(), |ui| self.screen.draw(ui));
         let Some(renderer) = &mut self.renderer else {
             return;
         };
@@ -90,7 +89,9 @@ impl Missing {
 
     fn click(&mut self, event_loop: &ActiveEventLoop) {
         let mut batch = HudBatch::new(self.size(), self.settings.gui_scale_inputs());
-        match self.with_ui(&mut batch, |ui| self.screen.click(ui)) {
+        let cursor = Game::gui_metrics(self.size(), self.settings.gui_scale_inputs())
+            .project(self.pointer.into());
+        match self.with_ui(&mut batch, cursor.input(), |ui| self.screen.click(ui)) {
             Some(Action::Open(address)) => packs::open_uri(address),
             Some(Action::Quit) => event_loop.exit(),
             None => {}
@@ -100,7 +101,15 @@ impl Missing {
 
 impl ApplicationHandler for Missing {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
+        if let Some(window) = &self.window {
+            // Android gives the window's surface back when the activity returns.
+            #[cfg(target_os = "android")]
+            if let Some(renderer) = &mut self.renderer
+                && let Err(e) = renderer.resume_surface()
+            {
+                log::warn!("Horizon: the window surface did not come back: {e}");
+            }
+            window.request_redraw();
             return;
         }
         let attributes =
@@ -179,6 +188,13 @@ impl ApplicationHandler for Missing {
         if horizon_threads::stop_requests() > 0 {
             event_loop.exit();
             return;
+        }
+        #[cfg(target_os = "android")]
+        if let Some(renderer) = self.renderer.as_mut().filter(|r| r.surface_suspended()) {
+            renderer.retry_surface();
+            if let Some(window) = self.window.as_ref().filter(|_| !renderer.surface_suspended()) {
+                window.request_redraw();
+            }
         }
         // Wake now and then for Ctrl+C in the console; redraws come with events.
         event_loop.set_control_flow(ControlFlow::WaitUntil(

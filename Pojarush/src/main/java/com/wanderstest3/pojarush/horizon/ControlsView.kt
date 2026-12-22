@@ -3,7 +3,6 @@ package com.wanderstest3.pojarush.horizon
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
@@ -34,6 +33,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import androidx.annotation.RequiresApi
 import com.wanderstest3.pojarush.controls.Action
 import com.wanderstest3.pojarush.controls.ControlButton
 import com.wanderstest3.pojarush.controls.ControlLayout
@@ -374,6 +374,12 @@ class ControlsView(
         loadMenuIcon()
     }
 
+    /** The menu button's or the cursor's picture, still or moving, no bigger than they get. */
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun small(file: File): Drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, info, _ ->
+        decoder.setTargetSampleSize(com.wanderstest3.pojarush.Pictures.sample(maxOf(info.size.width, info.size.height), ICON_PX))
+    }
+
     private fun loadMenuIcon() {
         (menuDrawable as? AnimatedImageDrawable)?.stop()
         menuDrawable?.callback = null
@@ -382,7 +388,7 @@ class ControlsView(
         if (settings.menuIcon.isEmpty() || !file.isFile) return
         menuDrawable = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)).also { d ->
+                small(file).also { d ->
                     d.callback = this
                     if (d is AnimatedImageDrawable) {
                         d.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
@@ -390,7 +396,7 @@ class ControlsView(
                     }
                 }
             } else {
-                BitmapFactory.decodeFile(file.absolutePath)?.let { BitmapDrawable(resources, it) }
+                com.wanderstest3.pojarush.Pictures.decode(file, ICON_PX)?.let { BitmapDrawable(resources, it) }
             }
         }.getOrNull()
     }
@@ -606,7 +612,7 @@ class ControlsView(
         if (!file.isFile) return
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val d = ImageDecoder.decodeDrawable(ImageDecoder.createSource(file))
+                val d = small(file)
                 d.callback = this
                 if (d is AnimatedImageDrawable) {
                     d.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
@@ -618,7 +624,7 @@ class ControlsView(
                 cursorMovie = Movie.decodeFile(file.absolutePath)
                 movieStart = SystemClock.uptimeMillis()
             } else {
-                BitmapFactory.decodeFile(file.absolutePath)?.let { cursorDrawable = BitmapDrawable(resources, it) }
+                com.wanderstest3.pojarush.Pictures.decode(file, ICON_PX)?.let { cursorDrawable = BitmapDrawable(resources, it) }
             }
         }
     }
@@ -1054,6 +1060,7 @@ class ControlsView(
         const val GYRO_PIXELS_PER_RADIAN = 380f
         const val GYRO_DEAD_ZONE = 0.02f
         const val PHYSICAL_LOOK = 1.3f
+        const val ICON_PX = 256
     }
 
     private var lastSelectTapTime = 0L

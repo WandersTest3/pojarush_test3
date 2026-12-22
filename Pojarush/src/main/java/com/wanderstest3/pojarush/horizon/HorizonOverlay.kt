@@ -187,7 +187,7 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         confirmClose = false
-                        activity.finishAndRemoveTask()
+                        activity.finish()
                     }) { androidx.compose.material3.Text(stringResource(R.string.overlay_close_game)) }
                 },
                 dismissButton = {

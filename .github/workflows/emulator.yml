@@ -1,0 +1,256 @@
+name: Emulator test
+
+# Opens the launcher and the game in an Android emulator and keeps pictures and logs of them
+# (tools/ci/emulator.py). A push to ci/launcher tests the launcher alone, one to ci/game the game.
+# What is downloaded from Mojang stays in the machine that runs the test.
+on:
+  push:
+    branches: [ci/launcher, ci/game]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  launcher:
+    if: ${{ !startsWith(github.ref_name, 'ci/game') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Pojarush
+            gradle
+            tools
+            horizon/LICENSES
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - &mirror
+        name: A second address for Maven Central, which refuses some runners
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle.kts <<'E'
+          beforeSettings {
+              val mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+              pluginManagement.repositories { maven(mirror) }
+              dependencyResolutionManagement.repositories { maven(mirror) }
+          }
+          E
+
+      - name: Build
+        run: |
+          # As a release is built, signed with a key made for this run.
+          export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
+          keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
+            -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
+          for i in 1 2 3; do
+            # Gradle's memory is the emulator's afterwards.
+            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; free -m; exit 0; }
+            sleep 40
+          done
+          exit 1
+
+      - &kvm
+        name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 6144M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 tools/ci/emulator.py launcher Pojarush/build/outputs/apk/release/Pojarush-x86_64-release.apk shots
+
+      - &after
+        name: What this computer says
+        if: always()
+        run: |
+          free -m
+          sudo dmesg | tail -n 25
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launcher
+          path: shots
+          retention-days: 3
+
+  engine:
+    if: ${{ startsWith(github.ref_name, 'ci/game') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            horizon
+            tools
+
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: engine
+          key: engine-x86_64-${{ hashFiles('horizon/crates/**', 'horizon/third_party/**', 'horizon/Cargo.lock', 'horizon/android/**') }}
+
+      - name: Build
+        if: steps.built.outputs.cache-hit != 'true'
+        env:
+          CARGO_PROFILE_ANDROID_LTO: 'off'
+          CARGO_PROFILE_ANDROID_OPT_LEVEL: '2'
+          CARGO_PROFILE_ANDROID_CODEGEN_UNITS: '16'
+          CARGO_PROFILE_FAST_OPT_LEVEL: '1'
+          CARGO_INCREMENTAL: '0'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift
+          rust=1.99.1
+          rustup toolchain install $rust --profile minimal -t x86_64-linux-android
+          rustup default $rust
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" > /dev/null
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev > /dev/null
+          ABIS=x86_64 horizon/android/build-android.sh
+          (cd horizon && cargo build --profile fast -p horizon-prepare -p cargo-horizon-mod)
+          mkdir -p engine
+          cp -r Pojarush/src/main/jniLibs/x86_64 engine/jni
+          cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" engine/jni/
+          cp horizon/target/fast/horizon-prepare engine/
+          rustup target add wasm32-unknown-unknown && rustup component add rust-src
+          (cd horizon && target/fast/cargo-horizon-mod horizon-mod wasm-std ../engine/horizon-wasm-std.wasm)
+          python3 tools/mods/compile_mods.py one --engine horizon --tool horizon/target/fast/cargo-horizon-mod --out engine/mods \
+            --url https://github.com/horizon-rust/horizon-mods/releases/download/fastleafdecay-0.1.1/fastleafdecay-0.1.1.hmod
+          ls -la engine engine/jni
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine
+          path: engine
+          retention-days: 3
+
+  game:
+    needs: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Pojarush
+            gradle
+            tools
+            horizon/LICENSES
+            horizon/crates/horizon-prepare
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine
+          path: engine
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - *mirror
+
+      - name: Prepare Minecraft
+        run: |
+          root="$RUNNER_TEMP/root"
+          mkdir -p "$root/crates/horizon-prepare/src" "$RUNNER_TEMP/upstream"
+          cp horizon/research-lock.json "$root/"
+          cp horizon/crates/horizon-prepare/src/exporters.rs "$root/crates/horizon-prepare/src/"
+          cd "$RUNNER_TEMP/upstream"
+          git init -q . && git remote add origin https://github.com/horizon-rust/horizon
+          git sparse-checkout set mods/horizon/src/test/java
+          git fetch -q --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/horizon/ENGINE")"
+          git checkout -q FETCH_HEAD
+          cp -r mods "$root/"
+          cd "$GITHUB_WORKSPACE"
+          server=$(python3 tools/ci/fetch_minecraft.py horizon/research-lock.json "$RUNNER_TEMP/minecraft")
+          chmod +x engine/horizon-prepare
+          export JAVA_HOME="$JAVA_HOME_25_X64"
+          engine/horizon-prepare --prepare --root "$root" --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server" 2>&1 | tail -20
+          tar cf "$RUNNER_TEMP/res.tar" -C "$root/.local/horizon-client" 26.3
+          ls -la "$RUNNER_TEMP"
+
+      - name: Build
+        run: |
+          mkdir -p Pojarush/src/main/jniLibs/x86_64
+          cp engine/jni/* Pojarush/src/main/jniLibs/x86_64/
+          cp engine/horizon-wasm-std.wasm Pojarush/src/main/assets/
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          # As a release is built, signed with a key made for this run.
+          export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
+          keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
+            -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
+          for i in 1 2 3; do
+            # Gradle's memory is the emulator's afterwards.
+            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; free -m; exit 0; }
+            sleep 40
+          done
+          exit 1
+
+      - *kvm
+
+      - name: Mods to load
+        run: |
+          pip install --break-system-packages -q pillow || pip install -q pillow
+          mkdir -p mods && cp engine/mods/*.hmod mods/
+          cd mods
+          for m in keystrokes-3.0.3/keystrokes-3.0.3 clumps-26.3.2/clumps additional_lights-3.1.5/additional_lights \
+                   day_counter-1.0.0/day_counter-1.0.0 jei_horizon-0.4.9/jei_horizon-0.4.9 gearbox_veinminer-0.1.2/gearbox_veinminer-0.1.2; do
+            curl -fsSLO "https://github.com/horizon-rust/horizon-mods/releases/download/$m.hmod"
+          done
+          ls -la
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          POJARUSH_MODS: mods
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 8192M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 tools/ci/emulator.py game Pojarush/build/outputs/apk/release/Pojarush-x86_64-release.apk shots "$RUNNER_TEMP/res.tar"
+
+      - *after
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: game
+          path: shots
+          retention-days: 3

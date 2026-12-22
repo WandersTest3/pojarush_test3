@@ -7,9 +7,11 @@ use horizon_client::android::*;
 use jni::{
     JNIEnv,
     objects::{JClass, JString},
-    sys::{JNI_FALSE, JNI_TRUE, jboolean, jfloat, jint},
+    sys::{JNI_FALSE, JNI_TRUE, jboolean, jfloat, jint, jstring},
 };
 use std::sync::atomic::Ordering;
+
+mod tls;
 
 /// The mod API level this game serves, kept in the library for the launcher to read without
 /// running it (`horizon_mods::api_level::MARK`).
@@ -187,15 +189,37 @@ pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nati
     }
 }
 
+/// The id of the mod being compiled, or null (the loading screen's text).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nativeSetMuted<
+pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nativeCompilingMod<
+    'local,
+>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> jstring {
+    horizon_mod_wasm::compiling()
+        .and_then(|id| env.new_string(id).ok())
+        .map_or(std::ptr::null_mut(), JString::into_raw)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nativeSetBackground<
     'local,
 >(
     _env: JNIEnv<'local>,
     _class: JClass<'local>,
-    muted: jboolean,
+    background: jboolean,
 ) {
-    MUTED.store(muted != 0, Ordering::Relaxed);
+    BACKGROUND.store(background != 0, Ordering::Relaxed);
+}
+
+/// The activity is ending: the game saves its world and ends as after Quit.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nativeQuit<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) {
+    quit();
 }
 
 #[unsafe(no_mangle)]

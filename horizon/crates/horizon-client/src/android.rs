@@ -6,11 +6,6 @@
 //! thread once per frame (`game/android_bridge.rs`).
 
 use android_activity::AndroidApp;
-use jni::{
-    JNIEnv,
-    objects::{JClass, JString},
-    sys::{JNI_FALSE, JNI_TRUE, jboolean, jfloat, jint},
-};
 use std::{
     collections::VecDeque,
     sync::{
@@ -23,7 +18,8 @@ pub static APP: OnceLock<AndroidApp> = OnceLock::new();
 pub static INPUT: Mutex<VecDeque<Input>> = Mutex::new(VecDeque::new());
 pub static CAPTURED: AtomicBool = AtomicBool::new(false);
 pub static READY: AtomicBool = AtomicBool::new(false);
-pub static MUTED: AtomicBool = AtomicBool::new(false);
+/// The activity is not on screen: no sound, and few turns of the loop.
+pub static BACKGROUND: AtomicBool = AtomicBool::new(false);
 pub static TYPING: AtomicBool = AtomicBool::new(false);
 
 /// Whether a text field of the game has keyboard focus: the overlay's buttons stop typing.
@@ -39,8 +35,16 @@ pub fn set_field(fraction: f32) {
     FIELD.store(fraction.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
 }
 
-pub fn muted() -> bool {
-    MUTED.load(Ordering::Relaxed)
+pub fn in_background() -> bool {
+    BACKGROUND.load(Ordering::Relaxed)
+}
+
+/// Whether Android has taken the game's window away, or is about to: a window whose screen is gone
+/// has no size.
+pub fn window_gone() -> bool {
+    APP.get()
+        .and_then(AndroidApp::native_window)
+        .is_none_or(|window| window.width() <= 0)
 }
 
 pub fn ready() -> bool {
@@ -140,8 +144,6 @@ pub fn hud_drag_move(x: f64, y: f64, done: bool) {
     }
 }
 
-
-
 /// The hotbar slot (0-8) under a point of the view, as the HUD lays it out.
 pub fn hotbar_slot(x: f64, y: f64) -> i32 {
     let packed = SURFACE.load(Ordering::Relaxed);
@@ -230,6 +232,19 @@ pub fn finished(code: i32) -> ! {
     }
 }
 
+/// Asks the game to save and end (its activity is being destroyed).
+pub fn quit() {
+    horizon_threads::request_stop();
+}
+
+/// Why the game could not start, for the launcher to show: beside `POJARUSH_EXIT_FILE`.
+pub fn refused(reason: &str) {
+    if let Some(path) = std::env::var_os("POJARUSH_EXIT_FILE") {
+        let path = std::path::Path::new(&path).with_file_name("exit-reason");
+        let _ = std::fs::write(path, reason);
+    }
+}
+
 /// How the process ends without running static destructors (`_exit`), set by the library
 /// crate (this one forbids unsafe code).
 pub static EXIT: std::sync::OnceLock<fn(i32) -> !> = std::sync::OnceLock::new();
@@ -253,16 +268,3 @@ pub fn push(input: Input) {
     }
     queue.push_back(input);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-

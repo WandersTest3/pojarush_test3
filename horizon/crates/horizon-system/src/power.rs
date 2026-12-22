@@ -142,6 +142,10 @@ pub fn transitions() -> u32 {
 /// at 1 Hz for the life of the game. A second call does nothing, so the game may start it from
 /// wherever it starts its other background work.
 pub fn start() {
+    // Pojarush: an Android app may not read the power supplies, and each try is logged as denied.
+    if cfg!(target_os = "android") {
+        return;
+    }
     static STARTED: Once = Once::new();
     STARTED.call_once(|| {
         // No thread is a state to read too (`sample` stays unknown); it is not worth a panic.

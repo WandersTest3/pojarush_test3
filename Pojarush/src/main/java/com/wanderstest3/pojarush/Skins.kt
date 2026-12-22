@@ -11,76 +11,53 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 data class SkinData(val skin: Bitmap?, val cape: Bitmap?, val slim: Boolean)
 
-object SkinLayout {
-    private val limbs = arrayOf(
-        intArrayOf(4, 16, 16, 32, 4, 4),
-        intArrayOf(8, 16, 16, 32, 4, 4),
-        intArrayOf(0, 20, 24, 32, 4, 12),
-        intArrayOf(4, 20, 16, 32, 4, 12),
-        intArrayOf(8, 20, 8, 32, 4, 12),
-        intArrayOf(12, 20, 16, 32, 4, 12),
-        intArrayOf(44, 16, -8, 32, 4, 4),
-        intArrayOf(48, 16, -8, 32, 4, 4),
-        intArrayOf(40, 20, 0, 32, 4, 12),
-        intArrayOf(44, 20, -8, 32, 4, 12),
-        intArrayOf(48, 20, -16, 32, 4, 12),
-        intArrayOf(52, 20, -8, 32, 4, 12),
-    )
-
-    fun isLegacy(width: Int, height: Int) = width >= 64 && width % 64 == 0 && height * 2 == width
-
-    fun toModern(pixels: IntArray, width: Int, height: Int): IntArray? {
-        if (!isLegacy(width, height) || pixels.size < width * height) return null
-        val k = width / 64
-        val out = IntArray(width * width)
-        System.arraycopy(pixels, 0, out, 0, width * height)
-        for (r in limbs) {
-            val sx = r[0] * k
-            val sy = r[1] * k
-            val ox = r[2] * k
-            val oy = r[3] * k
-            val w = r[4] * k
-            val h = r[5] * k
-            for (y in 0 until h) for (x in 0 until w) {
-                out[(sy + oy + y) * width + sx + ox + w - 1 - x] = out[(sy + y) * width + sx + x]
-            }
-        }
-        fun opaque(x0: Int, y0: Int, x1: Int, y1: Int) {
-            for (y in y0 * k until y1 * k) for (x in x0 * k until x1 * k) {
-                out[y * width + x] = out[y * width + x] or (0xFF shl 24)
-            }
-        }
-        opaque(0, 0, 32, 16)
-        var hatOpaque = true
-        for (y in 0 until 32 * k) for (x in 32 * k until 64 * k) {
-            if ((out[y * width + x] ushr 24) < 128) hatOpaque = false
-        }
-        if (hatOpaque) {
-            for (y in 0 until 32 * k) for (x in 32 * k until 64 * k) {
-                out[y * width + x] = out[y * width + x] and 0x00FFFFFF
-            }
-        }
-        opaque(0, 16, 64, 32)
-        opaque(16, 48, 48, 64)
-        return out
-    }
-}
-
 object Skins {
-    private val defaultNames = listOf("steve", "alex", "ari", "efe", "kai", "makena", "noor", "sunny", "zuri")
-    private const val PACK_NAME = "Pojarush Skin.zip"
-    private const val PACK_TIME = 1_704_067_200_000L
+    /** What the game draws a name without a skin of its own with: Alex or Steve, by the arms chosen
+     * in the launcher. It comes from the prepared game files. */
+    private fun defaultSkin(slim: Boolean): Bitmap? {
+        val name = if (slim) "slim/alex" else "wide/steve"
+        val file = File(HorizonManager.resources, "assets/minecraft/textures/entity/player/$name.png")
+        return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inScaled = false })
+    }
 
     /** Kept in Android/data, which the gallery does not scan; older versions kept skins in the public folder. */
     fun localFile(profile: Profile): File {
         val dir = File(Paths.appData, "skins")
         Media.moveOld("skins", dir)
         return File(dir, profile.key.replace(':', '_') + ".png")
+    }
+
+    /** The cape picked for an offline account, beside its skin. */
+    fun capeFile(profile: Profile): File = localFile(profile).let { File(it.parentFile, it.nameWithoutExtension + ".cape.png") }
+
+    private fun localCape(profile: Profile): Bitmap? = capeFile(profile).takeIf { it.isFile }?.let {
+        runCatching { BitmapFactory.decodeFile(it.absolutePath, BitmapFactory.Options().apply { inScaled = false }) }.getOrNull()
+    }
+
+    fun importCape(context: Context, profile: Profile, uri: Uri) {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Empty file")
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inScaled = false })
+            ?: throw IOException("Not a PNG image")
+        if (bitmap.width < 64 || bitmap.width != bitmap.height * 2) throw IOException(context.getString(com.wanderstest3.pojarush.R.string.cape_size))
+        replace(capeFile(profile), bytes)
+    }
+
+    fun clearCape(profile: Profile) {
+        capeFile(profile).delete()
+    }
+
+    /** Writes a file whole: a running game never reads half of it. */
+    private fun replace(file: File, bytes: ByteArray) {
+        file.parentFile?.mkdirs()
+        val temp = File(file.parentFile, ".${file.name}.part")
+        temp.writeBytes(bytes)
+        if (!temp.renameTo(file)) {
+            temp.copyTo(file, overwrite = true)
+            temp.delete()
+        }
     }
 
     /** The arms the game draws the skin with, next to it, so a running game takes a change. */
@@ -130,11 +107,13 @@ object Skins {
         return (skin.getPixel(x, y) ushr 24) == 0
     }
 
-    suspend fun load(profile: Profile): SkinData = withContext(Dispatchers.IO) {
+    /** The skin and cape of [profile]. An offline name without a skin of its own has none, or with
+     * [defaultArms] ("slim" or "wide") the one the game gives it. */
+    suspend fun load(profile: Profile, defaultArms: String? = null): SkinData = withContext(Dispatchers.IO) {
         val local = localFile(profile)
         if (local.isFile) {
             val bitmap = runCatching { BitmapFactory.decodeFile(local.absolutePath, BitmapFactory.Options().apply { inScaled = false }) }.getOrNull()
-            if (bitmap != null) return@withContext SkinData(bitmap, null, detectSlim(bitmap))
+            if (bitmap != null) return@withContext SkinData(bitmap, localCape(profile), detectSlim(bitmap))
         }
         when {
             profile.microsoft -> {
@@ -171,9 +150,9 @@ object Skins {
                 val skinBitmap = skin?.optString("url")?.takeIf { it.isNotBlank() }?.let(::fetchBitmap)
                     ?: fetchBitmap("https://skinsystem.ely.by/skins/" + Uri.encode(profile.name) + ".png")
                 val slim = skin?.optJSONObject("metadata")?.optString("model").equals("slim", true)
-                SkinData(skinBitmap, cape?.optString("url")?.takeIf { it.isNotBlank() }?.let(::fetchBitmap), slim)
+                SkinData(skinBitmap, localCape(profile) ?: cape?.optString("url")?.takeIf { it.isNotBlank() }?.let(::fetchBitmap), slim)
             }
-            else -> SkinData(null, null, false)
+            else -> SkinData(defaultArms?.let { defaultSkin(it == "slim") }, localCape(profile), defaultArms == "slim")
         }
     }
 
@@ -183,45 +162,10 @@ object Skins {
             ?: throw IOException("Not a PNG image")
         val ok = bitmap.width >= 64 && (bitmap.height == bitmap.width || bitmap.height * 2 == bitmap.width)
         if (!ok) throw IOException("A skin is 64x64 or 64x32 pixels (or the same ratio at a higher resolution)")
-        val file = localFile(profile)
-        file.parentFile?.mkdirs()
-        val temp = File(file.parentFile, ".${file.name}.part")
-        temp.writeBytes(bytes)
-        if (!temp.renameTo(file)) {
-            temp.copyTo(file, overwrite = true)
-            temp.delete()
-        }
-        buildPack()
-    }
-
-    fun modernLayout(bytes: ByteArray): ByteArray {
-        val options = BitmapFactory.Options().apply {
-            inScaled = false
-            inPremultiplied = false
-        }
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return bytes
-        if (!SkinLayout.isLegacy(bitmap.width, bitmap.height)) return bytes
-        val w = bitmap.width
-        val pixels = IntArray(w * bitmap.height)
-        bitmap.getPixels(pixels, 0, w, 0, 0, w, bitmap.height)
-        val modern = SkinLayout.toModern(pixels, w, bitmap.height) ?: return bytes
-        val out = Bitmap.createBitmap(w, w, Bitmap.Config.ARGB_8888)
-        out.setPixels(modern, 0, w, 0, 0, w, w)
-        return java.io.ByteArrayOutputStream().use {
-            out.compress(Bitmap.CompressFormat.PNG, 100, it)
-            it.toByteArray()
-        }
+        replace(localFile(profile), bytes)
     }
 
     fun clearLocal(profile: Profile) {
         localFile(profile).delete()
-        buildPack()
-    }
-
-    /** Older versions put the offline skin in a resource pack over the default skins (every
-     * player without a skin wore it); the game now draws it for the local player itself
-     * (`HORIZON_OFFLINE_SKIN`, read again when it changes), so the pack is removed. */
-    fun buildPack(@Suppress("UNUSED_PARAMETER") active: Profile? = Accounts.profile.value) {
-        runCatching { File(HorizonManager.resourcePacksDir, PACK_NAME).delete() }
     }
 }

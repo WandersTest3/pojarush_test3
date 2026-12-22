@@ -3,6 +3,7 @@
 //! without it a compositor may clip or tone-map everything above 1.0 (80 nits)
 //! of an scRGB swapchain.
 
+pub mod vulkan_interop;
 #[cfg(target_os = "linux")]
 pub mod wayland;
 
@@ -125,6 +126,13 @@ fn metadata(peak: f32, black: f32) -> ash::vk::HdrMetadataEXT<'static> {
         // Unknown (CTA-861.3): the game can't know a frame's average ahead of it, and
         // sky or snow can average above paper white; a display may dim against a low one.
         .max_frame_average_light_level(0.0)
+}
+
+/// Pojarush: keeps the pipelines the Vulkan driver compiles in `folder` from one run to the next
+/// (`third_party/wgpu-hal/src/vulkan/pipeline_store.rs`). For the devices opened after it.
+#[cfg(not(target_os = "macos"))]
+pub fn keep_pipelines_in(folder: std::path::PathBuf) {
+    wgpu::hal::vulkan::pipeline_store::keep_in(folder);
 }
 
 /// Creates an empty driver-managed [`wgpu::PipelineCache`] when `device` supports
