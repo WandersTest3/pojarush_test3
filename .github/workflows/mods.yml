@@ -1,11 +1,12 @@
 name: Compile mods
 
-# Builds the native mods of Horizon's catalog to WebAssembly (tools/mods/compile_mods.py) and puts
-# them in the release `mods-<engine>`, which the launcher's Mods page downloads from.
+# Builds the mods of Horizon's catalog to WebAssembly (tools/mods/compile_mods.py) and puts them in
+# the release `mods-<engine>`, which the launcher's Mods page downloads from.
 #
 # It only runs by hand (Actions, Compile mods, Run workflow): with nothing filled in it compiles
-# what is new in the catalog; `ids` compiles only those mods again; `url` compiles a .hmod that is
-# in no catalog and leaves it as this run's artifact.
+# what is new in the catalog, for some five hours at most (run it again for the rest); `ids`
+# compiles only those mods again; `url` compiles a .hmod that is in no catalog and leaves it as
+# this run's artifact.
 on:
   workflow_dispatch:
     inputs:
@@ -75,7 +76,7 @@ jobs:
             python3 tools/mods/compile_mods.py one --engine horizon --tool "$tool" --url "$URL" --out built
           else
             python3 tools/mods/compile_mods.py plan --engine horizon --published old/index.json --ids "$IDS" --out plan.json
-            python3 tools/mods/compile_mods.py build --engine horizon --tool "$tool" --plan plan.json --out built
+            python3 tools/mods/compile_mods.py build --engine horizon --tool "$tool" --plan plan.json --minutes 290 --out built
             cp plan.json built/
           fi
 
@@ -109,7 +110,7 @@ jobs:
           mkdir -p old
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             gh release create "$TAG" --prerelease --title "Compiled mods ($TAG)" --notes \
-              "Native mods of Horizon's catalog, compiled to WebAssembly for Pojarush's Mods page. Each keeps its author's license, and its NOTICE-compiled.txt says where its source code is."
+              "Mods of Horizon's catalog, compiled to WebAssembly for Pojarush's Mods page. Each keeps its author's license, and its NOTICE-compiled.txt says where its source code is."
           fi
           gh release download "$TAG" --pattern index.json --dir old || true
           python3 tools/mods/compile_mods.py index --plan built/plan.json --built built --published old/index.json --out publish

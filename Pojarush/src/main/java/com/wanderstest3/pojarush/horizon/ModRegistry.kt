@@ -29,7 +29,7 @@ data class RegistryEntry(
     val downloads: Long,
     val source: Int = HORIZON,
     val slug: String = "",
-    /** A native mod, run from the version Pojarush compiled to WebAssembly. */
+    /** Run from the version compiled for the game Pojarush has. */
     val compiled: Boolean = false,
     /** Why it can't be installed here, or null when it can. */
     val problem: Problem? = null,
@@ -59,7 +59,7 @@ object ModRegistry {
     private const val INDEX = "https://horizon-rust.github.io/horizon-mods/index.json"
     private const val POJARUSH_INDEX = POJARUSH_SITE + "index.json"
 
-    /** Horizon's native mods as this repository's "Compile mods" workflow builds them. */
+    /** The mods of Horizon's catalog as this repository's "Compile mods" workflow builds them. */
     private const val COMPILED = "https://github.com/WandersTest3/Pojarush_Test3/releases/download/mods-${BuildConfig.ENGINE}/"
 
     fun site(source: Int): String = if (source == RegistryEntry.POJARUSH) POJARUSH_SITE else SITE
@@ -120,16 +120,20 @@ object ModRegistry {
             downloads = p.optLong("downloads", 0L),
             source = source,
         )
-        if (base.kind != "native-mod") return base
-        val build = compiled?.optJSONObject(base.id) ?: return base.copy(problem = RegistryEntry.Problem.WAITING, url = "")
-        if (build.optString("status") != "ok") {
-            val problem = when (build.optString("status")) {
+        val native = base.kind == "native-mod"
+        val build = compiled?.optJSONObject(base.id)
+        if (build == null || build.optString("status") != "ok") {
+            if (!native) return base
+            val problem = when (build?.optString("status")) {
+                null -> RegistryEntry.Problem.WAITING
                 "mixin" -> RegistryEntry.Problem.MIXIN
                 "license" -> RegistryEntry.Problem.LICENSE
                 else -> RegistryEntry.Problem.ERROR
             }
             return base.copy(problem = problem, url = "")
         }
+        // Compiled again for this game, unless the catalog has a newer version since.
+        if (!native && build.optString("version") != base.version) return base
         val name = build.optString("file")
         return base.copy(
             version = build.optString("version").ifEmpty { base.version },

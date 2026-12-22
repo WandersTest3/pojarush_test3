@@ -5,7 +5,7 @@ name: Emulator test
 # What is downloaded from Mojang stays in the machine that runs the test.
 on:
   push:
-    branches: ['ci/**']
+    branches: [ci/launcher, ci/game]
   workflow_dispatch:
 
 permissions:

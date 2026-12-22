@@ -1,0 +1,50 @@
+name: Engine for phones
+
+# Builds the game's libraries for arm64-v8a and armeabi-v7a as a release has them
+# (horizon/android/build-android.sh), kept as this run's artifacts. They hold no Mojang file and
+# are not signed: the launcher's build packs them.
+on:
+  push:
+    branches: [ci/engine]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            horizon
+
+      - name: Build
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift
+          rust=$(cat horizon/tools/ci/rust-version)
+          rustup toolchain install "$rust" --profile minimal
+          rustup default "$rust"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" > /dev/null
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
+          ABIS=${{ matrix.abi }} horizon/android/build-android.sh
+          ls -la Pojarush/src/main/jniLibs/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.abi }}
+          path: Pojarush/src/main/jniLibs/${{ matrix.abi }}
+          retention-days: 5

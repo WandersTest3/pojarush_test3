@@ -235,7 +235,7 @@ private fun RegistryRow(entry: RegistryEntry, installed: List<PackEntry>, onInst
                     modifier = Modifier.basicMarquee(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (entry.compiled) Text(stringResource(R.string.registry_native_ready), style = MaterialTheme.typography.labelSmall, color = AccentText)
+                if (entry.compiled && entry.kind == "native-mod") Text(stringResource(R.string.registry_native_ready), style = MaterialTheme.typography.labelSmall, color = AccentText)
             }
             when {
                 progress != null -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)

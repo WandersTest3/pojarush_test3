@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Compiles Horizon's native mods to WebAssembly, so that Pojarush can run them on a phone.
+"""Compiles the mods of Horizon's catalog to WebAssembly for the game Pojarush has.
 
 A native mod (`.hmod` with a `[native]` table) is Rust source that Horizon's desktop launcher
 compiles against the game. A phone has no compiler, but a mod that only uses the mod API's hooks
 builds from the same source as a WebAssembly mod, which the game loads by itself. Mods that
 change the game's own functions (`[[native.mixin]]`, modules, bridges, loops) can't.
+
+A WebAssembly mod comes compiled, but one made with another version of the mod API is refused by
+the game, so those are built again from the source in their package.
 
     compile_mods.py plan  --engine horizon --published old/index.json --out plan.json
     compile_mods.py build --engine horizon --tool cargo-horizon-mod --plan plan.json --out built
@@ -12,7 +15,7 @@ change the game's own functions (`[[native.mixin]]`, modules, bridges, loops) ca
     compile_mods.py one   --engine horizon --tool cargo-horizon-mod --url https://... --out built
 
 `index.json` is what the launcher reads (ModRegistry.kt): for each mod, the file to download, or
-why there is none ("mixin", "license", "error").
+why there is none ("mixin", "license", "error", or "content" for a mod without code).
 """
 import argparse
 import hashlib
@@ -88,9 +91,9 @@ def plan(a):
     published = load(a.published)
     only = {i.strip() for i in (a.ids or "").split(",") if i.strip()}
     build, done, keep = [], {}, []
-    for p in projects:
-        if p.get("kind") != "native-mod":
-            continue
+    # Native mods first: the others may already run as they are.
+    kinds = ("native-mod", "mod")
+    for p in sorted((p for p in projects if p.get("kind") in kinds), key=lambda p: kinds.index(p["kind"])):
         version = next((v for v in p.get("versions", []) if v.get("game") == GAME), None)
         if not version or not version.get("file"):
             continue
@@ -113,13 +116,14 @@ def plan(a):
     print(f"{len(build)} to compile, {len(done)} not redistributable, {len(keep)} up to date")
 
 
-def strip_native(manifest):
-    """The manifest without `[native]` and its rows, which a WebAssembly mod can't have."""
+def strip_build(manifest):
+    """The manifest without `[native]` and its rows, which a WebAssembly mod can't have, and
+    without the `[wasm]` table of an earlier build."""
     out, skip = [], False
     for line in manifest.split("\n"):
         text = line.strip()
         if text.startswith("["):
-            skip = re.match(r"\[\[?\s*native\s*[.\]]", text) is not None
+            skip = re.match(r"\[\[?\s*(native|wasm)\s*[.\]]", text) is not None
         if not skip:
             out.append(line)
     return "\n".join(out)
@@ -150,9 +154,11 @@ def check(folder):
         manifest = tomllib.loads((folder / "horizon-mod.toml").read_text())
     except (OSError, ValueError) as e:
         raise Refused("error", f"horizon-mod.toml: {e}")
-    native = manifest.get("native")
-    if not isinstance(native, dict):
-        raise Refused("error", "not a native mod")
+    native = manifest.get("native", {})
+    if not native and "wasm" not in manifest:
+        raise Refused("content", "a mod without code")
+    if not (folder / "src").is_dir():
+        raise Refused("error", "its source code isn't in the package")
     rows = [k for k, v in native.items() if isinstance(v, list) and v]
     if rows or manifest.get("internals"):
         raise Refused("mixin", "changes the game's own code: " + ", ".join(rows or ["internals"]))
@@ -188,7 +194,7 @@ def compile_one(engine, tool, data, origin):
     unpack(data, folder)
     manifest = check(folder)
     text = (folder / "horizon-mod.toml").read_text()
-    (folder / "horizon-mod.toml").write_text(strip_native(text))
+    (folder / "horizon-mod.toml").write_text(strip_build(text))
     cargo = (folder / "Cargo.toml").read_text().replace(".horizon/sdk/api/", "../../../")
     if not re.search(r"(?m)^\s*\[workspace", cargo):
         cargo += "\n[workspace]\n"
@@ -226,8 +232,12 @@ def build(a):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     results = {}
+    end = time.time() + float(a.minutes or 1e6) * 60
     for n, mod in enumerate(job["build"], 1):
         started = time.time()
+        if started > end:
+            print(f"out of time: {len(job['build']) - n + 1} mods are left for the next run")
+            break
         entry = {"version": mod["version"], "key": mod["key"]}
         try:
             data = get(mod["url"])
@@ -295,7 +305,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     for name, options in {
         "plan": ["engine", "out", "?published", "?ids"],
-        "build": ["engine", "tool", "plan", "out"],
+        "build": ["engine", "tool", "plan", "out", "?minutes"],
         "index": ["plan", "built", "out", "?published"],
         "one": ["engine", "tool", "url", "out"],
     }.items():
