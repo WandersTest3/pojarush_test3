@@ -156,6 +156,7 @@
     <string name="delete_confirm_text">將刪除 %s。</string>
     <string name="registry_prev">上一頁</string>
     <string name="registry_next">下一頁</string>
+    <string name="back_to_top">回到頂端</string>
     <string name="registry_page">第 %1$d / %2$d 頁</string>
     <string name="editor_undo">復原</string>
     <string name="editor_section_actions">動作</string>

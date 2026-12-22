@@ -156,6 +156,7 @@
     <string name="delete_confirm_text">%s จะถูกลบ</string>
     <string name="registry_prev">ก่อนหน้า</string>
     <string name="registry_next">ถัดไป</string>
+    <string name="back_to_top">กลับไปบนสุด</string>
     <string name="registry_page">หน้า %1$d จาก %2$d</string>
     <string name="editor_undo">เลิกทำ</string>
     <string name="editor_section_actions">การกระทำ</string>

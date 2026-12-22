@@ -156,6 +156,7 @@
     <string name="delete_confirm_text">%s を削除します。</string>
     <string name="registry_prev">前へ</string>
     <string name="registry_next">次へ</string>
+    <string name="back_to_top">一番上に戻る</string>
     <string name="registry_page">%1$d / %2$d ページ</string>
     <string name="editor_undo">元に戻す</string>
     <string name="editor_section_actions">アクション</string>

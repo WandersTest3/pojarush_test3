@@ -156,6 +156,7 @@
     <string name="delete_confirm_text">%s wird gelöscht.</string>
     <string name="registry_prev">Zurück</string>
     <string name="registry_next">Weiter</string>
+    <string name="back_to_top">Nach oben</string>
     <string name="registry_page">Seite %1$d von %2$d</string>
     <string name="editor_undo">Rückgängig</string>
     <string name="editor_section_actions">Aktionen der Tasten</string>

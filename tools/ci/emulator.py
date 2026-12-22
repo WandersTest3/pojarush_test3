@@ -251,6 +251,13 @@ def launcher(apk):
         if press(page):
             time.sleep(1.5)
             shot("02-" + re.sub(r"\W+", "_", page))
+            if page == "Info":
+                for _ in range(3):
+                    sh("input swipe 1500 850 1500 250 400")
+                time.sleep(1)
+                shot("03-info-end")
+                if not where("Licenças de terceiros"):
+                    failures.append("Info has no licenses")
             back()
     for n, page in enumerate(("Controles", "Mouse", "Pacotes", "Gráficos", "Editor NBT", "Música", "Interface", "Outros")):
         if press(page, exact=False):
@@ -258,10 +265,12 @@ def launcher(apk):
             shot(f"1{n}-{page}")
             if page == "Controles" and press("Exportar"):
                 time.sleep(1.5)
+                time.sleep(3)
                 shot("30-export")
-                sh("input swipe 700 850 700 720 400")
-                time.sleep(1)
-                shot("31-export-more")
+                there = [text for text, _, _ in nodes()]
+                for name in ("Pojarush", "Zalith Launcher", "PojavLauncher", "FCL", "DroidBridge", "Continuar"):
+                    if not any(name in text for text in there):
+                        failures.append(f"the export window hides {name}")
                 press("Continuar")
                 shot("32-export-icons")
                 press("Sim")
@@ -290,6 +299,13 @@ def launcher(apk):
                     time.sleep(1)
                 shot("42-horizon-mods-more")
                 memory("the catalog, scrolled")
+                press("Voltar ao topo")
+                time.sleep(2)
+                shot("43-horizon-mods-top")
+                press("Próxima")
+                time.sleep(3)
+                shot("44-horizon-mods-page-2")
+                expect("page 2", any(t.startswith("Página 2 de") for t, _, _ in nodes()), True)
                 continue
             if page == "Interface":
                 at = where("85%")
