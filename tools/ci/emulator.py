@@ -25,6 +25,10 @@ LANGUAGE = os.environ.get("POJARUSH_LANGUAGE", "pt-BR")
 failures = []
 
 
+# How much longer than usual to wait: an emulator that translates a phone's ARM code is slow.
+PATIENCE = float(os.environ.get("POJARUSH_PATIENCE", "1"))
+
+
 def adb(*args, timeout=120, binary=False):
     r = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
     return r.stdout if binary else (r.stdout + r.stderr).decode(errors="replace")
@@ -137,6 +141,7 @@ def own():
 
 def install(apk):
     print(adb("install", "-r", "-g", apk, timeout=600), flush=True)
+    print(sh(f"getprop ro.product.cpu.abilist; dumpsys package {PKG} | grep -m1 primaryCpuAbi"), flush=True)
     adb("root")
     time.sleep(3)
     adb("wait-for-device")
@@ -305,7 +310,7 @@ class Game:
     """The running game's control socket (crates/horizon-client/src/control.rs), over adb."""
 
     def __init__(self, endpoint, wait=240):
-        until = time.time() + wait
+        until = time.time() + wait * PATIENCE
         while True:
             text = sh(f"cat {endpoint} 2>/dev/null").strip()
             if text.startswith("{"):
@@ -315,7 +320,7 @@ class Game:
             time.sleep(2)
         end = json.loads(text)
         adb("forward", "tcp:47000", f"tcp:{end['port']}")
-        self.socket = socket.create_connection(("127.0.0.1", 47000), timeout=300)
+        self.socket = socket.create_connection(("127.0.0.1", 47000), timeout=300 * PATIENCE)
         self.lines = self.socket.makefile("r")
         self.socket.sendall(f"auth {end['token']}\n".encode())
 
@@ -347,6 +352,7 @@ def look(name):
 
 def lit(name, seconds=25):
     """The game draws again: a picture that isn't black, [seconds] after now at the latest."""
+    seconds *= PATIENCE
     began = time.time()
     while True:
         shot(name)
@@ -378,6 +384,7 @@ def tail():
 def first_frame(name, limit=600, restless=False):
     """Waits for the game's first frame, with pictures of the loading screen on the way; a
     [restless] player goes out and comes back all the time."""
+    limit *= PATIENCE
     began = time.time()
     for n in range(10_000):
         if "first frame after" in sh(f"cat {GAME_PUBLIC}/logs/latest.log 2>/dev/null"):
@@ -492,7 +499,7 @@ def game(apk, resources):
         look("09-mods")
         play("key esc tap")
         play("open Test 5 creative")
-        play("wait-for loaded --timeout 280")
+        play(f"wait-for loaded --timeout {280 * PATIENCE:.0f}")
         time.sleep(5)
         look("10-world")
         play("status")
@@ -519,7 +526,7 @@ def game(apk, resources):
             play(line)
         sh("input keyevent 3")
         began = time.time()
-        while sh(log).count("rebuilt on the same device") == before and time.time() - began < 240:
+        while sh(log).count("rebuilt on the same device") == before and time.time() - began < 240 * PATIENCE:
             time.sleep(3)
         print(f"loaded again behind the home screen after {time.time() - began:.0f} s", flush=True)
         time.sleep(5)

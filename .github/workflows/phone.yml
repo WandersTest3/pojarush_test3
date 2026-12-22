@@ -1,0 +1,135 @@
+name: Phone build test
+
+# Plays with the library that goes into the phones' package (arm64-v8a, of the last "Engine for
+# phones" run) in an Android emulator that translates ARM code, after the game's own test
+# (emulator.yml, whose tools it takes). What is downloaded from Mojang stays in the machine that
+# runs the test.
+on:
+  push:
+    branches: [ci/phone]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Pojarush
+            gradle
+            tools
+            horizon/LICENSES
+            horizon/crates/horizon-prepare
+
+      - name: The last builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last() { gh run list -R "$GITHUB_REPOSITORY" --workflow "$1" --branch "$2" --status success -L 1 --json databaseId -q '.[0].databaseId'; }
+          gh run download "$(last engine.yml ci/engine)" -R "$GITHUB_REPOSITORY" -D phones
+          gh run download "$(last emulator.yml ci/game)" -R "$GITHUB_REPOSITORY" -n engine -D engine
+          find phones engine -type f | xargs ls -la
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: A second address for Maven Central, which refuses some runners
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle.kts <<'E'
+          beforeSettings {
+              val mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+              pluginManagement.repositories { maven(mirror) }
+              dependencyResolutionManagement.repositories { maven(mirror) }
+          }
+          E
+
+      - name: Prepare Minecraft
+        run: |
+          root="$RUNNER_TEMP/root"
+          mkdir -p "$root/crates/horizon-prepare/src" "$RUNNER_TEMP/upstream"
+          cp horizon/research-lock.json "$root/"
+          cp horizon/crates/horizon-prepare/src/exporters.rs "$root/crates/horizon-prepare/src/"
+          cd "$RUNNER_TEMP/upstream"
+          git init -q . && git remote add origin https://github.com/horizon-rust/horizon
+          git sparse-checkout set mods/horizon/src/test/java
+          git fetch -q --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/horizon/ENGINE")"
+          git checkout -q FETCH_HEAD
+          cp -r mods "$root/"
+          cd "$GITHUB_WORKSPACE"
+          server=$(python3 tools/ci/fetch_minecraft.py horizon/research-lock.json "$RUNNER_TEMP/minecraft")
+          chmod +x engine/horizon-prepare
+          export JAVA_HOME="$JAVA_HOME_25_X64"
+          engine/horizon-prepare --prepare --root "$root" --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server" 2>&1 | tail -20
+          tar cf "$RUNNER_TEMP/res.tar" -C "$root/.local/horizon-client" 26.3
+
+      - name: Build
+        run: |
+          cp phones/arm64-v8a/libhorizon_android.so Pojarush/src/main/jniLibs/arm64-v8a/
+          cp engine/horizon-wasm-std.wasm Pojarush/src/main/assets/
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
+          keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
+            -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
+          for i in 1 2 3; do
+            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=arm64-v8a -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; exit 0; }
+            sleep 40
+          done
+          exit 1
+
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Mods to load
+        run: |
+          pip install --break-system-packages -q pillow || pip install -q pillow
+          mkdir -p mods && cp engine/mods/*.hmod mods/
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          POJARUSH_MODS: mods
+          POJARUSH_PATIENCE: '4'
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 8192M
+          heap-size: 512M
+          disk-size: 8G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 tools/ci/emulator.py game Pojarush/build/outputs/apk/release/Pojarush-arm64-v8a-release.apk shots "$RUNNER_TEMP/res.tar"
+
+      - name: What this computer says
+        if: always()
+        run: |
+          free -m
+          sudo dmesg | tail -n 25
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone
+          path: shots
+          retention-days: 3
