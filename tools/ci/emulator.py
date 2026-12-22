@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ElementTree
+import zipfile
 from pathlib import Path
 
 PKG = "com.wanderstest3.pojarush.debug"
@@ -181,8 +182,25 @@ def colour():
     shot("52-colour-picked")
 
 
+def put_mod(name, needs):
+    """A content mod in the game's folder, as one installed by hand."""
+    path = Path(f"/tmp/{name}.hmod")
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("horizon-mod.toml", f'id = "{name}"\nname = "{name.title()}"\nversion = "1.0.0"\napi = "0.2"\n'
+                   f'authors = ["Test"]\ndescription = "A mod for the test."\ncapabilities = ["registries"]\n[dependencies]\n{needs} = ">=1.0"\n')
+        z.writestr(f"data/{name}/recipe/none.json", "{}")
+    sh(f"mkdir -p {GAME_PUBLIC}/mods")
+    adb("push", str(path), f"{GAME_PUBLIC}/mods/{name}.hmod")
+    sh("chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
+
+
+def installed_mods():
+    return sorted(sh(f"ls {GAME_PUBLIC}/mods").split())
+
+
 def launcher(apk):
     install(apk)
+    put_mod("alpha", "beta")
     local = Path("/tmp/fake")
     local.mkdir(exist_ok=True)
     (local / "horizon-resources.json").write_text("{}")
@@ -229,6 +247,18 @@ def launcher(apk):
                 time.sleep(3)
                 print(sh("ls -la /sdcard/Download /sdcard/Documents; cd /sdcard/Download && for f in *.zip; do unzip -l \"$f\"; done"), flush=True)
             if page == "Pacotes":
+                press("Apagar")
+                shot("38-delete-a-mod")
+                press("Cancelar")
+                expect("mods after Cancel", installed_mods(), ["alpha.hmod"])
+                press("Jogar", last=True)
+                time.sleep(2)
+                shot("39-missing-mods")
+                back()
+                expect("the game after Back", running(), "")
+                press("Apagar")
+                press("Apagar", last=True)
+                expect("mods after deleting", installed_mods(), [])
                 press("Baixar")
                 time.sleep(4)
                 shot("40-pojarush-mods")
