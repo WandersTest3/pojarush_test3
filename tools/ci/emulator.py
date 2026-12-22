@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs a debug APK in an Android emulator and takes pictures of it (.github/workflows/emulator.yml).
+"""Runs an APK in an Android emulator and takes pictures of it (.github/workflows/emulator.yml).
 
     emulator.py launcher APK OUT                 every page and window of the launcher
     emulator.py game APK OUT RESOURCES           starts the game with prepared files and plays with it
@@ -17,7 +17,7 @@ import xml.etree.ElementTree as ElementTree
 import zipfile
 from pathlib import Path
 
-PKG = "com.wanderstest3.pojarush.debug"
+PKG = os.environ.get("POJARUSH_PACKAGE", "com.wanderstest3.pojarush")
 DATA = f"/data/data/{PKG}"
 GAME = f"{DATA}/files/pojarush/horizon"
 OUT = Path("shots")
