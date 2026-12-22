@@ -758,6 +758,7 @@ name = "cargo-horizon-mod"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "cargo-pojarush-mod",
  "dunce",
  "horizon-addresses",
  "horizon-mod-package",

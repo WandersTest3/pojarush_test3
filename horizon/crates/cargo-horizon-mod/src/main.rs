@@ -86,6 +86,9 @@ fn main() -> ExitCode {
     if args.first().is_some_and(|a| a == "horizon-mod") {
         args.remove(0);
     }
+    if cargo_pojarush_mod::serves(&args) {
+        return cargo_pojarush_mod::run_command(&args);
+    }
     let result = match args.first().map(String::as_str) {
         Some("new") => new(&args[1..]).and_then(|code| match code {
             Some(dir) => fetched(&dir),

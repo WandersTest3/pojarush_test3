@@ -9,6 +9,7 @@ It needs `adb` and an image that allows `adb root`. Only pictures and logs land 
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -168,6 +169,155 @@ def launcher(apk):
     return finish()
 
 
+class Game:
+    """The running game's control socket (crates/horizon-client/src/control.rs), over adb."""
+
+    def __init__(self, endpoint, wait=240):
+        until = time.time() + wait
+        while True:
+            text = sh(f"cat {endpoint} 2>/dev/null").strip()
+            if text.startswith("{"):
+                break
+            if time.time() > until:
+                raise RuntimeError("the game did not open its control socket")
+            time.sleep(2)
+        end = json.loads(text)
+        adb("forward", "tcp:47000", f"tcp:{end['port']}")
+        self.socket = socket.create_connection(("127.0.0.1", 47000), timeout=300)
+        self.lines = self.socket.makefile("r")
+        self.socket.sendall(f"auth {end['token']}\n".encode())
+
+    def __call__(self, line):
+        self.socket.sendall(f"{line}\n".encode())
+        reply = self.lines.readline().strip()
+        print(f"> {line}\n  {reply[:600]}", flush=True)
+        return json.loads(reply) if reply else {}
+
+
+def dark(name):
+    """Whether a picture is (almost) all black."""
+    from PIL import Image
+    small = Image.open(OUT / f"{name}.png").convert("L").resize((64, 32))
+    return sum(small.getdata()) / (64 * 32) < 6
+
+
+def running():
+    return sh(f"pidof {PKG}:horizon").strip()
+
+
+def look(name):
+    shot(name)
+    if not running():
+        failures.append(f"{name}: the game is not running")
+    elif dark(name):
+        failures.append(f"{name}: the screen is black")
+
+
+def tail():
+    log = sh(f"tail -n 60 {GAME_PUBLIC}/logs/latest.log")
+    print(log, flush=True)
+
+
+GAME_PUBLIC = "/data/media/0/Pojarush_Test3/horizon/game"
+
+
+def game(apk, resources):
+    install(apk)
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, fixed_resolution=True, fixed_width=960, fixed_height=432)
+    root = f"{GAME}/prepare/.local/horizon-client"
+    sh(f"mkdir -p {root}")
+    print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
+    print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
+    mods = os.environ.get("POJARUSH_MODS")
+    if mods:
+        sh(f"mkdir -p {GAME_PUBLIC}/mods")
+        for f in sorted(Path(mods).glob("*.hmod")):
+            adb("push", str(f), f"{GAME_PUBLIC}/mods/{f.name}")
+        sh(f"chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
+    own()
+    start()
+    shot("01-launcher")
+
+    # As a player does: Play, out to the home screen and back, then back to the launcher.
+    press("Jogar")
+    for seconds in (3, 10, 30, 60):
+        time.sleep(seconds)
+        look(f"02-start-{seconds}")
+    tail()
+    sh("input keyevent 3")
+    time.sleep(8)
+    shot("03-home")
+    print("in the background:", running(), sh(f"top -b -n 1 -p {running() or 1} | tail -2"), flush=True)
+    start()
+    look("04-back")
+    time.sleep(6)
+    look("04-back-later")
+    for _ in range(3):
+        sh("input keyevent 3")
+        time.sleep(1)
+        sh(f"am start -n {PKG}/com.wanderstest3.pojarush.MainActivity")
+        time.sleep(1)
+    time.sleep(5)
+    look("05-back-again")
+    sh("input keyevent 26")
+    time.sleep(5)
+    sh("input keyevent 224; wm dismiss-keyguard")
+    time.sleep(5)
+    look("06-screen-off-and-on")
+    tail()
+
+    # The game dies: the launcher has to say so and stay usable.
+    sh(f"kill -9 {running()}")
+    time.sleep(3)
+    start()
+    shot("07-after-a-crash")
+    print([t for t, _, _ in nodes()][:30], flush=True)
+
+    # A world, with the control socket.
+    endpoint = f"{GAME}/control.json"
+    sh(f"rm -f {endpoint}")
+    args = ",".join(["--resources", f"{GAME}/prepare/.local/horizon-client/26.3", "--game-dir", "/storage/emulated/0/Pojarush_Test3/horizon/game",
+                     "--home", f"{GAME}/home", "--name", "Wanders_Test3", "--control-socket", endpoint])
+    extras = {
+        "horizon_game_dir": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_home": f"{GAME}/home",
+        "horizon_logs": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_cache": f"{GAME}/cache",
+        "horizon_wasm_std": f"{GAME}/horizon-wasm-std.wasm", "horizon_graphics_api": os.environ.get("POJARUSH_GRAPHICS", "auto"),
+        "horizon_skin_model": "slim", "horizon_date": "",
+        "horizon_skin_path": f"/storage/emulated/0/Android/data/{PKG}/files/skins/offline_wanders_test3.png",
+    }
+    command = f"am start -n {PKG}/com.wanderstest3.pojarush.horizon.HorizonActivity --esal horizon_args '{args}' "
+    command += " ".join(f"--es {k} '{v}'" for k, v in extras.items())
+    print(sh(command), flush=True)
+    try:
+        play = Game(endpoint)
+        play("hello")
+        play("screen")
+        play("open Test 5 creative")
+        play("wait-ready 400")
+        look("10-world")
+        play("status")
+        play("move forward 3")
+        look("11-moved")
+        play("key e tap")
+        time.sleep(4)
+        look("12-inventory")
+        play("key esc tap")
+        play("key f5 tap")
+        time.sleep(3)
+        look("13-third-person")
+        play("memory")
+        play("quit")
+        time.sleep(20)
+    except Exception as e:
+        failures.append(f"world: {type(e).__name__}: {e}")
+    shot("14-after-quit")
+    print("still running after quitting:", running() or "no", flush=True)
+    tail()
+    adb("pull", f"{GAME_PUBLIC}/logs", str(OUT / "logs"))
+    adb("pull", f"{GAME_PUBLIC}/crash-reports", str(OUT / "crash-reports"))
+    return finish()
+
+
 def main():
     global OUT
     mode, apk, out = sys.argv[1:4]
@@ -177,6 +327,8 @@ def main():
     sh("logcat -G 16M")
     if mode == "launcher":
         return launcher(apk)
+    if mode == "game":
+        return game(apk, sys.argv[4])
     raise SystemExit(__doc__)
 
 
