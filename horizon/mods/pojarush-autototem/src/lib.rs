@@ -1,359 +1,197 @@
-use horizon_mod_sdk::{
-    Mod, Registration, chat,
-    input::{self, Event, ScreenKind},
-    render::{self, ItemShape, Point, Shape, TextShape},
-    storage,
-    ui::{self, ButtonWidget, SliderWidget, TextWidget, WidgetV2 as Widget},
+//! Auto Totem: a Totem of Undying from the inventory goes to the off hand as soon as the one there
+//! is used, with a counter of the totems left over the experience level.
+use mod_api::{
+    ClientHost, ClientTickPostEvent, GuiLayerPostEvent, Hand, Hooks, ItemKey, MenuClick, Registrar,
+    RegistrationContext, SwapWith, Text,
 };
+use pojarush_lib::Page;
+use std::sync::{Mutex, OnceLock};
 
-const FILE: &str = "autototem.txt";
-const TOTEM: &str = "minecraft:totem_of_undying";
-const OFFHAND: u32 = 40;
-const KEY: &str = "toggle";
+const ID: &str = "pojarush_autototem";
+/// How long the inventory may take to open, and the pause after a swap, in milliseconds.
+const OPENING: u64 = 1000;
+const COOLDOWN: u64 = 300;
+const RED: u32 = 0xFFFF_5555;
+const YELLOW: u32 = 0xFFFF_FF55;
 
-const ENABLED: u32 = 0;
-const DELAY: u32 = 1;
-const HOTBAR: u32 = 2;
-const REPLACE: u32 = 3;
-const NOTIFY: u32 = 4;
-const COUNTER: u32 = 5;
-const OPEN: u32 = 6;
-const CLOSE: u32 = 7;
-const RESET: u32 = 9;
-const INFO: u32 = 10;
-const STEP_MS: u32 = 25;
-const DELAY_MAX: u32 = 1000;
-const CLOSE_MAX: u32 = 1000;
-const OPEN_TIMEOUT_MS: f32 = 1000.0;
-const COOLDOWN_MS: f32 = 300.0;
-
-const TEXT: [[&str; 15]; 3] = [
-    ["Auto Totem", "Next totem delay", "ms", "Use hotbar totems", "Replace off-hand item", "Totem count in chat", "Reset to defaults", "On", "Off", "Totems left", "No totems left!", "Toggle Auto Totem", "Totem counter above XP", "Open inventory to swap", "Close inventory after"],
-    ["Auto Totem", "Atraso do próximo totem", "ms", "Usar totens da hotbar", "Trocar item da mão secundária", "Contagem de totens no chat", "Restaurar padrões", "Ligado", "Desligado", "Totens restantes", "Acabaram os totens!", "Ligar/desligar Auto Totem", "Contador de totens acima do XP", "Abrir o inventário para trocar", "Fechar o inventário após"],
-    ["Auto Totem", "Atraso do próximo totem", "ms", "Usar totens da barra rápida", "Trocar item da mão secundária", "Contagem de totens no chat", "Repor predefinições", "Ligado", "Desligado", "Totens restantes", "Acabaram os totens!", "Ligar/desligar Auto Totem", "Contador de totens acima do XP", "Abrir o inventário para trocar", "Fechar o inventário após"],
-];
-
+/// What it is doing, each since a time in milliseconds.
+#[derive(Clone, Copy, Default)]
 enum Step {
+    #[default]
     Idle,
-    Waiting(f32),
-    Opening(f32),
-    Closing(f32),
-    Cooldown(f32),
+    /// A totem is needed: the delay before it moves.
+    Waiting(u64),
+    Opening(u64),
+    /// Swapped in the inventory it opened itself.
+    Closing(u64),
+    Cooldown(u64),
 }
 
-const SETTINGS: [u32; 8] = [ENABLED, DELAY, HOTBAR, REPLACE, NOTIFY, COUNTER, OPEN, CLOSE];
-
-fn lang() -> usize {
-    match ui::language().as_str() {
-        "pt_br" => 1,
-        "pt_pt" => 2,
-        _ => 0,
-    }
-}
-
-struct AutoTotem {
-    enabled: bool,
-    delay: u32,
-    hotbar: bool,
-    replace: bool,
-    notify: bool,
-    counter: bool,
-    open: bool,
-    close: u32,
+#[derive(Default)]
+struct State {
     step: Step,
+    /// The off hand had a totem: its absence now means it was used.
     had_totem: bool,
-    shown: Option<(u32, (f32, f32))>,
+}
+
+#[derive(Default)]
+pub struct AutoTotem {
+    totem: OnceLock<ItemKey>,
+    state: Mutex<State>,
+}
+
+fn say(host: &mut dyn ClientHost, line: Text) {
+    let _ = host.chat_line(line);
+}
+fn text(key: &str) -> Text {
+    Text::translate(format!("{ID}.{key}"), vec![])
+}
+fn labelled(key: &str, value: Text) -> Text {
+    Text::translate("options.generic_value", vec![text(key), value])
+}
+fn on(host: &dyn ClientHost, setting: &str) -> bool {
+    host.setting_bool(setting).unwrap_or(false)
+}
+fn millis(host: &dyn ClientHost, setting: &str) -> u64 {
+    host.setting_f64(setting).unwrap_or(0.0) as u64
 }
 
 impl AutoTotem {
-    fn defaults() -> Self {
-        Self {
-            enabled: true,
-            delay: 0,
-            hotbar: true,
-            replace: false,
-            notify: true,
-            counter: true,
-            open: false,
-            close: 100,
-            step: Step::Idle,
-            had_totem: false,
-            shown: None,
-        }
+    fn is_totem(&self, item: ItemKey) -> bool {
+        self.totem.get() == Some(&item)
     }
-
-    fn load() -> Self {
-        let mut s = Self::defaults();
-        if let Some(text) = storage::get(FILE).and_then(|v| String::from_utf8(v).ok()) {
-            let mut ms = None;
-            for line in text.lines() {
-                let Some((k, v)) = line.split_once('=') else { continue };
-                let n: u32 = v.trim().parse().unwrap_or(0);
-                match k.trim() {
-                    "enabled" => s.enabled = n == 1,
-                    "delay" if ms.is_none() => s.delay = (n * 50).min(DELAY_MAX),
-                    "delay_ms" => {
-                        ms = Some(());
-                        s.delay = n.min(DELAY_MAX) / STEP_MS * STEP_MS;
-                    }
-                    "open_inventory" => s.open = n == 1,
-                    "close_ms" => s.close = n.min(CLOSE_MAX) / STEP_MS * STEP_MS,
-                    "hotbar" => s.hotbar = n == 1,
-                    "replace" => s.replace = n == 1,
-                    "notify" => s.notify = n == 1,
-                    "counter" => s.counter = n == 1,
-                    _ => {}
-                }
-            }
-        }
-        s
+    fn in_offhand(&self, host: &dyn ClientHost) -> bool {
+        host.local_held_stack(Hand::Off).is_some_and(|s| self.is_totem(s.item()))
     }
-
-    fn save(&self) {
-        let text = format!(
-            "enabled={}\ndelay_ms={}\nopen_inventory={}\nclose_ms={}\nhotbar={}\nreplace={}\nnotify={}\ncounter={}\n",
-            u32::from(self.enabled),
-            self.delay,
-            u32::from(self.open),
-            self.close,
-            u32::from(self.hotbar),
-            u32::from(self.replace),
-            u32::from(self.notify),
-            u32::from(self.counter),
-        );
-        let _ = storage::set(FILE, text.as_bytes());
+    /// The main inventory's slots with a totem and how many each has, the hotbar's last.
+    fn slots(&self, host: &dyn ClientHost) -> Vec<(usize, u32)> {
+        let stacks = host.local_inventory().unwrap_or_default();
+        let mut found: Vec<_> = (stacks.iter().enumerate())
+            .filter_map(|(i, s)| s.as_ref().filter(|s| self.is_totem(s.item())).map(|s| (i, s.count())))
+            .collect();
+        found.sort_by_key(|(i, _)| (*i < 9, *i));
+        found
     }
-
-    fn page(&self) {
-        let t = TEXT[lang()];
-        let on_off = |b: bool| if b { t[7] } else { t[8] };
-        let widgets = vec![
-            Widget::Button(ButtonWidget { id: ENABLED, label: format!("{}: {}", t[0], on_off(self.enabled)) }),
-            Widget::Slider(SliderWidget {
-                id: DELAY,
-                label: format!("{}: {} {}", t[1], self.delay, t[2]),
-                steps: DELAY_MAX / STEP_MS,
-                position: self.delay / STEP_MS,
-            }),
-            Widget::Button(ButtonWidget { id: OPEN, label: format!("{}: {}", t[13], on_off(self.open)) }),
-            Widget::Slider(SliderWidget {
-                id: CLOSE,
-                label: format!("{}: {} {}", t[14], self.close, t[2]),
-                steps: CLOSE_MAX / STEP_MS,
-                position: self.close / STEP_MS,
-            }),
-            Widget::Button(ButtonWidget { id: HOTBAR, label: format!("{}: {}", t[3], on_off(self.hotbar)) }),
-            Widget::Button(ButtonWidget { id: REPLACE, label: format!("{}: {}", t[4], on_off(self.replace)) }),
-            Widget::Button(ButtonWidget { id: NOTIFY, label: format!("{}: {}", t[5], on_off(self.notify)) }),
-            Widget::Button(ButtonWidget { id: COUNTER, label: format!("{}: {}", t[12], on_off(self.counter)) }),
-            Widget::Button(ButtonWidget { id: RESET, label: t[6].into() }),
-            Widget::Text(TextWidget { id: INFO, text: format!("{}: {}", t[9], self.count()), color: 0xB98CF2 }),
-        ];
-        ui::set_settings_v2(&widgets);
-        ui::set_resets(&SETTINGS);
-    }
-
-    fn count(&self) -> u32 {
-        input::inventory().iter().filter(|s| s.id == TOTEM).map(|s| s.count).sum()
-    }
-
-    fn reset(&mut self, id: u32) {
-        let d = Self::defaults();
-        match id {
-            ENABLED => self.enabled = d.enabled,
-            DELAY => self.delay = d.delay,
-            HOTBAR => self.hotbar = d.hotbar,
-            REPLACE => self.replace = d.replace,
-            NOTIFY => self.notify = d.notify,
-            COUNTER => self.counter = d.counter,
-            OPEN => self.open = d.open,
-            CLOSE => self.close = d.close,
-            _ => {}
-        }
-    }
-
-    /// The totems held: the inventory's and the off hand's, with a totem icon above the XP level
-    /// (where vanilla draws the level, between the hearts and the food).
-    fn draw(&mut self) {
-        let count = self.count();
-        let size = render::gui_size();
-        let shown = (self.enabled && self.counter).then_some((count, size));
-        if shown == self.shown {
-            return;
-        }
-        self.shown = shown;
-        if shown.is_none() {
-            render::set_hud(&[]);
-            return;
-        }
-        let (w, h) = size;
-        let x = (w / 2.0).floor();
-        let y = h - 48.0;
-        let color = if count == 0 { 0xFF5555 } else { 0xFFFF55 };
-        render::set_hud(&[
-            Shape::Item(ItemShape { item: TOTEM.into(), at: Point { x: x - 11.0, y: y - 1.0 }, scale: 0.625 }),
-            Shape::Text(TextShape {
-                text: count.to_string(),
-                at: Point { x: x + 1.0, y },
-                color,
-                centered: false,
-                shadow: true,
-            }),
-        ]);
-    }
-
-    /// The inventory slot a totem comes from, or none when the off hand needs nothing.
-    fn source(&mut self) -> Option<u32> {
-        let stacks = input::inventory();
-        let offhand = stacks.iter().find(|s| s.slot == OFFHAND);
-        if offhand.is_some_and(|s| s.id == TOTEM) {
-            self.had_totem = true;
+    /// The slot a totem comes from; none when the off hand needs nothing or none is left.
+    fn source(&self, host: &mut dyn ClientHost, state: &mut State) -> Option<usize> {
+        if self.in_offhand(host) {
+            state.had_totem = true;
             return None;
         }
-        if offhand.is_some() && !self.replace {
+        if host.local_held_stack(Hand::Off).is_some() && !on(host, "replace") {
             return None;
         }
-        let source = stacks
-            .iter()
-            .filter(|s| s.id == TOTEM && s.slot < 36 && (self.hotbar || s.slot >= 9))
-            .min_by_key(|s| if s.slot >= 9 { s.slot } else { 100 + s.slot });
-        if source.is_none() {
-            if self.had_totem && self.notify {
-                chat::show(TEXT[lang()][10]);
-            }
-            self.had_totem = false;
+        let hotbar = on(host, "hotbar");
+        let source = self.slots(host).into_iter().map(|(slot, _)| slot).find(|slot| hotbar || *slot >= 9);
+        if source.is_none() && std::mem::take(&mut state.had_totem) && on(host, "notify") {
+            say(host, text("none_left"));
         }
-        source.map(|s| s.slot)
+        source
     }
-
-    fn swap(&mut self, slot: u32) -> bool {
-        if input::swap_offhand(slot).is_err() {
+    /// The stack of `slot` with the off hand's, as F over it in the inventory.
+    fn swap(&self, host: &mut dyn ClientHost, state: &mut State, slot: usize) -> bool {
+        let menu = host.local_player().and_then(|player| player.container_menu(host));
+        // The menu's order: the hotbar comes after the rest.
+        let click = MenuClick::Swap {
+            slot: if slot < 9 { 36 + slot } else { slot },
+            with: SwapWith::Offhand,
+        };
+        if !menu.is_some_and(|menu| menu.click(host, &[click])) {
             return false;
         }
-        if self.had_totem && self.notify {
-            let left: u32 = input::inventory()
-                .iter()
-                .filter(|s| s.id == TOTEM && s.slot < 36 && s.slot != slot)
-                .map(|s| s.count)
-                .sum();
-            chat::show(&format!("{}: {left}", TEXT[lang()][9]));
+        if state.had_totem && on(host, "notify") {
+            let left: u32 = self.slots(host).iter().map(|(_, count)| count).sum();
+            say(host, labelled("left", Text::literal(left.to_string())));
         }
-        self.had_totem = true;
+        state.had_totem = true;
         true
     }
-
-    /// Once a frame: waits the delay, then swaps; with "open inventory" on it opens the
-    /// inventory first (unless it is open already), swaps and closes it after the close delay.
-    fn refill(&mut self, ms: f32) {
-        let screen = input::current_screen();
-        self.step = match std::mem::replace(&mut self.step, Step::Idle) {
-            Step::Idle => match self.source() {
-                Some(_) => Step::Waiting(0.0),
+    fn next(&self, host: &mut dyn ClientHost, state: &mut State, now: u64) -> Step {
+        let playing = host.playing();
+        let inventory = host.screen_menu().is_some();
+        match state.step {
+            Step::Idle => match self.source(host, state) {
+                Some(_) => Step::Waiting(now),
                 None => Step::Idle,
             },
-            Step::Waiting(t) => {
-                let t = t + ms;
-                if t < self.delay as f32 {
-                    Step::Waiting(t)
-                } else {
-                    match (self.source(), screen) {
-                        (None, _) => Step::Idle,
-                        (Some(_), ScreenKind::Other) => Step::Waiting(t),
-                        (Some(_), ScreenKind::Playing) if self.open => {
-                            input::open_inventory();
-                            Step::Opening(0.0)
-                        }
-                        (Some(slot), _) => {
-                            self.swap(slot);
-                            Step::Cooldown(0.0)
-                        }
-                    }
+            Step::Waiting(since) if now - since < millis(host, "delay") => state.step,
+            Step::Waiting(_) => match self.source(host, state) {
+                None => Step::Idle,
+                Some(_) if playing && on(host, "open") => {
+                    host.open_inventory();
+                    Step::Opening(now)
                 }
-            }
-            Step::Opening(t) => match screen {
-                ScreenKind::Inventory => match self.source() {
-                    Some(slot) if self.swap(slot) => Step::Closing(0.0),
-                    _ => Step::Closing(self.close as f32),
-                },
-                _ if t + ms >= OPEN_TIMEOUT_MS => Step::Idle,
-                _ => Step::Opening(t + ms),
+                Some(slot) if playing || inventory => {
+                    self.swap(host, state, slot);
+                    Step::Cooldown(now)
+                }
+                // Another screen is up: as soon as it is gone.
+                Some(_) => state.step,
             },
-            Step::Closing(t) => {
-                let t = t + ms;
-                if !matches!(screen, ScreenKind::Inventory) {
-                    Step::Cooldown(0.0)
-                } else if t >= self.close as f32 {
-                    input::close_inventory();
-                    Step::Cooldown(0.0)
-                } else {
-                    Step::Closing(t)
+            Step::Opening(since) if inventory => {
+                if let Some(slot) = self.source(host, state) {
+                    self.swap(host, state, slot);
                 }
+                Step::Closing(since.max(now))
             }
-            Step::Cooldown(t) if t + ms < COOLDOWN_MS => Step::Cooldown(t + ms),
+            Step::Opening(since) if now - since < OPENING => state.step,
+            Step::Opening(_) => Step::Idle,
+            Step::Closing(_) if !inventory => Step::Cooldown(now),
+            Step::Closing(since) if now - since < millis(host, "close") => state.step,
+            Step::Closing(_) => {
+                host.close_screen();
+                Step::Cooldown(now)
+            }
+            Step::Cooldown(since) if now - since < COOLDOWN => state.step,
             Step::Cooldown(_) => Step::Idle,
-        };
+        }
     }
 }
 
-impl Mod for AutoTotem {
-    fn init() -> Result<(Self, Registration), String> {
-        let m = AutoTotem::load();
-        let _ = input::register_key(KEY, TEXT[lang()][11], "key.keyboard.unknown");
-        m.page();
-        Ok((m, Registration::new().on_tick().on_frame()))
+#[mod_api::horizon_mod]
+impl Hooks for AutoTotem {
+    fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
+        let _ = self.totem.set(registrar.item_key("minecraft:totem_of_undying"));
+        Page { id: ID, registrar }
+            .toggle("enabled", true)
+            .range("delay", [0.0, 1000.0, 25.0], 0.0)
+            .toggle("open", false)
+            .range("close", [0.0, 1000.0, 25.0], 100.0)
+            .toggle("hotbar", true)
+            .toggle("replace", false)
+            .toggle("notify", true)
+            .toggle("counter", true)
+            .key("toggle", "key.keyboard.unknown");
     }
 
-    fn tick(&mut self, _tick: u64) {
-        for event in input::poll() {
-            if let Event::KeyDown(k) = &event
-                && k == KEY
-            {
-                self.enabled = !self.enabled;
-                let t = TEXT[lang()];
-                chat::show(&format!("{}: {}", t[0], if self.enabled { t[7] } else { t[8] }));
-                self.save();
-                self.page();
-            }
+    fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
+        while host.consume_click(ID, "toggle") {
+            let turned_on = !on(host, "enabled");
+            host.set_setting(ID, "enabled", if turned_on { "true" } else { "false" });
+            let state = if turned_on { "options.on" } else { "options.off" };
+            say(host, labelled("enabled", Text::translate(state, vec![])));
         }
-        self.draw();
-    }
-
-    fn frame(&mut self, seconds: f32) {
-        if self.enabled || matches!(self.step, Step::Closing(_)) {
-            self.refill(seconds * 1000.0);
-        } else {
-            self.step = Step::Idle;
+        let mut state = self.state.lock().unwrap();
+        // The inventory it opened is closed even if it was turned off meanwhile.
+        if host.local_player().is_none() || !(on(host, "enabled") || matches!(state.step, Step::Closing(_))) {
+            *state = State::default();
+            return;
         }
+        let now = host.millis();
+        state.step = self.next(host, &mut state, now);
     }
 
-    fn ui_select(&mut self, id: u32, row: u32) {
-        if row == u32::MAX {
-            self.reset(id);
-        } else {
-            match id {
-                ENABLED => self.enabled = !self.enabled,
-                DELAY => self.delay = (row * STEP_MS).min(DELAY_MAX),
-                OPEN => self.open = !self.open,
-                CLOSE => self.close = (row * STEP_MS).min(CLOSE_MAX),
-                HOTBAR => self.hotbar = !self.hotbar,
-                REPLACE => self.replace = !self.replace,
-                NOTIFY => self.notify = !self.notify,
-                COUNTER => self.counter = !self.counter,
-                RESET => {
-                    for id in SETTINGS {
-                        self.reset(id);
-                    }
-                }
-                _ => return,
-            }
+    fn gui_layer_post(&self, host: &dyn ClientHost, event: &mut GuiLayerPostEvent<'_>) {
+        if event.layer != "minecraft:hotbar" || !on(host, "enabled") || !on(host, "counter") {
+            return;
         }
-        self.save();
-        self.page();
-    }
-
-    fn ui_settings_opened(&mut self) {
-        self.page();
+        let Some(&totem) = self.totem.get() else { return };
+        let held = host.local_held_stack(Hand::Off).filter(|s| self.is_totem(s.item())).map_or(0, |s| s.count());
+        let count = held + self.slots(host).iter().map(|(_, count)| count).sum::<u32>();
+        // Where vanilla has the experience level, between the hearts and the food.
+        let [width, height] = event.draw.size();
+        let (x, y) = ((width / 2.0).floor(), height - 48.0);
+        event.draw.item(totem, [x - 11.0, y - 1.0], 10.0);
+        event.draw.text(&count.to_string(), [x + 1.0, y], if count == 0 { RED } else { YELLOW }, true);
     }
 }
-
-horizon_mod_sdk::export_mod!(AutoTotem);

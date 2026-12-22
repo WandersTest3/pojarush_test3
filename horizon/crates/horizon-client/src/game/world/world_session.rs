@@ -47,7 +47,7 @@ impl Game<'_> {
                 self.begin_closing_save(true)?;
                 event_loop.set_control_flow(ControlFlow::Poll);
             }
-            Action::ModButton => self.mod_title_button(),
+            Action::ModButton => self.open_mod_list(),
             Action::Options => self.open_options(true),
             Action::Accessibility => {
                 self.open_options_at(true, horizon_client::options_ui::Page::Accessibility)

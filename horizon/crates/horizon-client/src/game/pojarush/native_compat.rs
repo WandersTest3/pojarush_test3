@@ -34,6 +34,7 @@ impl Game<'_> {
     ) {
         self.pr_mod_key(key, pressed, repeat);
         if !repeat && let Some(name) = horizon_client::keybinds::key_name(key) {
+            self.own_key(name, pressed);
             self.voice_chat_key(name, pressed);
         }
     }

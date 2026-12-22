@@ -60,7 +60,7 @@ impl Game<'_> {
         // is sent again.
         let info = self
             .settings
-            .client_information(client_view_distance(self.settings.render_distance));
+            .client_information(client_view_distance(self.settings.view_distance()));
         if let Some(r) = self.remote.as_mut()
             && r.joined
             && r.sent_info != info

@@ -89,7 +89,7 @@ object ModRegistry {
             if (sha.isNotEmpty()) revokedFiles += sha else revokedIds += r.optString("id")
         }
         val out = root.getJSONArray("projects").objects()
-            .filter { it.optString("id") !in revokedIds && it.optString("id") !in HorizonManager.builtinIds }
+            .filter { it.optString("id") !in revokedIds && it.optString("id") !in HorizonManager.inTheGame }
             .mapNotNull { entry(it, source, revokedFiles, compiled) }
             .sortedWith(compareBy<RegistryEntry> { it.problem != null }.thenByDescending { it.downloads }.thenBy { it.name.lowercase() })
         cached[source] = out
@@ -221,7 +221,7 @@ object ModChecks {
 
     fun missing(): List<Missing> {
         val on = GameFiles.list(PackKind.MOD).filter { it.enabled == true }
-        val versions = (on + HorizonManager.builtinMods()).associate { it.id to it.info?.version.orEmpty() }
+        val versions = on.associate { it.id to it.info?.version.orEmpty() }
         return on.flatMap { mod ->
             mod.info?.dependencies.orEmpty()
                 .filter { d -> !d.optional && versions[d.id]?.let { ModVersions.matches(d.version, it) } != true }

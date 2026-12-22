@@ -425,7 +425,7 @@ impl WorldRequest {
         streaming.radius = if options.execution_role.is_dedicated_server() {
             -1
         } else {
-            settings.render_distance
+            settings.view_distance()
         };
         let mut world = Game::world_for_mods(res.facts().air, level.seed);
         world.attachments = save.load_attachments();
@@ -1687,7 +1687,7 @@ pub(super) fn make_streaming(
     streaming.radius = if options.execution_role.is_dedicated_server() {
         -1
     } else {
-        settings.render_distance
+        settings.view_distance()
     };
     streaming.biome_blend = settings.biome_blend;
     streaming.smooth_lighting = settings.smooth_lighting;

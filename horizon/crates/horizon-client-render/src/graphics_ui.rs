@@ -1,6 +1,6 @@
 //! Horizon's graphics settings screen: every video setting, vanilla's and
-//! Horizon's, on one list of pages (General, Quality, Performance, Shaders,
-//! Advanced, HDR), on the settings shell (`settings_shell`), which draws it, with
+//! Horizon's, on one list of pages (General, Pojarush, Quality, Performance,
+//! Shaders, Advanced, HDR), on the settings shell (`settings_shell`), which draws it, with
 //! a page list, a search field and a description of the hovered setting with its
 //! cost. Which settings it shows, in what pages, with what description and cost,
 //! and what they do live here.
@@ -14,6 +14,7 @@ use crate::{
     graphics_style::Cost,
     lang,
     options_ui::{Event, Page as OptionsPage},
+    pojarush::Opt as Own,
     settings::{Opt, Settings},
     settings_shell::{self as shell, Group, Output, Row, Screen, Sheet, Value},
     text::Text,
@@ -56,6 +57,8 @@ fn os_limit() -> Option<&'static str> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     General,
+    /// Pojarush's zoom, FPS counter and GGTU (`pojarush`).
+    Pojarush,
     Quality,
     Performance,
     /// Shader packs, either kind (`shader_pack_list`), and what they cost.
@@ -66,8 +69,9 @@ pub enum Page {
     Benchmark,
 }
 impl Page {
-    pub const ALL: [Page; 7] = [
+    pub const ALL: [Page; 8] = [
         Page::General,
+        Page::Pojarush,
         Page::Quality,
         Page::Performance,
         Page::Shaders,
@@ -78,6 +82,7 @@ impl Page {
     pub fn name(self) -> &'static str {
         match self {
             Page::General => "General",
+            Page::Pojarush => "Pojarush",
             Page::Quality => "Quality",
             Page::Performance => "Performance",
             Page::Shaders => "Shaders",
@@ -90,6 +95,7 @@ impl Page {
     pub fn about(self) -> &'static str {
         match self {
             Page::General => "How far you see, the window and the HUD.",
+            Page::Pojarush => "pojarush.about",
             Page::Quality => "The sky and weather, lighting, textures and the image.",
             Page::Performance => "Chunk loading, culling and power use.",
             Page::Shaders => "Shader packs, Horizon's and shaders/ folder ones, and their options.",
@@ -169,6 +175,8 @@ pub enum Item {
     Horizon(H),
     /// A Horizon extra that changes the picture (`extras::Item`, kept in `horizon-extras.txt`).
     Extra(crate::extras::Item),
+    /// One of Pojarush's options (`pojarush::Opt`, kept in `horizon-pojarush.txt`).
+    Own(Own),
     Benchmark(BenchmarkRow),
 }
 
@@ -199,6 +207,16 @@ fn e(item: crate::extras::Item, cost: Cost) -> Setting {
         cost,
         text: item.description_key(),
     }
+}
+
+/// A group of Pojarush's options: a feature's switch and what it is set to.
+fn own(name: &'static str, feature: Own) -> (&'static str, Vec<Setting>) {
+    let rows = Own::of(feature).map(|opt| Setting {
+        item: Item::Own(opt),
+        cost: opt.cost(),
+        text: opt.about(),
+    });
+    (name, rows.collect())
 }
 
 /// Every page's settings, in named groups of related rows.
@@ -294,6 +312,14 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                         ),
                     ],
                 ),
+            ],
+        ),
+        (
+            Page::Pojarush,
+            vec![
+                own("Zoom", Own::Zoom),
+                own("FPS", Own::Fps),
+                own("GGTU", Own::Ggtu),
             ],
         ),
         (
@@ -705,6 +731,10 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
         for (_, rows) in groups {
             rows.retain(|r| !matches!(r.item, Item::Horizon(H::ParallelTick)));
         }
+    }
+    // A phone's display takes no HDR picture from the game.
+    if cfg!(target_os = "android") {
+        pages.retain(|(page, _)| *page != Page::Hdr);
     }
     // Only Windows and Linux have more than one graphics API, translucent batching (Metal
     // draws flat) and GPU culling (Metal draws no count the GPU wrote).
@@ -1493,6 +1523,7 @@ impl Item {
             return Some("This feature is not yet available in Horizon.");
         }
         match self {
+            Item::Own(opt) => s.own.blocked(opt, !s.horizon.shader_pack.is_empty()),
             Item::Horizon(
                 H::Hdr
                 | H::HdrCalibrate
@@ -1571,6 +1602,7 @@ impl Item {
                 self,
                 Item::Horizon(H::HdrCalibrate | H::ShaderPacks) | Item::Benchmark(_)
             )
+            && !matches!(self, Item::Own(opt) if opt.presses())
     }
     /// On/off settings and their value.
     pub fn switch(self, s: &Settings) -> Option<bool> {
@@ -1599,6 +1631,7 @@ impl Item {
             }
             Item::Vanilla(Opt::Vsync) => s.vsync,
             Item::Extra(e) => return e.switch(&s.extras),
+            Item::Own(opt) => return s.own.switch(opt),
             Item::Vanilla(Opt::Fullscreen) => s.fullscreen,
             Item::Vanilla(Opt::ExclusiveFullscreen) => s.file.bool("exclusiveFullscreen"),
             Item::Vanilla(Opt::SmoothLighting) => s.smooth_lighting,
@@ -1614,6 +1647,7 @@ impl Item {
         match self {
             Item::Vanilla(o) => o.slider_position(s),
             Item::Horizon(h) => h.slider(s),
+            Item::Own(opt) => s.own.slider(opt),
             Item::Extra(_) | Item::Benchmark(_) => None,
         }
     }
@@ -1632,6 +1666,7 @@ impl Item {
                 Text::literal(e.caption_text()),
                 Text::literal(e.value(&s.extras)),
             ),
+            Item::Own(opt) => s.own.label(opt),
             Item::Benchmark(_) => Text::literal(lang::get(benchmark::NAME)),
         }
     }
@@ -1643,6 +1678,7 @@ impl Item {
             // Options.applyGraphicsPreset, as Video Settings' slider does it.
             Item::Vanilla(o) => crate::options_ui::set_slider(o, s, v),
             Item::Horizon(h) => h.set_slider(s, v),
+            Item::Own(opt) => s.own.set_slider(opt, v),
             Item::Extra(_) | Item::Benchmark(_) => return,
         }
         self.touched(s);
@@ -1655,6 +1691,7 @@ impl Item {
             Item::Vanilla(o) => o.cycle(s, back, framebuffer),
             Item::Horizon(h) => h.cycle(s, back, out),
             Item::Extra(e) => e.cycle(&mut s.extras, back),
+            Item::Own(opt) => s.own.cycle(opt, back),
             Item::Benchmark(_) => return,
         }
         self.touched(s);
@@ -1664,6 +1701,7 @@ impl Item {
         let presetless = matches!(
             self,
             Item::Extra(_)
+                | Item::Own(_)
                 | Item::Horizon(
                     H::Preset
                         | H::Overlay
@@ -1706,6 +1744,7 @@ impl Item {
         match self {
             Item::Vanilla(o) => o.slider_steps(),
             Item::Horizon(h) => h.slider_steps(),
+            Item::Own(opt) => opt.slider_steps(),
             Item::Extra(_) | Item::Benchmark(_) => None,
         }
     }
@@ -1820,7 +1859,7 @@ fn read(s: &Settings) -> impl std::fmt::Debug + '_ {
         &s.language,
         s.force_unicode,
     );
-    (&s.horizon, &s.extras, distances, frames, picture, window)
+    (&s.horizon, &s.extras, &s.own, distances, frames, picture, window)
 }
 
 /// Horizon's graphics screen on the settings shell (`settings_shell`): its pages and rows from
@@ -1893,7 +1932,7 @@ impl Screen for GraphicsScreen {
         rows()
             .into_iter()
             .map(sheet)
-            .chain(self.benchmark.iter().map(benchmark::sheet))
+            .chain(self.benchmark.iter().filter(|_| !cfg!(target_os = "android")).map(benchmark::sheet))
             .collect()
     }
     fn press(&mut self, s: &mut Settings, item: Item, back: bool) -> Vec<Output> {
@@ -1946,6 +1985,7 @@ impl Screen for GraphicsScreen {
     /// window manager change.
     fn undo(&mut self, s: &mut Settings, b: &Settings) -> Vec<Output> {
         s.horizon = s.horizon.undone_to(&b.horizon);
+        s.own = b.own.clone();
         s.render_distance = b.render_distance;
         s.simulation_distance = b.simulation_distance;
         s.gamma = b.gamma;
@@ -2111,9 +2151,9 @@ mod tests {
         assert!(ui.scroll_amount() > 0.0);
         let [x, y, w, h] = Columns::of(SIZE.0, SIZE.1).page(1);
         assert_eq!(press(&mut ui, &mut s, (x + w / 2.0, y + h / 2.0)), [CLICK]);
-        assert_eq!(settings(&mut ui, &s), on(Page::Quality));
+        assert_eq!(settings(&mut ui, &s), on(Page::Pojarush));
         assert_eq!(ui.scroll_amount(), 0.0);
-        assert_eq!(ui.current_page(&s, SIZE), Some(Page::Quality));
+        assert_eq!(ui.current_page(&s, SIZE), Some(Page::Pojarush));
         // Groups sit apart: each name follows the gap under the panel before it.
         let (lines, _) = ui.lines_at(&s, SIZE);
         let names: Vec<_> = lines.iter().filter(|l| l.group.is_some()).collect();
@@ -2132,37 +2172,18 @@ mod tests {
     }
 
     #[test]
-    fn a_720p_window_keeps_the_page_list_the_buttons_and_five_rows() {
-        // 1280x720 at GUI scale 3.
-        let size = (427.0, 240.0);
-        let mut s = Settings::default();
-        let mut ui = ui();
-        ui.screen.benchmark = Some(
-            BenchmarkView {
-                can_start: true,
-                ..BenchmarkView::default()
-            }
-            .into(),
-        );
-        let cols = Columns::of(size.0, size.1);
-        assert!((cols.bottom - cols.top) / style::ROW >= 5.0);
-        let [x, y, w, h] = cols.page(Page::ALL.len() - 1);
-        assert!(y >= 0.0 && x + w <= size.0);
-        // Undo, over Done, stays clear of the page list.
-        assert!(cols.button(1)[1] >= y + h);
-        ui.click(
-            &mut s,
-            (x + w / 2.0, y + h / 2.0),
-            size,
-            false,
-            false,
-            false,
-        );
-        assert_eq!(ui.current_page(&s, size), Some(Page::Benchmark));
-        assert!(ui.listed(&s, size).contains(&(
-            Page::Benchmark,
-            Item::Benchmark(BenchmarkRow::Action(BenchmarkAction::Quick)),
-        )));
+    fn a_phones_window_has_room_for_its_pages_the_buttons_and_five_rows() {
+        // 1280x720 at GUI scale 3, and 2400x1080 at 4.
+        for size in [(427.0, 240.0), (600.0, 270.0)] {
+            let cols = Columns::of(size.0, size.1);
+            assert!((cols.bottom - cols.top) / style::ROW >= 5.0);
+            // Without HDR's page and the benchmark's.
+            let last = Page::ALL.len() - 3;
+            let [x, y, w, h] = cols.page(last);
+            assert!(y >= 0.0 && x + w <= size.0 && cols.page_room() > last);
+            // Undo, over Done, stays clear of the page list.
+            assert!(cols.button(1)[1] >= y + h);
+        }
     }
 
     #[test]

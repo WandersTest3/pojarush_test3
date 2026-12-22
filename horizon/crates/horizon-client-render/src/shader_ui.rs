@@ -622,7 +622,11 @@ impl shell::Screen for ShaderScreen {
     fn sheets(&self, s: &Settings) -> Vec<Sheet<Tab, Item>> {
         let screens = screens(s);
         let pending = self.pending(s);
-        let mut sheets = vec![pack_sheet(s)];
+        let mut packs = pack_sheet(s);
+        // The pack list is a page of its own (`options_ui::shader_list`): here only without a
+        // pack to show the screens of.
+        packs.listed = screens.is_empty();
+        let mut sheets = vec![packs];
         for (i, screen) in screens.iter().enumerate() {
             let about = if pending {
                 lang::get(PENDING)
@@ -996,7 +1000,7 @@ mod tests {
         assert_eq!(
             pages,
             [
-                (Tab::Packs, "Shader packs", true),
+                (Tab::Packs, "Shader packs", false),
                 (Tab::Screen(0), "General", true),
                 (Tab::Screen(1), "LIGHTING", true),
                 (Tab::Screen(2), "SHADOWS", false),
@@ -1053,7 +1057,7 @@ mod tests {
             None,
             &mut |_, _| {},
         );
-        assert_eq!(shell.page_places().len(), 1 + 13);
+        assert_eq!(shell.page_places().len(), 13);
         let mut batch = HudBatch::scratch([854, 480]);
         shell.draw_test_frame(
             &s,
@@ -1068,7 +1072,6 @@ mod tests {
         assert_eq!(
             parts,
             [
-                (Tab::Packs, Part::Tab),
                 (Tab::Screen(3), Part::Prev),
                 (Tab::Screen(4), Part::Shown),
                 (Tab::Screen(5), Part::Next)

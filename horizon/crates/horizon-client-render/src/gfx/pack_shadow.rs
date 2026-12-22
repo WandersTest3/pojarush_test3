@@ -148,9 +148,14 @@ impl ShadowTargets {
         copied: u16,
         image_sink: bool,
     ) -> Self {
-        let size = shadow
-            .resolution
-            .clamp(1, device.limits().max_texture_dimension_2d);
+        let largest = device.limits().max_texture_dimension_2d;
+        // Pojarush: a shadow map past 4096 takes a phone's memory and most of its frame.
+        let largest = if cfg!(target_os = "android") {
+            largest.min(4096)
+        } else {
+            largest
+        };
+        let size = shadow.resolution.clamp(1, largest);
         let copy = wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST;
         let depth = wgpu::TextureFormat::Depth32Float;
         let color = std::array::from_fn(|n| {

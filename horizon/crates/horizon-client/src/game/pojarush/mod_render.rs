@@ -83,10 +83,6 @@ impl Game<'_> {
     }
 }
 
-/// The mods whose HUD stays out of a screenshot: the frame counters.
-#[cfg(feature = "mods")]
-const PICTURE_HIDDEN: &[&str] = &["pojarush_fps", "pojarush_ggtu"];
-
 #[cfg(feature = "mods")]
 impl Game<'_> {
     /// The running mods' HUD shapes, in order, over the HUD.
@@ -98,12 +94,7 @@ impl Game<'_> {
         self.draw_mod_layers(batch, true);
     }
     fn draw_mod_layers(&self, batch: &mut HudBatch, always: bool) {
-        let taking_picture = self
-            .renderer
-            .as_ref()
-            .is_some_and(|r| r.screenshot.is_some());
-        let hidden: &[&str] = if taking_picture { PICTURE_HIDDEN } else { &[] };
-        for (scale, shapes, on_top) in self.pmods.mods.hud_layers_without(hidden) {
+        for (scale, shapes, on_top) in self.pmods.mods.hud_layers_always() {
             if on_top != always {
                 continue;
             }

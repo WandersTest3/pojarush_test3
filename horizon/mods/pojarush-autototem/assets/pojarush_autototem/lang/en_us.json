@@ -1,0 +1,21 @@
+{
+  "pojarush_autototem.enabled": "Auto Totem",
+  "pojarush_autototem.enabled.about": "Keeps a totem in the off hand.",
+  "pojarush_autototem.delay": "Next totem delay (ms)",
+  "pojarush_autototem.delay.about": "How long it waits before moving the next one.",
+  "pojarush_autototem.open": "Open inventory to swap",
+  "pojarush_autototem.open.about": "Opens the inventory, swaps and closes it.",
+  "pojarush_autototem.close": "Close inventory after (ms)",
+  "pojarush_autototem.close.about": "Only when it opened the inventory itself.",
+  "pojarush_autototem.hotbar": "Use hotbar totems",
+  "pojarush_autototem.hotbar.about": "After the rest of the inventory's.",
+  "pojarush_autototem.replace": "Replace off-hand item",
+  "pojarush_autototem.replace.about": "Even with another item in the off hand.",
+  "pojarush_autototem.notify": "Totem count in chat",
+  "pojarush_autototem.notify.about": "Says how many are left at each swap.",
+  "pojarush_autototem.counter": "Totem counter above XP",
+  "pojarush_autototem.counter.about": "How many totems you carry.",
+  "pojarush_autototem.left": "Totems left",
+  "pojarush_autototem.none_left": "No totems left!",
+  "pojarush_autototem.key.toggle": "Toggle Auto Totem"
+}

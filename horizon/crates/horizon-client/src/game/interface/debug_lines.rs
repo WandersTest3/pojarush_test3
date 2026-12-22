@@ -300,7 +300,7 @@ impl Game<'_> {
         let Some(r) = self.renderer.as_ref() else {
             return;
         };
-        let distance = self.settings.render_distance;
+        let distance = self.settings.view_distance();
         let side = (distance * 2 + 1) as usize;
         let total = side * side * (self.world.layout().height() / 16) as usize;
         d.line(format!(
@@ -376,7 +376,7 @@ impl Game<'_> {
         let range = self
             .remote
             .as_ref()
-            .map_or(self.settings.render_distance, |r| r.view_distance);
+            .map_or(self.settings.view_distance(), |r| r.view_distance);
         let side = (2 * (range.max(2) + 3) + 1) as usize;
         let loaded = self.world.chunks.len();
         d.line(format!(

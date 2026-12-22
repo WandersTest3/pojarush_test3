@@ -190,7 +190,7 @@ impl Game<'_> {
         // sent again when one of those options changes.
         let info = self
             .settings
-            .client_information(client_view_distance(self.settings.render_distance));
+            .client_information(client_view_distance(self.settings.view_distance()));
         if local.is_none() && !self.options.split_guest {
             mod_api::content::crash::set_detail(
                 "Server",
@@ -265,7 +265,7 @@ impl Game<'_> {
             self.res.threads(),
         );
         streaming.remote = true;
-        streaming.radius = self.settings.render_distance;
+        streaming.radius = self.settings.view_distance();
         self.streaming = streaming;
         self.world = Game::world_for_mods(self.res.facts().air, 0);
         self.save = Arc::new(SaveDir::new(
@@ -420,7 +420,7 @@ impl Game<'_> {
             )),
             decoder: ChunkDecoder::new(),
             chunk_batch: Default::default(),
-            view_distance: self.settings.render_distance,
+            view_distance: self.settings.view_distance(),
             simulation_distance: self.settings.simulation_distance,
             sequence: 0,
             last_teleport_sequence: -1,
@@ -557,7 +557,7 @@ impl Game<'_> {
         let lang = Arc::new(horizon_client::net::load_language(&root));
         let info = self
             .settings
-            .client_information(client_view_distance(self.settings.render_distance));
+            .client_information(client_view_distance(self.settings.view_distance()));
         let auth = self.auth();
         let name = auth.as_ref().map_or("ReplayPlayer", |a| a.name.as_str());
         let user = auth.as_ref().map_or_else(
@@ -578,7 +578,7 @@ impl Game<'_> {
             self.res.threads(),
         );
         streaming.remote = true;
-        streaming.radius = self.settings.render_distance;
+        streaming.radius = self.settings.view_distance();
         self.streaming = streaming;
         self.world = Game::world_for_mods(self.res.facts().air, 0);
         self.save = Arc::new(SaveDir::new(
@@ -699,7 +699,7 @@ impl Game<'_> {
             chunk_format: Arc::new(ChunkFormat::for_replay(replay_biomes)),
             decoder: ChunkDecoder::new(),
             chunk_batch: Default::default(),
-            view_distance: self.settings.render_distance,
+            view_distance: self.settings.view_distance(),
             simulation_distance: self.settings.simulation_distance,
             sequence: 0,
             last_teleport_sequence: -1,

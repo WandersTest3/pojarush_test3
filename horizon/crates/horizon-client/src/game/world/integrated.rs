@@ -623,7 +623,7 @@ impl Game<'_> {
         let flags = Arc::new(Flags::default());
         flags
             .render_distance
-            .store(settings.render_distance, Ordering::Relaxed);
+            .store(settings.view_distance(), Ordering::Relaxed);
         flags
             .simulation_distance
             .store(settings.simulation_distance, Ordering::Relaxed);
@@ -1061,7 +1061,7 @@ impl Game<'_> {
         self.refresh_loop_context()?;
         // Math.max(2, options.renderDistance): past vanilla's 32 when the
         // window's render distance is (Horizon's options go to 64).
-        let view_distance = self.settings.render_distance.max(2);
+        let view_distance = self.settings.view_distance().max(2);
         let config = HubConfig {
             allow_flight: true,
             default_game_mode: self.level.mode(),
@@ -1868,7 +1868,7 @@ pub(super) mod tests {
                 assert_eq!(game.streaming.radius, radius, "follow_distances {radius}");
                 game.update_dedicated_streaming();
                 assert_eq!(game.streaming.radius, radius, "tick update {radius}");
-                assert_eq!(game.settings.render_distance, radius);
+                assert_eq!(game.settings.view_distance(), radius);
             }
         });
     }

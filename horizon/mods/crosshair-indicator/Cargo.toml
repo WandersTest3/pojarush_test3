@@ -1,20 +1,13 @@
 [package]
 name = "crosshair_indicator"
-version = "1.0.3"
+version = "1.0.4"
 edition = "2024"
-license = "CC0-1.0"
+license-file = "LICENSE.txt"
 publish = false
 description = "Horizon port of SwimmingDog1 and MGC8's Crosshair Indicator: the crosshair shows corners while it is on a player you can hit."
 
-[lib]
-crate-type = ["cdylib"]
-
 [dependencies]
-horizon-mod-sdk = { path = "../../crates/horizon-mod-sdk" }
-
-[profile.release]
-opt-level = "s"
-lto = true
-strip = true
+horizon-mod-api = { path = "../../crates/horizon-mod-api" }
+pojarush-lib = { path = "../pojarush-lib" }
 
 [workspace]

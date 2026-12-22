@@ -258,6 +258,8 @@ pub struct Settings {
     pub controller: crate::gamepad::PadSettings,
     /// Horizon's optional extras (`horizon-extras.txt`), all off by default.
     pub extras: crate::extras::Extras,
+    /// Pojarush's zoom, FPS counter and GGTU (`horizon-pojarush.txt`).
+    pub own: crate::pojarush::Own,
     /// The Horizon mods turned on (`horizon-mods.txt`), all off by default.
     pub mods: crate::mod_list::ModList,
     /// The packs in `shaderpacks/`, listed when the Shader Packs page opens; the pick is
@@ -354,6 +356,7 @@ impl Default for Settings {
             fullbright_held: false,
             controller: Default::default(),
             extras: Default::default(),
+            own: Default::default(),
             mods: Default::default(),
             shader_packs: Vec::new(),
             shader_options: None,
@@ -483,6 +486,7 @@ impl Settings {
             Some(dir) => fs::read_to_string(dir.join(file)).ok(),
             None => None,
         });
+        let own = path.parent().map(crate::pojarush::Own::load).unwrap_or_default();
         // `horizon-controller.txt`, through its store, as the seat whose turn it is.
         let controller = crate::gamepad::store::loaded();
         // The enabled mods are the game folder's, shared by its players (`--player-dir`).
@@ -502,6 +506,7 @@ impl Settings {
                     horizon,
                     controller,
                     extras,
+                    own,
                     mods,
                     ..parsed
                 }
@@ -510,6 +515,7 @@ impl Settings {
                 horizon,
                 controller,
                 extras,
+                own,
                 mods,
                 ..Self::default()
             },
@@ -520,6 +526,9 @@ impl Settings {
         settings.keys.set("key.emote", &emote);
         let fullbright = settings.extras.fullbright_key.clone();
         settings.keys.set("key.fullbright", &fullbright);
+        for ((name, ..), key) in crate::pojarush::KEYS.iter().zip(settings.own.keys.clone()) {
+            settings.keys.set(name, &key);
+        }
         // The loaded set is the active one: `keybind` text components show its keys.
         settings.keys.sync_action_bindings();
         // `Options.load`: `sharePresence` decides what the friends service posts.
@@ -532,6 +541,10 @@ impl Settings {
             startup_api: settings.horizon.api,
             ..settings
         }
+    }
+    /// The render distance as far as this device's memory holds it: what is loaded and drawn.
+    pub fn view_distance(&self) -> i32 {
+        self.render_distance.min(crate::options_file::memory_render_cap())
     }
     /// The render settings and resource packs a crash report lists.
     fn describe_for_crashes(&self) {
@@ -585,7 +598,7 @@ impl Settings {
         }
         Self {
             fov: f.int("fov") as f32,
-            render_distance: f.int("renderDistance").min(crate::options_file::memory_render_cap()),
+            render_distance: f.int("renderDistance"),
             simulation_distance: f.int("simulationDistance"),
             sensitivity: f.double("mouseSensitivity") as f32,
             master_volume: volumes[0],
@@ -647,6 +660,7 @@ impl Settings {
             fullbright_held: false,
             controller: Default::default(),
             extras: Default::default(),
+            own: Default::default(),
             mods: Default::default(),
             shader_packs: Vec::new(),
             shader_options: None,
@@ -829,6 +843,7 @@ impl Settings {
             horizon,
             controller: self.controller.clone(),
             extras: self.extras.clone(),
+            own: self.own.clone(),
             better_grass: self.better_grass,
             mods: self.mods.clone(),
             video_modes: self.video_modes.clone(),
@@ -844,6 +859,9 @@ impl Settings {
         next.keys.set("key.emote", self.keys.get("key.emote"));
         next.keys
             .set("key.fullbright", self.keys.get("key.fullbright"));
+        for (name, ..) in crate::pojarush::KEYS {
+            next.keys.set(name, self.keys.get(name));
+        }
         next.keys.sync_action_bindings();
         Ok(next)
     }
@@ -866,6 +884,11 @@ impl Settings {
         self.describe_for_crashes();
         if let Some(dir) = path.parent() {
             self.horizon.save(dir);
+            let mut own = self.own.clone();
+            for ((name, ..), key) in crate::pojarush::KEYS.iter().zip(&mut own.keys) {
+                *key = self.keys.get(name).to_owned();
+            }
+            own.save(dir);
             // Written by its store below, with the other stores' own files.
             crate::gamepad::store::keep(&self.controller);
             let mut extras = self.extras.clone();

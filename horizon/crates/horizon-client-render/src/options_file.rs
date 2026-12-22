@@ -87,10 +87,9 @@ const MODEL_PARTS: [&str; 7] = [
 ];
 const GRAPHICS_BACKEND: &[&str] = &["default", "opengl", "vulkan"];
 const GRAPHICS_PRESET: &[&str] = &["fast", "fancy", "fabulous", "custom"];
-/// Horizon's render distance cap (vanilla stops at 32): the server protocol's
-/// view distance tops out at 127 anyway, and [`memory_render_cap`] keeps what
-/// is set to what this device's memory holds.
-pub const MAX_RENDER_DISTANCE: i32 = 2_000_000;
+/// The farthest render distance (vanilla stops at 32). What is loaded of it is what this device's
+/// memory holds ([`memory_render_cap`]).
+pub const MAX_RENDER_DISTANCE: i32 = 100_000;
 /// Memory a loaded chunk column may take with its meshes, for [`memory_render_cap`].
 const CHUNK_BYTES: u64 = 128 << 10;
 
@@ -115,18 +114,42 @@ pub fn memory_render_cap() -> i32 {
     })
 }
 
-/// The render distance slider's position (0..1) for `distance`: logarithmic, so the
-/// first chunks keep their own steps.
+/// What the render distance slider stops at past vanilla's 2 to 32, each a stop of its own.
+const FAR_DISTANCES: [i32; 15] = [
+    48,
+    64,
+    96,
+    128,
+    192,
+    256,
+    512,
+    1024,
+    2048,
+    4096,
+    8192,
+    16384,
+    32768,
+    65536,
+    MAX_RENDER_DISTANCE,
+];
+/// The slider's last stop, counted from 0.
+pub const RENDER_DISTANCE_STEPS: u32 = 30 + FAR_DISTANCES.len() as u32;
+
+/// The slider's position (0..1) for a render distance: the first stop that reaches it.
 pub fn render_distance_position(distance: i32) -> f32 {
-    let max = (f64::from(MAX_RENDER_DISTANCE) / 2.0).ln();
-    ((f64::from(distance.max(2)) / 2.0).ln() / max).clamp(0.0, 1.0) as f32
+    let stop = match distance {
+        ..=32 => distance.max(2) - 2,
+        _ => 31 + FAR_DISTANCES.iter().position(|d| *d >= distance).unwrap_or(FAR_DISTANCES.len() - 1) as i32,
+    };
+    stop as f32 / RENDER_DISTANCE_STEPS as f32
 }
 
-/// The render distance at slider position `v` (0..1), before [`memory_render_cap`].
+/// The render distance at slider position `v` (0..1).
 pub fn render_distance_at(v: f32) -> i32 {
-    let max = (f64::from(MAX_RENDER_DISTANCE) / 2.0).ln();
-    let d = (2.0 * (f64::from(v.clamp(0.0, 1.0)) * max).exp()).round() as i64;
-    d.clamp(2, i64::from(MAX_RENDER_DISTANCE)) as i32
+    match (v.clamp(0.0, 1.0) * RENDER_DISTANCE_STEPS as f32).round() as i32 {
+        near @ ..=30 => near + 2,
+        far => FAR_DISTANCES[far as usize - 31],
+    }
 }
 const INACTIVITY: &[&str] = &["minimized", "afk"];
 const CLOUDS: &[&str] = &["false", "fast", "true"];

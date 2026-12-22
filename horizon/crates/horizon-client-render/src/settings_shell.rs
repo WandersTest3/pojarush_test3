@@ -499,6 +499,8 @@ pub(crate) fn row(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, y: f32
         style::CONTROL_H,
     ];
     let active = live && (hover || focused || held);
+    // A finger points at nothing before it presses: on Android a slider always shows its track.
+    let tracked = active || style::vanilla_surfaces() || (live && cfg!(target_os = "android"));
     if active {
         let lit = [rect[0] + 2.0, y + 1.0, rect[2] - 4.0, style::ROW - 2.0];
         style::lit(batch, atlas, lit);
@@ -548,7 +550,7 @@ pub(crate) fn row(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, y: f32
         // Where the control starts, and the value's text for a slider at rest.
         let start = match (switch, slider) {
             (Some(_), _) => right - style::CONTROL_H,
-            (None, Some(_)) if active || style::vanilla_surfaces() => tx,
+            (None, Some(_)) if tracked => tx,
             (None, Some(_)) => right - vw,
             (None, None) => right - style::value_w(atlas, value),
         };
@@ -557,7 +559,7 @@ pub(crate) fn row(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, y: f32
             // A slider shows its track, the value on it, while it is pointed at, focused or held.
             (None, Some(position)) => {
                 let value = Text::literal(value);
-                if active || style::vanilla_surfaces() {
+                if tracked {
                     style::slider(batch, atlas, control, &value, position, (lit, live));
                 } else {
                     batch.text_styled(atlas, &value, start, ty, soft, true);

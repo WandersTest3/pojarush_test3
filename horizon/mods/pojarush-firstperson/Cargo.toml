@@ -1,20 +1,13 @@
 [package]
 name = "pojarush_firstperson"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 license-file = "LICENSE.txt"
 publish = false
 description = "Pojarush First Person Body: your own body in first person."
 
-[lib]
-crate-type = ["cdylib"]
-
 [dependencies]
-horizon-mod-sdk = { path = "../../crates/horizon-mod-sdk" }
-
-[profile.release]
-opt-level = "s"
-lto = true
-strip = true
+horizon-mod-api = { path = "../../crates/horizon-mod-api" }
+pojarush-lib = { path = "../pojarush-lib" }
 
 [workspace]

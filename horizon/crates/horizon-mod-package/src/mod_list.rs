@@ -52,6 +52,8 @@ pub struct ModList {
 pub struct ModInfo {
     pub name: String,
     pub version: String,
+    /// The Minecraft version it was made for, where its manifest names one.
+    pub minecraft: String,
     pub authors: Vec<String>,
     pub credits: String,
     pub license: String,
@@ -68,6 +70,7 @@ impl ModInfo {
         Self {
             name: manifest.name.clone(),
             version: manifest.version.clone(),
+            minecraft: String::new(),
             authors: manifest.authors.clone(),
             credits: manifest.credits.clone(),
             license: manifest.license.clone(),

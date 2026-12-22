@@ -363,7 +363,6 @@ fun ExtrasSettings(settings: ControlSettings) {
         Hint(stringResource(R.string.clean_junk_desc))
     }
     GameDateCard(settings)
-    LicensesCard()
 }
 
 @Composable
@@ -381,34 +380,6 @@ private fun GameDateCard(settings: ControlSettings) {
             }
         }
     }
-}
-
-/** The licenses of the engine and of what it is made with, as the APK carries them. */
-@Composable
-private fun LicensesCard() {
-    val context = LocalContext.current
-    var shown by remember { mutableStateOf<List<String>>(emptyList()) }
-    PojarushCard {
-        CardTitle(stringResource(R.string.third_party_licenses))
-        Hint(stringResource(R.string.third_party_licenses_desc))
-        AreaButton(stringResource(R.string.third_party_licenses_read)) {
-            shown = context.assets.list("licenses").orEmpty().sorted().flatMap { name ->
-                listOf(name.substringBeforeLast('.')) + context.assets.open("licenses/$name").bufferedReader().use { it.readText() }.split(Regex("\\n\\s*\\n"))
-            }
-        }
-    }
-    if (shown.isNotEmpty()) PojarushAlert(
-        onDismissRequest = { shown = emptyList() },
-        modifier = WideDialog,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { shown = emptyList() }) { Text(stringResource(R.string.ok)) } },
-        title = { Text(stringResource(R.string.third_party_licenses)) },
-        text = {
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(shown.size) { Text(shown[it], style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
-            }
-        },
-    )
 }
 
 fun formatBytes(bytes: Long): String = when {

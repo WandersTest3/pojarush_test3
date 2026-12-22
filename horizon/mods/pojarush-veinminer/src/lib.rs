@@ -1,145 +1,148 @@
-use horizon_mod_sdk::server::{
-    Args, BlockPos, Player, Registration, ServerMod, players, server_commands, world,
+//! Vein Miner: breaking a log with an axe takes the tree's logs, and an ore with a pickaxe its
+//! vein. Every block breaks as if by hand: its drops, its experience and the tool's wear.
+use mod_api::{
+    BreakBlockEvent, Command, CommandSource, ConfigPath, Flow, GameMode, Host, Hooks, LevelRef,
+    PlayerRef, RegisterCommandsEvent, RunModCommandEvent, ServerHost, Text,
 };
-use horizon_mod_sdk::storage;
-use std::collections::{HashSet, VecDeque};
+use std::{
+    collections::{HashSet, VecDeque},
+    sync::atomic::{AtomicBool, Ordering},
+};
 
+/// How many more blocks one break takes, and how many it looks at to find them.
 const MORE: usize = 63;
 const SEARCHED: usize = 512;
 
-struct VeinMiner;
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Kind {
-    Tree,
-    Vein,
+#[derive(Default)]
+pub struct VeinMiner {
+    /// The blocks of a vein are being broken: their own breaks start nothing.
+    breaking: AtomicBool,
 }
 
-fn id_of(state: &str) -> &str {
-    state.split('[').next().unwrap_or(state)
-}
-
-fn family(id: &str) -> Option<(Kind, String)> {
+/// What a block is part of, and the tool it takes: the wood of a tree or the ore of a vein, by
+/// name, whatever its shape or the stone around it.
+fn family(id: &str) -> Option<(&'static str, String)> {
     let name = id.rsplit(':').next().unwrap_or(id);
-    if name.ends_with("_log") || name.ends_with("_stem") || name.ends_with("_wood") || name.ends_with("_hyphae") {
-        let base = name
-            .trim_start_matches("stripped_")
-            .trim_end_matches("_log")
-            .trim_end_matches("_stem")
-            .trim_end_matches("_wood")
-            .trim_end_matches("_hyphae");
-        return Some((Kind::Tree, base.to_string()));
+    for wood in ["_log", "_stem", "_wood", "_hyphae"] {
+        if let Some(tree) = name.strip_suffix(wood) {
+            return Some(("_axe", tree.trim_start_matches("stripped_").to_owned()));
+        }
     }
     if name.ends_with("_ore") || name == "ancient_debris" {
-        let base = name.trim_start_matches("deepslate_").trim_start_matches("nether_");
-        let base = if base == "quartz_ore" && name.starts_with("nether_") { "nether_quartz_ore" } else { base };
-        return Some((Kind::Vein, base.to_string()));
+        // Quartz is the Nether's alone; its gold is gold.
+        let ore = name.trim_start_matches("deepslate_").trim_start_matches("nether_");
+        return Some(("_pickaxe", ore.to_owned()));
     }
     None
 }
 
-fn tool_tag(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Tree => "#minecraft:axes",
-        Kind::Vein => "#minecraft:pickaxes",
-    }
-}
-
-fn off_key(player: &Player) -> String {
-    format!("off/{}", player.id)
-}
-
-fn is_off(player: &Player) -> bool {
-    storage::get(&off_key(player)).is_some_and(|v| v.first() == Some(&1))
-}
-
-fn vein(dimension: &str, start: BlockPos, kind: Kind, base: &str) -> Vec<BlockPos> {
-    let mut seen: HashSet<(i32, i32, i32)> = HashSet::new();
-    let mut queue: VecDeque<(i32, i32, i32)> = VecDeque::new();
+fn vein(host: &dyn Host, level: LevelRef, start: [i32; 3], family_of: &str) -> Vec<[i32; 3]> {
+    let mut seen = HashSet::from([start]);
+    let mut queue = VecDeque::from([start]);
     let mut found = Vec::new();
-    seen.insert((start.x, start.y, start.z));
-    queue.push_back((start.x, start.y, start.z));
-    let mut looked = 0;
-    while let Some((x, y, z)) = queue.pop_front() {
-        for dx in -1..=1 {
-            for dy in -1..=1 {
-                for dz in -1..=1 {
-                    if dx == 0 && dy == 0 && dz == 0 {
-                        continue;
-                    }
-                    let p = (x + dx, y + dy, z + dz);
-                    if !seen.insert(p) {
-                        continue;
-                    }
-                    looked += 1;
-                    if looked > SEARCHED {
-                        return found;
-                    }
-                    let Some(state) = world::get_block(dimension, p.0, p.1, p.2) else {
-                        continue;
-                    };
-                    let same = family(id_of(&state)).is_some_and(|(k, b)| k == kind && b == base);
-                    if same {
-                        found.push(BlockPos { x: p.0, y: p.1, z: p.2 });
-                        if found.len() >= MORE {
-                            return found;
-                        }
-                        queue.push_back(p);
-                    }
-                }
+    while let Some([x, y, z]) = queue.pop_front() {
+        for i in 0..27 {
+            let at = [x + i % 3 - 1, y + i / 3 % 3 - 1, z + i / 9 - 1];
+            if !seen.insert(at) {
+                continue;
+            }
+            if seen.len() > SEARCHED || found.len() >= MORE {
+                return found;
+            }
+            let id = level.block(host, at).map(|block| block.id(host));
+            if id.and_then(|id| family(&id)).is_some_and(|(_, other)| other == family_of) {
+                found.push(at);
+                queue.push_back(at);
             }
         }
     }
     found
 }
 
-impl ServerMod for VeinMiner {
-    fn init() -> Result<(Self, Registration), String> {
-        Ok((VeinMiner, Registration::new().command("veinminer").on_blocks()))
-    }
+/// The file that says a player turned it off for themselves, in this world.
+fn off_file(player: PlayerRef) -> Option<ConfigPath> {
+    ConfigPath::new(&format!("off/{:032x}", player.uuid())).ok()
+}
+fn is_off(host: &dyn ServerHost, player: PlayerRef) -> bool {
+    off_file(player).is_some_and(|file| host.world_data_files().read(&file).is_ok())
+}
 
-    fn command(&mut self, player: &Player, _name: &str, _args: &Args) -> Result<Option<String>, String> {
-        let off = !is_off(player);
-        storage::set(&off_key(player), &[u8::from(off)]).map_err(|e| e.to_string())?;
-        Ok(Some(if off { "Vein Miner: off".into() } else { "Vein Miner: on".into() }))
-    }
+/// The kind of tool in the player's hand (`minecraft:iron_axe`).
+fn held(host: &dyn ServerHost, player: PlayerRef) -> Option<String> {
+    let slot = player.selected_slot(host)?;
+    let slots = player.inventory_slots(host)?;
+    let (_, stack) = slots.iter().find(|(at, _)| *at as usize == slot)?;
+    Some(stack.item().id(host))
+}
 
-    fn block_broken(&mut self, player: &Player, pos: BlockPos, state: &str) {
-        if is_off(player) || player.game_mode == players::GameMode::Creative || player.game_mode == players::GameMode::Spectator {
-            return;
+#[mod_api::horizon_mod]
+impl Hooks for VeinMiner {
+    fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {
+        if self.breaking.load(Ordering::Relaxed) {
+            return Flow::Continue;
         }
-        let Some((kind, base)) = family(id_of(state)) else {
-            return;
+        let Some(player) = host.acting_player() else { return Flow::Continue };
+        let mode = player.game_mode(host);
+        if !matches!(mode, Some(GameMode::Survival | GameMode::Adventure)) || is_off(host, player) {
+            return Flow::Continue;
+        }
+        let Some(level) = player.level(host) else { return Flow::Continue };
+        let block = level.block(host, event.pos).map(|block| block.id(host));
+        let Some((tool, name)) = block.and_then(|id| family(&id)) else {
+            return Flow::Continue;
         };
-        let blocks = vein(&player.dimension, pos, kind, &base);
-        let tag = tool_tag(kind);
-        for b in blocks {
-            let line = format!(
-                "execute in {} as {} if items entity @s weapon.mainhand {} run setblock {} {} {} minecraft:air destroy",
-                player.dimension, player.id, tag, b.x, b.y, b.z
-            );
-            if server_commands::run(&line, None, 2).is_err() {
+        let has_tool = |host: &dyn ServerHost| held(host, player).is_some_and(|id| id.ends_with(tool));
+        if !has_tool(host) {
+            return Flow::Continue;
+        }
+        self.breaking.store(true, Ordering::Relaxed);
+        for at in vein(&*host, level, event.pos, &name) {
+            // The tool may wear out on the way.
+            if !has_tool(host) || !player.destroy_block(host, at, false) {
                 break;
             }
         }
+        self.breaking.store(false, Ordering::Relaxed);
+        Flow::Continue
+    }
+
+    fn register_commands(&self, _: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
+        event.commands.push(Command::new("veinminer"));
+    }
+
+    fn run_mod_command(&self, host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flow {
+        if event.command.literals.first().map(String::as_str) != Some("veinminer") {
+            return Flow::Continue;
+        }
+        if let CommandSource::Player { player, .. } = event.source
+            && let Some(file) = off_file(*player)
+        {
+            let off = !is_off(host, *player);
+            let files = host.world_data_files();
+            let kept = if off { files.write(&file, b"") } else { files.delete(&file) };
+            let line = match kept {
+                Ok(()) if off => "Vein Miner: off".to_owned(),
+                Ok(()) => "Vein Miner: on".to_owned(),
+                Err(e) => format!("Vein Miner: {e:?}"),
+            };
+            let _ = player.tell(host, Text::literal(line));
+        }
+        Flow::Cancel
     }
 }
-
-horizon_mod_sdk::export_server_mod!(VeinMiner);
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn families() {
-        assert_eq!(family("minecraft:oak_log"), Some((Kind::Tree, "oak".into())));
-        assert_eq!(family("minecraft:stripped_oak_log"), Some((Kind::Tree, "oak".into())));
-        assert_eq!(family("minecraft:crimson_stem"), Some((Kind::Tree, "crimson".into())));
-        assert_eq!(family("minecraft:deepslate_iron_ore"), family("minecraft:iron_ore"));
-        assert_eq!(family("minecraft:nether_gold_ore"), Some((Kind::Vein, "gold_ore".into())));
-        assert_eq!(family("minecraft:nether_quartz_ore"), Some((Kind::Vein, "nether_quartz_ore".into())));
-        assert_eq!(family("minecraft:stone"), None);
-        assert_eq!(id_of("minecraft:oak_log[axis=y]"), "minecraft:oak_log");
+    fn a_block_knows_its_tree_or_vein() {
+        let of = |id: &str| family(id).map(|(tool, name)| format!("{name}{tool}"));
+        assert_eq!(of("minecraft:oak_log").as_deref(), Some("oak_axe"));
+        assert_eq!(of("minecraft:stripped_oak_wood"), of("minecraft:oak_log"));
+        assert_eq!(of("minecraft:crimson_stem").as_deref(), Some("crimson_axe"));
+        assert_eq!(of("minecraft:deepslate_iron_ore"), of("minecraft:iron_ore"));
+        assert_eq!(of("minecraft:nether_gold_ore").as_deref(), Some("gold_ore_pickaxe"));
+        assert_eq!(of("minecraft:stone"), None);
     }
 }

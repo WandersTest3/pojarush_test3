@@ -67,8 +67,18 @@ class Catalog(val kind: PackKind) {
     var source by mutableIntStateOf(sources.first())
     var query by mutableStateOf("")
     var page by mutableIntStateOf(0)
-    var pages by mutableIntStateOf(1)
+    /** How many entries Modrinth has for the search; the other catalogs come whole ([found]). */
+    var total by mutableIntStateOf(0)
     var entries by mutableStateOf<List<RegistryEntry>>(emptyList())
+
+    val found by androidx.compose.runtime.derivedStateOf {
+        val words = query.trim().lowercase()
+        if (source == RegistryEntry.MODRINTH || words.isEmpty()) entries else entries.filter {
+            words in it.name.lowercase() || words in it.id || words in it.summary.lowercase() || words in it.authors.lowercase()
+        }
+    }
+
+    val pages: Int get() = (((if (source == RegistryEntry.MODRINTH) total else found.size) + Modrinth.PAGE - 1) / Modrinth.PAGE).coerceAtLeast(1)
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var reload by mutableIntStateOf(0)
@@ -104,7 +114,7 @@ fun CatalogControls(c: Catalog) {
             }
         }.onSuccess {
             c.entries = it.entries
-            c.pages = if (modrinth) ((it.total + Modrinth.PAGE - 1) / Modrinth.PAGE).coerceAtLeast(1) else 1
+            c.total = it.total
             c.loadedReload = c.reload
         }.onFailure {
             if (it is kotlinx.coroutines.CancellationException) throw it
@@ -160,12 +170,9 @@ private fun Sources(c: Catalog) {
     }
 }
 
-/** The rows found, drawn as they scroll into view. */
+/** The rows found, a page of [Modrinth.PAGE] at a time, drawn as they scroll into view. */
 fun LazyListScope.catalog(c: Catalog, installed: List<PackEntry>, onInstalled: () -> Unit) {
-    val query = c.query.trim().lowercase()
-    val shown = if (c.source == RegistryEntry.MODRINTH || query.isEmpty()) c.entries else c.entries.filter {
-        query in it.name.lowercase() || query in it.id || query in it.summary.lowercase() || query in it.authors.lowercase()
-    }
+    val shown = if (c.source == RegistryEntry.MODRINTH) c.entries else c.found.drop(c.page * Modrinth.PAGE).take(Modrinth.PAGE)
     if (shown.isEmpty() && !c.loading && c.error == null) item(key = "none") { Hint(stringResource(R.string.registry_empty)) }
     if (c.pages > 1) item(key = "pager-top") { Pager(c) }
     items(shown, key = { "${it.source}:${it.kind}:${it.id}" }) { RegistryRow(it, installed, onInstalled) }

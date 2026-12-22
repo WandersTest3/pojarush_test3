@@ -673,7 +673,7 @@ impl Game<'_> {
                 local: true,
                 conn: None,
                 guest_index: None,
-                view_chunks: self.settings.render_distance,
+                view_chunks: self.settings.view_distance(),
             });
         }
         if let Some(host) = &self.lan {

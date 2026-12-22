@@ -374,30 +374,6 @@ object HorizonManager {
         tree.forEach { child -> runCatching { android.system.Os.kill(child, android.system.OsConstants.SIGKILL) } }
     }
 
-    private fun graphicsLines(): MutableList<String> {
-        val file = File(gameDir, "horizon-graphics.txt")
-        return if (file.isFile) file.readLines().toMutableList() else mutableListOf()
-    }
-
-    private fun setGraphics(key: String, value: String) {
-        runCatching {
-            val lines = graphicsLines()
-            val index = lines.indexOfFirst { it.startsWith("$key:") }
-            if (index >= 0) lines[index] = "$key:$value" else lines += "$key:$value"
-            gameDir.mkdirs()
-            File(gameDir, "horizon-graphics.txt").writeText(lines.joinToString("\n", postfix = "\n"))
-        }
-    }
-
-    private fun fpsModActive(): Boolean =
-        (GameFiles.list(PackKind.MOD) + builtinMods()).any { it.id == "pojarush_fps" && it.enabled == true }
-
-    fun disableOverlayForFpsMod() {
-        if (!fpsModActive()) return
-        val current = graphicsLines().firstOrNull { it.startsWith("overlay:") }?.substringAfter(':')?.trim()
-        if (current != "off") setGraphics("overlay", "off")
-    }
-
     private fun installBundle(context: Context) {
         step("Installing Horizon's preparation files")
         val marker = File(prepareRoot, ".bundle-version")
@@ -672,44 +648,14 @@ object HorizonManager {
         return true
     }
 
-    val builtinModsDir: File get() = File(privateRoot, ".builtin")
-
-    /** The ids of the mods that come in the launcher. */
-    val builtinIds: Set<String> by lazy {
-        appContext?.assets?.list("pojarush-mods").orEmpty().map { it.removeSuffix(".hmod") }.toSet()
-    }
+    /** The mods whose work the game does itself since 3.0.0: they are neither offered nor kept. */
+    val inTheGame = setOf("pojarush_fps", "pojarush_ggtu", "pojarush_modmenu", "pojarush_shaders", "pojarush_zoom")
 
     /** The SHA-256 of the catalog's files this game refuses, made with an older mod API (it only
      * finds out after compiling them): they wait for the "Compile mods" workflow, as native mods
      * do. */
     val outdatedMods: Set<String> by lazy {
         appContext?.assets?.open("outdated-mods.txt")?.bufferedReader()?.useLines { lines -> lines.map { it.substringBefore(' ') }.toSet() }.orEmpty()
-    }
-
-    /** The mods that come in the launcher, always on. */
-    fun builtinMods(): List<PackEntry> = builtinModsDir.listFiles { f -> f.isFile && f.name.endsWith(".hmod") }.orEmpty()
-        .mapNotNull { f -> ModPackage.read(f)?.let { PackEntry(f, it.name, it.id, true, it) } }
-
-    fun installBundledMods(context: Context) {
-        // The bundled mods change only with the app: once installed for this build, a start
-        // doesn't read them all again (it made Play stall for seconds on slow phones).
-        val prefs = context.getSharedPreferences("bundled_mods", Context.MODE_PRIVATE)
-        val build = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
-        val stamp = "${BuildConfig.VERSION_CODE}:$build"
-        val installed = builtinModsDir.listFiles { f -> f.isFile && f.name.endsWith(".hmod") }.orEmpty().size
-        if (prefs.getString("installed_build", "") == stamp && installed > 0) return
-        runCatching {
-            val bundled = context.assets.list("pojarush-mods").orEmpty().filter { it.endsWith(".hmod") }
-            builtinModsDir.mkdirs()
-            builtinModsDir.listFiles { f -> f.isFile && f.name !in bundled }.orEmpty().forEach { it.delete() }
-            bundled.forEach { name ->
-                context.assets.open("pojarush-mods/$name").use { input -> File(builtinModsDir, name).outputStream().use { input.copyTo(it) } }
-            }
-            // A copy of one of them in the player's folder would load twice.
-            val ids = builtinMods().mapNotNull { it.id }.toSet()
-            GameFiles.list(PackKind.MOD).filter { it.id in ids }.forEach { it.file.deleteRecursively() }
-            prefs.edit().putString("installed_build", stamp).apply()
-        }
     }
 
     /** The standard library the game links WebAssembly mods with, out of the APK's assets: the
@@ -731,12 +677,10 @@ object HorizonManager {
     fun launchIntent(context: Context, profile: Profile?): Intent {
         privateRoot.mkdirs()
         ensureFolders()
-        installBundledMods(context)
         installWasmStd(context)
         com.wanderstest3.pojarush.controls.HudImages.installBundled(context)
         // Turns on what was put in the mods folder by hand.
         runCatching { GameFiles.list(PackKind.MOD) }
-        disableOverlayForFpsMod()
         val args = arrayListOf(
             "--resources", resources.absolutePath,
             "--game-dir", gameDir.absolutePath,

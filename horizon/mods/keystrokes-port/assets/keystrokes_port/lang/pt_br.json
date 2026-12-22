@@ -1,0 +1,10 @@
+{
+  "keystrokes_port.corner": "Canto",
+  "keystrokes_port.corner.about": "Onde as teclas aparecem.",
+  "keystrokes_port.corner.top_left": "Superior esquerdo",
+  "keystrokes_port.corner.top_right": "Superior direito",
+  "keystrokes_port.corner.bottom_left": "Inferior esquerdo",
+  "keystrokes_port.corner.bottom_right": "Inferior direito",
+  "keystrokes_port.cps": "Cliques por segundo",
+  "keystrokes_port.cps.about": "Embaixo dos botões do mouse."
+}

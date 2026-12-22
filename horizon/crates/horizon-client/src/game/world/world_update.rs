@@ -857,7 +857,7 @@ impl Game<'_> {
                 let at = (
                     renderer.lod_detail_revision(),
                     self.streaming.center,
-                    self.settings.render_distance,
+                    self.settings.view_distance(),
                 );
                 let covered = (self.lod_covered_at != Some(at)).then(|| {
                     self.lod_covered_at = Some(at);

@@ -6,10 +6,10 @@ import org.json.JSONObject
 import java.util.UUID
 import kotlin.math.roundToInt
 
-/** A launcher that reads a layout Pojarush exports. Two of them don't let their logos be copied:
- * with [app] the icon comes from the launcher installed on the phone, and [icon] stands in for it
- * when it isn't there. */
-enum class LayoutLauncher(val title: String, val icon: Int, val app: String? = null) {
+/** A launcher that reads a layout Pojarush exports. Two of them don't let their logos be copied into
+ * the app: with [app] the icon comes from the launcher installed on the phone, with [picture] from
+ * the launcher's own page, and [icon] stands in for it when neither is there. */
+enum class LayoutLauncher(val title: String, val icon: Int, val app: String? = null, val picture: String? = null) {
     POJARUSH("Pojarush", R.drawable.launcher_pojarush),
     CRYOGENIC("Cryogenic Launcher", R.drawable.launcher_cryogenic, "com.russoviller.cryogenic"),
     ZALITH2("ZalithLauncher2", R.drawable.launcher_zalith),
@@ -19,7 +19,10 @@ enum class LayoutLauncher(val title: String, val icon: Int, val app: String? = n
     AMETHYST("Amethyst", R.drawable.launcher_amethyst),
     MOJO("MojoLauncher", R.drawable.launcher_mojo),
     FCL("Fold Craft Launcher", R.drawable.launcher_fcl),
-    DROIDBRIDGE("DroidBridge", R.drawable.launcher_droidbridge, "ca.dnamobile.javalauncher"),
+    DROIDBRIDGE(
+        "DroidBridge", R.drawable.launcher_droidbridge, "ca.dnamobile.javalauncher",
+        "https://raw.githubusercontent.com/nanowx26/DroidBridgeLauncher/master/docs/app_icon.png",
+    ),
 }
 
 /** A control layout format Pojarush can write, and the launchers that import it. */

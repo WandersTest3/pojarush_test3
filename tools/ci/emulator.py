@@ -23,6 +23,8 @@ GAME = f"{DATA}/files/pojarush/horizon"
 OUT = Path("shots")
 LANGUAGE = os.environ.get("POJARUSH_LANGUAGE", "pt-BR")
 failures = []
+# What a player can't do without: the test fails on these.
+broken = []
 
 
 # How much longer than usual to wait: an emulator that translates a phone's ARM code is slow.
@@ -174,8 +176,8 @@ def finish():
         failures.append("the emulator stopped answering")
     (OUT / "logcat.txt").write_text(log)
     crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "Fatal signal" in l or f"ANR in {PKG}" in l]
-    print("\n".join(["-- crashes --", *crashes, "-- problems --", *failures]), flush=True)
-    return 1 if crashes else 0
+    print("\n".join(["-- crashes --", *crashes, "-- problems --", *failures, "-- broken --", *broken]), flush=True)
+    return 1 if crashes or broken else 0
 
 
 def colour():
@@ -251,6 +253,10 @@ def launcher(apk):
         if press(page):
             time.sleep(1.5)
             shot("02-" + re.sub(r"\W+", "_", page))
+            if page == "Info" and press("Licenças de terceiros"):
+                time.sleep(2)
+                shot("03-licenses")
+                back()
             back()
     for n, page in enumerate(("Controles", "Mouse", "Pacotes", "Gráficos", "Editor NBT", "Música", "Interface", "Outros")):
         if press(page, exact=False):
@@ -258,10 +264,12 @@ def launcher(apk):
             shot(f"1{n}-{page}")
             if page == "Controles" and press("Exportar"):
                 time.sleep(1.5)
+                time.sleep(3)
                 shot("30-export")
-                sh("input swipe 700 850 700 720 400")
-                time.sleep(1)
-                shot("31-export-more")
+                there = [text for text, _, _ in nodes()]
+                for name in ("Pojarush", "Zalith", "PojavLauncher", "Fold Craft", "DroidBridge", "Continuar"):
+                    if not any(name in text for text in there):
+                        failures.append(f"the export window hides {name}")
                 press("Continuar")
                 shot("32-export-icons")
                 press("Sim")
@@ -290,6 +298,13 @@ def launcher(apk):
                     time.sleep(1)
                 shot("42-horizon-mods-more")
                 memory("the catalog, scrolled")
+                press("Voltar ao topo")
+                time.sleep(2)
+                shot("43-horizon-mods-top")
+                press("Próxima")
+                time.sleep(3)
+                shot("44-horizon-mods-page-2")
+                expect("page 2", any(t.startswith("Página 2 de") for t, _, _ in nodes()), True)
                 continue
             if page == "Interface":
                 at = where("85%")
@@ -335,6 +350,23 @@ class Game:
         self.socket = socket.create_connection(("127.0.0.1", 47000), timeout=300 * PATIENCE)
         self.lines = self.socket.makefile("r")
         self.socket.sendall(f"auth {end['token']}\n".encode())
+        self.lines.readline()
+
+    @classmethod
+    def watched(cls):
+        """The socket that `agentControl` opens in a player's own game. `--control-socket` would make
+        the window an agent's, whose mouse the game takes without asking the system."""
+        self = cls.__new__(cls)
+        path = f"{DATA}/cache/horizon-control.sock"
+        for _ in range(60):
+            if path in sh(f"ls {path}"):
+                break
+            time.sleep(1)
+        sh("setenforce 0")
+        print(adb("forward", "tcp:47001", f"localfilesystem:{path}").strip(), flush=True)
+        self.socket = socket.create_connection(("127.0.0.1", 47001), timeout=300 * PATIENCE)
+        self.lines = self.socket.makefile("r")
+        return self
 
     def __call__(self, line):
         self.socket.sendall(f"{line}\n".encode())
@@ -426,20 +458,95 @@ def first_frame(name, limit=600, restless=False, last=""):
 GAME_PUBLIC = "/data/media/0/Pojarush_Test3/horizon/game"
 
 
+def labels(menu):
+    return [b.get("label") for b in menu.get("widgets", [])]
+
+
+def touch(play, label, wait=60):
+    """Taps something of the game's menus by its label."""
+    wide = max(map(int, re.findall(r"\d+", sh("wm size").splitlines()[-1])))
+    until = time.time() + wait * PATIENCE
+    while True:
+        menu = play("ui")
+        for b in menu.get("widgets", []):
+            if (b.get("label") or "").startswith(label) and b["enabled"]:
+                # The world's name opens the keyboard, over the buttons at the bottom.
+                if "mInputShown=true" in sh("dumpsys input_method"):
+                    sh("input keyevent 4")
+                    time.sleep(3)
+                x, y, w, h = b["bounds"]
+                scale = wide / menu["gui_size"][0]
+                tap(int((x + w / 2) * scale), int((y + h / 2) * scale))
+                # The system, busy with a software GPU, may lose a tap: again if nothing changed.
+                for _ in range(5):
+                    time.sleep(2)
+                    if labels(play("ui")) != labels(menu):
+                        return True
+                sh("input keyevent 224; wm dismiss-keyguard")
+                break
+        if time.time() > until:
+            broken.append(f"the game has no button {label}")
+            return False
+        time.sleep(2)
+
+
+def by_hand():
+    """Into a world and about it with fingers alone: the buttons walk, a drag on the screen looks."""
+    play = Game.watched()
+    touch(play, "Singleplayer")
+    time.sleep(3)
+    shot("06-worlds")
+    touch(play, "Create New World")
+    time.sleep(3)
+    if any((b.get("label") or "").startswith("Create New World") for b in play("ui").get("widgets", [])):
+        touch(play, "Create New World")
+    play(f"wait-for loaded --timeout {280 * PATIENCE:.0f}")
+    time.sleep(8)
+    look("06-by-hand")
+
+    fingers(play, "06-by-hand-walked")
+
+
+def fingers(play, picture):
+    """Holds the forward button and drags on the screen: the player has to walk and look."""
+    def player():
+        s = play("status")
+        return (s.get("player") or {}).get("position"), s.get("yaw")
+    before = player()
+    sh("input swipe 226 695 226 695 4000", timeout=300)
+    time.sleep(3)
+    walked = player()
+    # The first motion after the game takes the pointer doesn't count, as in Minecraft.
+    for _ in range(3):
+        sh("input swipe 1300 500 1700 500 1500", timeout=300)
+        time.sleep(1)
+    looked = player()
+    print(f"by hand: {before} -> {walked} -> {looked}", flush=True)
+    print("input:", json.dumps(play("input-log"))[-3000:], flush=True)
+    if None in (before[0], walked[0]) or before[0] == walked[0]:
+        broken.append("the forward button doesn't walk")
+    if walked[1] == looked[1]:
+        broken.append("a drag doesn't turn the view")
+    look(picture)
+
+
 def game(apk, resources):
     install(apk)
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, fixed_resolution=True, fixed_width=960, fixed_height=432)
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
     root = f"{GAME}/prepare/.local/horizon-client"
     sh(f"mkdir -p {root}")
     print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
     print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
     put_mods("POJARUSH_MODS")
     put_mod("alpha", "beta")
+    sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
     own()
     start()
     if where("Close app"):
         press("Close app")
     shot("01-launcher")
+    if "onboardAccessibility:false" not in sh(f"cat {GAME_PUBLIC}/options.txt"):
+        broken.append("the launcher didn't write the game's settings")
 
     # As a player does: Play, out to the home screen and back while it loads and after.
     press("Jogar", last=True)
@@ -479,6 +586,17 @@ def game(apk, resources):
     sh("input keyevent 224; wm dismiss-keyguard")
     time.sleep(5)
     look("06-screen-off-and-on")
+    # Another theme's colours over the system: Android would start the activity again, and the game with it.
+    before = running()
+    sh("cmd overlay enable --user 0 com.android.theme.font.notoserifsource || true; cmd overlay enable-exclusive --user 0 --category com.android.internal.systemui.navbar.threebutton")
+    time.sleep(8)
+    print("overlays:", sh("cmd overlay list --user 0 android"), flush=True)
+    if running() != before:
+        broken.append("the game closed when the system's theme changed")
+    try:
+        by_hand()
+    except Exception as e:
+        broken.append(f"by hand: {type(e).__name__}: {e}")
     tail()
 
     # The game dies: the launcher has to say so and stay usable.

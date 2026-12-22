@@ -494,9 +494,8 @@ impl Game<'_> {
     }
     pub(super) fn draw_pause_menu(&mut self, batch: &mut HudBatch) {
         let cursor = self.cursor.pixel();
-        // A Pojarush mod's icon button at the top right (PR Mod Menu's).
-        let mod_button = self.mods_title_button().map(|(_, label)| label);
-        let mod_icon = if mod_button.is_some() { self.mod_button_icon() } else { None };
+        // The Mods button at the top right.
+        let mods_icon = self.mods_button_icon();
         let friends = self.friends_shown();
         let reporting = self.player_reporting_active();
         let atlas = &self.gui.atlas;
@@ -615,18 +614,18 @@ impl Game<'_> {
                 });
             }
         }
-        if let Some(label) = mod_button {
+        {
             let (x, y) = (w - 24.0, 4.0);
             let hover = ui::hovered(cursor, x, y, 20.0, 20.0);
             ui::button(batch, atlas, x, y, 20.0, 20.0, &Text::empty(), true, hover);
-            if let Some([u0, v0, u1, v1]) = mod_icon
+            if let Some([u0, v0, u1, v1]) = mods_icon
                 && let Some(mut r) = atlas.sprites.get("gui/sprites/friends/friends").copied()
             {
                 (r.u0, r.v0, r.u1, r.v1) = (u0, v0, u1, v1);
                 batch.rect_uv(x + 3.0, y + 3.0, 15.0, 15.0, r, u32::MAX);
             }
             if hover {
-                tooltip = Some(Text::literal(label));
+                tooltip = Some(Text::translate("horizon.mods.screen.title", &[]));
             }
         }
         self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Foreground);
@@ -725,10 +724,8 @@ impl Game<'_> {
         let reporting = self.player_reporting_active();
         let friends_shown = self.friends_shown();
         let icons = layout.icons;
-        if self.mods_title_button().is_some()
-            && ui::hovered(self.cursor.input(), w - 24.0, 4.0, 20.0, 20.0)
-        {
-            self.mod_title_button();
+        if ui::hovered(self.cursor.input(), w - 24.0, 4.0, 20.0, 20.0) {
+            self.open_mod_list();
             return Ok(());
         }
         let hit = layout

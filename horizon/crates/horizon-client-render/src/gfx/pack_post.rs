@@ -954,7 +954,14 @@ fn target_format(
     features: wgpu::Features,
     adapter: &wgpu::Adapter,
 ) -> wgpu::TextureFormat {
-    renderable_float(texture_format(f, features), |format| {
+    let wanted = match texture_format(f, features) {
+        // Pojarush: four 32-bit floats a pixel are more than a phone's memory moves in a frame.
+        wgpu::TextureFormat::Rgba32Float if cfg!(target_os = "android") => {
+            wgpu::TextureFormat::Rgba16Float
+        }
+        wanted => wanted,
+    };
+    renderable_float(wanted, |format| {
         (adapter.get_texture_format_features(format).allowed_usages)
             .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
     })

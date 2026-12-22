@@ -3,6 +3,7 @@
 use super::*;
 use crate::game::native_entity_refs::tests::with_client_game;
 use horizon_client::hud::HudBatch;
+use horizon_client::mod_list::Installed;
 use horizon_client::options_ui::Page;
 use winit::keyboard::KeyCode;
 
@@ -24,6 +25,16 @@ fn draw(game: &mut Game<'_>, frame: u64) {
 #[ignore = "daily"]
 fn the_keyboard_selects_the_mods_row_it_lands_on() {
     with_client_game(|game| {
+        for name in ["Actions", "Zebra"] {
+            game.settings.mods.installed.push(Installed {
+                id: name.to_lowercase(),
+                title: name.into(),
+                description: String::new(),
+                problem: None,
+                dev: false,
+                native: None,
+            });
+        }
         game.screen = Screen::Options;
         game.ui.options.open(false);
         game.ui.options.show(Page::Mods);
@@ -32,21 +43,21 @@ fn the_keyboard_selects_the_mods_row_it_lands_on() {
             .into_iter()
             .filter(|t| t.kind == Kind::Row)
             .collect();
-        assert!(rows.len() >= 2, "the built-in rows: {rows:?}");
+        assert_eq!(rows.len(), 3, "the two mods and Horizon: {rows:?}");
         let shown = |game: &Game<'_>| {
             let mods = game.ui.options.mods_screen.as_ref().expect("the Mods screen");
             mods.shown_mod().map(str::to_owned)
         };
-        assert_eq!(shown(game), None, "nothing selected yet");
+        assert_eq!(shown(game).as_deref(), Some("Actions"), "the first row is selected");
 
         game.pad.menu.keyboard = true;
         game.pad.menu.focus = Some(rows[0]);
         assert!(game.key_focus_key(&NoEventLoop, KeyCode::ArrowDown));
         assert_eq!(game.pad.menu.focus.map(|f| f.rect), Some(rows[1].rect));
-        assert_eq!(shown(game).as_deref(), Some("Minecraft"));
+        assert_eq!(shown(game).as_deref(), Some("Zebra"));
 
         draw(game, 2);
         assert!(game.key_focus_key(&NoEventLoop, KeyCode::ArrowUp));
-        assert_eq!(shown(game).as_deref(), Some("Horizon"));
+        assert_eq!(shown(game).as_deref(), Some("Actions"));
     });
 }

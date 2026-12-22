@@ -1,0 +1,10 @@
+{
+  "keystrokes_port.corner": "Corner",
+  "keystrokes_port.corner.about": "Where the keys are drawn.",
+  "keystrokes_port.corner.top_left": "Top left",
+  "keystrokes_port.corner.top_right": "Top right",
+  "keystrokes_port.corner.bottom_left": "Bottom left",
+  "keystrokes_port.corner.bottom_right": "Bottom right",
+  "keystrokes_port.cps": "Clicks per second",
+  "keystrokes_port.cps.about": "Under the mouse buttons."
+}
