@@ -393,13 +393,19 @@ def tail():
     print(log, flush=True)
 
 
-def first_frame(name, limit=600, restless=False):
+def log_head():
+    """How the game's log begins: with its time, so another for each start."""
+    return sh(f"head -n 3 {GAME_PUBLIC}/logs/latest.log 2>/dev/null").strip()
+
+
+def first_frame(name, limit=600, restless=False, last=""):
     """Waits for the game's first frame, with pictures of the loading screen on the way; a
-    [restless] player goes out and comes back all the time."""
+    [restless] player goes out and comes back all the time. [last] is the log_head() of the
+    start before this one."""
     limit *= PATIENCE
     began = time.time()
     for n in range(10_000):
-        if "first frame after" in sh(f"cat {GAME_PUBLIC}/logs/latest.log 2>/dev/null"):
+        if log_head() != last and "first frame after" in sh(f"cat {GAME_PUBLIC}/logs/latest.log 2>/dev/null"):
             break
         if time.time() - began > limit:
             failures.append(f"{name}: no first frame after {limit} s")
@@ -557,13 +563,13 @@ def game(apk, resources):
     # From the launcher once more: only what POJARUSH_MODS_LATER brings is left to compile.
     put_mods("POJARUSH_MODS_LATER")
     own()
-    sh(f"rm -f {GAME_PUBLIC}/logs/latest.log")
+    last = log_head()
     press("Jogar", last=True)
     time.sleep(2)
     if where("Jogar sem eles"):
         press("Jogar sem eles")
     time.sleep(3)
-    first_frame("15-second-start")
+    first_frame("15-second-start", last=last)
     sh("input keyevent 3")
     time.sleep(3)
     tail()
