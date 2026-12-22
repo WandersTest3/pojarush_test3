@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,12 +27,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +51,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,7 +83,6 @@ fun ModsPage() {
     val entries by produceState<List<PackEntry>?>(null, kind, version) {
         value = withContext(Dispatchers.IO) {
             HorizonManager.ensureFolders()
-            HorizonManager.installBundledMods(context)
             GameFiles.list(kind)
         }
     }
@@ -121,7 +124,12 @@ fun ModsPage() {
         )
     }
     val catalog = rememberCatalog(kind)
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Another page, tab or source of the catalog is read from its top.
+    LaunchedEffect(kind, browse, catalog.source, catalog.page) { list.scrollToItem(0) }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
+        state = list,
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(bottom = 72.dp),
@@ -171,6 +179,27 @@ fun ModsPage() {
                 )
             }
         }
+    }
+    val away by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 1 } }
+    if (away) ToTopButton(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) { scope.launch { list.toTop() } }
+    }
+}
+
+/** Up in one go: from far down the list the first rows are jumped to, and only the end is seen moving. */
+private suspend fun androidx.compose.foundation.lazy.LazyListState.toTop() {
+    if (firstVisibleItemIndex > 6) scrollToItem(6)
+    animateScrollToItem(0)
+}
+
+@Composable
+private fun ToTopButton(modifier: Modifier, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.CircleShape
+    Box(
+        modifier.size(40.dp).clip(shape).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+            .border(1.5.dp, UiPrefs.accent, shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(R.drawable.ic_px_chevron_up), contentDescription = stringResource(R.string.back_to_top), tint = AccentText, modifier = Modifier.size(20.dp))
     }
 }
 

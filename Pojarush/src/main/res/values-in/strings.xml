@@ -156,6 +156,7 @@
     <string name="delete_confirm_text">%s akan dihapus.</string>
     <string name="registry_prev">Sebelumnya</string>
     <string name="registry_next">Berikutnya</string>
+    <string name="back_to_top">Kembali ke atas</string>
     <string name="registry_page">Halaman %1$d dari %2$d</string>
     <string name="editor_undo">Urungkan</string>
     <string name="editor_section_actions">Aksi tombol</string>
@@ -470,7 +471,6 @@
     <string name="registry_problem_error">Tidak dapat dikompilasi untuk Pojarush</string>
     <string name="registry_problem_license">Lisensinya tidak mengizinkan membagikan salinan terkompilasi</string>
     <string name="registry_problem_waiting">Belum dikompilasi untuk Pojarush</string>
-    <string name="third_party_licenses_read">Baca lisensi</string>
     <string name="loading_mod">Menyiapkan mod %1$s untuk pertama kali…</string>
     <string name="mod_outdated">Dibuat untuk Horizon lama: tidak berjalan di sini. Versi barunya ada di tab Unduh setelah dikompilasi</string>
     <string name="outdated_import_title">Mod usang</string>

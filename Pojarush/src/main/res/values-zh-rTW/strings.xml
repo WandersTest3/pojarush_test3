@@ -156,6 +156,7 @@
     <string name="delete_confirm_text">將刪除 %s。</string>
     <string name="registry_prev">上一頁</string>
     <string name="registry_next">下一頁</string>
+    <string name="back_to_top">回到頂端</string>
     <string name="registry_page">第 %1$d / %2$d 頁</string>
     <string name="editor_undo">復原</string>
     <string name="editor_section_actions">動作</string>
@@ -268,7 +269,6 @@
     <string name="registry_problem_error">無法為 Pojarush 編譯</string>
     <string name="registry_problem_license">其授權不允許散布編譯版本</string>
     <string name="registry_problem_waiting">尚未為 Pojarush 編譯</string>
-    <string name="third_party_licenses_read">閱讀授權條款</string>
     <string name="sounds_question_desc">Minecraft 的音效會讓下載更大、準備更久。之後可以在「開始遊戲」頁用「重新下載/修復」加入。</string>
     <string name="mods_desc_mods">Horizon 和 Pojarush 模組（.hmod、.hnmod）：內容模組、WebAssembly 模組，以及以 Pojarush 編譯版安裝的原生模組。含程式碼的模組需要 64 位元裝置。Fabric 和 NeoForge 的 .jar 檔案無法在 Horizon 中執行。</string>
     <string name="loading_mod">首次準備模組 %1$s…</string>

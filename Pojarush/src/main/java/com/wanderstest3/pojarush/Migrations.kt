@@ -1,7 +1,10 @@
 package com.wanderstest3.pojarush
 
 import android.content.Context
+import com.wanderstest3.pojarush.horizon.GameDefaults
+import com.wanderstest3.pojarush.horizon.GameFiles
 import com.wanderstest3.pojarush.horizon.HorizonManager
+import com.wanderstest3.pojarush.horizon.PackKind
 import java.io.File
 
 /** What older versions of the launcher kept elsewhere, moved once after an update of the app. */
@@ -10,6 +13,7 @@ object Migrations {
     private const val KEY = "migrated_for"
 
     fun run(context: Context) {
+        GameDefaults.apply(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val installed = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
         val stamp = "$installed:${Paths.publicRoot.absolutePath}"
@@ -46,6 +50,7 @@ object Migrations {
             File(home, "prewarm-key"),
             File(home, "reveal"),
             File(HorizonManager.modsDir, ".builtin"),
+            File(HorizonManager.privateRoot, ".builtin"),
             File(HorizonManager.resourcePacksDir, "Pojarush Skin.zip"),
             File(game, ".horizon-cache"),
             File(HorizonManager.privateRoot, "sounds.ok"),
@@ -53,6 +58,7 @@ object Migrations {
             File(Paths.publicRoot, "logs"),
             File(Paths.publicRoot, "crash-reports"),
         ).forEach { it.deleteRecursively() }
+        GameFiles.list(PackKind.MOD).filter { it.id in HorizonManager.inTheGame }.forEach { it.file.deleteRecursively() }
         listOf(File(game, "horizon-native-mods"), File(Paths.publicRoot, "mod-projects")).forEach { dir ->
             if (dir.list()?.isEmpty() == true) dir.delete()
         }

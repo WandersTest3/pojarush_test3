@@ -31,6 +31,7 @@ mod values;
 pub(crate) use values::{chat_delay_label, chat_px, generic, on_off, percent};
 
 mod layout;
+mod shader_list;
 mod shell_pages;
 
 use self::layout::OptionsLayout;
@@ -402,11 +403,9 @@ impl Opt {
             | Opt::GlintStrength
             | Opt::PanoramaSpeed => Kind::Slider(s.file.double(self.file_key().unwrap()) as f32),
             Opt::Fov => unit(s.fov, 30.0, 110.0),
-            Opt::RenderDistance => unit(
-                s.render_distance as f32,
-                2.0,
-                crate::options_file::MAX_RENDER_DISTANCE as f32,
-            ),
+            Opt::RenderDistance => {
+                Kind::Slider(crate::options_file::render_distance_position(s.render_distance))
+            }
             Opt::SimulationDistance => unit(s.simulation_distance as f32, 5.0, 32.0),
             Opt::Sensitivity => Kind::Slider(s.sensitivity),
             Opt::WheelSensitivity => wheel::kind(s.mouse_wheel_sensitivity),
@@ -531,7 +530,7 @@ impl Opt {
         match self {
             Opt::ChatDelay => Some(60),
             Opt::Fov => Some(80),
-            Opt::RenderDistance => Some((crate::options_file::MAX_RENDER_DISTANCE - 2) as u32),
+            Opt::RenderDistance => Some(crate::options_file::RENDER_DISTANCE_STEPS),
             Opt::SimulationDistance => Some(27),
             Opt::MaxFps => Some(25),
             Opt::CloudRange => Some(126),
@@ -1034,8 +1033,7 @@ impl Opt {
             ),
             Opt::Fov => s.fov = step(30.0, 110.0),
             Opt::RenderDistance => {
-                s.render_distance =
-                    step(2.0, crate::options_file::MAX_RENDER_DISTANCE as f32) as i32
+                s.render_distance = crate::options_file::render_distance_at(v);
             }
             Opt::SimulationDistance => s.simulation_distance = step(5.0, 32.0) as i32,
             Opt::Sensitivity => s.sensitivity = v,
@@ -1635,6 +1633,8 @@ pub enum Page {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
     None,
+    /// A button of the shader pack list.
+    Shaders(shader_list::ShaderAct),
     Push(Page),
     Done,
     Cycle(Opt),
@@ -1897,6 +1897,8 @@ pub struct OptionsUi {
     pub pad_driving: bool,
     pub languages: Vec<LanguageInfo>,
     language_choice: Option<String>,
+    /// The pack chosen on the shader pack list and not applied yet.
+    shader_choice: Option<shader_list::Choice>,
     language_search: ui::EditBox,
     pub(crate) settings_search: ui::EditBox,
     /// Browse mods: the registry's projects, filled by the game.
@@ -2031,6 +2033,7 @@ impl Default for OptionsUi {
             pad_driving: false,
             languages: Vec::new(),
             language_choice: None,
+            shader_choice: None,
             language_search: search,
             settings_search,
             mod_browser: Default::default(),
@@ -3522,7 +3525,6 @@ impl OptionsUi {
                     events.push(Event::NativeSettings(i));
                 }
                 Do::Link(url) => events.push(Event::OpenLink(url)),
-                Do::Copy(text) => events.push(Event::CopyText(text)),
             }
             return events;
         }
@@ -3695,6 +3697,7 @@ impl OptionsUi {
                             self.push(*p)
                         }
                         Act::Done => events.extend(self.back(s)),
+                        Act::Shaders(act) => events.extend(self.shader_act(s, *act)),
                         Act::Cycle(opt) => {
                             events.extend(self.cycle_option(s, *opt, self.shift, framebuffer));
                         }
@@ -3785,6 +3788,10 @@ impl OptionsUi {
                     let v = ui::slider_value(wd.x, wd.w, x);
                     self.slider_value = Some((*opt, v, Instant::now()));
                     drag_slider(*opt, s, v, &mut events);
+                }
+                WKind::LanguageRow { code, .. } if self.page() == Page::ShaderPacks => {
+                    self.can_change_value = false;
+                    self.choose_shader_pack(code.clone());
                 }
                 WKind::LanguageRow { code, .. } => {
                     self.can_change_value = false;
@@ -4172,7 +4179,11 @@ impl OptionsUi {
                 let screen = std::mem::take(&mut self.pack_options.screen);
                 events.extend(screen.finished());
             }
-            Page::ShaderOptions | Page::ShaderPacks => {
+            Page::ShaderPacks => {
+                events.extend(self.apply_shader_choice(s));
+                s.shader_options = None;
+            }
+            Page::ShaderOptions => {
                 if s.shader_options.as_ref().is_some_and(|o| o.changed) {
                     events.push(Event::ShaderOptions);
                 } else {
@@ -4761,6 +4772,7 @@ impl OptionsUi {
                             self.can_change_value = false;
                             events.extend(self.back(s));
                         }
+                        Act::Shaders(act) => events.extend(self.shader_act(s, act)),
                         Act::Cycle(opt) => {
                             events.extend(self.cycle_option(s, opt, shift, self.framebuffer));
                         }
@@ -4845,6 +4857,10 @@ impl OptionsUi {
                         Act::None => {}
                     }
                     return events;
+                }
+                Some(FocusId::Lang(code)) if self.page() == Page::ShaderPacks => {
+                    self.choose_shader_pack(code.clone());
+                    return vec![Event::ButtonClick];
                 }
                 Some(FocusId::Lang(code)) => {
                     // `LanguageSelectionList.Entry.keyPressed`: the selection
@@ -5426,23 +5442,26 @@ mod tests {
     }
 
     #[test]
-    fn render_distance_slider_round_trips_through_extended_options_range() {
+    fn the_render_distance_slider_has_every_vanilla_distance_and_reaches_the_farthest() {
+        let steps = crate::options_file::RENDER_DISTANCE_STEPS;
         let mut s = Settings::default();
-        for (position, distance) in [(0.0, 2), (0.5, 65), (1.0, 128)] {
+        let mut distances = Vec::new();
+        for stop in 0..=steps {
+            let position = stop as f32 / steps as f32;
             set_slider(Opt::RenderDistance, &mut s, position);
-            assert_eq!(s.render_distance, distance);
-            let reloaded = Settings::parse(&s.serialize());
-            assert_eq!(reloaded.render_distance, distance);
-            assert_eq!(
-                Opt::RenderDistance.slider_position(&reloaded),
-                Some(position)
-            );
+            distances.push(s.render_distance);
+            assert_eq!(Opt::RenderDistance.slider_position(&s), Some(position));
+            assert_eq!(Settings::parse(&s.serialize()).render_distance, s.render_distance);
+            assert!(s.view_distance() <= s.render_distance);
         }
+        assert!(distances.is_sorted_by(|a, b| a < b));
+        assert!((2..=32).all(|d| distances.contains(&d)));
+        assert_eq!(distances.last(), Some(&100_000));
         let mut file = crate::options_file::OptionsFile::default();
-        file.set_text("renderDistance", "128").unwrap();
-        assert!(file.set_text("renderDistance", "129").is_err());
+        file.set_text("renderDistance", "100000").unwrap();
+        assert!(file.set_text("renderDistance", "100001").is_err());
         assert!(file.set_text("renderDistance", "1").is_err());
-        assert_eq!(file.int("renderDistance"), 128);
+        assert_eq!(file.int("renderDistance"), 100_000);
     }
     pub(super) fn atlas() -> HudAtlas {
         HudAtlas::build(&horizon_assets::resource_source::ResourceSource::directory(
@@ -5453,6 +5472,7 @@ mod tests {
 
     /// Picking another pack keeps the last one's changed options before the next one's are
     /// read, and leaving the shader screen applies them.
+
     #[test]
     fn the_shader_screen_saves_changed_options_before_reading_the_next_packs() {
         use crate::shader_pack_list::{Entry, Kind};
@@ -5484,10 +5504,13 @@ mod tests {
         ui.open(false);
         ui.push(Page::ShaderPacks);
         let size = (854.0, 480.0);
-        let (x, y) = ui
-            .shader
-            .point_at(&s, size, crate::shader_ui::Item::Pack(1));
-        let events = ui.click(&mut s, &atlas(), x, y, size, [1708, 960], false, false);
+        let mut press = |ui: &mut OptionsUi, s: &mut Settings, x: f32, y: f32| {
+            ui.click(s, &atlas(), x, y, size, [1708, 960], false, false)
+        };
+        // The second row, then Apply: the first alone changes nothing.
+        press(&mut ui, &mut s, 427.0, 56.0 + 2.0 + 18.0 + 9.0);
+        assert_eq!(s.horizon.shader_pack, "A.zip");
+        let events = press(&mut ui, &mut s, 427.0, 480.0 - 17.0);
         assert!(matches!(
             events[..],
             [
@@ -5498,8 +5521,15 @@ mod tests {
             ]
         ));
         assert_eq!(s.horizon.shader_pack, "B.zip");
+        // Off waits for Done, and Cancel leaves the pack on.
+        press(&mut ui, &mut s, 427.0, 38.0);
+        press(&mut ui, &mut s, 427.0 - 105.0, 480.0 - 17.0);
+        assert_eq!(s.horizon.shader_pack, "B.zip");
+        ui.push(Page::ShaderPacks);
+        press(&mut ui, &mut s, 427.0, 38.0);
         let events = ui.back(&mut s);
-        assert!(matches!(events[0], Event::ShaderOptions));
+        assert!(events.contains(&Event::ShaderPack));
+        assert_eq!(s.horizon.shader_pack, "");
     }
 
     #[test]
@@ -5683,11 +5713,12 @@ mod tests {
             click(&mut ui, &mut s, 160.0, 223.0),
             vec![Event::ButtonClick, Event::OpenModFolder]
         );
-        // Config does nothing until a native mod with settings is picked from the list
-        // (Horizon, Minecraft, then Native).
-        assert!(click(&mut ui, &mut s, 397.0, 192.0).is_empty());
-        assert!(click(&mut ui, &mut s, 61.0, 104.0).is_empty());
-        let events = click(&mut ui, &mut s, 397.0, 192.0);
+        // The chosen mod's settings button, at the right of its name; Horizon, the second row,
+        // has none.
+        assert!(click(&mut ui, &mut s, 61.0, 90.0).is_empty());
+        assert!(click(&mut ui, &mut s, 456.0, 46.0).is_empty());
+        assert!(click(&mut ui, &mut s, 61.0, 50.0).is_empty());
+        let events = click(&mut ui, &mut s, 456.0, 46.0);
         // Its labels were made with the list, maybe in another language.
         assert_eq!(events, vec![Event::ButtonClick, Event::NativeSettings(0)]);
         assert_eq!(ui.page(), Page::NativeMod(0));
@@ -6492,7 +6523,7 @@ mod tests {
         ui.click(&mut s, &atlas, 60.0, 16.0, size, [480, 240], false, false);
         assert!(ui.typing());
         ui.type_text(&atlas, "fixture");
-        let events = ui.click(&mut s, &atlas, 229.0, 192.0, size, [480, 240], false, false);
+        let events = ui.click(&mut s, &atlas, 300.0, 80.0, size, [480, 240], false, false);
         assert_eq!(
             events,
             vec![
@@ -6845,12 +6876,12 @@ mod tests {
         );
         assert_eq!(ui.selected_key, Some(MOD_KEY));
         assert_eq!(
-            ui.key(&mut s, &atlas, winit::keyboard::KeyCode::KeyR, Some("r")),
+            ui.key(&mut s, &atlas, winit::keyboard::KeyCode::KeyY, Some("y")),
             vec![Event::Changed]
         );
-        assert_eq!(key_label(&mut ui, &s).unwrap().0, "R");
+        assert_eq!(key_label(&mut ui, &s).unwrap().0, "Y");
         let saved = crate::mod_list::ModList::parse(&s.mods.serialize());
-        assert_eq!(saved.keys_of("zoom"), vec![("zoom", "key.keyboard.r")]);
+        assert_eq!(saved.keys_of("zoom"), vec![("zoom", "key.keyboard.y")]);
     }
 
     fn mode(width: i32, rate: f32) -> crate::window::VideoMode {
@@ -8957,6 +8988,7 @@ mod tests {
                     Item::Vanilla(o) => format!("{o:?}"),
                     Item::Horizon(h) => format!("graphics:{h:?}"),
                     Item::Extra(e) => format!("extra:{e:?}"),
+                    Item::Own(o) => format!("pojarush:{o:?}"),
                     // Benchmark actions and measurements are not settings.
                     Item::Benchmark(_) => continue,
                 };

@@ -332,6 +332,7 @@
     <string name="delete_confirm_text">%s será apagado.</string>
     <string name="registry_prev">Anterior</string>
     <string name="registry_next">Seguinte</string>
+    <string name="back_to_top">Voltar ao topo</string>
     <string name="registry_page">Página %1$d de %2$d</string>
     <string name="editor_undo">Desfazer</string>
     <string name="editor_section_actions">Ações dos botões</string>
@@ -469,7 +470,6 @@
     <string name="registry_problem_error">Não foi possível compilar para o Pojarush</string>
     <string name="registry_problem_license">A licença não permite distribuir uma cópia compilada</string>
     <string name="registry_problem_waiting">Ainda não compilado para o Pojarush</string>
-    <string name="third_party_licenses_read">Ler as licenças</string>
     <string name="loading_mod">A preparar o mod %1$s pela primeira vez…</string>
     <string name="mod_outdated">Feito para um Horizon antigo: não funciona aqui. A versão nova fica no separador Transferir quando for compilada</string>
     <string name="outdated_import_title">Mod desatualizado</string>

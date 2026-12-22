@@ -1631,7 +1631,10 @@ fn source(depth_test: DepthTest) -> String {
 /// the sections it removes. Keep the pass available for explicit A/B checks,
 /// while leaving hardware adapters on the existing default.
 pub(super) fn occlusion_culling_requested(info: &wgpu::AdapterInfo, env: Option<&str>) -> bool {
-    env != Some("0") && (env.is_some() || info.device_type != wgpu::DeviceType::Cpu)
+    // Pojarush: phone GPUs left whole sections out with it, so there it runs only when asked for.
+    env != Some("0")
+        && (env.is_some()
+            || (info.device_type != wgpu::DeviceType::Cpu && !cfg!(target_os = "android")))
 }
 
 #[cfg(test)]

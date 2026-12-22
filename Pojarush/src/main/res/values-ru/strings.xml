@@ -156,6 +156,7 @@
     <string name="delete_confirm_text">%s будет удалён.</string>
     <string name="registry_prev">Назад</string>
     <string name="registry_next">Далее</string>
+    <string name="back_to_top">Наверх</string>
     <string name="registry_page">Страница %1$d из %2$d</string>
     <string name="editor_undo">Отменить</string>
     <string name="editor_section_actions">Действия кнопок</string>
@@ -470,7 +471,6 @@
     <string name="registry_problem_error">Не удалось скомпилировать для Pojarush</string>
     <string name="registry_problem_license">Лицензия не разрешает распространять скомпилированную копию</string>
     <string name="registry_problem_waiting">Ещё не скомпилирован для Pojarush</string>
-    <string name="third_party_licenses_read">Читать лицензии</string>
     <string name="loading_mod">Первая подготовка мода %1$s…</string>
     <string name="mod_outdated">Сделан для старого Horizon: здесь не работает. Новая версия появится на вкладке «Скачать», когда её скомпилируют</string>
     <string name="outdated_import_title">Устаревший мод</string>

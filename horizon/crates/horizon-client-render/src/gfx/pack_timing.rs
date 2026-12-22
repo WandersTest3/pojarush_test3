@@ -295,6 +295,10 @@ impl PassTiming {
 
     /// The features detail timing wants that the adapter has.
     pub fn features(adapter: &wgpu::Adapter) -> wgpu::Features {
+        // Pojarush: none without the frame's timestamps (`GpuTimer::features`).
+        if super::timing::GpuTimer::features(adapter).is_empty() {
+            return wgpu::Features::empty();
+        }
         adapter.features()
             & (wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES
                 | wgpu::Features::PIPELINE_STATISTICS_QUERY)

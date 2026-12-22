@@ -156,6 +156,7 @@
     <string name="delete_confirm_text">%s zostanie usunięty.</string>
     <string name="registry_prev">Poprzednia</string>
     <string name="registry_next">Następna</string>
+    <string name="back_to_top">Wróć na górę</string>
     <string name="registry_page">Strona %1$d z %2$d</string>
     <string name="editor_undo">Cofnij</string>
     <string name="editor_section_actions">Akcje przycisków</string>
@@ -470,7 +471,6 @@
     <string name="registry_problem_error">Nie udało się skompilować dla Pojarush</string>
     <string name="registry_problem_license">Licencja nie pozwala udostępniać skompilowanej kopii</string>
     <string name="registry_problem_waiting">Jeszcze nieskompilowany dla Pojarush</string>
-    <string name="third_party_licenses_read">Czytaj licencje</string>
     <string name="loading_mod">Pierwsze przygotowanie moda %1$s…</string>
     <string name="mod_outdated">Zrobiony dla starszego Horizona: tu nie działa. Nowa wersja pojawi się w karcie Pobierz, gdy zostanie skompilowana</string>
     <string name="outdated_import_title">Nieaktualny mod</string>

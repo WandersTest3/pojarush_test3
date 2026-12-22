@@ -150,7 +150,6 @@ class HorizonActivity : GameActivity() {
             }
             hz?.takeIf { it >= 20f }?.let { Os.setenv("POJARUSH_REFRESH_RATE", it.toString(), true) }
         }
-        Os.setenv("POJARUSH_BUILTIN_MODS", HorizonManager.builtinModsDir.absolutePath, true)
         Os.setenv("POJARUSH_MODS_DIR", HorizonManager.modsDir.absolutePath, true)
         HorizonManager.modDataDir.mkdirs()
         Os.setenv("POJARUSH_MOD_DATA_DIR", HorizonManager.modDataDir.absolutePath, true)

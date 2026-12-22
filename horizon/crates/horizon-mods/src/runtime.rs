@@ -1867,35 +1867,12 @@ impl Mods {
             }
         }
     }
-    /// The running mods' HUD shapes (capability `render`), each mod's in
-    /// its own order, mods in load order.
-    pub fn hud_layers(&self) -> impl Iterator<Item = (f32, &[Shape])> {
-        self.entries
-            .iter()
-            .filter_map(|e| e.run.as_ref())
-            .map(|r| (r.store.data().hud_scale, r.store.data().shapes.as_slice()))
-    }
     /// Each running mod's HUD: (scale, shapes, drawn over everything).
     pub fn hud_layers_always(&self) -> impl Iterator<Item = (f32, &[Shape], bool)> {
-        self.hud_layers_without(&[])
-    }
-    /// [`Mods::hud_layers_always`] without the mods whose id is in `hidden`.
-    pub fn hud_layers_without<'a>(
-        &'a self,
-        hidden: &'a [&str],
-    ) -> impl Iterator<Item = (f32, &'a [Shape], bool)> + 'a {
-        self.entries
-            .iter()
-            .filter(move |e| {
-                e.manifest
-                    .as_ref()
-                    .is_none_or(|m| !hidden.contains(&m.id.as_str()))
-            })
-            .filter_map(|e| e.run.as_ref())
-            .map(|r| {
-                let d = r.store.data();
-                (d.hud_scale, d.shapes.as_slice(), d.hud_always)
-            })
+        self.entries.iter().filter_map(|e| e.run.as_ref()).map(|r| {
+            let d = r.store.data();
+            (d.hud_scale, d.shapes.as_slice(), d.hud_always)
+        })
     }
     /// The draggable HUD areas in GUI pixels (after the mod's scale), by mod index.
     pub fn hud_drag_areas(&self) -> Vec<(usize, [f32; 4])> {

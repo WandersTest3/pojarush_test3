@@ -1263,7 +1263,7 @@ impl Game<'_> {
                 hardcore: self.level.hardcore,
                 levels: vec![r.level.clone()],
                 max_players: 20,
-                chunk_radius: self.settings.render_distance,
+                chunk_radius: self.settings.view_distance(),
                 simulation_distance: self.settings.simulation_distance,
                 reduced_debug_info: false,
                 show_death_screen: true,

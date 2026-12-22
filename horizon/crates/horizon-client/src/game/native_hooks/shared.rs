@@ -872,7 +872,6 @@ impl Game<'_> {
 
         let mut children = if let Some(title) = self.title.as_mut().filter(|_| is_title) {
             title.clear_removed_children();
-            title.mods = self.settings.mods.installed.len();
             title.init_children(w, h, &self.gui.atlas)
         } else if screen.id == "paused" {
             self.pause_init_children(w, h)

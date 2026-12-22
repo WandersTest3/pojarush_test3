@@ -268,8 +268,8 @@ fun InfoDialog(onDismiss: () -> Unit) {
                         Modifier.size(width = 110.dp, height = 220.dp).align(Alignment.CenterVertically),
                         spin = false,
                         crouches = true,
-                        startAngle = 32f,
-                        headYaw = 0.35f,
+                        startAngle = -32f,
+                        headYaw = -0.35f,
                         headPitch = pitch,
                     )
                 }
@@ -282,6 +282,7 @@ fun InfoDialog(onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.fillMaxWidth().clickable { openSite(context) }.padding(vertical = 4.dp),
                     )
+                    Licenses()
                     HorizontalDivider()
                     Text(stringResource(R.string.ownership), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
@@ -298,5 +299,29 @@ fun InfoDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.donation_close)) } },
+    )
+}
+
+/** The licenses of the engine and of what it is made with, as the APK carries them. */
+@Composable
+private fun Licenses() {
+    val context = LocalContext.current
+    var shown by remember { mutableStateOf<List<String>>(emptyList()) }
+    AreaButton(stringResource(R.string.third_party_licenses)) {
+        shown = context.assets.list("licenses").orEmpty().sorted().flatMap { name ->
+            listOf(name.substringBeforeLast('.')) + context.assets.open("licenses/$name").bufferedReader().use { it.readText() }.split(Regex("\\n\\s*\\n"))
+        }
+    }
+    if (shown.isNotEmpty()) PojarushAlert(
+        onDismissRequest = { shown = emptyList() },
+        modifier = WideDialog,
+        confirmButton = { TextButton(onClick = { shown = emptyList() }) { Text(stringResource(R.string.ok)) } },
+        title = { Text(stringResource(R.string.third_party_licenses)) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Text(stringResource(R.string.third_party_licenses_desc)) }
+                items(shown.size) { Text(shown[it], style = MaterialTheme.typography.bodySmall) }
+            }
+        },
     )
 }

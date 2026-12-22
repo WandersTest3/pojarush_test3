@@ -425,8 +425,11 @@ impl Game<'_> {
     /// The game's pointer grab leaves the system pointer where the person at the computer has
     /// it: a genuinely hidden `--offscreen` run, an agent's window no one has clicked yet, or a
     /// scripted run, which plays the game while the person may be using the computer.
+    /// Pojarush: Android has no pointer to hold (winit refuses): the launcher's controls turn
+    /// their drags into looking while the game says it has the grab.
     pub(super) fn internal_grab(&self) -> bool {
-        (self.options.offscreen && !self.split_window)
+        cfg!(target_os = "android")
+            || (self.options.offscreen && !self.split_window)
             || self.unclaimed_window
             || self.scripted_run()
     }
@@ -634,7 +637,8 @@ fn grab_refused(grab: Grab) -> bool {
     if !grab.capture {
         return false;
     }
-    if grab.title_open && !grab.internal_grab {
+    // Pojarush: Android's grab is always the game's own, and as a person's it waits for the world.
+    if grab.title_open && (!grab.internal_grab || cfg!(target_os = "android")) {
         return true;
     }
     let focused = grab.game_focused && (grab.internal_grab || grab.window_focused);

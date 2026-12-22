@@ -1,0 +1,21 @@
+{
+  "pojarush_autototem.enabled": "Auto Totem",
+  "pojarush_autototem.enabled.about": "Mantém um totem na mão secundária.",
+  "pojarush_autototem.delay": "Atraso do próximo totem (ms)",
+  "pojarush_autototem.delay.about": "Quanto espera antes de mover o próximo.",
+  "pojarush_autototem.open": "Abrir o inventário para trocar",
+  "pojarush_autototem.open.about": "Abre o inventário, troca e fecha.",
+  "pojarush_autototem.close": "Fechar o inventário após (ms)",
+  "pojarush_autototem.close.about": "Só quando ele mesmo abriu o inventário.",
+  "pojarush_autototem.hotbar": "Usar totens da hotbar",
+  "pojarush_autototem.hotbar.about": "Depois dos do resto do inventário.",
+  "pojarush_autototem.replace": "Trocar item da mão secundária",
+  "pojarush_autototem.replace.about": "Mesmo com outro item na mão secundária.",
+  "pojarush_autototem.notify": "Contagem de totens no chat",
+  "pojarush_autototem.notify.about": "Diz quantos restam a cada troca.",
+  "pojarush_autototem.counter": "Contador de totens acima do XP",
+  "pojarush_autototem.counter.about": "Quantos totens você tem.",
+  "pojarush_autototem.left": "Totens restantes",
+  "pojarush_autototem.none_left": "Acabaram os totens!",
+  "pojarush_autototem.key.toggle": "Ligar/desligar Auto Totem"
+}
