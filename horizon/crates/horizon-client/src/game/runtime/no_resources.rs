@@ -101,7 +101,15 @@ impl Missing {
 
 impl ApplicationHandler for Missing {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
+        if let Some(window) = &self.window {
+            // Android gives the window's surface back when the activity returns.
+            #[cfg(target_os = "android")]
+            if let Some(renderer) = &mut self.renderer
+                && let Err(e) = renderer.resume_surface()
+            {
+                log::warn!("Horizon: the window surface did not come back: {e}");
+            }
+            window.request_redraw();
             return;
         }
         let attributes =
@@ -180,6 +188,13 @@ impl ApplicationHandler for Missing {
         if horizon_threads::stop_requests() > 0 {
             event_loop.exit();
             return;
+        }
+        #[cfg(target_os = "android")]
+        if let Some(renderer) = self.renderer.as_mut().filter(|r| r.surface_suspended()) {
+            renderer.retry_surface();
+            if let Some(window) = self.window.as_ref().filter(|_| !renderer.surface_suspended()) {
+                window.request_redraw();
+            }
         }
         // Wake now and then for Ctrl+C in the console; redraws come with events.
         event_loop.set_control_flow(ControlFlow::WaitUntil(

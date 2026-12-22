@@ -345,13 +345,39 @@ def look(name):
         failures.append(f"{name}: the screen is black")
 
 
+def lit(name, seconds=25):
+    """The game draws again: a picture that isn't black, [seconds] after now at the latest."""
+    began = time.time()
+    while True:
+        shot(name)
+        if not running():
+            failures.append(f"{name}: the game is not running")
+            return
+        if not dark(name):
+            print(f"{name}: drawn within {time.time() - began:.1f} s", flush=True)
+            return
+        if time.time() - began > seconds:
+            failures.append(f"{name}: still black after {seconds} s")
+            return
+        time.sleep(0.5)
+
+
+def leave(pause):
+    """Out to the home screen and back, [pause] seconds at each."""
+    sh("input keyevent 3")
+    time.sleep(pause)
+    sh(f"am start -n {PKG}/com.wanderstest3.pojarush.MainActivity")
+    time.sleep(pause)
+
+
 def tail():
     log = sh(f"tail -n 60 {GAME_PUBLIC}/logs/latest.log")
     print(log, flush=True)
 
 
-def first_frame(name, limit=420):
-    """Waits for the game's first frame, with pictures of the loading screen on the way."""
+def first_frame(name, limit=600, restless=False):
+    """Waits for the game's first frame, with pictures of the loading screen on the way; a
+    [restless] player goes out and comes back all the time."""
     began = time.time()
     for n in range(10_000):
         if "first frame after" in sh(f"cat {GAME_PUBLIC}/logs/latest.log 2>/dev/null"):
@@ -364,6 +390,8 @@ def first_frame(name, limit=420):
             break
         if n < 4 or n % 8 == 0:
             look(f"{name}-loading-{n}")
+        if restless and n % 8 == 4:
+            leave((0.3, 1, 2.5)[n // 8 % 3])
         time.sleep(3)
     print(f"{name}: first frame after {time.time() - began:.0f} s", flush=True)
     time.sleep(6)
@@ -408,7 +436,7 @@ def game(apk, resources):
     sh(f"am start -n {PKG}/com.wanderstest3.pojarush.MainActivity")
     time.sleep(1)
     look("02-start-again")
-    first_frame("02-start")
+    first_frame("02-start", restless=True)
     tail()
     sh("input keyevent 3")
     time.sleep(8)
@@ -418,13 +446,11 @@ def game(apk, resources):
     look("04-back")
     time.sleep(6)
     look("04-back-later")
-    for _ in range(3):
-        sh("input keyevent 3")
-        time.sleep(1)
-        sh(f"am start -n {PKG}/com.wanderstest3.pojarush.MainActivity")
-        time.sleep(1)
-    time.sleep(5)
-    look("05-back-again")
+    # In a hurry: the window changes hands while the game is busy with the one before.
+    for n, pause in enumerate((1, 1, 1, 0, 0.3, 0.6, 1, 1.5, 0.2, 0.5, 1, 0.8)):
+        leave(pause)
+        if n % 3 == 2:
+            lit(f"05-back-again-{n // 3}")
     sh("input keyevent 26")
     time.sleep(5)
     sh("input keyevent 224; wm dismiss-keyguard")
@@ -500,9 +526,7 @@ def game(apk, resources):
 
     # From the launcher once more: there is nothing left to compile.
     press("Jogar", last=True)
-    time.sleep(2)
-    press("Jogar sem eles")
-    time.sleep(3)
+    time.sleep(5)
     first_frame("15-second-start")
     sh("input keyevent 3")
     time.sleep(3)
