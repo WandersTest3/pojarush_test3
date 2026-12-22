@@ -98,6 +98,7 @@ def own():
     """Gives the app the files that root put in its folders."""
     user = sh(f"stat -c %u {DATA}").strip()
     sh(f"chown -R {user}:{user} {DATA}/shared_prefs {DATA}/files && restorecon -R {DATA}")
+    sh(f"chown -R {user}:ext_data_rw /data/media/0/Android/data/{PKG}")
 
 
 def install(apk):
@@ -107,13 +108,14 @@ def install(apk):
     adb("wait-for-device")
     sh(f"appops set {PKG} MANAGE_EXTERNAL_STORAGE allow")
     sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
+    sh("settings put secure immersive_mode_confirmations confirmed")
     account = {"name": "Wanders_Test3", "microsoft": False, "ely": False}
     prefs("pojarush_accounts", list=json.dumps([account]), active="offline:wanders_test3")
     prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE)
     prefs("pojarush_donation", button_visible=True, stage=9)
     prefs("pojarush_birthday", **{f"{k}_{y}": True for k in ("soon", "today", "late") for y in (2025, 2026, 2027)})
     prefs("pojarush_launcher", asked_notifications=True)
-    skins = f"/sdcard/Android/data/{PKG}/files/skins"
+    skins = f"/data/media/0/Android/data/{PKG}/files/skins"
     sh(f"mkdir -p {skins}")
     adb("push", "Pojarush/src/main/assets/creator_skin.png", f"{skins}/offline_wanders_test3.png")
 

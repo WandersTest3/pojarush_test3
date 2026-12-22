@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -260,7 +261,7 @@ private fun PojarushScreen() {
             profile?.let { com.wanderstest3.pojarush.ui.PlayerBadge(it) }
         }
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            Column(modifier = Modifier.padding(end = 10.dp).width(50.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(end = 10.dp).width(46.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 NavItem(Section.Home, section == Section.Home) { section = Section.Home; homePage = HomePage.Main }
                 NavLine()
                 Section.entries.filter { it != Section.Home && !it.launcher }.forEach { s ->
@@ -366,14 +367,14 @@ private fun NavLine() {
 private fun NavItem(section: Section, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier = Modifier.fillMaxWidth().liquidGlass(shape, selected = selected).clip(shape).clickable(onClick = onClick).padding(vertical = 9.dp),
+        modifier = Modifier.fillMaxWidth().liquidGlass(shape, selected = selected).clip(shape).clickable(onClick = onClick).padding(vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Icon(
             painterResource(section.icon),
             contentDescription = stringResource(section.label),
             tint = if (selected) Color.White else com.wanderstest3.pojarush.ui.AccentText,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(22.dp),
         )
     }
 }
@@ -644,12 +645,15 @@ private fun HomePage(
                 val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
                 if (!access) StorageCard()
                 PrepareStatus()
-                HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), onClick = onAccounts)
-                HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs)) { onPage(HomePage.Logs) }
-                if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again)) { askSounds = true }
-                HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed) { onPage(HomePage.Report) }
-                HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short)) { donation.info = true }
-                if (donation.buttonVisible) DonationButton { donation.open() }
+                // As wide as the longest of them.
+                Column(Modifier.widthIn(max = 300.dp).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), onClick = onAccounts)
+                    HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs)) { onPage(HomePage.Logs) }
+                    if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again)) { askSounds = true }
+                    HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed) { onPage(HomePage.Report) }
+                    HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short)) { donation.info = true }
+                    if (donation.buttonVisible) DonationButton { donation.open() }
+                }
             }
         }
     }
@@ -663,7 +667,7 @@ private val MoneyGold = Color(0xFFFFC83D)
 private fun HomeButton(icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = com.wanderstest3.pojarush.ui.AccentText, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier = Modifier.widthIn(min = 160.dp, max = 260.dp).liquidGlass(shape).clip(shape).clickable(onClick = onClick)
+        modifier = Modifier.fillMaxWidth().liquidGlass(shape).clip(shape).clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
