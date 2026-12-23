@@ -505,6 +505,149 @@ def by_hand():
     look("06-by-hand")
 
     fingers(play, "06-by-hand-walked")
+    every_button(play)
+
+
+# Android's key codes of the default layout, as the game names them.
+KEY_NAMES = {29: "a", 31: "c", 32: "d", 33: "e", 47: "s", 48: "t", 51: "w", 59: "left.shift", 61: "tab",
+             62: "space", 111: "escape", 113: "left.control", 131: "f1", 132: "f2", 133: "f3", 135: "f5"}
+LAYOUT = "Pojarush/src/main/assets/controls/Pojarush_Default_V1.0.json"
+
+
+def places():
+    """Every button of the default layout with its centre on the screen."""
+    wide, high = sorted(map(int, re.findall(r"\d+", sh("wm size").splitlines()[-1])), reverse=True)
+    density = int(re.findall(r"\d+", sh("wm density").splitlines()[-1])[-1]) / 160
+
+    def side(size):
+        return size["dp"] * density if "dp" in size else size["fraction"] * (wide if size.get("ofWidth") else high)
+
+    for b in json.loads(Path(LAYOUT).read_text())["buttons"]:
+        w, h = side(b["width"]), side(b["height"])
+        yield b, int((wide - w) * b["x"] + w / 2), int((high - h) * b["y"] + h / 2)
+
+
+def every_button(play):
+    """Presses each button of the default layout, one after the other, and asks the game what came."""
+    def finger(at, held=200):
+        sh(f"input swipe {at[0]} {at[1]} {at[0]} {at[1]} {held}", timeout=300)
+        time.sleep(1.5 * PATIENCE)
+
+    def news(after):
+        return [e for e in play("input-log").get("events", []) if e["seq"] > after]
+
+    def last():
+        return max((e["seq"] for e in play("input-log").get("events", [])), default=0)
+
+    def screen():
+        return play("status").get("screen")
+
+    def check(what, ok, saw=""):
+        print(f"{'ok ' if ok else 'BAD'} button {what} {saw}", flush=True)
+        if not ok:
+            broken.append(f"button {what} {saw}")
+
+    found = {}
+    for b, x, y in places():
+        first = (b["press"] + b["tap"] + b["toggle"] or [{}])[0]
+        name = first.get("code", first.get("button", first.get("lines", first.get("t"))))
+        found.setdefault((first.get("t"), name), []).append((x, y))
+    key = lambda code: found[("key", code)][0]
+
+    for (kind, value), spots in found.items():
+        if kind == "key" and value in (33, 48, 111, 131) or kind in ("menu", "mouse"):
+            continue
+        for at in spots:
+            seen = last()
+            finger(at)
+            events = news(seen)
+            if kind == "key":
+                wanted = f"key.keyboard.{KEY_NAMES[value]}"
+                got = any(e.get("key") == wanted and e["action"] == "down" for e in events)
+            else:
+                wanted = "a wheel step"
+                got = any(e.get("kind") in ("wheel", "scroll") for e in events)
+            check(f"{wanted} at {at}", got, "" if got else str(events)[-400:])
+            # A toggle is let go again.
+            if kind == "key" and value == 59:
+                finger(at)
+
+    # The screens: opened by their button, closed by the pause button.
+    for code, name in ((33, "inventory"), (48, "chat"), (111, "pause")):
+        finger(key(code), 250)
+        opened = screen()
+        check(f"that opens {name}", opened != "playing", f"(screen {opened})")
+        look(f"06-button-{name}")
+        if "mInputShown=true" in sh("dumpsys input_method"):
+            sh("input keyevent 4")
+            time.sleep(2)
+        if screen() != "playing":
+            finger(key(111), 250)
+        check(f"that closes {name}", screen() == "playing", f"(screen {screen()})")
+
+    # The mouse buttons, by what they do in the world: placing, picking and breaking a block.
+    def holding():
+        return play("status").get("held") or {}
+
+    play("hotbar 1")
+    play("give stone 8")
+    time.sleep(3)
+    for turn, at in enumerate(found.get(("mouse", 1), [])):
+        before = holding().get("count")
+        for pitch in (55, 45, 65):
+            play(f"look {turn * 90} {pitch}")
+            time.sleep(2)
+            finger(at)
+            time.sleep(2)
+            if holding().get("count") != before:
+                break
+        check(f"mouse right at {at} places a block", holding().get("count") != before, f"(stone {before} -> {holding().get('count')})")
+    for at in found.get(("mouse", 2), []):
+        play("look 0 55")
+        play("hotbar 9")
+        time.sleep(2)
+        finger(at)
+        time.sleep(2)
+        picked = holding().get("item")
+        check(f"mouse middle at {at} picks the block", picked is not None, f"(in hand {picked})")
+    for at in found.get(("mouse", 0), []):
+        play("hotbar 9")
+        play("look 0 90")
+        time.sleep(3)
+        before = play("status").get("target")
+        finger(at, 8000)
+        time.sleep(3)
+        after = play("status").get("target")
+        check(f"mouse left at {at} breaks the block", before is not None and after != before, f"({before} -> {after})")
+
+    # Shift in the inventory: a shift click moves the stack out of the hotbar.
+    play("look 0 10")
+    play("hotbar 1")
+    play("give stone 8")
+    time.sleep(3)
+    held = holding().get("item")
+    finger(key(59))
+    down = play("status").get("physical_keys")
+    check("shift held", "ShiftLeft" in str(down), str(down))
+    finger(key(33), 250)
+    menu = play("ui")
+    wide = max(map(int, re.findall(r"\d+", sh("wm size").splitlines()[-1])))
+    gui_wide, gui_high = menu["gui_size"]
+    scale = wide / gui_wide
+    look("06-button-shift")
+    finger((int(((gui_wide - 176) / 2 + 16) * scale), int(((gui_high - 166) / 2 + 150) * scale)))
+    finger(key(111), 250)
+    after = (play("status").get("held") or {}).get("item")
+    check("shift click in the inventory", held is not None and after != held, f"(in hand {held} -> {after})")
+    kept = play("status").get("physical_keys")
+    check("shift still held after the inventory", "ShiftLeft" in str(kept), str(kept))
+    finger(key(111), 250)
+    finger(key(111), 250)
+    kept = play("status").get("physical_keys")
+    check("shift still held after pause", screen() == "playing" and "ShiftLeft" in str(kept), f"(screen {screen()}) {kept}")
+    finger(key(59))
+    let_go = play("status").get("physical_keys")
+    check("shift let go", "ShiftLeft" not in str(let_go), str(let_go))
 
 
 def fingers(play, picture):
@@ -530,6 +673,52 @@ def fingers(play, picture):
     look(picture)
 
 
+def poke(play, label, quiet=False):
+    """One tap on the widget whose label has [label]."""
+    menu = play("ui")
+    wide = max(map(int, re.findall(r"\d+", sh("wm size").splitlines()[-1])))
+    for b in menu.get("widgets", []):
+        if label.lower() in (b.get("label") or "").lower():
+            x, y, w, h = b["bounds"]
+            scale = wide / menu["gui_size"][0]
+            tap(int((x + w / 2) * scale), int((y + h / 2) * scale))
+            return True
+    if not quiet:
+        broken.append(f"no {label} on the shader page: {labels(menu)}")
+    return False
+
+
+def shader_packs(play):
+    """Each pack of POJARUSH_SHADERS, chosen and applied on the game's own page, as a player does."""
+    log = f"cat {GAME_PUBLIC}/logs/latest.log"
+    for name in sorted(p.stem for p in Path(os.environ.get("POJARUSH_SHADERS", "none")).glob("*.zip")):
+        seen = len(sh(log).splitlines())
+        play("options shader-packs")
+        time.sleep(3)
+        if not (poke(play, name) and poke(play, "Apply")):
+            continue
+        time.sleep(30 * PATIENCE)
+        # Out of the pack's page and the options, to see the world through the pack.
+        for _ in range(3):
+            if play("status").get("screen") == "playing":
+                break
+            poke(play, "Done", quiet=True)
+            time.sleep(3)
+        play("resume")
+        time.sleep(10)
+        look(f"16-shader-{name}")
+        play("status")
+        said = sh(log).splitlines()[seen:]
+        print(f"-- log, {name}: {len(said)} lines", flush=True)
+        print("\n".join(l for l in said if re.search(r"(?i)shader|pack|wgpu|error|warn|panic", l))[-4000:], flush=True)
+        # A pack of gbuffers programs alone has no full-screen program to count.
+        drawn = any("draws with gbuffers_" in l for l in said)
+        refused = [l for l in said if re.search(r"TooManyGroups|was refused|but its texture is", l) or "0 programs ()" in l and not drawn]
+        print(f"{'BAD' if refused else 'ok '} shader pack {name}", flush=True)
+        if refused:
+            broken.append(f"shader pack {name}: {refused[0][-300:]}")
+
+
 def game(apk, resources):
     install(apk)
     prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
@@ -539,6 +728,11 @@ def game(apk, resources):
     print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
     put_mods("POJARUSH_MODS")
     put_mod("alpha", "beta")
+    packs = os.environ.get("POJARUSH_SHADERS")
+    if packs:
+        sh(f"mkdir -p {GAME_PUBLIC}/shaderpacks")
+        for f in sorted(Path(packs).glob("*.zip")):
+            adb("push", str(f), f"{GAME_PUBLIC}/shaderpacks/{f.name}")
     sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
     own()
     start()
@@ -647,6 +841,7 @@ def game(apk, resources):
         time.sleep(3)
         look("13-third-person")
         play("stats")
+        shader_packs(play)
         # Out of a world and back, then the game is left from the launcher's side.
         sh("input keyevent 3")
         time.sleep(6)

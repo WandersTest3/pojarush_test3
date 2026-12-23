@@ -15437,7 +15437,7 @@ impl Renderer {
                 |rp: &mut wgpu::RenderPass<'_>,
                  list: pack_post::TerrainList,
                  page: &dyn Fn(&mut wgpu::RenderPass<'_>, u32),
-                 geometry: Option<(u32, &wgpu::BindGroupLayout)>,
+                 geometry: Option<(u32, &wgpu::BindGroupLayout, u32)>,
                  geometry_indices: &mut pack_post::GeometryIndicesCache| {
                     use pack_post::TerrainList as L;
                     let shadow = matches!(list, L::ShadowSolid | L::ShadowTranslucent);
@@ -15486,13 +15486,13 @@ impl Renderer {
                                 L::ShadowTranslucent => flat.shadow_translucent_calls(),
                             };
                             match geometry {
-                                Some((instances, layout)) => {
+                                Some((instances, layout, set)) => {
                                     let indices = geometry_indices.get_or_create(
                                         &self.device,
                                         &flat.indices,
                                         layout,
                                     );
-                                    rp.set_bind_group(5, indices, &[]);
+                                    rp.set_bind_group(set, indices, &[]);
                                     let vertices =
                                         flat_vertices(&self.arena, self.translucent_arena.as_ref());
                                     flat.draw_geometry(rp, calls, vertices, page, instances);
