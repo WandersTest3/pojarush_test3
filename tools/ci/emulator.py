@@ -224,6 +224,48 @@ def installed_mods():
     return sorted(sh(f"ls {GAME_PUBLIC}/mods").split())
 
 
+def compile_a_mod(name):
+    """A native mod of Horizon's catalog, compiled on the phone by the button on its row."""
+    press("Pacotes", exact=False)
+    time.sleep(2)
+    press("Mods")
+    press("Baixar")
+    time.sleep(3)
+    press("Horizon")
+    time.sleep(8)
+    press("Pesquisar")
+    sh(f"input text {name}")
+    time.sleep(3)
+    if "mInputShown=true" in sh("dumpsys input_method"):
+        back()
+    shot("60-compile-search")
+    press("Compilar")
+    time.sleep(2)
+    shot("61-compile-question")
+    press("Compilar", last=True)
+    began = time.time()
+    shown = 0
+    log = f"cat {DATA}/files/pojarush/compiler/last-build.log"
+    while time.time() - began < 45 * 60 * PATIENCE:
+        time.sleep(20)
+        texts = [t for t, _, _ in nodes()]
+        if any(f.lower().startswith(name.lower()) for f in installed_mods()):
+            break
+        if any(t.startswith("Não foi possível compilar") for t in texts):
+            break
+        if time.time() - began > shown * 120:
+            shown += 1
+            print(f"compile, {time.time() - began:.0f} s: {[t for t in texts if 'ompil' in t or 'Baixando' in t or 'Descompactando' in t or 'Instalando' in t]}", flush=True)
+            shot(f"62-compiling-{shown}")
+    shot("63-compiled")
+    built = [f for f in installed_mods() if f.lower().startswith(name.lower())]
+    print(f"{'ok ' if built else 'BAD'} compiled on the phone after {time.time() - began:.0f} s: {built}", flush=True)
+    print(sh(log)[-6000:], flush=True)
+    if not built:
+        broken.append(f"{name} was not compiled: {[t for t, _, _ in nodes()][:30]}")
+    print(sh(f"du -sm {DATA}/files/pojarush/compiler"), flush=True)
+
+
 def launcher(apk):
     install(apk)
     put_mod("alpha", "beta")
@@ -330,6 +372,8 @@ def launcher(apk):
             time.sleep(1.5)
             shot(f"1{n}-{page}-more")
             memory(page)
+    if os.environ.get("POJARUSH_COMPILE"):
+        compile_a_mod(os.environ["POJARUSH_COMPILE"])
     return finish()
 
 

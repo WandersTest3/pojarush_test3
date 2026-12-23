@@ -104,6 +104,13 @@ class GameKeepAliveService : KeepAliveService() {
         )
 }
 
+class ModCompileKeepAliveService : KeepAliveService() {
+    override val notificationId = 3003
+    override val title = R.string.keep_alive_compile_title
+    override val body = R.string.keep_alive_compile_body
+    override val awake = true
+}
+
 class PrepareKeepAliveService : KeepAliveService() {
     override val notificationId = 3002
     override val title = R.string.keep_alive_prepare_title

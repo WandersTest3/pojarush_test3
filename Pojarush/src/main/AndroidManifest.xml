@@ -98,6 +98,15 @@
         </service>
 
         <service
+            android:name=".ModCompileKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a mod compiling on the phone, which takes several minutes, when the launcher is in the background" />
+        </service>
+
+        <service
             android:name=".PrepareKeepAliveService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

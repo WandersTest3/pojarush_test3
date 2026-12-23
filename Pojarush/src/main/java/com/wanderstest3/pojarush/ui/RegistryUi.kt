@@ -42,6 +42,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wanderstest3.pojarush.R
+import com.wanderstest3.pojarush.Http
+import com.wanderstest3.pojarush.horizon.ModCompiler
+import com.wanderstest3.pojarush.horizon.ModKind
 import com.wanderstest3.pojarush.horizon.ModRegistry
 import com.wanderstest3.pojarush.horizon.ModVersions
 import com.wanderstest3.pojarush.horizon.Modrinth
@@ -220,6 +223,17 @@ private fun RegistryRow(entry: RegistryEntry, installed: List<PackEntry>, onInst
     }
     val shape = RoundedCornerShape(12.dp)
     val page = ModRegistry.page(entry)
+    // A catalog mod with no compiled file here, but with its source in the package.
+    val compilable = ModCompiler.supported && entry.packKind == PackKind.MOD && entry.packageUrl.isNotEmpty() &&
+        (entry.problem == RegistryEntry.Problem.WAITING || entry.problem == RegistryEntry.Problem.LICENSE)
+    val built = compilable && installed.any { it.id == entry.id && it.info?.kind == ModKind.READY && ModVersions.compare(it.info.version, entry.version) >= 0 }
+    fun compile() {
+        ModCompiles.request(context, entry.name) {
+            val file = ModCompiler.packageFile()
+            file.outputStream().use { Http.download(entry.packageUrl, it, entry.size, "SHA-256", entry.sha256) {} }
+            file
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth().liquidGlass(shape).clip(shape)
             .then(if (page != null) Modifier.clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) } } else Modifier)
@@ -246,13 +260,17 @@ private fun RegistryRow(entry: RegistryEntry, installed: List<PackEntry>, onInst
             }
             when {
                 progress != null -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                built -> AreaButton(stringResource(R.string.registry_installed), enabled = false) {}
+                compilable -> AreaButton(stringResource(R.string.compile_button), enabled = !ModCompiles.busy) { compile() }
                 entry.problem != null -> {}
                 have == null -> AreaButton(stringResource(R.string.registry_install)) { install() }
                 ModVersions.compare(have, entry.version) >= 0 -> AreaButton(stringResource(R.string.registry_installed), enabled = false) {}
                 else -> AreaButton(stringResource(R.string.registry_update)) { install() }
             }
         }
-        entry.problem?.let { Text(problemText(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+        if (compilable) {
+            if (!built) Text(stringResource(R.string.compile_waiting), style = MaterialTheme.typography.labelSmall, color = AccentText)
+        } else entry.problem?.let { Text(problemText(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
         if (entry.summary.isNotBlank()) Text(entry.summary, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (progress != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
     }

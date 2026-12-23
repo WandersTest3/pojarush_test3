@@ -474,4 +474,24 @@
     <string name="mod_outdated">Feito para um Horizon antigo: não roda aqui. A versão nova fica na aba Baixar quando for compilada</string>
     <string name="outdated_import_title">Mod desatualizado</string>
     <string name="outdated_import_body">%1$s foi feito para um Horizon antigo, e este jogo não aceita. Ele roda pela versão compilada para o Pojarush.</string>
+    <string name="compile_button">Compilar</string>
+    <string name="compile_first_title">Baixar o compilador de mods?</string>
+    <string name="compile_first_body">A primeira compilação baixa cerca de %1$d MB e usa cerca de %2$d GB de armazenamento. Leva vários minutos: deixe o Pojarush aberto.</string>
+    <string name="compile_waiting">Código-fonte: compile neste celular</string>
+    <string name="compile_running">Compilando %1$s</string>
+    <string name="compile_step_download">Baixando o compilador: %1$s</string>
+    <string name="compile_step_unpack">Descompactando %1$s</string>
+    <string name="compile_step_source">Baixando a API de mods %1$s</string>
+    <string name="compile_step_packages">Instalando as bibliotecas C</string>
+    <string name="compile_step_build">Compilando… %1$s</string>
+    <string name="compile_done">%1$s compilado e ativado</string>
+    <string name="compile_failed">Não foi possível compilar %1$s</string>
+    <string name="compile_copy_log">Copiar log</string>
+    <string name="compile_no_source">O pacote não inclui o código-fonte do mod.</string>
+    <string name="compile_build_script">O mod executa código próprio durante a compilação (%1$s), o que o Pojarush não permite.</string>
+    <string name="compile_dependency">Ele precisa de uma dependência que não é do crates.io (%1$s).</string>
+    <string name="compile_space">Espaço livre insuficiente: são necessários %1$s.</string>
+    <string name="compile_remove">Remover compilador</string>
+    <string name="keep_alive_compile_title">Compilando um mod</string>
+    <string name="keep_alive_compile_body">A compilação continua em segundo plano.</string>
 </resources>

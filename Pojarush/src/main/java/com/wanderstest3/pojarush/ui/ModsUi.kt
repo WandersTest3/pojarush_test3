@@ -59,6 +59,7 @@ import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.horizon.GameFiles
 import com.wanderstest3.pojarush.horizon.HorizonManager
 import com.wanderstest3.pojarush.horizon.ModChecks
+import com.wanderstest3.pojarush.horizon.ModCompiler
 import com.wanderstest3.pojarush.horizon.ModInfo
 import com.wanderstest3.pojarush.horizon.ModKind
 import com.wanderstest3.pojarush.horizon.ModPackage
@@ -89,6 +90,8 @@ fun ModsPage() {
     val failed = stringResource(R.string.controls_import_failed, "%s")
     val imported = stringResource(R.string.controls_imported, "%s")
     var native by remember { mutableStateOf<ModInfo?>(null) }
+    var picked by remember { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(ModCompiles.finished) { version++ }
     var deleting by remember { mutableStateOf<PackEntry?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         scope.launch {
@@ -99,13 +102,17 @@ fun ModsPage() {
                         Toast.makeText(context, imported.replace("%s", it.name), Toast.LENGTH_SHORT).show()
                     }
                     .onFailure { e ->
-                        if (e is NeedsCompiling) native = e.info
+                        if (e is NeedsCompiling) {
+                            native = e.info
+                            picked = uri
+                        }
                         else Toast.makeText(context, failed.replace("%s", e.message.orEmpty()), Toast.LENGTH_LONG).show()
                     }
             }
         }
     }
-    native?.let { NativeModDialog(it, onDismiss = { native = null }) { version++ } }
+    native?.let { NativeModDialog(it, picked, onDismiss = { native = null }) { version++ } }
+    CompilerQuestion()
     deleting?.let { entry ->
         PojarushAlert(
             onDismissRequest = { deleting = null },
@@ -158,10 +165,17 @@ fun ModsPage() {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AreaButton(stringResource(R.string.mods_import)) { picker.launch(arrayOf("*/*")) }
                         AreaButton(stringResource(R.string.open_folder)) { FolderOpener.open(context, GameFiles.dir(kind)) }
+                        if (kind == PackKind.MOD && !ModCompiles.busy && ModCompiler.installed) AreaButton(stringResource(R.string.compile_remove)) {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { ModCompiler.remove() }
+                                version++
+                            }
+                        }
                     }
                 }
             }
         }
+        if (kind == PackKind.MOD && (ModCompiles.busy || ModCompiles.failed != null)) item(key = "compiler") { CompilerCard() }
         if (browse) catalog(catalog, entries.orEmpty()) { version++ }
         else {
             val shown = entries
@@ -238,6 +252,11 @@ private fun InstalledRow(entry: PackEntry, onToggle: (Boolean) -> Unit, onDelete
         if (!info?.description.isNullOrEmpty()) {
             Text(info!!.description.trim(), maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         }
+        if (ModCompiler.supported && info?.kind == ModKind.NATIVE && entry.file.isFile) {
+            AreaButton(stringResource(R.string.compile_button), enabled = !ModCompiles.busy) {
+                ModCompiles.request(context, entry.name) { entry.file.copyTo(ModCompiler.packageFile(), overwrite = true) }
+            }
+        }
         if (open && info != null) {
             Small(
                 listOfNotNull(
@@ -287,7 +306,7 @@ internal fun ModIcon(icon: ImageBitmap?, name: String) {
 /** A native mod picked from the phone's files: Rust source for the game itself. Looks up the
  * version compiled for Pojarush and offers it. */
 @Composable
-private fun NativeModDialog(info: ModInfo, onDismiss: () -> Unit, onInstalled: () -> Unit) {
+private fun NativeModDialog(info: ModInfo, picked: Uri?, onDismiss: () -> Unit, onInstalled: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -329,7 +348,21 @@ private fun NativeModDialog(info: ModInfo, onDismiss: () -> Unit, onInstalled: (
                 }
             }) { Text(stringResource(R.string.registry_install)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                if (ModCompiler.supported && info.kind == ModKind.NATIVE && picked != null) TextButton(enabled = !busy && !ModCompiles.busy, onClick = {
+                    val app = context.applicationContext
+                    ModCompiles.request(context, info.name) {
+                        val file = ModCompiler.packageFile()
+                        app.contentResolver.openInputStream(picked)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+                            ?: throw java.io.IOException("Empty file")
+                        file
+                    }
+                    onDismiss()
+                }) { Text(stringResource(R.string.compile_button)) }
+            }
+        },
     )
 }
 
