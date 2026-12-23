@@ -658,10 +658,10 @@ private fun HomePage(
                 Column(Modifier.widthIn(max = 300.dp).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), onClick = onAccounts)
                     HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs)) { onPage(HomePage.Logs) }
-                    if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again)) { askSounds = true }
+                    if (donation.buttonVisible) DonationButton { donation.open() }
                     HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed) { onPage(HomePage.Report) }
                     HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short)) { donation.info = true }
-                    if (donation.buttonVisible) DonationButton { donation.open() }
+                    if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again)) { askSounds = true }
                 }
             }
         }

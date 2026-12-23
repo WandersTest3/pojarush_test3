@@ -1047,11 +1047,9 @@
   "pojarush.corner.bottom_right": "Unten rechts",
   "pojarush.corner.top": "Oben Mitte",
   "pojarush.custom": "Eigene",
-  "pojarush.ggtu.reset": "Auf Standard zurücksetzen",
   "Skin Transparency": "Skin-Transparenz",
   "Keeps skin transparency, as animated eyes need. Restart to apply.": "Behält die Skin-Transparenz, die animierte Augen brauchen. Neustart nötig.",
   "Posterize (Experimental)": "Posterisieren (experimentell)",
   "Experimental. Fewer colour levels per channel: flatter picture.": "Experimentell. Weniger Farbstufen pro Kanal: flacheres Bild.",
-  "Zoom": "Zoom",
-  "GGTU": "GGTU"
+  "Zoom": "Zoom"
 }

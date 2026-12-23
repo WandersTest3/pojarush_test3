@@ -51,7 +51,11 @@ impl Game<'_> {
         if want != self.ime_allowed
             && let Some(window) = &self.window
         {
-            window.set_ime_allowed(want);
+            // Android: the launcher's own text view types into the game (`TYPING`). The activity's
+            // keyboard, which this opens there, would take the focus from it and type nothing.
+            if !cfg!(target_os = "android") {
+                window.set_ime_allowed(want);
+            }
             self.ime_allowed = want;
             // The field lost the focus (or a new one took it): the composition
             // and the candidate window's place belong to the old one.

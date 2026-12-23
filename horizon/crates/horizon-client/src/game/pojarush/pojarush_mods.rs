@@ -253,9 +253,8 @@ impl Game<'_> {
 }
 /// The mods of api 0.1 whose work the game does itself: a copy left in the folder stays out.
 #[cfg(feature = "mods")]
-const BUILT_IN: [&str; 5] = [
+const BUILT_IN: [&str; 4] = [
     "pojarush_fps",
-    "pojarush_ggtu",
     "pojarush_modmenu",
     "pojarush_shaders",
     "pojarush_zoom",

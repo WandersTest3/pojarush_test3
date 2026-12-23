@@ -368,6 +368,14 @@ impl shell::Screen for PackOptionsScreen {
         }
         Vec::new()
     }
+    /// A Shift click: the entry back at the pack's default.
+    fn to_default(&mut self, _s: &mut Settings, item: Item) -> Option<Vec<Output>> {
+        let Item::Entry(i) = item else { return None };
+        let id = self.ids.get(usize::from(i)).cloned()?;
+        let default = self.configs.entries()[&id].default.clone();
+        self.set(&id, default);
+        Some(Vec::new())
+    }
     /// A slider moves its entry to the step nearest it (`Configs::set` snaps it).
     fn slide(&mut self, _s: &mut Settings, item: Item, position: f32) {
         let Item::Entry(i) = item else { return };

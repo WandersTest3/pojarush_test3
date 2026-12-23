@@ -31,10 +31,12 @@ mod values;
 pub(crate) use values::{chat_delay_label, chat_px, generic, on_off, percent};
 
 mod layout;
+mod pack_page;
 mod shader_list;
 mod shell_pages;
 
 use self::layout::OptionsLayout;
+use self::shader_list::ShaderAct;
 #[path = "options_ui_wheel.rs"]
 mod wheel;
 pub(crate) use wheel::slider_unsnapped;
@@ -1685,6 +1687,12 @@ enum WKind {
         value: f32,
         opt: Opt,
     },
+    /// An option a shader pack shows as a slider, on the pack's page.
+    PackSlider {
+        label: Text,
+        value: f32,
+        item: crate::shader_ui::Item,
+    },
     Text {
         text: Text,
         color: u32,
@@ -1827,6 +1835,8 @@ pub enum Event {
     /// Setting `.1` of native mod `.0`'s page changed (`settings.mods`): the game keeps it and
     /// tells the mod (`setting_changed`).
     NativeSetting(usize, usize),
+    /// Setting `.1` of native mod `.0`'s page back at the default the mod gave it (a Shift click).
+    NativeSettingReset(usize, usize),
     /// Roll the credits (`CreditsAndAttributionScreen.openCreditsScreen`).
     Credits,
     /// PvP & HUD's Edit HUD: open the HUD editor over the game.
@@ -1955,7 +1965,9 @@ pub struct OptionsUi {
     /// The list of actions for one of the radial menu's slots.
     radial_pick: shell::Shell<crate::radial_editor::PickScreen>,
     /// Shaders: the shader packs and the picked one's options, on the settings shell.
-    shader: shell::Shell<crate::shader_ui::ShaderScreen>,
+    shader: crate::shader_ui::ShaderScreen,
+    /// The held slider of the pack's page (`pack_page`), and where the pointer has it.
+    pack_dragging: Option<(crate::shader_ui::Item, f32)>,
     /// Pack Options, on the settings shell, and the packs' Polytone config entries by pack id
     /// (the game fills them beside `pack_infos`).
     pack_options: shell::Shell<crate::pack_options_ui::PackOptionsScreen>,
@@ -2063,6 +2075,7 @@ impl Default for OptionsUi {
             radial: Default::default(),
             radial_pick: Default::default(),
             shader: Default::default(),
+            pack_dragging: None,
             pack_options: Default::default(),
             pack_configs: Default::default(),
             split_profiles: Default::default(),
@@ -2179,6 +2192,14 @@ fn directional_audio_tooltip(enabled: bool) -> &'static str {
 /// A widget's tooltip (`setTooltip`), unwrapped: drawn while hovered, and
 /// its narration's hint.
 fn tooltip_text(ui: &OptionsUi, s: &Settings, wd: &Widget) -> Option<Text> {
+    if let WKind::PackSlider { item, .. }
+    | WKind::Button {
+        act: Act::Shaders(ShaderAct::Item(item)),
+        ..
+    } = &wd.kind
+    {
+        return crate::shader_ui::about(*item, s);
+    }
     let WKind::Button { act, .. } = &wd.kind else {
         let WKind::Slider { opt, .. } = &wd.kind else {
             return None;
@@ -2570,8 +2591,8 @@ impl OptionsUi {
         if let Some(shell) = self.shell_mut() {
             shell.open();
         }
-        if let Some(at) = Self::shader_page(page) {
-            self.shader.show(at);
+        if page == Page::ShaderOptions {
+            self.shader.path.clear();
         }
         if let Some(at) = Self::graphics_page(page) {
             self.graphics.show(at);
@@ -2593,7 +2614,7 @@ impl OptionsUi {
     /// unsaved options of the outgoing pack, updates `s.horizon.shader_pack`, and returns the
     /// events the screen emits.
     pub fn pick_shader_pack(&mut self, s: &mut Settings, key: String) -> Vec<Event> {
-        self.shader.screen.pick_pack(s, key)
+        self.shader.pick_pack(s, key)
     }
     /// A controller's or the keyboard's focus landed on `rect`: a row of a shell screen's list
     /// that is partly hidden scrolls all into view. How far it moved down, when it moved.
@@ -3636,6 +3657,13 @@ impl OptionsUi {
                 self.slider_value = Some((opt, v, Instant::now()));
                 drag_slider(opt, s, v, &mut events);
             }
+            if let Some((held, _)) = self.pack_dragging
+                && let Some(wd) = widgets
+                    .iter()
+                    .find(|wd| matches!(&wd.kind, WKind::PackSlider { item, .. } if *item == held))
+            {
+                self.slide_pack_item(s, held, ui::slider_value(wd.x, wd.w, x));
+            }
             return events;
         }
         // Key Binds: a mouse button pressed while waiting binds it.
@@ -3648,8 +3676,20 @@ impl OptionsUi {
             return self.bind_mouse(s, button);
         }
         // AbstractWidget accepts only the primary button. Rebinding above
-        // accepts other mouse buttons, but is not a widget activation.
+        // accepts other mouse buttons, but is not a widget activation. A shader
+        // pack's option steps back with the other one.
         if right {
+            let option = widgets.iter().find_map(|wd| match wd.kind {
+                WKind::Button {
+                    act: Act::Shaders(ShaderAct::Item(item @ crate::shader_ui::Item::Option(_))),
+                    ..
+                } if ui::hovered((x, y), wd.x, wd.y, wd.w, wd.h) && (top..bottom).contains(&y) => Some(item),
+                _ => None,
+            });
+            if let Some(item) = option {
+                self.press_pack_item(s, item, true);
+                events.push(Event::ButtonClick);
+            }
             return events;
         }
         if ui::scrollbar_thumb(top, bottom, content, self.scroll).is_some()
@@ -3699,13 +3739,19 @@ impl OptionsUi {
                         Act::Done => events.extend(self.back(s)),
                         Act::Shaders(act) => events.extend(self.shader_act(s, *act)),
                         Act::Cycle(opt) => {
-                            events.extend(self.cycle_option(s, *opt, self.shift, framebuffer));
+                            let reset = self.shift.then(|| self.option_to_default(s, *opt, framebuffer));
+                            events.extend(match reset.flatten() {
+                                Some(reset) => reset,
+                                None => self.cycle_option(s, *opt, self.shift, framebuffer),
+                            });
                         }
                         Act::Extra(item) => {
                             if let Some(name) = item.key_name() {
                                 self.selected_key = Some(name);
                             } else {
-                                item.cycle(&mut s.extras, self.shift);
+                                if !(self.shift && Self::extra_to_default(s, *item)) {
+                                    item.cycle(&mut s.extras, self.shift);
+                                }
                                 events.push(Event::Changed);
                             }
                         }
@@ -3741,6 +3787,9 @@ impl OptionsUi {
                                 s.mods.reset_binding(&id, &mapping);
                                 events.push(Event::Changed);
                             }
+                        }
+                        Act::NativeSetting(i, j) if self.shift => {
+                            events.push(Event::NativeSettingReset(*i, *j));
                         }
                         Act::NativeSetting(i, j) => {
                             let setting = s
@@ -3782,12 +3831,25 @@ impl OptionsUi {
                         Act::None => {}
                     }
                 }
+                WKind::Slider { opt, .. }
+                    if self.shift
+                        && let Some(reset) = self.option_to_default(s, *opt, framebuffer) =>
+                {
+                    events.push(Event::ButtonClick);
+                    events.extend(reset);
+                    self.relayout();
+                }
                 WKind::Slider { opt, .. } => {
                     self.can_change_value = true;
                     self.dragging = Some(*opt);
                     let v = ui::slider_value(wd.x, wd.w, x);
                     self.slider_value = Some((*opt, v, Instant::now()));
                     drag_slider(*opt, s, v, &mut events);
+                }
+                WKind::PackSlider { item, .. } => {
+                    self.can_change_value = true;
+                    let at = ui::slider_value(wd.x, wd.w, x);
+                    events.extend(self.press_pack_slider(s, *item, at));
                 }
                 WKind::LanguageRow { code, .. } if self.page() == Page::ShaderPacks => {
                     self.can_change_value = false;
@@ -3826,7 +3888,7 @@ impl OptionsUi {
         }
         // AbstractSliderButton suppresses the press sound and plays once on
         // release, even if the pointer has left the widget or its value stayed.
-        let slider = self.dragging.take().is_some();
+        let slider = self.dragging.take().is_some() | self.pack_dragging.take().is_some();
         let shell_slider = self.shell_mut().and_then(|shell| shell.release());
         let calibration_slider = self.calibration.as_mut().is_some_and(|c| c.release());
         let split_drop = self.split_setup.release();
@@ -3862,8 +3924,60 @@ impl OptionsUi {
         back: bool,
         framebuffer: [i32; 2],
     ) -> Vec<Event> {
-        let mut events = Vec::new();
         opt.cycle(s, back, framebuffer);
+        self.option_cycled(s, opt)
+    }
+    /// Pojarush: a vanilla option back at its default, as a Shift click asks. `None`: it has none
+    /// here, or can't be stepped to it.
+    fn option_to_default(
+        &mut self,
+        s: &mut Settings,
+        opt: Opt,
+        framebuffer: [i32; 2],
+    ) -> Option<Vec<Event>> {
+        if let Opt::ModSetting(i, j) = opt {
+            return Some(vec![Event::NativeSettingReset(usize::from(i), usize::from(j))]);
+        }
+        let defaults = crate::defaults::settings();
+        match (opt.kind(s), opt.kind(defaults)) {
+            (Kind::Slider(_), Kind::Slider(at)) => {
+                let mut events = Vec::new();
+                drag_slider(opt, s, at, &mut events);
+                events.push(Event::Changed);
+                Some(events)
+            }
+            (Kind::Cycle, Kind::Cycle) => {
+                let wanted = opt.label(defaults);
+                let mut tried = s.clone();
+                for _ in 0..crate::defaults::STEPS {
+                    if opt.label(&tried) == wanted {
+                        *s = tried;
+                        return Some(self.option_cycled(s, opt));
+                    }
+                    opt.cycle(&mut tried, false, framebuffer);
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+    /// Pojarush: one of Horizon's extras back at its default, as a Shift click asks. Whether it
+    /// could be.
+    fn extra_to_default(s: &mut Settings, item: crate::extras::Item) -> bool {
+        let wanted = item.value(&crate::defaults::settings().extras);
+        let mut tried = s.extras.clone();
+        for _ in 0..crate::defaults::STEPS {
+            if item.value(&tried) == wanted {
+                s.extras = tried;
+                return true;
+            }
+            item.cycle(&mut tried, false);
+        }
+        false
+    }
+    /// What an option changed by `cycle_option` or `option_to_default` changes with it.
+    fn option_cycled(&mut self, s: &mut Settings, opt: Opt) -> Vec<Event> {
+        let mut events = Vec::new();
         if opt == Opt::ReducedDebugInfo {
             events.push(Event::DebugEntriesChanged);
         }
@@ -4153,11 +4267,7 @@ impl OptionsUi {
         self.relayout();
         let mut events = Vec::new();
         // A pack's screen goes back to the one that opened it.
-        if self.page() == Page::ShaderOptions
-            && let Some(options) = &mut s.shader_options
-            && options.path.pop().is_some()
-        {
-            self.scroll = 0.0;
+        if self.page() == Page::ShaderOptions && self.leave_pack_screen() {
             return events;
         }
         let page = self.stack.pop().unwrap_or(Page::Main);
@@ -4189,7 +4299,7 @@ impl OptionsUi {
                 } else {
                     s.shader_options = None;
                 }
-                events.extend(self.shader.screen.flush_native(s));
+                events.extend(self.shader.flush_native(s));
             }
             Page::Language => {
                 if let Some(code) = self.language_choice.take()
@@ -4586,6 +4696,7 @@ impl OptionsUi {
             match &wd.kind {
                 WKind::Button { active: true, .. }
                 | WKind::Slider { .. }
+                | WKind::PackSlider { .. }
                 | WKind::Header { .. }
                 | WKind::LanguageRow { .. } => {
                     focusables.push((focus_id(i, wd), [wd.x, wd.y, wd.w, wd.h], wd.list));
@@ -4646,6 +4757,13 @@ impl OptionsUi {
                     .find(|wd| matches!(wd.kind, WKind::Slider { opt: o, .. } if o == opt))
                     .map_or(150.0, |wd| wd.w);
                 return self.step_slider_option(s, opt, forward, width);
+            }
+            if let Some(FocusId::Index(i)) = self.focus
+                && self.can_change_value
+                && let Some(WKind::PackSlider { item, .. }) = widgets.get(i).map(|wd| &wd.kind)
+            {
+                self.step_pack_slider(s, *item, forward);
+                return vec![Event::Changed];
             }
             // Otherwise, navigate horizontally using 2D focus stepping
             if let Some(fid) = &self.focus {
@@ -4724,7 +4842,7 @@ impl OptionsUi {
         // 4. Enter / Space selection keys
         if matches!(key, K::Enter | K::NumpadEnter | K::Space) {
             match &self.focus {
-                Some(FocusId::Slider(_)) => {
+                Some(FocusId::Slider(_) | FocusId::Index(_)) => {
                     self.can_change_value = !self.can_change_value;
                     return Vec::new();
                 }
@@ -5504,7 +5622,7 @@ mod tests {
         ui.open(false);
         ui.push(Page::ShaderPacks);
         let size = (854.0, 480.0);
-        let mut press = |ui: &mut OptionsUi, s: &mut Settings, x: f32, y: f32| {
+        let press = |ui: &mut OptionsUi, s: &mut Settings, x: f32, y: f32| {
             ui.click(s, &atlas(), x, y, size, [1708, 960], false, false)
         };
         // The second row, then Apply: the first alone changes nothing.
@@ -5889,6 +6007,14 @@ mod tests {
             false,
         );
         assert!(events.contains(&Event::NativeSetting(0, 1)), "{events:?}");
+        ui.release();
+        ui.shift = true;
+        for (x, setting) in [(toggle.x, 0), (slider_x, 1)] {
+            let y = if setting == 0 { toggle.y } else { slider_y };
+            let events = ui.click(&mut s, &atlas, x + 1.0, y + 1.0, size, [480, 240], false, false);
+            assert!(events.contains(&Event::NativeSettingReset(0, setting)), "{events:?}");
+        }
+        ui.shift = false;
         assert_eq!(
             page(&s).settings[1].value,
             V::Range {
@@ -9080,6 +9206,10 @@ mod tests {
                     Opt::GraphicsBackend => "graphics-api".to_owned(),
                     o => format!("{o:?}"),
                 };
+                // Pojarush leaves vanilla's preset out.
+                if id == "Preset" {
+                    continue;
+                }
                 // macOS has one graphics API: the graphics screen leaves the row out.
                 if id == "graphics-api" && cfg!(target_os = "macos") {
                     continue;
@@ -9835,7 +9965,7 @@ mod tests {
     }
 
     #[test]
-    fn options_cycle_button_cycles_forward_and_shift_click_cycles_backward_with_wrapping() {
+    fn an_options_choice_cycles_and_a_shift_click_puts_it_back_at_its_default() {
         let atlas = atlas();
         let mut s = Settings::default();
         let mut ui = OptionsUi::default();
@@ -9880,25 +10010,19 @@ mod tests {
         );
         assert_eq!(s.chat_visibility, 0);
 
-        // 4. Wrap-around backward (at min / 0, shift-click wraps to max)
-        ui.shift = true;
-        assert_eq!(
-            ui.click(&mut s, &atlas, x, y, size, [854, 480], false, false),
-            vec![Event::ButtonClick, Event::Changed]
-        );
-        assert_eq!(s.chat_visibility, 2);
-
-        // 2. Feature with shift: cycles backward (-1)
-        assert_eq!(
-            ui.click(&mut s, &atlas, x, y, size, [854, 480], false, false),
-            vec![Event::ButtonClick, Event::Changed]
-        );
+        // A Shift click goes to the default, from wherever it is.
+        ui.click(&mut s, &atlas, x, y, size, [854, 480], false, false);
         assert_eq!(s.chat_visibility, 1);
-
-        assert_eq!(
-            ui.click(&mut s, &atlas, x, y, size, [854, 480], false, false),
-            vec![Event::ButtonClick, Event::Changed]
-        );
+        // A choice is known by what it reads, so the texts need their values.
+        let english = || {
+            let values = [("options.generic_value".to_owned(), "%s: %s".to_owned())];
+            crate::lang::Language::of("en_us", values)
+        };
+        ui.shift = true;
+        let (events, _) = crate::lang::scoped(english(), || {
+            ui.click(&mut s, &atlas, x, y, size, [854, 480], false, false)
+        });
+        assert_eq!(events, vec![Event::ButtonClick, Event::Changed]);
         assert_eq!(s.chat_visibility, 0);
         ui.shift = false;
 
@@ -9932,14 +10056,13 @@ mod tests {
         ui.click(&mut s, &atlas, px, py, size, [854, 480], false, false);
         assert_eq!(s.particles, 0);
 
-        // Wrap backward with shift
-        ui.shift = true;
-        ui.click(&mut s, &atlas, px, py, size, [854, 480], false, false);
-        assert_eq!(s.particles, 2);
-        // Backward with shift
+        // Its default, with Shift.
         ui.click(&mut s, &atlas, px, py, size, [854, 480], false, false);
         assert_eq!(s.particles, 1);
-        ui.click(&mut s, &atlas, px, py, size, [854, 480], false, false);
+        ui.shift = true;
+        crate::lang::scoped(english(), || {
+            ui.click(&mut s, &atlas, px, py, size, [854, 480], false, false)
+        });
         assert_eq!(s.particles, 0);
         ui.shift = false;
     }

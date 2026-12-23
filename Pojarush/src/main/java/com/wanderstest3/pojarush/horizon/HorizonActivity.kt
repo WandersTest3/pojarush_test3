@@ -42,6 +42,7 @@ class HorizonActivity : GameActivity() {
         const val EXTRA_CACHE = "horizon_cache"
         const val EXTRA_WASM_STD = "horizon_wasm_std"
         const val EXTRA_GRAPHICS_API = "horizon_graphics_api"
+        const val EXTRA_DEFAULTS = "horizon_defaults"
         const val EXTRA_SKIN_MODEL = "horizon_skin_model"
         const val EXTRA_SKIN_PATH = "horizon_skin_path"
         const val EXTRA_CAPE_PATH = "horizon_cape_path"
@@ -66,6 +67,10 @@ class HorizonActivity : GameActivity() {
             micHandler.postDelayed(this, 2000)
         }
     }
+
+    /** Whether the phone's keyboard is on screen. */
+    var keyboardOpen = false
+        private set
 
     var fieldBottom = 1f
         set(v) {
@@ -129,6 +134,7 @@ class HorizonActivity : GameActivity() {
             Os.setenv("HORIZON_CACHE_DIR", it, true)
         }
         intent.getStringExtra(EXTRA_WASM_STD)?.takeIf { it.isNotEmpty() }?.let { Os.setenv("HORIZON_WASM_STD", it, true) }
+        intent.getStringExtra(EXTRA_DEFAULTS)?.takeIf { it.isNotEmpty() }?.let { Os.setenv("POJARUSH_DEFAULTS_DIR", it, true) }
         (intent.getStringExtra(EXTRA_GRAPHICS_API) ?: settings.graphicsApi).let {
             if (it == "auto") Os.unsetenv("HORIZON_GRAPHICS_API") else Os.setenv("HORIZON_GRAPHICS_API", it, true)
         }
@@ -171,6 +177,7 @@ class HorizonActivity : GameActivity() {
         micHandler.postDelayed(micPoll, 2000)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById<View>(android.R.id.content)) { _, insets ->
             imeHeight = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            keyboardOpen = insets.isVisible(WindowInsetsCompat.Type.ime())
             updateShift()
             insets
         }

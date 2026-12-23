@@ -588,7 +588,17 @@ pub(super) fn supported(
         // The pass binds 8, the last cave culling's graph.
         && limits.max_storage_buffers_per_shader_stage >= 8
         && !super::flat::is_broken_intel_vulkan(info)
+        && !drops_changed_frames(info)
         && !loses_base_vertex(info, flat_min_sections.is_some())
+}
+
+/// Pojarush: Qualcomm's own Vulkan driver (seen on an Adreno 640, driver of November 2021) draws
+/// none of the pass's sections in a frame that also writes changed records: the whole terrain is
+/// gone for that frame, at every block placed or broken. Mesa's Turnip drives the same GPUs.
+pub(super) fn drops_changed_frames(info: &wgpu::AdapterInfo) -> bool {
+    info.backend == wgpu::Backend::Vulkan
+        && info.vendor == super::cull::ADRENO
+        && !info.driver.to_lowercase().contains("turnip")
 }
 
 /// DX12's count draws leave each draw's base vertex out of `vertex_index`, by which the

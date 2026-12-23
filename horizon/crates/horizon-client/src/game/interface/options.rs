@@ -460,7 +460,7 @@ impl Game<'_> {
             [r.config.width as i32, r.config.height as i32]
         });
         let mut ui = std::mem::take(&mut self.ui.options);
-        ui.shift = self.modifiers.shift_key();
+        ui.shift = self.shift_held();
         let events = ui.click(
             &mut self.settings,
             &self.gui.atlas,
@@ -734,6 +734,7 @@ impl Game<'_> {
                 Event::NativeSettings(i) => self.native_settings_refresh(i),
                 Event::PojarushModSettings(i) => self.pojarush_mod_settings(i),
                 Event::NativeSetting(i, j) => self.native_setting_event(i, j),
+                Event::NativeSettingReset(i, j) => self.native_setting_reset(i, j),
                 Event::Credits => self.open_win_screen(false, super::win::Finish::Options),
                 Event::HudEditor => self.open_hud_editor(true),
                 // AccessibilityOptionsScreen's link button: ConfirmLinkScreen
@@ -823,7 +824,7 @@ impl Game<'_> {
         // Skin transparency (Pojarush's `allowSkinTransparency`): a change shows at the next
         // skin the game reads.
         horizon_client::skins::keep_transparency(self.settings.horizon.skin_transparency);
-        // The graphics with a Pojarush mod's upscaler (GGTU's `render.set-upscaler`) over them.
+        // The graphics with a Pojarush mod's upscaler (`render.set-upscaler`) over them.
         let g = self.graphics_with_mods();
         let s = &self.settings;
         if let Some(r) = self.renderer.as_mut() {

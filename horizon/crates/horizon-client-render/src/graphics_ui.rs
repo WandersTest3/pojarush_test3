@@ -57,7 +57,7 @@ fn os_limit() -> Option<&'static str> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     General,
-    /// Pojarush's zoom, FPS counter and GGTU (`pojarush`).
+    /// Pojarush's zoom and FPS counter (`pojarush`).
     Pojarush,
     Quality,
     Performance,
@@ -227,21 +227,6 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
             Page::General,
             vec![
                 (
-                    "Preset",
-                    vec![
-                        h(
-                            H::Preset,
-                            None,
-                            "Sets the options below together. Changing one makes it Custom.",
-                        ),
-                        v(
-                            Opt::Preset,
-                            None,
-                            "Vanilla's own preset: sets only vanilla's options, as Minecraft does.",
-                        ),
-                    ],
-                ),
-                (
                     "Distance",
                     vec![
                         v(
@@ -319,7 +304,6 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
             vec![
                 own("Zoom", Own::Zoom),
                 own("FPS", Own::Fps),
-                own("GGTU", Own::Ggtu),
             ],
         ),
         (
@@ -427,21 +411,6 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                 (
                     "Image",
                     vec![
-                        h(
-                            H::ResolutionScale,
-                            High,
-                            "World pixels per screen pixel. Below 100% is faster on the GPU.",
-                        ),
-                        h(
-                            H::DynamicResolution,
-                            Medium,
-                            "Raises Resolution Scale toward 100% while the frame rate allows it.",
-                        ),
-                        h(
-                            H::TargetFps,
-                            Low,
-                            "The frame rate Dynamic Resolution keeps.",
-                        ),
                         h(
                             H::Antialiasing,
                             Medium,
@@ -1523,7 +1492,7 @@ impl Item {
             return Some("This feature is not yet available in Horizon.");
         }
         match self {
-            Item::Own(opt) => s.own.blocked(opt, !s.horizon.shader_pack.is_empty()),
+            Item::Own(opt) => s.own.blocked(opt),
             Item::Horizon(
                 H::Hdr
                 | H::HdrCalibrate
@@ -1881,6 +1850,14 @@ impl Screen for GraphicsScreen {
     fn title(&self) -> &'static str {
         TITLE
     }
+    fn to_default(&mut self, s: &mut Settings, row: Item) -> Option<Vec<Output>> {
+        let Item::Own(opt) = row else { return None };
+        if opt.presses() {
+            return None;
+        }
+        s.own.to_default(opt);
+        Some(vec![Output::Event(Event::Changed)])
+    }
     /// The rows read the settings, and what the device and display offer.
     fn stamp(&self, s: &Settings) -> u64 {
         use crate::graphics as g;
@@ -2211,14 +2188,12 @@ mod tests {
         ui.set_search("tearing");
         let found = ui.listed(&s, SIZE);
         assert!(found.iter().any(|(_, i)| *i == Item::Vanilla(Opt::Vsync)));
-        // Both presets answer "preset"; Horizon's own, named apart from vanilla's, answers its name.
+        // Pojarush offers neither preset.
         ui.set_search("preset");
         let found = ui.listed(&s, SIZE);
         let general = |item| (Page::General, item);
-        assert!(found.contains(&general(Item::Horizon(H::Preset))));
-        assert!(found.contains(&general(Item::Vanilla(Opt::Preset))));
-        ui.set_search("horizon preset");
-        assert_eq!(ui.listed(&s, SIZE), [general(Item::Horizon(H::Preset))]);
+        assert!(!found.contains(&general(Item::Horizon(H::Preset))));
+        assert!(!found.contains(&general(Item::Vanilla(Opt::Preset))));
         ui.set_search("fov");
         assert_eq!(
             ui.listed(&s, SIZE),
@@ -2825,14 +2800,13 @@ mod tests {
     }
 
     #[test]
-    fn graphics_cycle_button_cycles_forward_and_shift_click_cycles_backward_with_wrapping() {
+    fn a_graphics_choice_cycles_and_a_shift_click_puts_it_back_at_its_default() {
         let mut s = Settings::default();
         let item = Item::Horizon(H::EntityCulling);
         let mut ui = ui();
         let r = row(&mut ui, &s, item);
         let at = (r[0] + 4.0, r[1] + 4.0);
 
-        // 1. Feature without shift (normal click): cycles forward (+1)
         assert_eq!(s.horizon.entity_culling, EntityCullingMode::Off);
         assert_eq!(press_shift(&mut ui, &mut s, at, false), [CLICK, CHANGED]);
         assert_eq!(s.horizon.entity_culling, EntityCullingMode::Synchronous);
@@ -2840,19 +2814,17 @@ mod tests {
         assert_eq!(press_shift(&mut ui, &mut s, at, false), [CLICK, CHANGED]);
         assert_eq!(s.horizon.entity_culling, EntityCullingMode::Asynchronous);
 
-        // 3. Wrap-around forward (at max value, normal click wraps to min / 0)
+        // From the last value a click wraps to the first.
         assert_eq!(press_shift(&mut ui, &mut s, at, false), [CLICK, CHANGED]);
         assert_eq!(s.horizon.entity_culling, EntityCullingMode::Off);
 
-        // 4. Wrap-around backward (at min / 0, shift-click wraps to max)
-        assert_eq!(press_shift(&mut ui, &mut s, at, true), [CLICK, CHANGED]);
-        assert_eq!(s.horizon.entity_culling, EntityCullingMode::Asynchronous);
-
-        // 2. Feature with shift: cycles backward (-1)
-        assert_eq!(press_shift(&mut ui, &mut s, at, true), [CLICK, CHANGED]);
+        press_shift(&mut ui, &mut s, at, false);
         assert_eq!(s.horizon.entity_culling, EntityCullingMode::Synchronous);
-
         assert_eq!(press_shift(&mut ui, &mut s, at, true), [CLICK, CHANGED]);
+        assert_eq!(s.horizon.entity_culling, EntityCullingMode::Off);
+
+        // At the default it stays.
+        press_shift(&mut ui, &mut s, at, true);
         assert_eq!(s.horizon.entity_culling, EntityCullingMode::Off);
     }
 
@@ -3083,8 +3055,8 @@ mod tests {
         let mut s = Settings::default();
         let item = Item::Horizon(H::LeafCulling);
         assert_eq!(item.switch(&s), None);
-        assert_eq!(item.label(&s, &NONE).plain(), "Leaf Culling: Off");
-        for label in ["Hidden Faces", "Solid", "Solid Aggressive", "Hollow", "Off"] {
+        assert_eq!(item.label(&s, &NONE).plain(), "Leaf Culling: Hidden Faces");
+        for label in ["Solid", "Solid Aggressive", "Hollow", "Off", "Hidden Faces"] {
             item.cycle(&mut s, false, FB, &NONE);
             assert_eq!(
                 item.label(&s, &NONE).plain(),
@@ -3096,7 +3068,7 @@ mod tests {
             );
         }
         item.cycle(&mut s, true, FB, &NONE);
-        assert_eq!(s.horizon.leaf_culling, LeafCullingMode::Hollow);
+        assert_eq!(s.horizon.leaf_culling, LeafCullingMode::Off);
 
         // The three culling settings share one group of the Performance page.
         let culling = rows()

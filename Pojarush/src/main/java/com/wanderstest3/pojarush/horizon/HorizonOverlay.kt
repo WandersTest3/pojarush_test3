@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -66,6 +67,12 @@ import com.wanderstest3.pojarush.ui.ResolutionSettings
 
 @SuppressLint("ViewConstructor")
 class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activity), ControlsHost {
+    private companion object {
+        const val KEYBOARD_TRIES = 8
+        const val KEYBOARD_RETRY_MS = 120L
+        const val KEYBOARD_SETTLES_MS = 1000L
+    }
+
     private enum class Panel { NONE, SETTINGS, EDITOR, SEND_KEY }
 
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -89,12 +96,29 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
         }
     )
 
+    private var typingSince = 0L
+    private var keyboardTries = 0
+    private val keyboardRetry = Runnable { if (!activity.keyboardOpen) showKeyboard(keyboardTries) }
+
+    /** The game's text field took the focus: the keyboard opens with it, unless a real one types;
+     * it closes when the field is left. */
+    private fun setTyping(on: Boolean) {
+        if (controls.typing == on) return
+        controls.typing = on
+        if (on) typingSince = SystemClock.uptimeMillis()
+        if (!on) {
+            if (textInput.hasFocus()) hideKeyboard()
+        } else if (resources.configuration.hardKeyboardHidden != android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO) {
+            showKeyboard()
+        }
+    }
+
     private val poll = object : Runnable {
         override fun run() {
             if (panel != Panel.EDITOR) controls.setCaptured(HorizonBridge.isCaptured())
             controls.syncPointerCapture()
             controls.menuHold = panel != Panel.NONE
-            controls.typing = HorizonBridge.isTyping()
+            setTyping(HorizonBridge.isTyping())
             activity.fieldBottom = if (controls.typing) HorizonBridge.fieldBottom() else 1f
             controls.resumeIfPossible()
             uiHandler.postDelayed(this, 100)
@@ -425,18 +449,27 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
     }
 
     override fun toggleKeyboard() {
+        // The button that opened the chat may ask for the keyboard as well, once it is already up.
+        val justOpened = SystemClock.uptimeMillis() - typingSince < KEYBOARD_SETTLES_MS
+        if (textInput.hasFocus() && activity.keyboardOpen && !justOpened) hideKeyboard() else showKeyboard()
+    }
+
+    /** Opens the phone's keyboard on the view that types into the game. Android refuses while the
+     * view's focus is still on its way, so it is asked again until the keyboard shows. */
+    private fun showKeyboard(tries: Int = KEYBOARD_TRIES) {
+        uiHandler.removeCallbacks(keyboardRetry)
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        if (textInput.hasFocus()) {
-            imm.hideSoftInputFromWindow(textInput.windowToken, 0)
-            textInput.clearFocus()
-        } else {
+        if (!textInput.hasFocus()) {
             textInput.requestFocus()
             imm.restartInput(textInput)
-            imm.showSoftInput(textInput, 0)
         }
+        imm.showSoftInput(textInput, 0)
+        keyboardTries = tries - 1
+        if (keyboardTries > 0) uiHandler.postDelayed(keyboardRetry, KEYBOARD_RETRY_MS)
     }
 
     private fun hideKeyboard() {
+        uiHandler.removeCallbacks(keyboardRetry)
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(textInput.windowToken, 0)
         textInput.clearFocus()

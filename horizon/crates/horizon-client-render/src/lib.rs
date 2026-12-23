@@ -43,6 +43,7 @@ pub mod controller_ui;
 pub mod core_shader;
 pub mod crash;
 pub mod datapack;
+pub(crate) mod defaults;
 pub mod dynamic_light;
 pub mod dynamic_resolution;
 pub mod effects;

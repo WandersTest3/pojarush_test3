@@ -13,6 +13,10 @@ pub(crate) enum ShaderAct {
     Options,
     Cancel,
     Apply,
+    /// On the pack's own page: one of its rows, every option at its default, and Apply.
+    Item(crate::shader_ui::Item),
+    Reset,
+    ApplyOptions,
 }
 
 /// The pack chosen on the page, by its key, and whether shaders are on.
@@ -121,6 +125,9 @@ impl OptionsUi {
                 events = self.back(s);
             }
             ShaderAct::Apply => events = self.apply_shader_choice(s),
+            ShaderAct::Item(item) => self.press_pack_item(s, item, false),
+            ShaderAct::Reset => self.press_pack_item(s, crate::shader_ui::Item::Reset, false),
+            ShaderAct::ApplyOptions => events = self.apply_pack_options(s),
         }
         self.relayout();
         events
@@ -134,6 +141,6 @@ impl OptionsUi {
         if pack == s.horizon.shader_pack {
             return Vec::new();
         }
-        self.shader.screen.pick_pack(s, pack)
+        self.shader.pick_pack(s, pack)
     }
 }

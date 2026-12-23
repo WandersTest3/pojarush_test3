@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use horizon_shaders::{Lang, PackOption, ScreenItem, Screens};
+use horizon_shaders::{Lang, PackOption, Screens};
 
 use crate::lang;
 use crate::text::Text;
@@ -17,8 +17,6 @@ pub struct ShaderOptions {
     pub lang: Lang,
     /// The values that differ from the defaults.
     pub chosen: BTreeMap<String, String>,
-    /// The screens opened from the main one, innermost last.
-    pub path: Vec<String>,
     /// The values differ from those the pack's file holds (`saved`): saving them loads the pack
     /// again.
     pub changed: bool,
@@ -40,7 +38,6 @@ impl ShaderOptions {
             screens,
             lang,
             chosen: BTreeMap::new(),
-            path: Vec::new(),
             changed: false,
             saved: BTreeMap::new(),
         };
@@ -62,17 +59,6 @@ impl ShaderOptions {
     pub fn saved_as(&mut self, saved: BTreeMap<String, String>) {
         self.saved = saved;
         self.changed = self.chosen != self.saved;
-    }
-
-    /// The screen shown: the innermost opened, else the main one.
-    pub fn screen(&self) -> &str {
-        self.path.last().map_or("", String::as_str)
-    }
-
-    pub fn items(&self) -> &[ScreenItem] {
-        self.screens
-            .screen(self.screen())
-            .map_or(&[], |(items, _)| items)
     }
 
     pub fn value(&self, name: &str) -> Option<&str> {
@@ -174,12 +160,9 @@ impl ShaderOptions {
         Text::legacy(self.lang.get(key).unwrap_or(or))
     }
 
-    /// The screen's title: its name in the pack's language, or its key.
-    pub fn title(&self) -> Text {
-        match self.screen() {
-            "" => Text::literal(self.pack.clone()),
-            screen => self.named(&format!("screen.{screen}"), screen),
-        }
+    /// A screen's name in the pack's language, or its key.
+    pub fn screen_name(&self, screen: &str) -> Text {
+        self.named(&format!("screen.{screen}"), screen)
     }
 
     pub fn screen_label(&self, screen: &str) -> Text {

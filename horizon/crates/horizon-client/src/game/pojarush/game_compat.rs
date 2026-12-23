@@ -41,8 +41,8 @@ impl Game<'_> {
             round: m.round,
         })
     }
-    /// The graphics settings with a Pojarush mod's upscaler over them (GGTU's
-    /// `render.set-upscaler`): its resolution, temporal upscaling, sharpness and frame
+    /// The graphics settings with a Pojarush mod's upscaler over them
+    /// (`render.set-upscaler`): its resolution, temporal upscaling, sharpness and frame
     /// generation, mapped onto the engine's own.
     pub(in crate::game) fn graphics_with_mods(&self) -> horizon_client::graphics::Graphics {
         let mut g = self.settings.horizon.clone();

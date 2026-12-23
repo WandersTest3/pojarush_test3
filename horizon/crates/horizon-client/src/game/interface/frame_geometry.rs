@@ -582,13 +582,17 @@ impl Game<'_> {
                     let fist = rest.item.transform_point3(grip_hand.transform_point3(glam::Vec3::ZERO));
                     let grip = hand_motion::grip_of(&stack.item, state.uses_block_light());
                     let at = horizon_client::first_person::item_pose(left, 0.0, 0.0, ItemPose::Swing);
-                    let placed = match (hand_motion::handle_of(&stack.item), state.layers.first()) {
-                        (Some(handle), Some(layer)) if grip == hand_motion::Grip::Tool => {
-                            let palm = rest.item.transform_point3(grip_hand.transform_point3(hand_motion::PALM));
-                            hand_motion::on_handle(palm, layer.matrix.transform_point3(handle), at)
-                        }
-                        _ => hand_motion::in_fist(grip, left, fist, at),
-                    };
+                    let placed = hand_motion::Placing {
+                        item: &stack.item,
+                        grip,
+                        left,
+                        fist,
+                        palm: rest.item.transform_point3(grip_hand.transform_point3(hand_motion::PALM)),
+                        moved: hand_motion::offset(left, Self::mod_hand_offset()).transform_point3(glam::Vec3::ZERO),
+                        size: Self::mod_hand_size(),
+                        display: state.layers.first().map(|layer| layer.matrix),
+                    }
+                    .placed(at);
                     m = plain_world * hold.item * rest.item.inverse() * placed;
                 }
                 None => {}

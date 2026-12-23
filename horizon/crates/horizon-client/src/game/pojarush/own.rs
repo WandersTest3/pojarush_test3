@@ -1,5 +1,5 @@
-//! Pojarush's own zoom, FPS counter and GGTU at work (`horizon_client::pojarush` has what they
-//! are set to), its keys, and the Mods button of the title screen and the pause menu.
+//! Pojarush's own zoom and FPS counter at work (`horizon_client::pojarush` has what they are set
+//! to), its keys, and the Mods button of the title screen and the pause menu.
 use super::{
     Game, Screen,
     mod_input::{ModUpscaler, ModZoom},
@@ -284,18 +284,8 @@ impl Game<'_> {
         }
     }
 
-    /// The upscaler: GGTU while it is on, else the one the first mod running one asks for. Frames
-    /// rebuilt from several need the game's own picture, which a shader pack replaces.
+    /// The upscaler the first mod running one asks for (`render.set-upscaler`).
     pub(super) fn mod_upscaler(&self) -> Option<ModUpscaler> {
-        let own = &self.settings.own;
-        if own.on(Opt::Ggtu) {
-            return Some(ModUpscaler {
-                render_scale: own.get(Opt::GgtuScale) as u32,
-                temporal: own.on(Opt::GgtuRebuild) && self.settings.horizon.shader_pack.is_empty(),
-                sharpness: own.get(Opt::GgtuSharpness) as f32 / 100.0,
-                frame_generation: own.frame_generation(),
-            });
-        }
         #[cfg(feature = "mods")]
         return self.pmods.mods.upscaler().map(|u| ModUpscaler {
             render_scale: u.render_scale,

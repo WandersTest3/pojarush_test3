@@ -85,6 +85,6 @@ Fabric, Forge and NeoForge `.jar` mods don't run in Horizon.
 - Created and maintained by **Wanders_Test3**. See [LICENSE](LICENSE).
 - [Horizon](https://github.com/horizon-rust/horizon) (LGPL-3.0-or-later), in `horizon/`, with Pojarush's changes under
   the same license. The app shows its license and notices in **Other**.
+- The upscaler a mod can ask the game for is inspired by [NeoGGTU](https://github.com/Lakussik/GGTU); it was written
+  from scratch and uses none of NeoGGTU's code.
 - The Java runtime used to prepare the game comes from Zalith Launcher 2.
-- GGTU, the upscaler, is inspired by [NeoGGTU](https://github.com/Lakussik/GGTU); it was written from
-  scratch and uses none of NeoGGTU's code.

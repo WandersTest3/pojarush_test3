@@ -56,7 +56,6 @@ impl OptionsUi {
                 Page::ControllerRadial => &mut self.radial,
                 Page::ControllerRadialPick => &mut self.radial_pick,
                 page if Self::controller_page(page).is_some() => &mut self.controller,
-                page if Self::shader_page(page).is_some() => &mut self.shader,
                 Page::PackOptions => &mut self.pack_options,
                 _ => unreachable!("prepared shell page"),
             };
@@ -422,6 +421,24 @@ impl OptionsUi {
                     crate::widgets::last_narratable(|n| {
                         narrate_widget(self, n, s, wd, hover, list_key, framebuffer);
                     });
+                }
+                WKind::PackSlider { label, value, item } => {
+                    let held = self.pack_dragging.filter(|(held, _)| held == item);
+                    ui::slider_ext(
+                        batch,
+                        atlas,
+                        wd.x,
+                        wd.y,
+                        wd.w,
+                        label,
+                        held.map_or(*value, |(_, at)| at),
+                        hover || held.is_some(),
+                        is_focused,
+                        self.can_change_value && is_focused,
+                        true,
+                        held.is_some(),
+                        None,
+                    );
                 }
                 WKind::Text {
                     text,

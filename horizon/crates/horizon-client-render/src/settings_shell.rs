@@ -1411,6 +1411,21 @@ pub(crate) trait Screen {
     fn slider_released(&mut self) -> Vec<Output> {
         Vec::new()
     }
+    /// What a row reads with the settings `s`.
+    fn value_of(&self, s: &Settings, row: Self::Row) -> Option<Value> {
+        let groups = self.sheets(s).into_iter().flat_map(|sheet| sheet.groups);
+        let found = groups.flat_map(|group| group.rows).find(|r| r.id == row);
+        found.map(|r| r.value)
+    }
+    /// Pojarush: a Shift click on a row puts it back at its default. `None` leaves it to the shell,
+    /// which goes by what the row reads with the default settings (`default_value`).
+    fn to_default(&mut self, _s: &mut Settings, _row: Self::Row) -> Option<Vec<Output>> {
+        None
+    }
+    /// What a row reads at its default; `None`: it has none, and a Shift click steps it back.
+    fn default_value(&self, row: Self::Row) -> Option<Value> {
+        self.value_of(crate::defaults::settings(), row)
+    }
     /// The page a row opens, for a row that links to one: the shell opens it, and Escape goes
     /// back to the page the link was on.
     fn link(&self, _row: Self::Row) -> Option<Self::Page> {
@@ -2185,6 +2200,48 @@ impl<S: Screen> Shell<S> {
             }
         }
     }
+    /// Pojarush: a row back at its default, as a Shift click asks. `None`: it has no default, or
+    /// can't be stepped to it from here.
+    fn to_default(&mut self, s: &mut Settings, row: &Row<S::Row>) -> Option<Vec<Output>> {
+        use crate::options_ui::Event;
+        let mut outputs = vec![CLICK];
+        if let Some(done) = self.screen.to_default(s, row.id) {
+            outputs.extend(done);
+            self.did(&outputs);
+            return Some(outputs);
+        }
+        match (&row.value, self.screen.default_value(row.id)?) {
+            (Value::Slider { .. }, Value::Slider { position, .. }) => {
+                self.screen.slide(s, row.id, position);
+                outputs.extend([DRAGGED, Output::Event(Event::Changed)]);
+                outputs.extend(self.screen.slider_released());
+            }
+            (now @ (Value::Switch(_) | Value::Choice(_)), wanted) => {
+                let before = s.clone();
+                let mut reads = Some(now.clone());
+                for _ in 0..crate::defaults::STEPS {
+                    if reads.as_ref() == Some(&wanted) {
+                        break;
+                    }
+                    for output in self.screen.press(s, row.id, false) {
+                        if !outputs.contains(&output) {
+                            outputs.push(output);
+                        }
+                    }
+                    reads = self.screen.value_of(s, row.id);
+                }
+                if reads != Some(wanted) {
+                    *s = before;
+                    self.rebuild();
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        self.can_change_value = false;
+        self.did(&outputs);
+        Some(outputs)
+    }
     /// What Tab steps through, in order, with where each is on screen (`reach`).
     fn focusables(
         &self,
@@ -2661,6 +2718,13 @@ impl<S: Screen + Default> Hosted for Shell<S> {
         if row.binding().is_some_and(|b| b.reset == Reset::Changed) && at(reset_rect(&cols, row_y))
         {
             return self.reset(s, row.id);
+        }
+        if shift
+            && !self.clicks_step
+            && self.screen.link(row.id).is_none()
+            && let Some(outputs) = self.to_default(s, row)
+        {
+            return outputs;
         }
         // A press on the track sets the value there; on the name, only focuses.
         let track = (x >= cols.track().0).then(|| cols.slider_at(x));

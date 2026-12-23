@@ -103,6 +103,7 @@ const HELP: &[&str] = &[
     "turn DYAW DPITCH               rotate the view",
     "tp X Y Z                       teleport the player",
     "hotbar 1-9                     select a hotbar slot",
+    "slam 1-9 1-9                   attack with one slot, then with the other a tick later",
     "give ITEM [COUNT]              add items to the inventory",
     "render-distance N              chunks, 2..128",
     "lod-distance N                 far surface chunks, 0 disables, up to1024",
@@ -1469,6 +1470,27 @@ impl Game<'_> {
                     Err(format!("can't play emote {id} now (not owned, or not standing)").into())
                 }
             },
+            // Pojarush's Stun Slam: the first slot's attack on the next tick, the second slot's on
+            // the tick after, whatever the frame rate (two timed commands can land in one tick).
+            "slam" => {
+                let first: usize = arg(1)?.parse()?;
+                let second: usize = arg(2)?.parse()?;
+                if !(1..=9).contains(&first) || !(1..=9).contains(&second) {
+                    return Err("slam slots must be 1..9".into());
+                }
+                self.require_world()?;
+                if self.screen != Screen::Playing {
+                    return Err(format!(
+                        "slam needs the playing screen, not {}",
+                        self.screen_name()
+                    )
+                    .into());
+                }
+                self.selected = first - 1;
+                self.slam_click()?;
+                self.slam_next = Some(second - 1);
+                ok()
+            }
             "hotbar" => {
                 let slot: usize = arg(1)?.parse()?;
                 if !(1..=9).contains(&slot) {

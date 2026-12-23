@@ -424,7 +424,6 @@ impl FrameGeneration {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LeafCullingMode {
     /// Every leaf face, as vanilla's fancy leaves draw them.
-    #[default]
     Off,
     /// Drops a face between two leaves when the leaf it faces has a leaf or
     /// a full opaque cube behind it too: that face only shows through two
@@ -432,6 +431,7 @@ pub enum LeafCullingMode {
     /// looks the same from outside. The faced leaf must be in the section
     /// (as `Hollow`), so the block behind it is at most a border cell of the
     /// next section, whose edits remesh this one.
+    #[default]
     Hidden,
     /// Leaves surrounded on all six sides by leaves or full opaque cubes draw
     /// in the opaque layer, so their cutouts no longer show the layers behind.
@@ -1123,7 +1123,7 @@ impl Default for Graphics {
             posterize: 0,
             entity_culling_precheck: 64,
             particle_culling: ParticleCullingMode::Off,
-            leaf_culling: LeafCullingMode::Off,
+            leaf_culling: LeafCullingMode::Hidden,
             opaque_ice: false,
             cache_shulker_boxes: false,
             // Sign text has used its renderer cache independently of the new model caches.
@@ -2081,7 +2081,7 @@ mod tests {
 
     #[test]
     fn leaf_culling_round_trips_its_stable_names() {
-        assert_eq!(Graphics::default().leaf_culling, LeafCullingMode::Off);
+        assert_eq!(Graphics::default().leaf_culling, LeafCullingMode::Hidden);
         for mode in LeafCullingMode::ALL {
             let g = Graphics {
                 leaf_culling: mode,
@@ -2100,7 +2100,7 @@ mod tests {
         ] {
             assert_eq!(
                 Graphics::parse(text).leaf_culling,
-                LeafCullingMode::Off,
+                LeafCullingMode::Hidden,
                 "{text:?}"
             );
         }

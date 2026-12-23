@@ -334,7 +334,7 @@ fn a_tracing_pack_says_why_it_draws_without_ray_tracing() {
             (-1.0, -1.0),
             &mut |_, _| {},
         );
-        let sheets = ui.shader.screen.sheets(s);
+        let sheets = ui.shader.sheets(s);
         let row = (sheets[0].groups[0].rows.iter())
             .find(|r| r.id == crate::shader_ui::Item::Pack(i))
             .unwrap();

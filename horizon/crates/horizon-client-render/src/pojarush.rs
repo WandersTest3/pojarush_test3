@@ -1,10 +1,12 @@
-//! Pojarush's own features in the game: the zoom, the FPS counter and GGTU (the upscaler). This
-//! is what they are set to, kept in `horizon-pojarush.txt`; the graphics screen's Pojarush page
-//! shows it (`graphics_ui`) and the game's `pojarush` modules act on it.
+//! Pojarush's own features in the game: the zoom and the FPS counter. This is what they are set
+//! to, kept in `horizon-pojarush.txt`; the graphics screen's Pojarush page shows it
+//! (`graphics_ui`) and the game's `pojarush` modules act on it.
 use crate::{graphics_style::Cost, lang, text::Text};
 use std::{fs, path::Path};
 
 pub const FILE: &str = "horizon-pojarush.txt";
+/// The line of a file written with 3.0.1's defaults.
+const DEFAULTS: &str = "defaults:301";
 
 /// The magnification each wheel step multiplies, by [`Opt::ZoomStep`].
 pub const ZOOM_STEPS: [f32; 6] = [1.10, 1.25, 1.50, 2.00, 3.00, 4.00];
@@ -20,17 +22,6 @@ const CORNER_NAMES: [&str; 6] = [
     "pojarush.corner.bottom_right",
     "pojarush.custom",
 ];
-/// The render scales of [`Opt::GgtuPreset`]'s names, in percent.
-const PRESETS: [i32; 5] = [77, 67, 58, 50, 33];
-const PRESET_NAMES: [&str; 6] = [
-    "pojarush.ggtu.preset.ultra_quality",
-    "pojarush.ggtu.preset.quality",
-    "pojarush.ggtu.preset.balanced",
-    "pojarush.ggtu.preset.performance",
-    "pojarush.ggtu.preset.ultra_performance",
-    "pojarush.custom",
-];
-
 /// What an option can be.
 #[derive(Clone, Copy)]
 enum Kind {
@@ -87,22 +78,13 @@ options! {
         "pojarush.color.by_fps",
     ], 0), 4, None;
     FpsCorner, "fps.corner", Kind::Choice(&CORNER_NAMES, 1), 5, None;
-    FpsX, "fps.x", Kind::Range(0, 1000, 5, |v| format!("{:.1}%", v as f32 / 10.0)), 320, None;
+    FpsX, "fps.x", Kind::Range(0, 1000, 5, |v| format!("{:.1}%", v as f32 / 10.0)), 210, None;
     FpsY, "fps.y", Kind::Range(0, 1000, 5, |v| format!("{:.1}%", v as f32 / 10.0)), 0, None;
     FpsSize, "fps.size", Kind::Range(25, 200, 5, |v| format!("{:.2}x", v as f32 / 100.0)), 100, None;
     FpsBackground, "fps.background", Kind::Switch, 1, None;
-    FpsPad, "fps.pad", Kind::Range(0, 32, 1, |v| format!("{:.1}", v as f32 / 2.0)), 4, None;
+    FpsPad, "fps.pad", Kind::Range(0, 10, 1, |v| format!("{:.1}", v as f32 / 2.0)), 4, None;
     FpsOpacity, "fps.opacity", Kind::Range(0, 100, 1, |v| format!("{v}%")), 50, None;
     FpsReset, "fps.reset", Kind::Reset, 0, None;
-    Ggtu, "ggtu", Kind::Switch, 0, Saves;
-    GgtuPreset, "ggtu.preset", Kind::Choice(&PRESET_NAMES, 1), 3, None;
-    GgtuScale, "ggtu.scale", Kind::Range(25, 100, 1, |v| format!("{v}%")), 50, None;
-    GgtuRebuild, "ggtu.rebuild", Kind::Choice(&["pojarush.ggtu.rebuild.pixelated", "pojarush.ggtu.rebuild.temporal"], 0), 0, Low;
-    GgtuSharpness, "ggtu.sharpness", Kind::Range(0, 100, 1, |v| format!("{v}%")), 100, None;
-    GgtuFrames, "ggtu.frames", Kind::Choice(&["Off", "Auto", "x2", "x3", "x4", "x5", "x6"], 0), 2, Medium;
-    GgtuEntities, "ggtu.entities", Kind::Switch, 0, None;
-    GgtuAdaptive, "ggtu.adaptive", Kind::Switch, 1, None;
-    GgtuReset, "ggtu.reset", Kind::Reset, 0, None;
 }
 
 impl Opt {
@@ -110,8 +92,7 @@ impl Opt {
     fn feature(self) -> Opt {
         match self.key().split('.').nth(1) {
             Some("zoom") => Opt::Zoom,
-            Some("fps") => Opt::Fps,
-            _ => Opt::Ggtu,
+            _ => Opt::Fps,
         }
     }
     /// The options of a feature, its switch first.
@@ -177,8 +158,12 @@ impl Own {
                 own.keys[at] = value.trim().to_owned();
             }
         }
+        // Before 3.0.1 the counter started at 32.0%: one never moved goes where it starts now.
+        let moved = own.get(Opt::FpsY) != 0 || own.get(Opt::FpsX) != 320;
+        if !moved && !text.lines().any(|l| l.trim() == DEFAULTS) {
+            own.set(Opt::FpsX, Opt::FpsX.default());
+        }
         own.set(Opt::FpsX, own.get(Opt::FpsX));
-        own.set(Opt::GgtuScale, own.get(Opt::GgtuScale));
         own
     }
     pub fn load(dir: &Path) -> Self {
@@ -188,7 +173,7 @@ impl Own {
         let options = Opt::ALL.iter().filter(|o| o.keeps());
         let options = options.map(|o| format!("{}:{}\n", &o.key()["pojarush.".len()..], self.get(*o)));
         let keys = KEYS.iter().zip(&self.keys).map(|(k, key)| format!("{}:{key}\n", k.0));
-        let text: String = options.chain(keys).collect();
+        let text: String = options.chain(keys).chain([format!("{DEFAULTS}\n")]).collect();
         if let Err(e) = fs::write(dir.join(FILE), text) {
             log::warn!("Horizon: {FILE} is not saved: {e}");
         }
@@ -215,15 +200,6 @@ impl Own {
                 let at = (self.get(Opt::FpsX), self.get(Opt::FpsY));
                 let corner = CORNERS.iter().position(|c| *c == at).unwrap_or(CORNERS.len());
                 self.values[Opt::FpsCorner as usize] = corner as i32;
-            }
-            Opt::GgtuPreset => {
-                if let Some(&scale) = PRESETS.get(value as usize) {
-                    self.values[Opt::GgtuScale as usize] = scale;
-                }
-            }
-            Opt::GgtuScale => {
-                let preset = PRESETS.iter().position(|p| *p == value).unwrap_or(PRESETS.len());
-                self.values[Opt::GgtuPreset as usize] = preset as i32;
             }
             _ => {}
         }
@@ -253,6 +229,17 @@ impl Own {
             Kind::Range(..) => {}
         }
     }
+    /// An option back at its default, with the ones that show the same thing.
+    pub fn to_default(&mut self, opt: Opt) {
+        let defaults = Self::default();
+        let same: &[Opt] = match opt {
+            Opt::FpsCorner => &[Opt::FpsX, Opt::FpsY],
+            _ => std::slice::from_ref(&opt),
+        };
+        for &o in same {
+            self.set(o, defaults.get(o));
+        }
+    }
     pub fn switch(&self, opt: Opt) -> Option<bool> {
         matches!(opt.kind(), Kind::Switch).then(|| self.on(opt))
     }
@@ -278,29 +265,10 @@ impl Own {
         };
         Text::option_name_value(name, value)
     }
-    /// Why the option can't be used now, as a language key: its feature is off, or a shader pack
-    /// draws the frame GGTU would rebuild from several.
-    pub fn blocked(&self, opt: Opt, shader_pack: bool) -> Option<&'static str> {
+    /// Why the option can't be used now, as a language key: its feature is off.
+    pub fn blocked(&self, opt: Opt) -> Option<&'static str> {
         let feature = opt.feature();
-        if opt != feature && !self.on(feature) {
-            return Some("pojarush.off");
-        }
-        (opt == Opt::GgtuRebuild && shader_pack).then_some("pojarush.ggtu.rebuild.shaders")
-    }
-    /// The frames GGTU shows for each one drawn, as the renderer takes it: 0 as many as fit, 1
-    /// none made, 2 to 6; with the bits for entities left as drawn and for pausing when the
-    /// drawn rate is low.
-    pub fn frame_generation(&self) -> u32 {
-        const REAL_ENTITIES: u32 = 0x100;
-        const ADAPTIVE: u32 = 0x200;
-        let frames = match self.get(Opt::GgtuFrames) {
-            0 => return 1,
-            1 => 0,
-            n => n as u32,
-        };
-        let entities = if self.on(Opt::GgtuEntities) { 0 } else { REAL_ENTITIES };
-        let adaptive = if self.on(Opt::GgtuAdaptive) { ADAPTIVE } else { 0 };
-        frames | entities | adaptive
+        (opt != feature && !self.on(feature)).then_some("pojarush.off")
     }
 }
 
@@ -326,10 +294,20 @@ mod tests {
         assert_eq!(odd.get(Opt::FpsX), 0);
         assert_eq!(odd.get(Opt::FpsSize), 65);
         assert_eq!(odd.get(Opt::ZoomSpeed), 6);
+        assert_eq!(Own::parse("fps.pad:32").get(Opt::FpsPad), 10);
     }
 
     #[test]
-    fn the_corner_and_the_preset_follow_what_they_stand_for() {
+    fn a_counter_never_moved_takes_the_new_place_once() {
+        let x = |text: &str| Own::parse(text).get(Opt::FpsX);
+        assert_eq!(x("fps.x:320\nfps.y:0"), 210);
+        assert_eq!(x("fps.x:320\nfps.y:40"), 320);
+        assert_eq!(x("fps.x:500"), 500);
+        assert_eq!(x("fps.x:320\ndefaults:301"), 320);
+    }
+
+    #[test]
+    fn the_corner_follows_the_counter() {
         let mut own = Own::default();
         assert_eq!(CORNER_NAMES[own.get(Opt::FpsCorner) as usize], "pojarush.custom");
         own.cycle(Opt::FpsCorner, false);
@@ -338,13 +316,8 @@ mod tests {
         assert_eq!(own.get(Opt::FpsCorner), 2);
         own.set(Opt::FpsY, 300);
         assert_eq!(own.get(Opt::FpsCorner), 5);
-        assert_eq!(own.get(Opt::GgtuPreset), 3);
-        own.cycle(Opt::GgtuPreset, true);
-        assert_eq!(own.get(Opt::GgtuScale), 58);
-        own.set(Opt::GgtuScale, 60);
-        assert_eq!(own.get(Opt::GgtuPreset), 5);
-        own.cycle(Opt::GgtuPreset, false);
-        assert_eq!(own.get(Opt::GgtuScale), 77);
+        own.to_default(Opt::FpsCorner);
+        assert_eq!(own, Own::default());
     }
 
     #[test]
@@ -355,19 +328,8 @@ mod tests {
         own.set(Opt::ZoomLevel, 20);
         own.cycle(Opt::FpsReset, false);
         assert!(!own.on(Opt::Fps));
-        assert_eq!(own.get(Opt::FpsX), 320);
+        assert_eq!(own.get(Opt::FpsX), 210);
         assert_eq!(own.get(Opt::ZoomLevel), 20);
-        assert!(own.blocked(Opt::FpsX, false).is_some() && own.blocked(Opt::Fps, false).is_none());
-    }
-
-    #[test]
-    fn made_frames_carry_their_flags() {
-        let mut own = Own::default();
-        assert_eq!(own.frame_generation(), 0x302);
-        own.set(Opt::GgtuFrames, 1);
-        own.set(Opt::GgtuEntities, 1);
-        assert_eq!(own.frame_generation(), 0x200);
-        own.set(Opt::GgtuFrames, 0);
-        assert_eq!(own.frame_generation(), 1);
+        assert!(own.blocked(Opt::FpsX).is_some() && own.blocked(Opt::Fps).is_none());
     }
 }

@@ -649,7 +649,7 @@ object HorizonManager {
     }
 
     /** The mods whose work the game does itself since 3.0.0: they are neither offered nor kept. */
-    val inTheGame = setOf("pojarush_fps", "pojarush_ggtu", "pojarush_modmenu", "pojarush_shaders", "pojarush_zoom")
+    val inTheGame = setOf("pojarush_fps", "pojarush_modmenu", "pojarush_shaders", "pojarush_zoom")
 
     /** The SHA-256 of the catalog's files this game refuses, made with an older mod API (it only
      * finds out after compiling them): they wait for the "Compile mods" workflow, as native mods
@@ -707,6 +707,7 @@ object HorizonManager {
             .putExtra(HorizonActivity.EXTRA_LOGS, gameDir.absolutePath)
             .putExtra(HorizonActivity.EXTRA_CACHE, cacheRoot.apply { mkdirs() }.absolutePath)
             .putExtra(HorizonActivity.EXTRA_WASM_STD, wasmStd.absolutePath)
+            .putExtra(HorizonActivity.EXTRA_DEFAULTS, GameDefaults.folder(context).absolutePath)
             .putExtra(HorizonActivity.EXTRA_GRAPHICS_API, graphicsApi(context))
             .putExtra(HorizonActivity.EXTRA_SKIN_MODEL, com.wanderstest3.pojarush.controls.ControlSettings(context).skinModel)
             .putExtra(HorizonActivity.EXTRA_SKIN_PATH, profile?.takeIf { !it.microsoft }?.let { com.wanderstest3.pojarush.Skins.localFile(it).absolutePath }.orEmpty())
