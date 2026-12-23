@@ -231,9 +231,26 @@ jobs:
           done
           ls -la
 
+      - name: Shader packs to try
+        run: |
+          mkdir -p packs && cd packs
+          for p in sixthsurge/photon XorDev/XorDevs-Default-Shaderpack shaderLABS/Base-330; do
+            git clone -q --depth 1 "https://github.com/$p" src
+            (cd src && zip -qr "../${p#*/}.zip" shaders)
+            rm -rf src
+          done
+          # One that writes a 32-bit float image, as some packs do.
+          mkdir -p src/shaders && cd src
+          printf '#version 430 compatibility\nout vec2 uv;\nvoid main(){ gl_Position = ftransform(); uv = gl_MultiTexCoord0.xy; }\n' | tee shaders/composite.vsh > shaders/final.vsh
+          printf '#version 430 compatibility\nin vec2 uv;\nuniform sampler2D colortex0;\nlayout(location = 0) out vec4 color;\nvoid main(){ color = texture(colortex0, uv); }\n' > shaders/final.fsh
+          printf '#version 430 compatibility\n/*\nconst int colortex1Format = RGBA32F;\n*/\nin vec2 uv;\nuniform sampler2D colortex0;\nlayout(rgba32f) uniform image2D colorimg1;\n/* RENDERTARGETS: 0 */\nlayout(location = 0) out vec4 color;\nvoid main(){\n  vec4 c = texture(colortex0, uv);\n  imageStore(colorimg1, ivec2(gl_FragCoord.xy), c);\n  color = vec4(c.r * 1.20, c.g * 0.60, c.b * 0.60, 1.00);\n}\n' > shaders/composite.fsh
+          zip -qr ../Float32.zip shaders && cd .. && rm -rf src
+          ls -la
+
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           POJARUSH_MODS: mods
+          POJARUSH_SHADERS: packs
         with:
           api-level: 34
           target: default

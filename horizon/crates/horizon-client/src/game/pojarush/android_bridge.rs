@@ -167,6 +167,14 @@ impl Game<'_> {
                     }
                     self.last_input = Instant::now();
                 }
+                // The controls have already sent the key-up of every key they held, as window
+                // events, which get here before this queued line: releasing the keys now would
+                // drop the ones they hold again right after (a toggled Shift).
+                Input::Command(line) if line == "release" => {
+                    self.left = false;
+                    self.right = false;
+                    self.agent_mouse_holds = [false; 2];
+                }
                 Input::Command(line) => {
                     let (reply, _answer) = std::sync::mpsc::channel();
                     if let Err(e) = self.control_command(&line, &reply, event_loop) {

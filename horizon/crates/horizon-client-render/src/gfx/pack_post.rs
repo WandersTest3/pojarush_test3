@@ -41,6 +41,8 @@ mod targets;
 
 #[cfg(test)]
 mod indirect_tests;
+#[cfg(test)]
+mod few_groups_tests;
 
 #[cfg(test)]
 mod history_reset_tests;
@@ -552,8 +554,12 @@ struct Pass {
     portal_ubo: Option<wgpu::Buffer>,
     /// (binding, target) of each image: for a buffer, the side its sampler reads.
     images: Vec<(u32, Image)>,
-    /// Binds the pack's storage buffers in set 4.
-    buffers: bool,
+    /// The set the pack's storage buffers are bound in (4, or a free one; 0 for `folded`).
+    buffers: Option<u32>,
+    /// The storage buffers bound in set 0 with the textures.
+    folded: Vec<u32>,
+    /// The set of a geometry stage's draw indices (5, or a free one).
+    indices_set: u32,
     /// Buffers both sampled and bound as images: sampled from a copy taken first, as wgpu binds
     /// a texture one way per pass.
     copies: u16,
@@ -954,13 +960,7 @@ fn target_format(
     features: wgpu::Features,
     adapter: &wgpu::Adapter,
 ) -> wgpu::TextureFormat {
-    let wanted = match texture_format(f, features) {
-        // Pojarush: four 32-bit floats a pixel are more than a phone's memory moves in a frame.
-        wgpu::TextureFormat::Rgba32Float if cfg!(target_os = "android") => {
-            wgpu::TextureFormat::Rgba16Float
-        }
-        wanted => wanted,
-    };
+    let wanted = texture_format(f, features);
     renderable_float(wanted, |format| {
         (adapter.get_texture_format_features(format).allowed_usages)
             .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
@@ -1378,12 +1378,12 @@ impl GeometryIndicesCache {
 /// Draws the game's terrain of one list into a pass; calls its third argument with each arena
 /// page before drawing from it.
 /// Draws a list's terrain: indexed, or for a program with a geometry stage, without indices and
-/// with that many instances (and its index buffer bound in set 5 by this layout).
+/// with that many instances (and its index buffer bound by this layout in that set).
 pub(super) type TerrainDraw<'a> = dyn FnMut(
         &mut wgpu::RenderPass<'_>,
         TerrainList,
         &dyn Fn(&mut wgpu::RenderPass<'_>, u32),
-        Option<(u32, &wgpu::BindGroupLayout)>,
+        Option<(u32, &wgpu::BindGroupLayout, u32)>,
         &mut GeometryIndicesCache,
     ) + 'a;
 
@@ -2048,6 +2048,41 @@ fn custom_index(custom: &[(String, String)], name: &str, ty: &str) -> Option<usi
     (!disabled).then_some(pack_uniforms::NAMES.len() + k)
 }
 
+/// Pojarush: the sets a shader pack's programs use are 0 to 5, and phones bind four at once.
+/// Where storage buffers joined set 0, they sit this far past their own bindings.
+const FOLDED: u32 = 160;
+
+/// The set to bind what a program wants in `wanted`, on a GPU that binds `most` sets: `wanted`
+/// itself, else one of sets 1 to 3 that `used` says the program leaves free, which it then takes.
+fn free_group(most: u32, used: &mut [bool; 4], wanted: u32) -> Option<u32> {
+    if wanted < most {
+        return Some(wanted);
+    }
+    let free = (1..most.min(4)).find(|&i| !used[i as usize])?;
+    used[free as usize] = true;
+    Some(free)
+}
+
+/// Moves the variables of set `from` to set `to`, their bindings `offset` further on.
+fn remap_group(module: &mut naga::Module, from: u32, to: u32, offset: u32) {
+    for (_, global) in module.global_variables.iter_mut() {
+        if let Some(binding) = global.binding.as_mut()
+            && binding.group == from
+        {
+            binding.group = to;
+            binding.binding += offset;
+        }
+    }
+}
+
+/// The sets of a pipeline layout without the empty ones at its end: wgpu counts those too.
+fn used_sets<'a>(mut sets: Vec<Option<&'a wgpu::BindGroupLayout>>) -> Vec<Option<&'a wgpu::BindGroupLayout>> {
+    while sets.last().is_some_and(Option::is_none) {
+        sets.pop();
+    }
+    sets
+}
+
 /// The pass of program `p`: a quad, or `geometry` drawn by the game. `None` (with a note) when
 /// wgpu refuses it or it writes nothing. `formats` are its buffers' (for a program of the shadow
 /// buffers, buffer n is shadowcolor n); `shadow` the shadowcolor formats when the shadow pass
@@ -2097,9 +2132,45 @@ fn build_pass(
         ));
         return None;
     }
-    let (entries, samplers, slots, reads, shadow_reads, images) = bindings(
+    let (mut entries, samplers, slots, reads, shadow_reads, images) = bindings(
         features, interface, &p.name, p.group, &p.buffers, geometry, formats, shadow, notes, pack,
     )?;
+    let most = device.limits().max_bind_groups;
+    let mut used = [
+        true,
+        geometry.and_then(|g| g.table).is_some(),
+        draw,
+        geometry.and_then(|g| g.ids).is_some(),
+    ];
+    let buffers_set =
+        (!interface.buffers.is_empty()).then(|| free_group(most, &mut used, 4).unwrap_or(0));
+    let indices_set = match reads_indices {
+        true => {
+            let Some(set) = free_group(most, &mut used, 5) else {
+                notes.push(format!(
+                    "{}: its geometry stage needs more than {most} bind groups; skipped",
+                    p.name
+                ));
+                return None;
+            };
+            Some(set)
+        }
+        false => None,
+    };
+    let folded: Vec<u32> = match buffers_set {
+        Some(0) => interface.buffers.iter().copied().collect(),
+        _ => Vec::new(),
+    };
+    entries.extend(folded.iter().map(|&b| wgpu::BindGroupLayoutEntry {
+        binding: FOLDED + b,
+        visibility: pack.gpu.storage_stages(),
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Storage { read_only: false },
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    }));
     let final_pass = p.group == Group::Final;
     // Outputs into an integer buffer, and its integer kind (`packed::bitcast_outputs`).
     let mut int_outputs = Vec::new();
@@ -2219,16 +2290,23 @@ fn build_pass(
             label: Some(&p.name),
             entries: &entries,
         });
+        let mut sets = vec![
+            Some(&layout),
+            geometry.and_then(|g| g.table),
+            draw.then_some(draws),
+            geometry.and_then(|g| g.ids),
+            None,
+            None,
+        ];
+        if let Some(set) = buffers_set.filter(|&set| set > 0) {
+            sets[set as usize] = Some(&pack.buffers.layout);
+        }
+        if let Some(set) = indices_set {
+            sets[set as usize] = pack.indices;
+        }
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(&p.name),
-            bind_group_layouts: &[
-                Some(&layout),
-                geometry.and_then(|g| g.table),
-                draw.then_some(draws),
-                geometry.and_then(|g| g.ids),
-                (!interface.buffers.is_empty()).then_some(&pack.buffers.layout),
-                pack.indices.filter(|_| reads_indices),
-            ],
+            bind_group_layouts: &used_sets(sets),
             ..Default::default()
         });
         let module = |mut m: naga::Module| {
@@ -2237,6 +2315,12 @@ fn build_pass(
             }
             share_samplers(&mut m, &slots);
             storage_formats_of(&mut m, &entries);
+            if let Some(set) = buffers_set {
+                remap_group(&mut m, 4, set, if set == 0 { FOLDED } else { 0 });
+            }
+            if let Some(set) = indices_set {
+                remap_group(&mut m, 5, set, 0);
+            }
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(&p.name),
                 source: wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(m)),
@@ -2453,7 +2537,9 @@ fn build_pass(
             })
             & reads,
         reads: reads | image_buffers(&images),
-        buffers: !interface.buffers.is_empty(),
+        buffers: buffers_set,
+        folded,
+        indices_set: indices_set.unwrap_or(5),
         images,
         compute: Vec::new(),
         sink,
@@ -2512,25 +2598,29 @@ fn build_compute(
         pack,
     )?;
     let local = c.module.entry_points[0].workgroup_size;
+    let most = device.limits().max_bind_groups;
+    let buffers_set = (!interface.buffers.is_empty())
+        .then(|| free_group(most, &mut [true, false, false, false], 4).unwrap_or(1));
     let created = checked(device, || {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some(&name),
             entries: &entries,
         });
+        let mut sets = vec![Some(&layout), None, None, None, None];
+        if let Some(set) = buffers_set {
+            sets[set as usize] = Some(&pack.buffers.layout);
+        }
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(&name),
-            bind_group_layouts: &[
-                Some(&layout),
-                None,
-                None,
-                None,
-                (!interface.buffers.is_empty()).then_some(&pack.buffers.layout),
-            ],
+            bind_group_layouts: &used_sets(sets),
             ..Default::default()
         });
         let mut module = c.module;
         share_samplers(&mut module, &slots);
         storage_formats_of(&mut module, &entries);
+        if let Some(set) = buffers_set {
+            remap_group(&mut module, 4, set, 0);
+        }
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(&name),
             source: wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(module)),
@@ -2599,7 +2689,9 @@ fn build_compute(
         groups: HashMap::new(),
         portal_groups: HashMap::new(),
         portal_ubo: None,
-        buffers: !interface.buffers.is_empty(),
+        buffers: buffers_set,
+        folded: Vec::new(),
+        indices_set: 5,
         images,
         compute: Vec::new(),
         sink: false,
@@ -4198,6 +4290,14 @@ impl PackPost {
                     resource: wgpu::BindingResource::TextureView(view),
                 });
             }
+            for &b in &pass.folded {
+                if let Some(buffer) = self.buffers.get(b) {
+                    entries.push(wgpu::BindGroupEntry {
+                        binding: FOLDED + b,
+                        resource: buffer.as_entire_binding(),
+                    });
+                }
+            }
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(&pass.name),
                 layout: &pass.layout,
@@ -4267,10 +4367,10 @@ impl PackPost {
         });
         cp.set_pipeline(&pipeline);
         cp.set_bind_group(0, &group, &[]);
-        if pass.buffers
+        if let Some(set @ 1..) = pass.buffers
             && let Some(g) = &self.buffers.group
         {
-            cp.set_bind_group(4, g, &[]);
+            cp.set_bind_group(set, g, &[]);
         }
         if let Pipeline::Compute {
             indirect: Some(indirect),
@@ -4395,10 +4495,10 @@ impl PackPost {
             let mut rp = self.begin(encoder, &pass);
             rp.set_pipeline(pass.render());
             rp.set_bind_group(0, &group, &[]);
-            if pass.buffers
+            if let Some(set @ 1..) = pass.buffers
                 && let Some(g) = &self.buffers.group
             {
-                rp.set_bind_group(4, g, &[]);
+                rp.set_bind_group(set, g, &[]);
             }
             if pass.draw {
                 let stage = if translucent {
@@ -4418,7 +4518,7 @@ impl PackPost {
                 .indices
                 .as_ref()
                 .filter(|_| pass.geometry > 0)
-                .map(|indices| (pass.geometry, indices));
+                .map(|indices| (pass.geometry, indices, pass.indices_set));
             draw(&mut rp, list, &page, geometry, &mut self.geometry_indices);
         }
         if !pass.group.shadow() {
@@ -4491,10 +4591,10 @@ impl PackPost {
                 let mut rp = self.begin(encoder, pass);
                 rp.set_pipeline(pass.render());
                 rp.set_bind_group(0, &group, &[]);
-                if pass.buffers
+                if let Some(set @ 1..) = pass.buffers
                     && let Some(g) = &self.buffers.group
                 {
-                    rp.set_bind_group(4, g, &[]);
+                    rp.set_bind_group(set, g, &[]);
                 }
                 rp.set_bind_group(1, &geometry.table_group, &[]);
                 rp.set_vertex_buffer(0, geometry.vertices());
@@ -4549,10 +4649,10 @@ impl PackPost {
                 let mut rp = self.begin_with(encoder, pass, true);
                 rp.set_pipeline(mask);
                 rp.set_bind_group(0, &group, &[]);
-                if pass.buffers
+                if let Some(set @ 1..) = pass.buffers
                     && let Some(g) = &self.buffers.group
                 {
-                    rp.set_bind_group(4, g, &[]);
+                    rp.set_bind_group(set, g, &[]);
                 }
                 rp.set_bind_group(1, &geometry.table_group, &[]);
                 rp.set_vertex_buffer(0, geometry.vertices());
@@ -4663,10 +4763,10 @@ impl PackPost {
             let mut rp = self.begin(encoder, pass);
             rp.set_pipeline(pass.render());
             rp.set_bind_group(0, &group, &[]);
-            if pass.buffers
+            if let Some(set @ 1..) = pass.buffers
                 && let Some(g) = &self.buffers.group
             {
-                rp.set_bind_group(4, g, &[]);
+                rp.set_bind_group(set, g, &[]);
             }
             rp.set_bind_group(1, &geometry.table_group, &[]);
             rp.set_vertex_buffer(0, geometry.vertices());
@@ -4864,10 +4964,10 @@ impl PackPost {
                 let mut rp = self.begin(encoder, &pass);
                 rp.set_pipeline(pass.render());
                 rp.set_bind_group(0, &group, &[]);
-                if pass.buffers
+                if let Some(set @ 1..) = pass.buffers
                     && let Some(g) = &self.buffers.group
                 {
-                    rp.set_bind_group(4, g, &[]);
+                    rp.set_bind_group(set, g, &[]);
                 }
                 rp.set_bind_group(1, &geometry.group, &[]);
                 rp.set_vertex_buffer(0, geometry.vertices());
@@ -4932,10 +5032,10 @@ impl PackPost {
             let mut rp = self.begin(encoder, &pass);
             rp.set_pipeline(pass.render());
             rp.set_bind_group(0, &group, &[]);
-            if pass.buffers
+            if let Some(set @ 1..) = pass.buffers
                 && let Some(g) = &self.buffers.group
             {
-                rp.set_bind_group(4, g, &[]);
+                rp.set_bind_group(set, g, &[]);
             }
             rp.set_bind_group(1, &clouds.group, &[]);
             if pass.draw {
@@ -4969,10 +5069,10 @@ impl PackPost {
             let mut rp = self.begin(encoder, &pass);
             rp.set_pipeline(pass.render());
             rp.set_bind_group(0, &group, &[]);
-            if pass.buffers
+            if let Some(set @ 1..) = pass.buffers
                 && let Some(g) = &self.buffers.group
             {
-                rp.set_bind_group(4, g, &[]);
+                rp.set_bind_group(set, g, &[]);
             }
             if pass.draw {
                 self.draws.bind(&mut rp, "OUTLINE");
@@ -5060,10 +5160,10 @@ impl PackPost {
                 let mut rp = self.begin(encoder, &pass);
                 rp.set_pipeline(pass.render());
                 rp.set_bind_group(0, &group, &[]);
-                if pass.buffers
+                if let Some(set @ 1..) = pass.buffers
                     && let Some(g) = &self.buffers.group
                 {
-                    rp.set_bind_group(4, g, &[]);
+                    rp.set_bind_group(set, g, &[]);
                 }
                 rp.set_bind_group(1, &geometry.group, &[]);
                 rp.set_vertex_buffer(0, geometry.vertices());
@@ -5112,10 +5212,10 @@ impl PackPost {
                 let mut rp = self.begin(encoder, pass);
                 rp.set_pipeline(pass.render());
                 rp.set_bind_group(0, &group, &[]);
-                if pass.buffers
+                if let Some(set @ 1..) = pass.buffers
                     && let Some(g) = &self.buffers.group
                 {
-                    rp.set_bind_group(4, g, &[]);
+                    rp.set_bind_group(set, g, &[]);
                 }
                 if pass.draw {
                     self.draws.bind(&mut rp, "RAIN_SNOW");
@@ -5453,10 +5553,10 @@ impl PackPost {
                 });
                 rp.set_pipeline(pass.render());
                 rp.set_bind_group(0, &group, &[]);
-                if pass.buffers
+                if let Some(set @ 1..) = pass.buffers
                     && let Some(g) = &self.buffers.group
                 {
-                    rp.set_bind_group(4, g, &[]);
+                    rp.set_bind_group(set, g, &[]);
                 }
                 rp.draw(0..6, 0..1);
             }
@@ -5972,10 +6072,10 @@ impl PackPost {
                 });
                 rp.set_pipeline(pass.render());
                 rp.set_bind_group(0, &group, &[]);
-                if pass.buffers
+                if let Some(set @ 1..) = pass.buffers
                     && let Some(g) = &self.buffers.group
                 {
-                    rp.set_bind_group(4, g, &[]);
+                    rp.set_bind_group(set, g, &[]);
                 }
                 if let Some(scale) = pass.viewport {
                     let [x, y, w, h] = viewport(out, scale);

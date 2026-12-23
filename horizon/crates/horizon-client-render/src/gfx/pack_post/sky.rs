@@ -49,10 +49,10 @@ impl PackPost {
                 rp.set_bind_group(0, group, &[]);
                 // A sky program that reads the pack's SSBOs (Noble's `gbuffers_textured`, the
                 // sun's fallback) binds them, as the other passes do.
-                if pass.buffers
+                if let Some(set @ 1..) = pass.buffers
                     && let Some(g) = &self.buffers.group
                 {
-                    rp.set_bind_group(4, g, &[]);
+                    rp.set_bind_group(set, g, &[]);
                 }
                 sky.geometry.bind(rp, part.textured);
                 open.as_mut().expect("open").1 = i;

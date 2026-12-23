@@ -9863,6 +9863,13 @@ impl Game<'_> {
         if let WindowEvent::ModifiersChanged(m) = &event {
             self.update_modifiers(m.state());
         }
+        // Pojarush: Android's windowing never says which modifiers are held, so their keys do.
+        #[cfg(target_os = "android")]
+        if let WindowEvent::KeyboardInput { event: key_event, .. } = &event
+            && let PhysicalKey::Code(key) = key_event.physical_key
+        {
+            self.press_modifier_key(key, key_event.state == ElementState::Pressed);
+        }
         if let WindowEvent::Focused(false) = &event {
             self.update_modifiers(winit::keyboard::ModifiersState::empty());
             self.debug_keys.reset();

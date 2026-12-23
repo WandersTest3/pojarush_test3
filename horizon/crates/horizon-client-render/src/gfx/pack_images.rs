@@ -572,6 +572,12 @@ impl Buffers {
         true
     }
 
+    /// The buffer declared as `binding`, once made.
+    pub(super) fn get(&self, binding: u32) -> Option<&wgpu::Buffer> {
+        let index = self.objects.keys().position(|&b| b == binding)?;
+        self.buffers.get(index)
+    }
+
     /// Whether the pack declares buffer `binding`.
     pub(super) fn has(&self, binding: u32) -> bool {
         self.objects.contains_key(&binding)
