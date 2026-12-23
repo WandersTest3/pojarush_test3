@@ -5305,7 +5305,6 @@ impl Game<'_> {
         // On the server thread the window is a hub guest: drain its packets
         // here too, before falling-block schedules run (#4510).
         horizon_client::spans::time("tick_local_hand", || self.tick_local_hand())?;
-        self.slam_second_hit()?;
         horizon_client::spans::time("postprocess_chunks", || self.postprocess_chunks())?;
         let mut sent = None;
         let mut after_regions = Instant::now();

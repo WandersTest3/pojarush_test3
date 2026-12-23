@@ -2,7 +2,7 @@
 
 This folder is [Horizon](https://github.com/horizon-rust/horizon) at the commit named in [`ENGINE`](ENGINE), a nightly of
 20 December 2026, with the changes [Wanders_Test3](https://github.com/WandersTest3) made for Pojarush, an Android launcher.
-They were last changed on 22 December 2026. It is not Horizon's own release, and its problems are not Horizon's to answer.
+They were last changed on 23 December 2026. It is not Horizon's own release, and its problems are not Horizon's to answer.
 
 It stays under Horizon's license, LGPL-3.0-or-later ([`LICENSE`](LICENSE)), and what came from
 [Starling](https://github.com/starling-client/starling) under the MIT license keeps it ([`LICENSE-starling`](LICENSE-starling)).

@@ -258,7 +258,7 @@ pub struct Settings {
     pub controller: crate::gamepad::PadSettings,
     /// Horizon's optional extras (`horizon-extras.txt`), all off by default.
     pub extras: crate::extras::Extras,
-    /// Pojarush's zoom, FPS counter and GGTU (`horizon-pojarush.txt`).
+    /// Pojarush's zoom and FPS counter (`horizon-pojarush.txt`).
     pub own: crate::pojarush::Own,
     /// The Horizon mods turned on (`horizon-mods.txt`), all off by default.
     pub mods: crate::mod_list::ModList,
@@ -463,6 +463,9 @@ impl Settings {
             .parent()
             .map(crate::graphics::Graphics::load)
             .unwrap_or_default();
+        // Pojarush: the launcher sets the resolution, and the graphics screen has no scale of its
+        // own to put back one saved before 3.0.1.
+        (horizon.resolution_scale, horizon.dynamic_resolution) = (100, false);
         crate::mipmap::set_dither_cutouts(horizon.dither_cutout_mips);
         if let Some(dir) = path.parent() {
             let (key, _) = crate::shader_pack_list::resolve(

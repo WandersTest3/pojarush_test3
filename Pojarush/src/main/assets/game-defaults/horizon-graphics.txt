@@ -48,7 +48,7 @@ shadowCache:true
 rayTracing:auto
 graphicsApi:vulkan
 batchTranslucent:true
-gpuCulling:true
+gpuCulling:false
 parallelTick:off
 msaa4x:false
 terrainPipeline:auto

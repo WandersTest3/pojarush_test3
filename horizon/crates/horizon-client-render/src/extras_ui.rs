@@ -327,6 +327,13 @@ impl Screen for ExtrasScreen {
             _ => None,
         }
     }
+    /// A registered page keeps its values itself: what they start at isn't known here.
+    fn default_value(&self, row: ExtraRow) -> Option<Value> {
+        match row {
+            ExtraRow::Added(..) => None,
+            _ => self.value_of(crate::defaults::settings(), row),
+        }
+    }
 }
 
 /// A registered page of its own (`Place::HorizonSettings` or `Place::Pause`), on the settings
@@ -410,6 +417,13 @@ impl Screen for AddedScreen {
                 Some(act(page, r, if back { Act::PressBack } else { Act::Press }))
             }
             _ => None,
+        }
+    }
+    /// A registered page keeps its values itself: what they start at isn't known here.
+    fn default_value(&self, row: ExtraRow) -> Option<Value> {
+        match row {
+            ExtraRow::Added(..) => None,
+            _ => self.value_of(crate::defaults::settings(), row),
         }
     }
 }

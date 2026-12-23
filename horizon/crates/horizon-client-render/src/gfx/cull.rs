@@ -768,7 +768,7 @@ pub(super) fn packed_lookup(source: &str, name: &str, n: usize) -> Vec<u32> {
 }
 
 /// Qualcomm's PCI vendor id, which wgpu reports for Adreno GPUs.
-const ADRENO: u32 = 0x5143;
+pub(super) const ADRENO: u32 = 0x5143;
 
 /// Mesa's open-source Nouveau driver on OpenGL (NVC0/Fermi through Pascal):
 /// its Gallium driver (`nvc0`) suffers from kernel pushbuf rejections and

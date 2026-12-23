@@ -17198,6 +17198,14 @@ mod tests {
         assert!(!offered(&vulkan, counts, compute, 8, false, None));
         assert!(!offered(&gl, counts, compute, 8, true, None));
         assert!(!offered(&intel, counts, compute, 8, true, None));
+        // Qualcomm's own Vulkan driver, but not Mesa's for the same GPUs.
+        let adreno = |driver: &str| {
+            let mut info = vulkan.clone();
+            (info.vendor, info.driver) = (0x5143, driver.into());
+            super::gpu_culling::supported(&info, counts, compute, &storage(8), true, None)
+        };
+        assert!(!adreno("Qualcomm Technologies Inc. Adreno Vulkan Driver"));
+        assert!(adreno("turnip Mesa driver"));
         assert!(offered(&dx12, counts, compute, 8, true, None));
         assert!(!offered(&dx12, counts, compute, 8, true, Some(usize::MAX)));
         // The settings offer it there, but not on a software adapter (WARP, lavapipe),

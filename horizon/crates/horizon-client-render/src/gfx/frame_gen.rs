@@ -35,10 +35,10 @@ use std::{
 /// Frames to draw into: a pair being drawn, a pair waiting and a pair being shown.
 const FRAMES: usize = 6;
 
-/// Pojarush (PR GGTU): the made frame shows entities where the real one does, so a moving
+/// Pojarush (`render.set-upscaler`): the made frame shows entities where the real one does, so a moving
 /// mob or player never smears between two places.
 pub static REAL_ENTITIES: AtomicBool = AtomicBool::new(false);
-/// Pojarush (PR GGTU): frame generation pauses while the drawn frame rate is too low for it
+/// Pojarush (`render.set-upscaler`): frame generation pauses while the drawn frame rate is too low for it
 /// to pay off, and comes back once it is high again.
 pub static ADAPTIVE: AtomicBool = AtomicBool::new(false);
 

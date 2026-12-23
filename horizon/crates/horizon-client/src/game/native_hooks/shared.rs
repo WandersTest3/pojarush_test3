@@ -4358,6 +4358,27 @@ impl Game<'_> {
             self.native_setting_changed(&id, &key);
         }
     }
+    /// Setting `j` of native mod `i`'s page back at the default its mod registered.
+    pub(super) fn native_setting_reset(&mut self, i: usize, j: usize) {
+        if self.voice_chat_setting_event(i, j) {
+            return;
+        }
+        let Some(row) = self.settings.mods.installed.get(i) else {
+            return;
+        };
+        let Some(setting) = row.native.as_ref().and_then(|page| page.settings.get(j)) else {
+            return;
+        };
+        let (id, key) = (row.id.clone(), setting.key.clone());
+        let default = mod_api::__private::setting(&id, &key)
+            .and_then(|spec| spec.store(spec.read(None)));
+        if let Some(default) = default
+            && self.store_setting(&id, &key, &default)
+        {
+            self.native_setting_changed(&id, &key);
+            self.native_settings_refresh(i);
+        }
+    }
     /// Native mod `i`'s page opened: its settings' kept values read again.
     pub(super) fn native_settings_refresh(&mut self, i: usize) {
         if self.voice_chat_settings_refresh(i) {

@@ -356,7 +356,7 @@ Made with the mod API of Horizon itself (`api = "0.2"`, `horizon/docs/modding/`)
 - `horizon/mods/pojarush-veinminer`: a server mod: breaks a tree or a vein as the player would, with a command and a file
   for each player in the world's folder.
 
-The zoom, the FPS counter, GGTU, the Mod Menu and the shader pack list were mods until 2.1.35. They are part of the game
+The zoom, the FPS counter, the Mod Menu and the shader pack list were mods until 2.1.35. They are part of the game
 now (`horizon/crates/horizon-client-render/src/pojarush.rs`, `horizon/crates/horizon-client/src/game/pojarush/own.rs`),
 set in the graphics menu's Pojarush page; copies of those mods are not loaded.
 

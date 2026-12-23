@@ -243,6 +243,132 @@ fn native_screens(pack: &crate::shader_pack_list::Entry) -> Vec<PackScreen> {
         .collect()
 }
 
+/// The names of a `shaders/` pack's screens, in `classic_screens`' order (`Item::Link`).
+fn classic_names(o: &crate::shader_options::ShaderOptions) -> Vec<&str> {
+    use horizon_shaders::ScreenItem;
+    let mut names = vec![""];
+    let mut at = 0;
+    while let Some(&name) = names.get(at) {
+        at += 1;
+        for item in o.screens.screen(name).map_or(&[][..], |(items, _)| items) {
+            if let ScreenItem::Screen(n) = item
+                && o.screens.screen(n).is_some()
+                && !names.contains(&n.as_str())
+            {
+                names.push(n);
+            }
+        }
+    }
+    names
+}
+
+/// One of the picked pack's screens as the pack lays it out: left to right, then down, `None` an
+/// empty place.
+pub(crate) struct LaidOut {
+    pub title: Text,
+    pub columns: usize,
+    pub cells: Vec<Option<Item>>,
+}
+
+/// Screen `at` of the picked pack (0: its main one); `None` while its options are being read.
+pub(crate) fn laid_out(s: &Settings, at: u16) -> Option<LaidOut> {
+    let main = || Text::literal(pack_name(s));
+    match picked(s)? {
+        (_, Kind::Classic) => {
+            use horizon_shaders::ScreenItem;
+            let o = classic(s)?;
+            let names = classic_names(o);
+            let name = *names.get(usize::from(at))?;
+            let (items, columns) = o.screens.screen(name)?;
+            let cell = |item: &ScreenItem| match item {
+                ScreenItem::Option(n) => o.options.keys().position(|k| k == n).map(|k| Item::Option(k as u16)),
+                ScreenItem::Screen(n) => names.iter().position(|m| m == n).map(|k| Item::Link(k as u16)),
+                ScreenItem::Profile if !o.screens.profiles.is_empty() => Some(Item::Profile),
+                _ => None,
+            };
+            Some(LaidOut {
+                title: if name.is_empty() { main() } else { o.screen_name(name) },
+                columns: columns as usize,
+                cells: items.iter().map(cell).collect(),
+            })
+        }
+        (i, Kind::Horizon) => {
+            let pack = &s.shader_packs[i];
+            let count = pack.options.len().min(pack.values.len());
+            let Some(page) = pack.pages.get(usize::from(at)) else {
+                return (at == 0).then(|| LaidOut {
+                    title: main(),
+                    columns: 2,
+                    cells: (0..count).map(|o| Some(Item::Option(o as u16))).collect(),
+                });
+            };
+            let cell = |item: &PageItem| match *item {
+                PageItem::Option(o) if o < count => Some(Item::Option(o as u16)),
+                PageItem::Page(p) if p < pack.pages.len() => Some(Item::Link(p as u16)),
+                _ => None,
+            };
+            Some(LaidOut {
+                title: if at == 0 { main() } else { Text::literal(page.name.clone()) },
+                columns: usize::from(page.columns),
+                cells: page.items.iter().map(cell).collect(),
+            })
+        }
+    }
+}
+
+/// A row's text on the pack's page: in the pack's own words and colours, the value yellow when it
+/// isn't the default.
+pub(crate) fn label(item: Item, s: &Settings) -> Text {
+    if let Some(o) = classic(s) {
+        return match item {
+            Item::Option(i) => option_name(o, i).map_or_else(Text::empty, |name| o.option_label(name)),
+            Item::Link(i) => classic_names(o).get(usize::from(i)).map_or_else(Text::empty, |name| o.screen_label(name)),
+            Item::Profile => o.profile_label(),
+            _ => Text::empty(),
+        };
+    }
+    let Some((_, pack)) = native(s) else {
+        return Text::empty();
+    };
+    match item {
+        Item::Link(i) => pack
+            .pages
+            .get(usize::from(i))
+            .map_or_else(Text::empty, |page| Text::literal(format!("{}...", page.name))),
+        Item::Option(i) => {
+            let i = usize::from(i);
+            let (Some(o), Some(&v)) = (pack.options.get(i), pack.values.get(i)) else {
+                return Text::empty();
+            };
+            let mut value = Text::literal(crate::shader_pack_list::show_value(&o.kind, v));
+            if v != o.kind.default_constant() {
+                value = value.with_color(crate::text::YELLOW);
+            }
+            Text::option_name_value(Text::literal(o.name.clone()), value)
+        }
+        _ => Text::empty(),
+    }
+}
+
+/// What the pack says of a row, on its page.
+pub(crate) fn about(item: Item, s: &Settings) -> Option<Text> {
+    if let Some(o) = classic(s) {
+        return match item {
+            Item::Option(i) => o.comment(&format!("option.{}", option_name(o, i)?)),
+            Item::Link(i) => o.comment(&format!("screen.{}", classic_names(o).get(usize::from(i))?)),
+            Item::Profile => o.comment("profile"),
+            _ => None,
+        };
+    }
+    let (_, pack) = native(s)?;
+    let text = match item {
+        Item::Option(i) => &pack.options.get(usize::from(i))?.description,
+        Item::Link(i) => &pack.pages.get(usize::from(i))?.description,
+        _ => return None,
+    };
+    (!text.is_empty()).then(|| Text::literal(text.clone()))
+}
+
 /// A screen's name in the page list and over its rows.
 fn screen_name(i: u16, screens: &[PackScreen]) -> String {
     let screen = screens.get(usize::from(i));
@@ -317,7 +443,7 @@ fn switch(item: Item, s: &Settings) -> Option<bool> {
 }
 
 /// A slider's position, for an option the pack shows as one.
-fn slider(item: Item, s: &Settings) -> Option<f32> {
+pub(crate) fn slider(item: Item, s: &Settings) -> Option<f32> {
     let Item::Option(i) = item else { return None };
     match picked(s)? {
         (p, Kind::Horizon) => s.shader_packs[p].slider_position(usize::from(i)),
@@ -330,7 +456,7 @@ fn slider(item: Item, s: &Settings) -> Option<f32> {
 
 /// A slider's stops, which Left and Right step between: a `shaders/` option's values, a Horizon
 /// float's steps from its minimum (the last one its maximum) or an int's whole numbers.
-fn slider_steps(item: Item, s: &Settings) -> Option<u32> {
+pub(crate) fn slider_steps(item: Item, s: &Settings) -> Option<u32> {
     let Item::Option(i) = item else { return None };
     let stops = match picked(s)? {
         (p, Kind::Horizon) => match s.shader_packs[p].options.get(usize::from(i))?.kind {
@@ -497,6 +623,8 @@ fn off_note(setting: crate::graphics::RayTracingMode, overridden: bool) -> &'sta
 /// The shader screen. Its rows read the settings; what it keeps is for Undo and batched Apply.
 #[derive(Default)]
 pub(crate) struct ShaderScreen {
+    /// The pack's screens opened from its main one, innermost last (`laid_out`).
+    pub(crate) path: Vec<u16>,
     /// The last saved values of each Horizon pack edited while this screen is open, by `Entry::key`:
     /// a pack whose current `values` differ from these waits for Apply, leaving, or switching packs.
     native_saved: BTreeMap<String, Vec<f64>>,
@@ -513,6 +641,24 @@ pub(crate) struct ShaderScreen {
 }
 
 impl ShaderScreen {
+    /// The pack's screen shown (`laid_out`).
+    pub(crate) fn at(&self) -> u16 {
+        self.path.last().copied().unwrap_or(0)
+    }
+
+    /// Option `item` back at the pack's default. False for a row without one.
+    pub(crate) fn to_default(&mut self, s: &mut Settings, item: Item) -> bool {
+        let Item::Option(i) = item else { return false };
+        if let Some(p) = native(s).map(|p| p.0) {
+            self.record_native_saved(&s.shader_packs[p]);
+            return s.shader_packs[p].step_option(usize::from(i), false, true);
+        }
+        let pack = s.horizon.shader_pack.clone();
+        let options = s.shader_options.as_mut().filter(|o| o.pack == pack);
+        let named = options.and_then(|o| Some((option_name(o, i)?.to_owned(), o)));
+        named.map(|(name, o)| o.reset_option(&name)).is_some()
+    }
+
     /// The picked `shaders/` pack's options are saved: what Undo has to put back over.
     fn saving(&mut self, s: &Settings) {
         if let Some(o) = s.shader_options.as_ref() {

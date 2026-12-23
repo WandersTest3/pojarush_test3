@@ -23,14 +23,13 @@ impl OptionsUi {
             Page::ControllerRadial => Some(&self.radial),
             Page::ControllerRadialPick => Some(&self.radial_pick),
             page if Self::controller_page(page).is_some() => Some(&self.controller),
-            page if Self::shader_page(page).is_some() => Some(&self.shader),
             Page::PackOptions => Some(&self.pack_options),
             _ => None,
         }
     }
     pub(super) fn shell_mut(&mut self) -> Option<&mut dyn shell::Hosted> {
         self.graphics.screen.output = self.output;
-        self.shader.screen.rays = self.output.rays;
+        self.shader.rays = self.output.rays;
         self.extras.screen.glyphs = self.pad_glyphs;
         self.added.screen.glyphs = self.pad_glyphs;
         match self.page() {
@@ -43,7 +42,6 @@ impl OptionsUi {
             Page::ControllerRadial => Some(&mut self.radial),
             Page::ControllerRadialPick => Some(&mut self.radial_pick),
             page if Self::controller_page(page).is_some() => Some(&mut self.controller),
-            page if Self::shader_page(page).is_some() => Some(&mut self.shader),
             Page::PackOptions => Some(&mut self.pack_options),
             _ => None,
         }
@@ -73,14 +71,13 @@ impl OptionsUi {
             return;
         }
         // Every shell: the click may have changed the page.
-        let shells: [&mut dyn shell::Hosted; 8] = [
+        let shells: [&mut dyn shell::Hosted; 7] = [
             &mut self.extras,
             &mut self.added,
             &mut self.graphics,
             &mut self.controller,
             &mut self.radial,
             &mut self.radial_pick,
-            &mut self.shader,
             &mut self.pack_options,
         ];
         for shell in shells {
@@ -105,7 +102,7 @@ impl OptionsUi {
     }
     /// Whether a shader pack is compiling in the background: the game sets it before each draw.
     pub fn set_shader_pack_loading(&mut self, loading: bool) {
-        self.shader.screen.loading = loading;
+        self.shader.loading = loading;
     }
     /// The binding the screen waits on: a controller button's, else a key's.
     pub(super) fn waiting(&self) -> Option<shell::Capture> {
@@ -195,13 +192,6 @@ impl OptionsUi {
             Named::Back => events.extend(self.back(s)),
         }
         events
-    }
-    /// Where the shader screen opens for `page`, if it is one of its pages.
-    pub(super) fn shader_page(page: Page) -> Option<crate::shader_ui::Tab> {
-        match page {
-            Page::ShaderOptions => Some(crate::shader_ui::Tab::Screen(0)),
-            _ => None,
-        }
     }
     /// Where the controller screen opens for `page`, if it is one of its pages.
     pub(super) fn controller_page(page: Page) -> Option<crate::controller_ui::Page> {

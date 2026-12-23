@@ -17,17 +17,33 @@ object GameDefaults {
         context.assets.list("game-defaults").orEmpty().forEach { name -> runCatching { write(context, name) } }
     }
 
-    private fun write(context: Context, name: String) {
-        val wanted = context.assets.open("game-defaults/$name").bufferedReader().useLines { it.toList() }
+    /** Where the game reads them from, for the options that go back to them. */
+    fun folder(context: Context): File {
+        val folder = File(context.filesDir, "game-defaults").apply { mkdirs() }
+        context.assets.list("game-defaults").orEmpty().forEach { name ->
+            runCatching {
+                val text = lines(context, name).joinToString("\n", postfix = "\n")
+                val file = File(folder, name)
+                if (!file.isFile || file.readText() != text) file.writeText(text)
+            }
+        }
+        return folder
+    }
+
+    private fun lines(context: Context, name: String): List<String> =
+        context.assets.open("game-defaults/$name").bufferedReader().useLines { it.toList() }
             // Six chunk threads are for eight cores; on fewer the game counts them itself.
             .filterNot { it.startsWith("workers:") && Runtime.getRuntime().availableProcessors() < 8 }
+
+    private fun write(context: Context, name: String) {
+        val wanted = lines(context, name)
         val file = File(HorizonManager.gameDir, name)
         val keys = wanted.mapTo(HashSet()) { it.substringBefore(':') }
         val kept = if (file.isFile) file.readLines().filter { it.substringBefore(':') !in keys } else emptyList()
         file.writeText((kept + wanted).joinToString("\n", postfix = "\n"))
     }
 
-    /** What the zoom, the FPS counter and GGTU were set to while they were mods. */
+    /** What the zoom and the FPS counter were set to while they were mods. */
     private fun modSettings() {
         val file = File(HorizonManager.gameDir, "horizon-pojarush.txt")
         if (file.exists()) return
@@ -41,17 +57,7 @@ object GameDefaults {
                 else -> "fps.$key"
             }
         }
-        val ggtuOn = GameFiles.list(PackKind.MOD).any { it.id == "pojarush_ggtu" && it.enabled == true }
-        val ggtu = settings("pojarush_ggtu").map { (key, value) ->
-            when (key) {
-                "enabled" -> "ggtu" to if (ggtuOn) value else "0"
-                "temporal" -> "ggtu.rebuild" to value
-                // Automatic was 0 and off 1.
-                "frames" -> "ggtu.frames" to if (value == "0") "1" else if (value == "1") "0" else value
-                else -> "ggtu.$key" to value
-            }
-        }
-        val lines = (zoom.toList() + fps.toList() + ggtu).map { (key, value) -> "$key:$value" }
+        val lines = (zoom.toList() + fps.toList()).map { (key, value) -> "$key:$value" }
         if (lines.isNotEmpty()) file.writeText(lines.joinToString("\n", postfix = "\n"))
     }
 }

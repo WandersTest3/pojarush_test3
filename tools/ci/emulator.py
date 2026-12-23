@@ -506,8 +506,8 @@ def labels(menu):
     return [b.get("label") for b in menu.get("widgets", [])]
 
 
-def touch(play, label, wait=60):
-    """Taps something of the game's menus by its label."""
+def touch(play, label, wait=60, across=0.5):
+    """Taps something of the game's menus by its label, [across] of its width from the left."""
     wide = max(map(int, re.findall(r"\d+", sh("wm size").splitlines()[-1])))
     until = time.time() + wait * PATIENCE
     while True:
@@ -520,7 +520,7 @@ def touch(play, label, wait=60):
                     time.sleep(3)
                 x, y, w, h = b["bounds"]
                 scale = wide / menu["gui_size"][0]
-                tap(int((x + w / 2) * scale), int((y + h / 2) * scale))
+                tap(int((x + w * across) * scale), int((y + h / 2) * scale))
                 # The system, busy with a software GPU, may lose a tap: again if nothing changed.
                 for _ in range(5):
                     time.sleep(2)
@@ -540,10 +540,16 @@ def by_hand():
     touch(play, "Singleplayer")
     time.sleep(3)
     shot("06-worlds")
-    touch(play, "Create New World")
-    time.sleep(3)
-    if any((b.get("label") or "").startswith("Create New World") for b in play("ui").get("widgets", [])):
+    # Without a world yet the game goes straight to making one.
+    if not any((l or "").startswith("Game Mode") for l in labels(play("ui"))):
         touch(play, "Create New World")
+        time.sleep(3)
+    # A flat world: in a new one of the usual kind the player may walk into the sea and drown.
+    # Pojarush's floating button is over the middle of the tab.
+    touch(play, "World", across=0.15)
+    touch(play, "World Type")
+    print("world type:", [l for l in labels(play("ui")) if "World Type" in (l or "")], flush=True)
+    touch(play, "Create New World")
     play(f"wait-for loaded --timeout {280 * PATIENCE:.0f}")
     time.sleep(8)
     look("06-by-hand")
@@ -622,6 +628,8 @@ def every_button(play):
         opened = screen()
         check(f"that opens {name}", opened != "playing", f"(screen {opened})")
         look(f"06-button-{name}")
+        if name == "chat":
+            chat_keyboard(play, check)
         if "mInputShown=true" in sh("dumpsys input_method"):
             sh("input keyevent 4")
             time.sleep(2)
@@ -694,6 +702,21 @@ def every_button(play):
     check("shift let go", "ShiftLeft" not in str(let_go), str(let_go))
 
 
+def chat_keyboard(play, check):
+    """The phone's keyboard, the first time a chat opens: it is up, on the view that types into the
+    game, and a letter touched on it is written in the chat."""
+    time.sleep(3 * PATIENCE)
+    said = sh("dumpsys input_method")
+    served = re.findall(r"mServedView=(\S+)", said)
+    check("chat opens the keyboard", "mInputShown=true" in said, f"(served {served[:2]})")
+    check("the keyboard types into the game", any("GameTextInput" in v for v in served), f"(served {served[:2]})")
+    wide, high = sorted(map(int, re.findall(r"\d+", sh("wm size").splitlines()[-1])), reverse=True)
+    tap(wide // 2, int(high * 0.72))
+    time.sleep(3 * PATIENCE)
+    look("06-button-chat-typed")
+    print("chat field:", json.dumps([w for w in play("ui").get("widgets", []) if w.get("kind") == "field"])[:500], flush=True)
+
+
 def fingers(play, picture):
     """Holds the forward button and drags on the screen: the player has to walk and look."""
     def player():
@@ -717,9 +740,14 @@ def fingers(play, picture):
     look(picture)
 
 
-def poke(play, label, quiet=False):
-    """One tap on the widget whose label has [label]."""
+def poke(play, label, quiet=False, wait=0):
+    """One tap on the widget whose label has [label], once it is there: a pack being compiled
+    leaves the page empty for a while."""
+    until = time.time() + wait * PATIENCE
     menu = play("ui")
+    while time.time() < until and not any(label.lower() in (l or "").lower() for l in labels(menu)):
+        time.sleep(3)
+        menu = play("ui")
     wide = max(map(int, re.findall(r"\d+", sh("wm size").splitlines()[-1])))
     for b in menu.get("widgets", []):
         if label.lower() in (b.get("label") or "").lower():
@@ -742,6 +770,16 @@ def shader_packs(play):
         if not (poke(play, name) and poke(play, "Apply")):
             continue
         time.sleep(30 * PATIENCE)
+        # The pack's own options, as PR Shaders shows them.
+        if poke(play, "Shader Options", wait=120):
+            until = time.time() + 240 * PATIENCE
+            while time.time() < until and "Reset" not in labels(play("ui")):
+                time.sleep(5)
+            time.sleep(4 * PATIENCE)
+            look(f"16-options-{name}")
+            print(f"options of {name}: {labels(play('ui'))[:40]}", flush=True)
+            poke(play, "Done", quiet=True)
+            time.sleep(3)
         # Out of the pack's page and the options, to see the world through the pack.
         for _ in range(3):
             if play("status").get("screen") == "playing":
