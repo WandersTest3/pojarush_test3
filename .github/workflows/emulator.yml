@@ -19,7 +19,7 @@ jobs:
   launcher:
     if: ${{ !startsWith(github.ref_name, 'ci/game') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +28,7 @@ jobs:
             Pojarush
             gradle
             tools
-            horizon/LICENSES
+            horizon
 
       - uses: actions/setup-java@v4
         with:
@@ -51,6 +51,14 @@ jobs:
           }
           E
 
+      - name: The mod compiler's programs
+        run: |
+          rust=$(tr -d '[:space:]' < horizon/tools/ci/rust-version)
+          rustup toolchain install "$rust" --profile minimal --target x86_64-unknown-linux-musl
+          pip install --break-system-packages -q ziglang || pip install -q ziglang
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" > /dev/null
+          NDK="$ANDROID_HOME/ndk/25.2.9519653" ABIS=x86_64 tools/mods/build_compiler.sh
+
       - name: Build
         run: |
           # As a release is built, signed with a key made for this run.
@@ -72,6 +80,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          POJARUSH_COMPILE: WhenChat
         with:
           api-level: 34
           target: default
@@ -79,6 +89,7 @@ jobs:
           profile: pixel_6
           cores: 4
           ram-size: 6144M
+          disk-size: 10G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: python3 tools/ci/emulator.py launcher Pojarush/build/outputs/apk/release/Pojarush-x86_64-release.apk shots
 

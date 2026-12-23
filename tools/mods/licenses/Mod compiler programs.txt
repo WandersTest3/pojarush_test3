@@ -1,0 +1,5 @@
+libproot.so and libprootloader.so: PRoot, https://github.com/termux/proot (commit 334e5204577288cb7c526be65b6668afde0aae95), GPL-2.0-or-later, linked with talloc from https://github.com/samba-team/samba (lib/talloc, commit d90569e95e19be34c7e4b8b7d18b7cd0025ac330), LGPL-3.0-or-later. Built by tools/mods/build_compiler.sh in https://github.com/WandersTest3/pojarush_test3.
+
+libcargohorizonmod.so: cargo-horizon-mod, from Horizon's source in the same repository (LGPL-3.0-or-later).
+
+Downloaded on the first compile, not part of this app: the Rust compiler (MIT or Apache-2.0, https://static.rust-lang.org) and Alpine Linux's base system (each package under its own license, https://alpinelinux.org).

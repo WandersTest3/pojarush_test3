@@ -475,4 +475,24 @@
     <string name="mod_outdated">Built for an older Horizon: it doesn\'t run here. Its new build is in the Download tab once it is compiled</string>
     <string name="outdated_import_title">Outdated mod</string>
     <string name="outdated_import_body">%1$s was built for an older Horizon, and this game refuses it. It runs from the version compiled for Pojarush.</string>
+    <string name="compile_button">Compile</string>
+    <string name="compile_first_title">Download the mod compiler?</string>
+    <string name="compile_first_body">The first compile downloads about %1$d MB and uses about %2$d GB of storage. It takes several minutes: keep Pojarush open.</string>
+    <string name="compile_waiting">Source code: compile it on this phone</string>
+    <string name="compile_running">Compiling %1$s</string>
+    <string name="compile_step_download">Downloading the compiler: %1$s</string>
+    <string name="compile_step_unpack">Unpacking %1$s</string>
+    <string name="compile_step_source">Downloading the mod API %1$s</string>
+    <string name="compile_step_packages">Installing the C libraries</string>
+    <string name="compile_step_build">Compiling… %1$s</string>
+    <string name="compile_done">%1$s compiled and turned on</string>
+    <string name="compile_failed">%1$s could not be compiled</string>
+    <string name="compile_copy_log">Copy log</string>
+    <string name="compile_no_source">The package doesn\'t include the mod\'s source code.</string>
+    <string name="compile_build_script">The mod runs its own code while compiling (%1$s), which Pojarush doesn\'t allow.</string>
+    <string name="compile_dependency">It needs a dependency that isn\'t from crates.io (%1$s).</string>
+    <string name="compile_space">Not enough free storage: %1$s needed.</string>
+    <string name="compile_remove">Remove compiler</string>
+    <string name="keep_alive_compile_title">Compiling a mod</string>
+    <string name="keep_alive_compile_body">The compile continues in the background.</string>
 </resources>

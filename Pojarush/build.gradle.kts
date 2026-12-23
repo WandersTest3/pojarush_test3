@@ -28,6 +28,8 @@ android {
         versionName = project.property("pojarush_version_name") as String
         // The engine the compiled mods are for: their release is mods-<this> (.github/workflows/mods.yml).
         buildConfigField("String", "ENGINE", "\"${rootProject.file("horizon/ENGINE").readText().trim().take(7)}\"")
+        // The engine's source the phone's mod compiler builds against (ModCompiler.kt).
+        buildConfigField("String", "SDK_COMMIT", "\"${project.property("pojarush_sdk_commit")}\"")
         buildConfigField("String", "OAUTH_CLIENT_ID", "\"${secret("OAUTH_CLIENT_ID", ".oauth_client_id.txt")}\"")
     }
 
@@ -106,6 +108,7 @@ abstract class StageLicenses : DefaultTask() {
 val stageLicenses = tasks.register<StageLicenses>("stageLicenses") {
     val engine = rootProject.file("horizon")
     texts.from(engine.resolve("LICENSE"), engine.resolve("THIRD_PARTY_NOTICES.md"), engine.resolve("LICENSES/MIT.txt"))
+    texts.from(rootProject.fileTree("tools/mods/licenses"))
 }
 
 androidComponents {

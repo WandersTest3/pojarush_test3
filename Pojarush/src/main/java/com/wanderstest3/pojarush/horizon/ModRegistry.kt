@@ -33,6 +33,8 @@ data class RegistryEntry(
     val compiled: Boolean = false,
     /** Why it can't be installed here, or null when it can. */
     val problem: Problem? = null,
+    /** The catalog's own file of a mod that doesn't run as it is: its source, to compile on the phone. */
+    val packageUrl: String = "",
 ) {
     /** Why a native mod has no compiled version. */
     enum class Problem { MIXIN, ERROR, LICENSE, WAITING }
@@ -130,7 +132,7 @@ object ModRegistry {
                 "license" -> RegistryEntry.Problem.LICENSE
                 else -> RegistryEntry.Problem.ERROR
             }
-            return base.copy(problem = problem, url = "")
+            return base.copy(problem = problem, url = "", packageUrl = base.url)
         }
         // Compiled again for this game, unless the catalog has a newer version since.
         if (!native && build.optString("version") != base.version) return base
