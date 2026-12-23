@@ -544,7 +544,11 @@ def by_hand():
     if not any((l or "").startswith("Game Mode") for l in labels(play("ui"))):
         touch(play, "Create New World")
         time.sleep(3)
-    # A flat world: in a new one of the usual kind the player may walk into the sea and drown.
+    # A flat world without monsters: the player may not drown in the sea or meet a slime.
+    for _ in range(4):
+        if any("Peaceful" in (l or "") for l in labels(play("ui"))):
+            break
+        touch(play, "Difficulty")
     # Pojarush's floating button is over the middle of the tab.
     touch(play, "World", across=0.15)
     touch(play, "World Type")
@@ -662,9 +666,10 @@ def every_button(play):
         time.sleep(2)
         picked = holding().get("item")
         check(f"mouse middle at {at} picks the block", picked is not None, f"(in hand {picked})")
-    for at in found.get(("mouse", 0), []):
+    for turn, at in enumerate(found.get(("mouse", 0), [])):
         play("hotbar 9")
-        play("look 0 90")
+        # Each at a block of its own: the hole of the one before is too deep to reach its end.
+        play(f"look {turn * 180} 60")
         time.sleep(3)
         before = play("status").get("target")
         finger(at, 8000)
