@@ -1,6 +1,6 @@
 # Pojarush mod toolchain
 
-Everything needed to build code mods with Pojarush's own API (`.hmod`, Rust compiled to WebAssembly).
+Everything needed to build code mods (`.hmod`, Rust compiled to WebAssembly) for Pojarush.
 
 | Piece | What it is |
 |---|---|
@@ -48,5 +48,5 @@ horizon-mod-sdk = { git = "https://github.com/WandersTest3/Pojarush_Test3" }
 - Mods that are part of Pojarush's mod collection use the Mod Test3 License V1.0:
   https://github.com/WandersTest3/Mod-Test3-License-V1.0
 
-The full guide, with the API and examples, is in [`docs/mods/`](../docs/mods/README.md).
+The full API, capabilities and examples are in [`docs/making-mods.md`](../docs/making-mods.md).
 Code mods run on 64-bit phones only.
