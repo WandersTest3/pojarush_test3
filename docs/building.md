@@ -21,9 +21,12 @@ latest commit. It never touches real releases — those are made by hand — and
 Discord.
 
 Before its first successful run it needs one successful **Engine for phones** run (the game's libraries) and one
-successful **Emulator test** run (the engine's wasm and `horizon-prepare`); start both from the Actions tab or with
-`gh workflow run engine.yml --ref <branch>` and `gh workflow run emulator.yml --ref <branch>`, on a branch that has
-the workflow files. Their artifacts expire after 5 and 3 days — dispatch them again whenever the nightly says so.
+successful **Emulator test** run (the engine's wasm and `horizon-prepare`) — start both from the Actions tab or with
+`gh workflow run engine.yml --ref <branch>` and `gh workflow run emulator.yml --ref <branch>`. While there are no such
+runs (or their artifacts, which expire after 5 and 3 days, are gone) the nightly takes the libraries, the wasm and the
+preparation bundle from the upstream release APKs instead, which works as long as this fork's `horizon/` is the
+upstream's. After changing the engine here, run the two workflows once so the nightly uses this repository's own
+builds again.
 
 Signing reads the `POJARUSH_KEYSTORE_B64` (the `pojarush.jks` file, base64), `POJARUSH_STORE_PASSWORD`,
 `POJARUSH_KEY_PASSWORD` and `POJARUSH_KEY_ALIAS` repository secrets; without them the nightly is signed with a

@@ -5,14 +5,13 @@ name: Nightly release
 # those are made by hand from the Releases page, nothing here automates them, and only a real
 # release announces itself on Discord (discord-release.yml skips prereleases).
 #
-# Before the first successful run it needs one successful "Engine for phones" run (the arm64
-# and 32-bit libraries) and one successful "Emulator test" run (the engine's wasm and
-# horizon-prepare). Dispatch them once from a branch that has this workflow file:
-#
-#     gh workflow run engine.yml --ref <branch>
-#     gh workflow run emulator.yml --ref <branch>
-#
-# Their artifacts expire (5 and 3 days); when the run below says so, dispatch them again.
+# The game's binaries (libhorizon_android.so for both ABIs, the engine's wasm and the
+# preparation bundle) come from this repository's last successful "Engine for phones" and
+# "Emulator test" runs when there are any, and otherwise from the upstream release APKs —
+# which works while this fork's horizon/ is the upstream's. Once the engine here changes,
+# start those two workflows once from the Actions tab (or `gh workflow run engine.yml` /
+# `gh workflow run emulator.yml`) so the nightly uses this repository's own builds again.
+# Their artifacts expire (5 and 3 days); the nightly falls back to upstream meanwhile.
 #
 # Optional signing secrets, so a nightly installs over a release-signed build:
 # POJARUSH_KEYSTORE_B64 (pojarush.jks, base64), POJARUSH_STORE_PASSWORD,
@@ -37,26 +36,11 @@ concurrency:
 jobs:
   nightly:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: The last builds
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          last() { gh run list -R "$GITHUB_REPOSITORY" --workflow "$1" --status success -L 1 --json databaseId -q '.[0].databaseId'; }
-          libs="$(last engine.yml)"
-          engine="$(last emulator.yml)"
-          if [ -z "$libs" ] || [ -z "$engine" ]; then
-            echo "::error::No successful 'Engine for phones' or 'Emulator test' run yet. Bootstrap once: gh workflow run engine.yml --ref $GITHUB_REF_NAME && gh workflow run emulator.yml --ref $GITHUB_REF_NAME"
-            exit 1
-          fi
-          gh run download "$libs" -R "$GITHUB_REPOSITORY" -D phones
-          gh run download "$engine" -R "$GITHUB_REPOSITORY" -n engine -D engine
-          find phones engine -type f | xargs ls -la
 
       - uses: actions/setup-java@v4
         with:
@@ -64,6 +48,52 @@ jobs:
           java-version: |
             25
             21
+
+      # The game's binaries, placed where the build reads them: the engine's libraries for
+      # both ABIs into jniLibs, the wasm and the preparation bundle into assets.
+      - name: Game files
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          last() { gh run list -R "$GITHUB_REPOSITORY" --workflow "$1" --status success -L 1 --json databaseId -q '.[0].databaseId // empty'; }
+          libs="$(last engine.yml)"
+          engine="$(last emulator.yml)"
+          if [ -n "$libs" ] && [ -n "$engine" ]; then
+            echo "Game files: the last successful runs of Engine for phones and Emulator test"
+            gh run download "$libs" -R "$GITHUB_REPOSITORY" -D phones
+            gh run download "$engine" -R "$GITHUB_REPOSITORY" -n engine -D engine
+            cp phones/arm64-v8a/libhorizon_android.so Pojarush/src/main/jniLibs/arm64-v8a/
+            cp phones/armeabi-v7a/libhorizon_android.so Pojarush/src/main/jniLibs/armeabi-v7a/
+            cp engine/horizon-wasm-std.wasm Pojarush/src/main/assets/
+            echo "source=repo" >> "$GITHUB_OUTPUT"
+            find phones engine -type f | xargs ls -la
+            exit 0
+          fi
+          echo "Game files: no runs in this repository yet, taking them from the upstream release"
+          rel="$(gh api repos/WandersTest3/Pojarush_Test3/releases \
+            --jq '[.[] | select(.draft == false) | select(.assets | map(.name) | (any(contains("arm64")) and any(contains("armeabi"))))][0]')"
+          if [ -z "$rel" ] || [ "$rel" = "null" ]; then
+            echo "::error::No upstream release with both ABIs' APKs, and no runs in this repository. Start 'Engine for phones' and 'Emulator test' from the Actions tab."
+            exit 1
+          fi
+          tag="$(jq -r .tag_name <<<"$rel")"
+          arm64="$(jq -r '.assets[] | select(.name | contains("arm64")) | .browser_download_url' <<<"$rel")"
+          v7a="$(jq -r '.assets[] | select(.name | contains("armeabi")) | .browser_download_url' <<<"$rel")"
+          echo "Game files: upstream release $tag"
+          mkdir -p "$RUNNER_TEMP/up"
+          curl -fsSL -o "$RUNNER_TEMP/up/arm64.apk" "$arm64"
+          curl -fsSL -o "$RUNNER_TEMP/up/v7a.apk" "$v7a"
+          unzip -q -o "$RUNNER_TEMP/up/arm64.apk" 'lib/arm64-v8a/*' 'assets/horizon/*' 'assets/horizon-wasm-std.wasm' -d "$RUNNER_TEMP/up/x64"
+          unzip -q -o "$RUNNER_TEMP/up/v7a.apk" 'lib/armeabi-v7a/*' -d "$RUNNER_TEMP/up/x32"
+          cp "$RUNNER_TEMP/up/x64/lib/arm64-v8a/"*.so Pojarush/src/main/jniLibs/arm64-v8a/
+          cp "$RUNNER_TEMP/up/x32/lib/armeabi-v7a/"*.so Pojarush/src/main/jniLibs/armeabi-v7a/
+          cp "$RUNNER_TEMP/up/x64/assets/horizon-wasm-std.wasm" Pojarush/src/main/assets/
+          rm -rf Pojarush/src/main/assets/horizon
+          cp -r "$RUNNER_TEMP/up/x64/assets/horizon" Pojarush/src/main/assets/horizon
+          echo "source=upstream" >> "$GITHUB_OUTPUT"
+          find Pojarush/src/main/assets/horizon Pojarush/src/main/jniLibs -type f | xargs ls -la
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -78,10 +108,11 @@ jobs:
           }
           E
 
-      # The preparation bundle the APK must carry to prepare the game on the phone: the same
-      # run of horizon-prepare as the phone test makes, plus tools/prepare_bundle.py, which
-      # writes src/main/assets/horizon so verifyPrepareBundle passes for real.
+      # Only for this repository's own builds: runs horizon-prepare and turns its result into
+      # the preparation bundle (tools/prepare_bundle.py). The upstream path already carries a
+      # ready-made bundle in the APK.
       - name: Preparation bundle
+        if: steps.files.outputs.source == 'repo'
         run: |
           set -o pipefail
           root="$RUNNER_TEMP/root"
@@ -116,10 +147,6 @@ jobs:
             keytool -genkeypair -keystore pojarush.jks -storepass nightly -keypass nightly -alias pojarush \
               -keyalg RSA -keysize 2048 -validity 30 -dname CN=Peak-Nightly
           fi
-          cp phones/arm64-v8a/libhorizon_android.so Pojarush/src/main/jniLibs/arm64-v8a/
-          mkdir -p Pojarush/src/main/jniLibs/armeabi-v7a
-          cp phones/armeabi-v7a/libhorizon_android.so Pojarush/src/main/jniLibs/armeabi-v7a/
-          cp engine/horizon-wasm-std.wasm Pojarush/src/main/assets/
           export JAVA_HOME="$JAVA_HOME_21_X64"
           for i in 1 2 3; do
             ./gradlew :Pojarush:assembleRelease --console=plain -q && { ./gradlew --stop -q; exit 0; }
