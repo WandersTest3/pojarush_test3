@@ -359,7 +359,10 @@ private fun PojarushScreen() {
             }
         }
         }
-        PlayButton(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp).tutorialSpot(Spot.Play), onNeedAccount = { accountsOpen = true })
+        // On the home page the hero play card carries the tutorial spot instead of this one.
+        if (section != Section.Home || homePage != HomePage.Main) {
+            PlayButton(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp).tutorialSpot(Spot.Play), onNeedAccount = { accountsOpen = true })
+        }
     }
     TutorialOverlay()
     }
@@ -388,16 +391,27 @@ private fun Header() {
             Image(painterResource(R.drawable.ic_launcher_art), contentDescription = null, modifier = Modifier.fillMaxSize())
         }
         Spacer(Modifier.width(8.dp))
-        Text(
-            "Peak",
+        Column(
             modifier = Modifier.liquidGlass(RoundedCornerShape(11.dp))
                 .padding(horizontal = 10.dp, vertical = 5.dp),
-            style = MaterialTheme.typography.titleSmall,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            softWrap = false,
-        )
+        ) {
+            Text(
+                "Peak",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                stringResource(R.string.home_tagline),
+                style = MaterialTheme.typography.labelSmall,
+                color = com.wanderstest3.pojarush.ui.AccentText,
+                letterSpacing = 1.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -575,7 +589,7 @@ private fun SoundsDialog(onDismiss: () -> Unit, onChoose: (Boolean) -> Unit) {
 /** Play: starts the game, or downloads and prepares it first (asking about the sounds) and
  * starts it once that is done. Taps close together start it once. */
 @Composable
-private fun PlayButton(modifier: Modifier, onNeedAccount: () -> Unit) {
+private fun PlayButton(modifier: Modifier, hero: Boolean = false, onNeedAccount: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by HorizonManager.state.collectAsStateWithLifecycle()
@@ -635,30 +649,64 @@ private fun PlayButton(modifier: Modifier, onNeedAccount: () -> Unit) {
         else -> stringResource(R.string.play)
     }
     val enabled = supported && !busy && !launching
-    androidx.compose.material3.Button(
-        modifier = modifier.height(48.dp),
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
-        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-            containerColor = if (enabled) com.wanderstest3.pojarush.ui.Purple else MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        elevation = androidx.compose.material3.ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
-        onClick = {
-            when {
-                !supported -> Toast.makeText(context, unsupported, Toast.LENGTH_LONG).show()
-                busy || launching -> {}
-                profile == null -> onNeedAccount()
-                !prepared -> askSounds = true
-                else -> launch()
+    val press: () -> Unit = {
+        when {
+            !supported -> Toast.makeText(context, unsupported, Toast.LENGTH_LONG).show()
+            busy || launching -> {}
+            profile == null -> onNeedAccount()
+            !prepared -> askSounds = true
+            else -> launch()
+        }
+    }
+    val colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+        containerColor = if (enabled) com.wanderstest3.pojarush.ui.Purple else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val elevation = androidx.compose.material3.ButtonDefaults.buttonElevation(defaultElevation = 6.dp)
+    if (hero) {
+        // The launcher home's big play card: "PLAY" over the edition, as in the design mock.
+        androidx.compose.material3.Button(
+            modifier = modifier.fillMaxWidth().height(96.dp),
+            shape = RoundedCornerShape(18.dp),
+            contentPadding = PaddingValues(0.dp),
+            colors = colors,
+            elevation = elevation,
+            onClick = press,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    androidx.compose.material3.Icon(painterResource(R.drawable.ic_px_play), contentDescription = null, modifier = Modifier.size(13.dp))
+                    Text(
+                        stringResource(R.string.play_java_edition),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
+                    )
+                }
             }
         }
-    ) {
-        androidx.compose.material3.Icon(painterResource(R.drawable.ic_px_play), contentDescription = null, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+    } else {
+        androidx.compose.material3.Button(
+            modifier = modifier.height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 18.dp),
+            colors = colors,
+            elevation = elevation,
+            onClick = press,
+        ) {
+            androidx.compose.material3.Icon(painterResource(R.drawable.ic_px_play), contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 
@@ -683,23 +731,46 @@ private fun HomePage(
         }
         HomePage.Report -> com.wanderstest3.pojarush.ui.ReportPage(onClose = { onPage(HomePage.Main) })
         HomePage.Main -> Row(Modifier.fillMaxSize()) {
-            com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.weight(1f).fillMaxHeight().padding(bottom = 6.dp))
+            // The skin panel: the player's skin over glass, with the account plate under it.
+            val skinShape = RoundedCornerShape(18.dp)
+            Box(
+                Modifier.weight(1f).fillMaxHeight().padding(bottom = 6.dp).clip(skinShape).liquidGlass(skinShape),
+            ) {
+                com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.fillMaxSize().padding(top = 10.dp, bottom = 52.dp))
+                val account = profile
+                if (account != null) {
+                    Row(
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        com.wanderstest3.pojarush.ui.PlayerBadge(account, Modifier.weight(1f))
+                        com.wanderstest3.pojarush.ui.IconAction(
+                            R.drawable.ic_px_swap,
+                            stringResource(R.string.nav_accounts),
+                            size = 26.dp,
+                            onClick = onAccounts,
+                        )
+                    }
+                }
+            }
             Column(
                 Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 52.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.End,
             ) {
-                val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
-                if (!access) StorageCard()
-                PrepareStatus()
                 // As wide as the longest of them.
                 Column(Modifier.widthIn(max = 300.dp).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), outer = Modifier.tutorialSpot(Spot.Accounts), onClick = onAccounts)
-                    HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs)) { onPage(HomePage.Logs) }
+                    PlayButton(Modifier.fillMaxWidth().tutorialSpot(Spot.Play), hero = true, onNeedAccount = onAccounts)
+                    val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
+                    if (!access) StorageCard()
+                    PrepareStatus()
+                    HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), subtitle = stringResource(R.string.home_accounts_sub), outer = Modifier.tutorialSpot(Spot.Accounts), onClick = onAccounts)
+                    HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs), subtitle = stringResource(R.string.home_logs_sub)) { onPage(HomePage.Logs) }
                     if (donation.buttonVisible) DonationButton { donation.open() }
-                    HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed, outer = Modifier.tutorialSpot(Spot.Report)) { onPage(HomePage.Report) }
-                    HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short)) { donation.info = true }
-                    if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again)) { askSounds = true }
+                    HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed, subtitle = stringResource(R.string.home_report_sub), outer = Modifier.tutorialSpot(Spot.Report)) { onPage(HomePage.Report) }
+                    HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short), subtitle = stringResource(R.string.home_info_sub)) { donation.info = true }
+                    if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again), subtitle = stringResource(R.string.home_repair_sub)) { askSounds = true }
                 }
             }
         }
@@ -713,17 +784,36 @@ private val MoneyGold = Color(0xFFFFC83D)
 @Composable
 private fun HomeButton(
     icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = com.wanderstest3.pojarush.ui.AccentText,
-    outer: Modifier = Modifier, onClick: () -> Unit,
+    subtitle: String? = null, outer: Modifier = Modifier, onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = outer.fillMaxWidth().liquidGlass(shape).clip(shape).clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = if (subtitle != null) 8.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         androidx.compose.material3.Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = modifier.size(22.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
+        if (subtitle == null) {
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f).basicMarquee())
+        } else {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = com.wanderstest3.pojarush.ui.AccentText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        androidx.compose.material3.Icon(
+            painterResource(R.drawable.ic_px_chevron_right),
+            contentDescription = null,
+            tint = com.wanderstest3.pojarush.ui.AccentText,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 

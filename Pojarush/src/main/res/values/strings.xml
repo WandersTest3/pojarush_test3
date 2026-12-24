@@ -13,6 +13,13 @@
     <string name="account_none">Choose a player name or sign in to play.</string>
     <string name="status_device">Horizon libraries for this device</string>
     <string name="play">Play</string>
+    <string name="play_java_edition" translatable="false">Java Edition</string>
+    <string name="home_tagline" translatable="false">MINECRAFT JAVA EDITION</string>
+    <string name="home_accounts_sub">Manage your Minecraft accounts</string>
+    <string name="home_logs_sub">View launcher logs and diagnostics</string>
+    <string name="home_report_sub">Report an issue or bug</string>
+    <string name="home_info_sub">About Peak Launcher</string>
+    <string name="home_repair_sub">Re-check the game files and re-prepare</string>
     <string name="prepare_again">Download again / Repair</string>
     <string name="cancel">Cancel</string>
     <string name="ownership">Peak contains no Mojang files: it downloads Minecraft 26.3 from Mojang and prepares it on the phone. You need to own Minecraft: Java Edition.</string>

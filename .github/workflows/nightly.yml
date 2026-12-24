@@ -169,6 +169,44 @@ jobs:
             exit 1
           fi
 
+      - name: Check (working 32-bit + 64-bit APKs)
+        run: |
+          . "$HOME/gradle-env"
+          fail=0
+          shopt -s nullglob
+          apks=(Pojarush/build/outputs/apk/release/Peak-*.apk)
+          if [ "${#apks[@]}" -ne 2 ]; then
+            echo "::error::expected 2 APKs (arm64-v8a + armeabi-v7a), found ${#apks[@]}"
+            fail=1
+          fi
+          for apk in "${apks[@]}"; do
+            base=$(basename "$apk")
+            echo "==> $base ($(stat -c%s "$apk") bytes)"
+            unzip -tqq "$apk" || { echo "::error::corrupt zip: $base"; fail=1; }
+            abi=$(unzip -l "$apk" | grep -oE 'lib/[^/]+/liblauncher\.so' | head -1 | cut -d/ -f2 || true)
+            echo "    native ABI: ${abi:-NONE}"
+            if [ -z "$abi" ]; then
+              echo "::error::no liblauncher.so inside $base"
+              fail=1
+            else
+              case "$base" in
+                *"$abi"*) ;;
+                *) echo "::error::filename ABI does not match contents ($base vs $abi)"; fail=1 ;;
+              esac
+              case "$abi" in
+                arm64-v8a|armeabi-v7a) ;;
+                *) echo "::error::unexpected ABI $abi in $base"; fail=1 ;;
+              esac
+            fi
+            unzip -l "$apk" | grep -q "assets/performance-presets.json" \
+              || { echo "::error::performance-presets.json missing from $base"; fail=1; }
+            aapt2=$(find "${ANDROID_HOME:-/nonexistent}/build-tools" -maxdepth 2 -name aapt2 -type f 2>/dev/null | tail -1 || true)
+            if [ -n "$aapt2" ]; then
+              "$aapt2" dump badging "$apk" | grep -E "^package:|native-code" || true
+            fi
+          done
+          exit $fail
+
       - name: Publish the nightly release
         env:
           GH_TOKEN: ${{ github.token }}
