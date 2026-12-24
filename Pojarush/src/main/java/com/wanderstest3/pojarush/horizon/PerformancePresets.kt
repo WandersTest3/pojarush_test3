@@ -63,8 +63,8 @@ object PerformancePresets {
                 id = id,
                 name = o.optString("name", id),
                 desc = o.optString("desc", ""),
-                graphics = o.optJSONObject("graphics").orEmpty().toMap(),
-                options = o.optJSONObject("options").orEmpty().toMap(),
+                graphics = o.optJSONObject("graphics")?.toMap() ?: emptyMap(),
+                options = o.optJSONObject("options")?.toMap() ?: emptyMap(),
             )
         }
     }
