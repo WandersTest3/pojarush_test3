@@ -79,7 +79,7 @@ fun IntroOverlay() {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Image(
-                painter = painterResource(R.drawable.ic_launcher_art),
+                painter = painterResource(R.drawable.ic_peak_logo),
                 contentDescription = null,
                 modifier = Modifier
                     .size(96.dp)

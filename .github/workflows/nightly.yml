@@ -207,6 +207,12 @@ jobs:
             fi
             unzip -l "$apk" | grep -q "assets/performance-presets.json" \
               || { echo "::error::performance-presets.json missing from $base"; fail=1; }
+            # Prove the Peak UI and icon are actually inside this build's resources:
+            # the new home strings (values + entry names) and the Peak logo drawable.
+            for marker in "MINECRAFT JAVA EDITION" "home_accounts_sub" "ic_peak_logo"; do
+              unzip -p "$apk" resources.arsc 2>/dev/null | grep -aqF "$marker" \
+                || { echo "::error::'$marker' not found in resources.arsc of $base (stale build?)"; fail=1; }
+            done
             aapt2=$(find "${ANDROID_HOME:-/nonexistent}/build-tools" -maxdepth 2 -name aapt2 -type f 2>/dev/null | tail -1 || true)
             if [ -n "$aapt2" ]; then
               "$aapt2" dump badging "$apk" | grep -E "^package:|native-code" || true

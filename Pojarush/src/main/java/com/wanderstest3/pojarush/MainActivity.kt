@@ -388,7 +388,7 @@ private fun Header() {
                 .clip(RoundedCornerShape(8.dp))
                 .background(com.wanderstest3.pojarush.ui.Purple.copy(alpha = 0.35f))
         ) {
-            Image(painterResource(R.drawable.ic_launcher_art), contentDescription = null, modifier = Modifier.fillMaxSize())
+            Image(painterResource(R.drawable.ic_peak_logo), contentDescription = null, modifier = Modifier.fillMaxSize())
         }
         Spacer(Modifier.width(8.dp))
         Column(
@@ -469,7 +469,7 @@ private fun OnboardingFlow(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Box(modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))) {
-                Image(painterResource(R.drawable.ic_launcher_art), contentDescription = null, modifier = Modifier.fillMaxSize())
+                Image(painterResource(R.drawable.ic_peak_logo), contentDescription = null, modifier = Modifier.fillMaxSize())
             }
             Text(
                 stringResource(R.string.app_name),
