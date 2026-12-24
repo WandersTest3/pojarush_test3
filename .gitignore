@@ -45,3 +45,6 @@ Pojarush/src/main/jniLibs/*/libhorizon_android.so
 
 # The mod compiler for the emulator, built by tools/mods/build_compiler.sh.
 Pojarush/src/main/jniLibs/x86_64/
+/_site/
+/site-data/
+docs/mods/examples/*/Cargo.lock

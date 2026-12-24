@@ -1,0 +1,51 @@
+name: Site inspector
+
+# Builds the program with which the site's bot checks a .hmod (site/inspector), with the game's own
+# code, and keeps it in the release `site-files`: the bot downloads it in a second instead of
+# compiling it for each mod.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/inspector/**'
+      - 'horizon/crates/horizon-mods/**'
+      - 'horizon/crates/horizon-mod-package/**'
+      - '.github/workflows/site-inspector.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site-inspector
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            site/inspector
+            horizon
+
+      - name: Build
+        working-directory: site/inspector
+        run: |
+          rust=$(tr -d '[:space:]' < ../../horizon/tools/ci/rust-version)
+          rustup toolchain install "$rust" --profile minimal
+          cp ../../horizon/Cargo.lock .
+          cargo "+$rust" build --release
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view site-files -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create site-files -R "$GITHUB_REPOSITORY" --prerelease --latest=false --title "Files of the mods site" \
+              --notes "The mods and HUDs people publish on the site. The site's bot keeps this release: do not edit it."
+          fi
+          gh release upload site-files site/inspector/target/release/hmod-inspect -R "$GITHUB_REPOSITORY" --clobber
