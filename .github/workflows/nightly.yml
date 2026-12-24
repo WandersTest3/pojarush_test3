@@ -171,8 +171,8 @@ jobs:
 
       - name: Check (working 32-bit + 64-bit APKs)
         run: |
-          . "$HOME/gradle-env"
           fail=0
+          trap 'echo "::error::Check step failed unexpectedly at line $LINENO"; exit 1' ERR
           shopt -s nullglob
           apks=(Pojarush/build/outputs/apk/release/Peak-*.apk)
           if [ "${#apks[@]}" -ne 2 ]; then
