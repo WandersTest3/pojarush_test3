@@ -309,4 +309,24 @@
     <string name="report_limit_body">報告は届いています。新しいバージョンをお待ちください。追加の報告は妨げになり、次の更新が遅れます。次に報告できる日時：%1$s</string>
     <string name="report_sent_wait">新しいバージョンが出るまでお待ちください。同じ問題を再び報告しないでください。妨げになり、次の更新が遅れます。</string>
     <string name="tut_welcome_ready">どこに何があるかを短く案内します。最後までハイライトされた項目に沿って進んでください。</string>
+    <string name="tut_tap_anywhere">どこかをタップして次へ</string>
+    <string name="messages_title">メッセージ</string>
+    <string name="messages_none">メッセージはまだありません。</string>
+    <string name="messages_answer">返信</string>
+    <string name="messages_logs">ログも送る</string>
+    <string name="messages_send">送信</string>
+    <string name="messages_sending">送信中…</string>
+    <string name="messages_you">あなた</string>
+    <string name="messages_team">Pojarushチーム</string>
+    <string name="controls_auto_keyboard">キーボードを自動で開く</string>
+    <string name="controls_auto_keyboard_desc">オフにすると、テキスト欄かキーボードボタンをタップしたときにスマホのキーボードが開きます。</string>
+    <string name="controls_input_device">入力デバイス</string>
+    <string name="controls_input_device_desc">自動では、コントローラーやマウスとキーボードで遊んでいる間は画面のボタンを隠し、画面に触れるとまた表示します。</string>
+    <string name="input_auto">自動</string>
+    <string name="input_touch">タッチ</string>
+    <string name="input_keyboard">マウスとキーボード</string>
+    <string name="input_controller">コントローラー</string>
+    <string name="editor_border">枠の色</string>
+    <string name="editor_border_width">枠の太さ</string>
+    <string name="compile_other_api">このModのコードは別のバージョンのHorizon向けに書かれているため、このバージョンではまだコンパイルできません。</string>
 </resources>

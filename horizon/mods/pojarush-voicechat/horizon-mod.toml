@@ -1,0 +1,13 @@
+# Turns on the voice chat engine the game has (crates/horizon-voice-chat): a mod alone gets no
+# microphone and no sockets, so there is no code in this package.
+id = "pojarush_voicechat"
+name = "Voice Chat"
+version = "1.0.4"
+description = "Proximity voice chat for servers with Simple Voice Chat: talk to the players near you, in groups or whispering. Its settings and keys are on its page. An unofficial client by JKearnsl, joined to Pojarush by Wanders_Test3."
+authors = ["JKearnsl", "Wanders_Test3"]
+license = "MIT"
+homepage = "https://github.com/WandersTest3/Pojarush_Test3"
+issues = "https://github.com/WandersTest3/Pojarush_Test3/issues"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

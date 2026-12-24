@@ -5,7 +5,6 @@ import android.net.ConnectivityManager
 import android.os.Build
 import android.system.Os
 import android.system.OsConstants
-import com.wanderstest3.pojarush.BuildConfig
 import com.wanderstest3.pojarush.Http
 import com.wanderstest3.pojarush.Paths
 import java.io.BufferedInputStream
@@ -20,7 +19,8 @@ import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 /**
  * Compiles a mod's Rust source to WebAssembly on the phone: the official Rust compiler of the
  * engine's version and Horizon's mod tool, in a small Alpine Linux that `proot` runs without root.
- * The same steps as tools/mods/compile_mods.py.
+ * The same steps as tools/mods/compile_mods.py. The mod API comes in the APK (`mod-sdk.zip`,
+ * tools/mods/sdk-files.txt), so it is always the one of the engine in it.
  */
 object ModCompiler {
     enum class Step { DOWNLOAD, UNPACK, SOURCE, PACKAGES, BUILD }
@@ -39,7 +39,7 @@ object ModCompiler {
 
     private const val RUST = "https://static.rust-lang.org/dist/2026-10-15/"
     private const val ALPINE = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/"
-    private const val SDK = "https://codeload.github.com/WandersTest3/pojarush_test3/tar.gz/"
+    private const val SDK = "mod-sdk.zip"
 
     private val SHARED = listOf(
         Part("rust-std-1.99.1-wasm32-unknown-unknown.tar.xz", "5f628f857dd00a8aa3fcac2e275665d2782066a5795274ed124c5b560f46423c", 23_180_912),
@@ -65,13 +65,17 @@ object ModCompiler {
     )
 
     /** What the first compile downloads, in MB, and takes of the storage, in GB. */
-    const val DOWNLOAD_MB = 350
+    const val DOWNLOAD_MB = 210
     const val SPACE_GB = 3
 
     private val arch: Arch get() = if (Paths.nativeDir.name.startsWith("x86")) X86_64 else AARCH64
     private val proot: File get() = File(Paths.nativeDir, "libproot.so")
     private val loader: File get() = File(Paths.nativeDir, "libprootloader.so")
     private val tool: File get() = File(Paths.nativeDir, "libcargohorizonmod.so")
+
+    /** What cargo says of a compiler that Android ended, and of a connection that failed. */
+    private val ENDED = Regex("signal: 9|SIGKILL|signal: 7|SIGBUS|memory allocation of \\d+ bytes failed")
+    private val OFFLINE = listOf("failed to download", "Couldn't resolve host", "Could not resolve host", "Timeout was reached", "network failure", "download of config.json failed")
 
     /** WebAssembly mods, and so this, exist on 64-bit phones only. */
     val supported: Boolean by lazy {
@@ -82,14 +86,23 @@ object ModCompiler {
     private val rootfs: File get() = File(home, "rootfs")
     private val downloads: File get() = File(home, "download")
     private val ready: File get() = File(home, ".ready")
-    private val stamp: String get() = "rust-1.99.1 ${BuildConfig.SDK_COMMIT}"
+    private const val STAMP = "rust-1.99.1 alpine-3.25.1"
     private val work: File get() = File(rootfs, "sdk/target/mods/mod")
     val log: File get() = File(home, "last-build.log")
 
-    val installed: Boolean get() = ready.isFile && ready.readText() == stamp
+    /** Earlier versions wrote the commit of the SDK they downloaded after the first word. */
+    val installed: Boolean get() = ready.isFile && ready.readText().let { it == STAMP || it.startsWith("rust-1.99.1 ") }
 
     @Volatile private var running: Process? = null
     @Volatile private var cancelled = false
+
+    /** What stopped a compile before the mod's own build, for the log that players send. */
+    fun note(error: Throwable) {
+        runCatching {
+            home.mkdirs()
+            log.appendText("\n== ${error.javaClass.simpleName}: ${error.message}\n")
+        }
+    }
 
     fun cancel() {
         cancelled = true
@@ -124,20 +137,39 @@ object ModCompiler {
         val result = File(folder, "target/horizon-mod/${info.id}.hmod")
         result.delete()
         resolver(context)
-        report.update(Step.BUILD, "")
-        val tail = ArrayDeque<String>()
-        val errors = ArrayList<String>()
         log.bufferedWriter().use { out ->
-            val code = run(context, "/sdk/target/mods/mod", listOf("/usr/local/bin/cargo-horizon-mod", "horizon-mod", "build", "--wasm")) { line ->
-                out.appendLine(line)
-                tail.addLast(line)
-                if (tail.size > 6) tail.removeFirst()
-                val trimmed = line.trim()
-                if (trimmed.startsWith("error") && "could not compile" !in trimmed && errors.size < 4) errors += trimmed
-                if (trimmed.startsWith("Compiling ") || trimmed.startsWith("Downloaded ")) report.update(Step.BUILD, trimmed.substringAfter(' ').substringBefore(" ("))
+            var jobs = jobs(context)
+            var tries = 0
+            while (true) {
+                report.update(Step.BUILD, "")
+                out.appendLine("== ${info.id} ${info.version}, $jobs jobs, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${freeMemory(context)}")
+                val tail = ArrayDeque<String>()
+                val errors = ArrayList<String>()
+                var ended = false
+                var offline = false
+                val code = run(context, "/sdk/target/mods/mod", listOf("/usr/local/bin/cargo-horizon-mod", "horizon-mod", "build", "--wasm"), jobs = jobs) { line ->
+                    out.appendLine(line)
+                    tail.addLast(line)
+                    if (tail.size > 6) tail.removeFirst()
+                    val trimmed = line.trim()
+                    if (ENDED.containsMatchIn(trimmed)) ended = true
+                    if (OFFLINE.any { it in trimmed }) offline = true
+                    if (trimmed.startsWith("error") && "could not compile" !in trimmed && errors.size < 4) errors += trimmed
+                    if (trimmed.startsWith("Compiling ") || trimmed.startsWith("Downloaded ")) report.update(Step.BUILD, trimmed.substringAfter(' ').substringBefore(" ("))
+                }
+                if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
+                if (code == 0 && result.isFile) break
+                out.appendLine("== exit $code, ${freeMemory(context)}")
+                out.flush()
+                // Android ended a compiler for its memory (it goes on from there, one at a time), or
+                // the connection dropped.
+                if ((ended || code == 137) && tries < 2 || offline && tries < 3) {
+                    tries++
+                    if (ended || code == 137) jobs = 1 else Thread.sleep(3_000L * tries)
+                    continue
+                }
+                throw IOException((errors.ifEmpty { tail.toList() }).joinToString("\n").take(900).ifEmpty { "exit $code" })
             }
-            if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
-            if (code != 0 || !result.isFile) throw IOException((errors.ifEmpty { tail.toList() }).joinToString("\n").take(900).ifEmpty { "exit $code" })
         }
         HorizonManager.ensureFolders()
         val name = "${info.id}-${info.version}.hmod".replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -161,19 +193,41 @@ object ModCompiler {
         }
     }
 
+    private fun freeMemory(context: Context): String {
+        val memory = android.app.ActivityManager.MemoryInfo()
+        context.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(memory)
+        return "${memory.availMem shr 20} of ${memory.totalMem shr 20} MB free"
+    }
+
+    /** A step of [prepare] that ended: what stopped halfway goes on from the last one. */
+    private fun mark(name: String): File = File(home, ".done-$name")
+
     private fun prepare(context: Context, report: Report) {
-        if (installed) return
+        if (installed) {
+            source(context, report)
+            return
+        }
         ready.delete()
-        deleteTree(rootfs)
+        val begun = File(home, ".stamp")
+        if (!begun.isFile || begun.readText() != STAMP) {
+            home.listFiles().orEmpty().filter { it.name.startsWith(".done-") }.forEach { it.delete() }
+            deleteTree(rootfs)
+        }
         need(SPACE_GB.toLong() shl 30)
         rootfs.mkdirs()
         downloads.mkdirs()
+        begun.writeText(STAMP)
         val a = arch
         val alpine = "alpine-minirootfs-3.25.1-${a.alpine}.tar.gz"
         val parts = listOf(Part(alpine, a.alpineSha256, a.alpineSize)) + a.parts + SHARED
         val total = parts.sumOf { it.size }
         var done = 0L
         for (part in parts) {
+            val unpacked = mark(part.path)
+            if (unpacked.isFile) {
+                done += part.size
+                continue
+            }
             val base = if (part.path == alpine) "$ALPINE${a.alpine}/" else RUST
             val file = fetch(base + part.path, part) { have ->
                 report.update(Step.DOWNLOAD, "${(done + have) / 1_048_576} / ${total / 1_048_576} MB")
@@ -190,9 +244,10 @@ object ModCompiler {
                     }
                 }
             }
+            unpacked.writeText("")
             file.delete()
         }
-        source(report)
+        source(context, report)
         File(rootfs, "tmp").mkdirs()
         File(rootfs, "usr/local/bin").mkdirs()
         File(rootfs, "usr/local/bin/cargo-horizon-mod").writeText("")
@@ -203,76 +258,108 @@ object ModCompiler {
         val add = listOf("/sbin/apk", "add", "--no-cache", "musl-dev", "libgcc")
         val keep: (String) -> Unit = { lines.addLast(it); if (lines.size > 6) lines.removeFirst() }
         // Without /proc apk writes with plain files and renames: Android refuses the link it uses otherwise.
-        var code = run(context, "/", add, false, keep)
+        var code = run(context, "/", add, false, line = keep)
         // Some phones' kernels refuse proot's system call filter: it then traps every call.
         if (code != 0 && !cancelled && !noSeccomp(context)) {
             noSeccomp(context, true)
-            code = run(context, "/", add, false, keep)
+            code = run(context, "/", add, false, line = keep)
         }
         if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
         if (code != 0) throw IOException("apk: " + lines.joinToString("\n").take(600))
         val gcc = File(rootfs, "usr/lib/libgcc_s.so")
         if (!exists(gcc)) Os.symlink("libgcc_s.so.1", gcc.path)
-        ready.writeText(stamp)
+        ready.writeText(STAMP)
     }
 
-    /** The engine's source from its repository, at the commit this launcher was built with. */
-    private fun source(report: Report) {
+    /** The mod API of the engine in this APK. An update of the launcher brings another one, and the compiler stays. */
+    private fun source(context: Context, report: Report) {
         val sdk = File(rootfs, "sdk")
-        sdk.mkdirs()
-        report.update(Step.SOURCE, "")
-        val request = okhttp3.Request.Builder().url(SDK + BuildConfig.SDK_COMMIT).build()
-        Http.downloads.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code} ($SDK)")
-            var read = 0L
-            var shown = 0L
-            val counted = object : java.io.FilterInputStream(response.body.byteStream()) {
-                override fun read(b: ByteArray, off: Int, len: Int): Int {
-                    if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
-                    val n = super.read(b, off, len)
-                    if (n > 0) read += n
-                    if (read - shown >= 1_048_576) {
-                        shown = read
-                        report.update(Step.SOURCE, "${read / 1_048_576} MB")
-                    }
-                    return n
-                }
+        val stamp = File(home, ".sdk")
+        val hash = context.assets.open(SDK).use { input ->
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
             }
-            GZIPInputStream(BufferedInputStream(counted)).use { input ->
-                untar(input, sdk) { name ->
-                    name.substringAfter('/', "").removePrefixOrNull("horizon/")?.takeIf { path ->
-                        path == "Cargo.toml" || path == "Cargo.lock" || path == "ENGINE" ||
-                            path.startsWith("crates/") || path.startsWith("third_party/") || path.startsWith("tools/")
-                    }
-                }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (stamp.isFile && stamp.readText() == hash) return
+        report.update(Step.SOURCE, "")
+        stamp.delete()
+        sdk.listFiles().orEmpty().filter { it.name != "target" }.forEach(::deleteTree)
+        sdk.mkdirs()
+        java.util.zip.ZipInputStream(BufferedInputStream(context.assets.open(SDK))).use { zip ->
+            while (true) {
+                if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory) continue
+                val target = inside(sdk, entry.name)
+                target.parentFile?.mkdirs()
+                target.outputStream().use { zip.copyTo(it) }
             }
         }
         if (!File(sdk, "crates/horizon-mod-api/Cargo.toml").isFile) throw IOException("The mod SDK is incomplete")
+        stamp.writeText(hash)
     }
 
-    private fun String.removePrefixOrNull(prefix: String): String? = if (startsWith(prefix)) substring(prefix.length) else null
-
+    /** A connection that drops goes on from where it stopped, now or at the next compile. */
     private fun fetch(url: String, part: Part, progress: (Long) -> Unit): File {
         val target = File(downloads, part.path)
         var last: Exception? = null
-        repeat(3) {
+        repeat(8) { attempt ->
+            if (attempt > 0) Thread.sleep((1_500L * attempt * attempt).coerceAtMost(20_000L))
             if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
             try {
-                var shown = -1L
-                target.outputStream().use { out ->
-                    Http.download(url, out, part.size, "SHA-256", part.sha256) { share ->
-                        if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
-                        val have = (share * part.size).toLong()
-                        if (have / 1_048_576 != shown) {
-                            shown = have / 1_048_576
-                            progress(have)
+                if (target.length() > part.size) target.delete()
+                var have = target.length()
+                if (have < part.size) {
+                    val request = okhttp3.Request.Builder().url(url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+                    Http.downloads.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            if (response.code == 416) target.delete()
+                            throw IOException("HTTP ${response.code}")
+                        }
+                        val append = have > 0 && response.code == 206
+                        if (!append) have = 0
+                        var shown = -1L
+                        java.io.FileOutputStream(target, append).use { out ->
+                            val buffer = ByteArray(1 shl 16)
+                            val input = response.body.byteStream()
+                            while (true) {
+                                if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                out.write(buffer, 0, n)
+                                have += n
+                                if (have > part.size) throw IOException("too much data")
+                                if (have shr 20 != shown) {
+                                    shown = have shr 20
+                                    progress(have)
+                                }
+                            }
                         }
                     }
+                    if (have < part.size) throw IOException("the download stopped at ${have shr 20} MB")
+                }
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                target.inputStream().use { input ->
+                    val buffer = ByteArray(1 shl 16)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        digest.update(buffer, 0, n)
+                    }
+                }
+                val got = digest.digest().joinToString("") { "%02x".format(it) }
+                if (got != part.sha256) {
+                    target.delete()
+                    throw IOException("wrong SHA-256")
                 }
                 return target
             } catch (e: IOException) {
                 last = e
-                target.delete()
             }
         }
         throw IOException("${part.path}: ${last?.message}", last)
@@ -386,7 +473,7 @@ object ModCompiler {
         return (memory.totalMem / 2_500_000_000L).toInt().coerceIn(1, cores)
     }
 
-    private fun run(context: Context, folder: String, command: List<String>, proc: Boolean = true, line: (String) -> Unit): Int {
+    private fun run(context: Context, folder: String, command: List<String>, proc: Boolean = true, jobs: Int = 1, line: (String) -> Unit): Int {
         val tmp = File(home, "tmp").apply { mkdirs() }
         val builder = ProcessBuilder(
             listOf(proot.path, "--kill-on-exit", "-0", "-r", rootfs.path) +
@@ -407,7 +494,9 @@ object ModCompiler {
             put("CARGO_TERM_COLOR", "never")
             put("CARGO_HTTP_CAINFO", "/etc/ssl/certs/ca-certificates.crt")
             put("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt")
-            put("CARGO_BUILD_JOBS", jobs(context).toString())
+            put("CARGO_BUILD_JOBS", jobs.toString())
+            put("CARGO_NET_RETRY", "10")
+            put("CARGO_HTTP_TIMEOUT", "60")
         }
         val process = builder.start()
         running = process

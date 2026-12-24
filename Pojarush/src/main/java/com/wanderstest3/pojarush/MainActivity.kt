@@ -231,7 +231,8 @@ private fun PojarushScreen() {
     }
 
     val touring = Tutorial.active
-    LaunchedEffect(touring) {
+    // A step skipped with a tap anywhere opens its page as the button would have.
+    LaunchedEffect(touring, if (touring && Tutorial.again) Tutorial.page else null) {
         if (touring) section = when (Tutorial.page) {
             Spot.NavControls -> Section.Controls
             Spot.NavPacks -> Section.Mods
@@ -243,6 +244,7 @@ private fun PojarushScreen() {
     var askExit by rememberSaveable { mutableStateOf(false) }
     var homePage by rememberSaveable { mutableStateOf(HomePage.Main) }
     var accountsOpen by rememberSaveable { mutableStateOf(false) }
+    var messagesOpen by rememberSaveable { mutableStateOf(false) }
     androidx.activity.compose.BackHandler {
         when {
             section == Section.Home && homePage != HomePage.Main -> homePage = HomePage.Main
@@ -274,6 +276,7 @@ private fun PojarushScreen() {
     val donation = com.wanderstest3.pojarush.ui.rememberDonation()
     if (!touring) {
         com.wanderstest3.pojarush.ui.DonationHost(donation)
+        com.wanderstest3.pojarush.ui.MessageHost(messagesOpen, onOpen = { messagesOpen = true }, onClose = { messagesOpen = false })
         CrashHost {
             section = Section.Home
             homePage = HomePage.Report
@@ -302,7 +305,7 @@ private fun PojarushScreen() {
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when (section) {
-                    Section.Home -> HomePage(homePage, storageVersion, resumes, donation, onPage = { homePage = it }, onAccounts = { accountsOpen = true })
+                    Section.Home -> HomePage(homePage, storageVersion, resumes, donation, onPage = { homePage = it }, onAccounts = { accountsOpen = true }, onMessages = { messagesOpen = true })
                     Section.Mods -> ModsPage()
                     else -> Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 64.dp),
@@ -664,7 +667,7 @@ private fun PlayButton(modifier: Modifier, onNeedAccount: () -> Unit) {
 @Composable
 private fun HomePage(
     page: HomePage, storageVersion: Int, resumes: Int, donation: com.wanderstest3.pojarush.ui.DonationState,
-    onPage: (HomePage) -> Unit, onAccounts: () -> Unit,
+    onPage: (HomePage) -> Unit, onAccounts: () -> Unit, onMessages: () -> Unit,
 ) {
     val context = LocalContext.current
     val profile by Accounts.profile.collectAsStateWithLifecycle()
@@ -696,6 +699,7 @@ private fun HomePage(
                     HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs)) { onPage(HomePage.Logs) }
                     if (donation.buttonVisible) DonationButton { donation.open() }
                     HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed, outer = Modifier.tutorialSpot(Spot.Report)) { onPage(HomePage.Report) }
+                    if (com.wanderstest3.pojarush.Messages.all.isNotEmpty()) HomeButton(R.drawable.ic_px_message, stringResource(R.string.messages_title), onClick = onMessages)
                     HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short)) { donation.info = true }
                     if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again)) { askSounds = true }
                 }

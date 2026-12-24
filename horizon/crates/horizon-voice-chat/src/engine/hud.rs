@@ -33,6 +33,9 @@ pub(super) const AQUA: u32 = 0x55FFFF;
 pub(super) const RED: u32 = 0xFF5555;
 pub(super) const YELLOW: u32 = 0xFFFF55;
 
+/// How long the HUD says that a server has no voice chat.
+pub(super) const NO_SERVER_SHOWN: Duration = Duration::from_secs(10);
+
 /// Connection, warnings and the active voice status, top line first.
 pub fn hud() -> Vec<Line> {
     let v = voice();
@@ -52,7 +55,11 @@ pub fn hud() -> Vec<Line> {
     };
     if session.secret.is_none() {
         // No voice chat here (yet): the status alone, with the disconnected
-        // icon, so the HUD stays visible while asking.
+        // icon, so the HUD stays visible while asking. Pojarush: that there is none is said for
+        // `NO_SERVER_SHOWN` and then leaves the screen to the game.
+        if session.unanswered(v.settings.protocol).is_some_and(|since| since >= NO_SERVER_SHOWN) {
+            return lines;
+        }
         let (text, rgb) = v.status_line();
         lines.push(iline(text, rgb, IC_DISCONNECTED));
         return lines;

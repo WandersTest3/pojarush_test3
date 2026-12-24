@@ -63,7 +63,8 @@ object HorizonManager {
     val modsDir: File get() = File(gameDir, "mods")
     /** The mods' own data and settings (Zoom, Shaders, FPS, Voice Chat...): in the launcher's
      * private storage, like the mods built into it, not in the game folder. */
-    val modDataDir: File get() = File(privateRoot, "mod-data")
+    /** The mods' settings, a folder for each mod, where the player reaches them. */
+    val modDataDir: File get() = File(gameDir, "config")
     val resourcePacksDir: File get() = File(gameDir, "resourcepacks")
     val shaderPacksDir: File get() = File(gameDir, "shaderpacks")
     val modsFile: File get() = File(gameDir, "horizon-mods.txt")
@@ -142,18 +143,19 @@ object HorizonManager {
      * is most of a short run there. A 32-bit Java also has to leave out the profile of exception
      * handlers: it marks them in the wrong word of memory, over and over, and never ends. */
     private fun weakDeviceJava(): String {
-        val total = runCatching {
-            val info = android.app.ActivityManager.MemoryInfo()
-            (appContext?.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.getMemoryInfo(info)
-            info.totalMem
-        }.getOrDefault(0L)
-        val small = total in 1 until 4L * 1024 * 1024 * 1024
+        val small = totalMemory in 1 until 4L * 1024 * 1024 * 1024
         return when {
             !android.os.Process.is64Bit() -> " -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:-ProfileExceptionHandlers"
             small -> " -XX:+UseSerialGC"
             else -> ""
         }
     }
+
+    private val totalMemory: Long get() = runCatching {
+        val info = android.app.ActivityManager.MemoryInfo()
+        (appContext?.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.getMemoryInfo(info)
+        info.totalMem
+    }.getOrDefault(0L)
 
     @Volatile private var appContext: Context? = null
 
@@ -309,6 +311,7 @@ object HorizonManager {
                     add("prepare/${f.relativeTo(prepareRoot).invariantSeparatorsPath}", tail(f, 256 * 1024))
                 }
             if (gameLog.isFile) add(gameLog.name, tail(gameLog, 2 * 1024 * 1024))
+            if (ModCompiler.log.isFile) add("mod-compiler.log", tail(ModCompiler.log, 128 * 1024))
             add("exits.txt", GameExit.history(context).toByteArray())
             logsDir.listFiles { f -> f.isFile && f.name != "latest.log" }
                 .orEmpty().sortedByDescending { it.lastModified() }.take(3)
@@ -570,6 +573,9 @@ object HorizonManager {
                     val heap = javaHeapMb.takeIf { it > 0 }
                     put("_JAVA_OPTIONS", "-Djava.io.tmpdir=${tmp.absolutePath} -Djava.awt.headless=true" + (heap?.let { " -Xmx${it}M" } ?: "") + weakDeviceJava())
                     heap?.let { put("HORIZON_PREPARE_HEAP", "${it}M") }
+                    // Four exporters at once, each a Java of up to 1 GB, are more than a phone of 2 GB
+                    // has: Android closed the launcher near the end. One after another they fit.
+                    if (totalMemory in 1 until 3L * 1024 * 1024 * 1024) put("HORIZON_PREPARE_JOBS", "1")
                     remove("LD_LIBRARY_PATH")
                 }
             }
@@ -711,8 +717,8 @@ object HorizonManager {
             .putExtra(HorizonActivity.EXTRA_DEFAULTS, GameDefaults.folder(context).absolutePath)
             .putExtra(HorizonActivity.EXTRA_GRAPHICS_API, graphicsApi(context))
             .putExtra(HorizonActivity.EXTRA_SKIN_MODEL, com.wanderstest3.pojarush.controls.ControlSettings(context).skinModel)
-            .putExtra(HorizonActivity.EXTRA_SKIN_PATH, profile?.takeIf { !it.microsoft }?.let { com.wanderstest3.pojarush.Skins.localFile(it).absolutePath }.orEmpty())
-            .putExtra(HorizonActivity.EXTRA_CAPE_PATH, profile?.takeIf { !it.microsoft }?.let { com.wanderstest3.pojarush.Skins.capeFile(it) }?.takeIf { it.isFile }?.absolutePath.orEmpty())
+            .putExtra(HorizonActivity.EXTRA_SKIN_PATH, profile?.takeIf { !it.microsoft }?.let { com.wanderstest3.pojarush.Skins.gameFile(it).absolutePath }.orEmpty())
+            .putExtra(HorizonActivity.EXTRA_CAPE_PATH, profile?.takeIf { !it.microsoft }?.let { com.wanderstest3.pojarush.Skins.gameCape(it) }?.absolutePath.orEmpty())
             .putExtra(HorizonActivity.EXTRA_DATE, com.wanderstest3.pojarush.controls.ControlSettings(context).gameDate)
     }
 

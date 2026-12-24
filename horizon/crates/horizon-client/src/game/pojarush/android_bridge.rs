@@ -71,6 +71,11 @@ impl Game<'_> {
             drawn.unwrap_or(gui_h)
         };
         android::set_field(if gui_h > 0.0 { bottom / gui_h } else { 1.0 });
+        // A line of text and the box around it; signs and books are written all over.
+        const FIELD_H: f32 = 24.0;
+        let page = self.sign_edit.is_some() || matches!(self.book, Some(super::books::BookScreen::Edit { .. }));
+        let top = if page || gui_h <= 0.0 { 0.0 } else { (bottom - FIELD_H) / gui_h };
+        android::set_field_top(top);
         let master = if android::in_background() { 0.0 } else { self.settings.master_volume };
         if self.audio.master != master {
             self.audio.master = master;

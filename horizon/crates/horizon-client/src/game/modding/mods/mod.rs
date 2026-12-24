@@ -1941,7 +1941,7 @@ impl Game<'_> {
         self.settings
             .mods
             .apply_dependency_notices(&self.mods.load_notices.lock().unwrap());
-        // Pojarush's own mods (api 0.1) and Voice Chat, after the engine's.
+        // Pojarush's own mods (api 0.1), after the engine's, and Voice Chat's page.
         self.pr_after_start_mods();
     }
     /// The content mods the resources load with: the ones applied, which a

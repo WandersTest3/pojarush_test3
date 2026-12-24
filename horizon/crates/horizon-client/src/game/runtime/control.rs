@@ -1472,6 +1472,7 @@ impl Game<'_> {
             },
             // Pojarush's Stun Slam: the first slot's attack on the next tick, the second slot's on
             // the tick after, whatever the frame rate (two timed commands can land in one tick).
+            // One asked for during another comes after it, whole.
             "slam" => {
                 let first: usize = arg(1)?.parse()?;
                 let second: usize = arg(2)?.parse()?;
@@ -1486,9 +1487,7 @@ impl Game<'_> {
                     )
                     .into());
                 }
-                self.selected = first - 1;
-                self.slam_click()?;
-                self.slam_next = Some(second - 1);
+                self.queue_slam([first - 1, second - 1])?;
                 ok()
             }
             "hotbar" => {

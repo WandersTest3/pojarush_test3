@@ -33,6 +33,23 @@ object Skins {
     /** The cape picked for an offline account, beside its skin. */
     fun capeFile(profile: Profile): File = localFile(profile).let { File(it.parentFile, it.nameWithoutExtension + ".cape.png") }
 
+    /** The skin and the cape an Ely.by account has on the service, kept for the game, which can't ask for them. */
+    private fun elyFile(profile: Profile): File = localFile(profile).let { File(it.parentFile, it.nameWithoutExtension + ".ely.png") }
+    private fun elyCape(profile: Profile): File = localFile(profile).let { File(it.parentFile, it.nameWithoutExtension + ".ely.cape.png") }
+
+    /** What the game draws the player with: the skin picked in the launcher, or the account's own. */
+    fun gameFile(profile: Profile): File =
+        localFile(profile).let { if (!it.isFile && profile.ely && elyFile(profile).isFile) elyFile(profile) else it }
+
+    fun gameCape(profile: Profile): File? =
+        capeFile(profile).takeIf { it.isFile } ?: elyCape(profile).takeIf { profile.ely && it.isFile }
+
+    private fun keep(file: File, bytes: ByteArray?) {
+        runCatching {
+            if (bytes == null) file.delete() else if (!file.isFile || !file.readBytes().contentEquals(bytes)) replace(file, bytes)
+        }
+    }
+
     private fun localCape(profile: Profile): Bitmap? = capeFile(profile).takeIf { it.isFile }?.let {
         runCatching { BitmapFactory.decodeFile(it.absolutePath, BitmapFactory.Options().apply { inScaled = false }) }.getOrNull()
     }
@@ -68,13 +85,15 @@ object Skins {
 
     private fun httpsOf(url: String) = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
 
-    private fun fetchBitmap(url: String): Bitmap? = runCatching {
-        Http.client.newCall(Request.Builder().url(httpsOf(url)).build()).execute().use { r ->
-            if (!r.isSuccessful) return@use null
-            val bytes = r.body.bytes()
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inScaled = false })
-        }
+    private fun fetchBytes(url: String): ByteArray? = runCatching {
+        Http.client.newCall(Request.Builder().url(httpsOf(url)).build()).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null }
     }.getOrNull()
+
+    private fun decode(bytes: ByteArray): Bitmap? = runCatching {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inScaled = false })
+    }.getOrNull()
+
+    private fun fetchBitmap(url: String): Bitmap? = fetchBytes(url)?.let(::decode)
 
     private fun fetchJson(url: String, token: String? = null): JSONObject? = runCatching {
         val builder = Request.Builder().url(url)
@@ -147,10 +166,18 @@ object Skins {
                 val json = fetchJson("https://skinsystem.ely.by/textures/" + Uri.encode(profile.name))
                 val skin = json?.optJSONObject("SKIN")
                 val cape = json?.optJSONObject("CAPE")
-                val skinBitmap = skin?.optString("url")?.takeIf { it.isNotBlank() }?.let(::fetchBitmap)
-                    ?: fetchBitmap("https://skinsystem.ely.by/skins/" + Uri.encode(profile.name) + ".png")
+                val skinBytes = (skin?.optString("url")?.takeIf { it.isNotBlank() }?.let(::fetchBytes)
+                    ?: fetchBytes("https://skinsystem.ely.by/skins/" + Uri.encode(profile.name) + ".png"))?.takeIf { decode(it) != null }
+                val capeBytes = cape?.optString("url")?.takeIf { it.isNotBlank() }?.let(::fetchBytes)?.takeIf { decode(it) != null }
                 val slim = skin?.optJSONObject("metadata")?.optString("model").equals("slim", true)
-                SkinData(skinBitmap, localCape(profile) ?: cape?.optString("url")?.takeIf { it.isNotBlank() }?.let(::fetchBitmap), slim)
+                // Without an answer (no connection) what was kept stays.
+                if (json != null || skinBytes != null) {
+                    keep(elyFile(profile), skinBytes?.let(::forGame))
+                    keep(File(elyFile(profile).path + ".model"), (if (slim) "slim" else "wide").toByteArray())
+                    keep(elyCape(profile), capeBytes)
+                }
+                val shown = skinBytes?.let(::decode) ?: elyFile(profile).takeIf { it.isFile }?.let { decode(it.readBytes()) }
+                SkinData(shown, localCape(profile) ?: capeBytes?.let(::decode), slim)
             }
             else -> SkinData(defaultArms?.let { defaultSkin(it == "slim") }, localCape(profile), defaultArms == "slim")
         }

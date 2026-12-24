@@ -1,3 +1,5 @@
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.security.MessageDigest
 
@@ -29,7 +31,6 @@ android {
         // The engine the compiled mods are for: their release is mods-<this> (.github/workflows/mods.yml).
         buildConfigField("String", "ENGINE", "\"${rootProject.file("horizon/ENGINE").readText().trim().take(7)}\"")
         // The engine's source the phone's mod compiler builds against (ModCompiler.kt).
-        buildConfigField("String", "SDK_COMMIT", "\"${project.property("pojarush_sdk_commit")}\"")
         buildConfigField("String", "OAUTH_CLIENT_ID", "\"${secret("OAUTH_CLIENT_ID", ".oauth_client_id.txt")}\"")
     }
 
@@ -75,7 +76,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("xz")
+        noCompress += listOf("xz", "zip")
     }
 
     compileOptions {
@@ -111,9 +112,53 @@ val stageLicenses = tasks.register<StageLicenses>("stageLicenses") {
     texts.from(rootProject.fileTree("tools/mods/licenses"))
 }
 
+/** What a mod compiled on the phone is built against (tools/mods/sdk-files.txt): the mod API of this very engine. */
+abstract class PackModSdk : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val patterns: RegularFileProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val files: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val engine: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun pack() {
+        val root = engine.get().asFile
+        val sorted = files.files.filter { it.isFile }.associateBy { it.relativeTo(root).invariantSeparatorsPath }.toSortedMap()
+        check("crates/horizon-mod-api/Cargo.toml" in sorted) { "horizon/ is incomplete: the mod SDK can't be packed" }
+        val target = output.get().asFile.resolve("mod-sdk.zip")
+        ZipOutputStream(target.outputStream().buffered()).use { zip ->
+            zip.setLevel(9)
+            for ((name, file) in sorted) {
+                zip.putNextEntry(ZipEntry(name).apply { time = 315_532_800_000L })
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+    }
+}
+
+val packModSdk = tasks.register<PackModSdk>("packModSdk") {
+    val list = rootProject.file("tools/mods/sdk-files.txt")
+    patterns.set(list)
+    engine.set(rootProject.file("horizon"))
+    files.from(rootProject.fileTree("horizon") {
+        include(list.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") })
+        exclude("target", "crates/*/target", "crates/*/tests", "crates/*/dispatch-tests")
+    })
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(stageLicenses, StageLicenses::output)
+        variant.sources.assets?.addGeneratedSourceDirectory(packModSdk, PackModSdk::output)
         val base = (project.property("pojarush_version_code") as String).toInt()
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }?.identifier

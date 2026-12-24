@@ -147,6 +147,11 @@ object Reports {
         )
     }
 
+    /** The logs of a player's answer ([Messages.reply]). */
+    fun uploadLogs(api: String, thread: String, logs: File) {
+        upload(api, thread, "logs.zip", "application/zip", logs.length()) { logs.inputStream() }
+    }
+
     private fun photo(context: Context, uri: Uri, index: Int): File {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

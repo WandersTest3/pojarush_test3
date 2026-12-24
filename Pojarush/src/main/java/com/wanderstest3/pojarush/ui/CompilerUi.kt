@@ -85,12 +85,17 @@ object ModCompiles {
                 finished++
                 Toast.makeText(app, app.getString(R.string.compile_done, it.name), Toast.LENGTH_LONG).show()
             }.onFailure { e ->
-                if (e !is kotlinx.coroutines.CancellationException) failed = request.name to reason(app, e)
+                if (e !is kotlinx.coroutines.CancellationException) {
+                    ModCompiler.note(e)
+                    failed = request.name to reason(app, e)
+                }
             }
         }
     }
 
     private fun reason(context: Context, e: Throwable): String = when {
+        // rustc's own errors: the mod calls something this engine's mod API has otherwise.
+        e !is ModCompiler.Refused && "error[E" in e.message.orEmpty() -> context.getString(R.string.compile_other_api) + "\n" + e.message
         e !is ModCompiler.Refused -> e.message ?: e.javaClass.simpleName
         e.why == ModCompiler.Refusal.NO_SOURCE -> context.getString(R.string.compile_no_source)
         e.why == ModCompiler.Refusal.MIXIN -> context.getString(R.string.registry_problem_mixin)
@@ -126,7 +131,7 @@ fun CompilerCard() {
                 when (ModCompiles.step) {
                     ModCompiler.Step.DOWNLOAD -> stringResource(R.string.compile_step_download, ModCompiles.detail)
                     ModCompiler.Step.UNPACK -> stringResource(R.string.compile_step_unpack, ModCompiles.detail)
-                    ModCompiler.Step.SOURCE -> stringResource(R.string.compile_step_source, ModCompiles.detail)
+                    ModCompiler.Step.SOURCE -> stringResource(R.string.compile_step_unpack, "mod API")
                     ModCompiler.Step.PACKAGES -> stringResource(R.string.compile_step_packages)
                     ModCompiler.Step.BUILD -> stringResource(R.string.compile_step_build, ModCompiles.detail)
                     null -> ""
