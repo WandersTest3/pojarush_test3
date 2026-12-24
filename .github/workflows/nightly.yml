@@ -183,10 +183,13 @@ jobs:
             base=$(basename "$apk")
             echo "==> $base ($(stat -c%s "$apk") bytes)"
             unzip -tqq "$apk" || { echo "::error::corrupt zip: $base"; fail=1; }
-            abi=$(unzip -l "$apk" | grep -oE 'lib/[^/]+/liblauncher\.so' | head -1 | cut -d/ -f2 || true)
+            libs=$(unzip -Z1 "$apk" 2>/dev/null | grep -E '^lib/[^/]+/[^/]+\.so$' || true)
+            echo "    native libs:"
+            if [ -n "$libs" ]; then echo "$libs" | sed 's/^/      /'; else echo "      (none)"; fi
+            abi=$(echo "$libs" | head -1 | cut -d/ -f2 || true)
             echo "    native ABI: ${abi:-NONE}"
             if [ -z "$abi" ]; then
-              echo "::error::no liblauncher.so inside $base"
+              echo "::error::no native libs inside $base"
               fail=1
             else
               case "$base" in
@@ -197,6 +200,10 @@ jobs:
                 arm64-v8a|armeabi-v7a) ;;
                 *) echo "::error::unexpected ABI $abi in $base"; fail=1 ;;
               esac
+              # The core game library HorizonManager loads at runtime; absent it the APK
+              # cannot run. Present in both game-file sources (repo engine + upstream).
+              echo "$libs" | grep -q "^lib/$abi/libhorizon_android\.so$" \
+                || { echo "::error::libhorizon_android.so missing for $abi in $base"; fail=1; }
             fi
             unzip -l "$apk" | grep -q "assets/performance-presets.json" \
               || { echo "::error::performance-presets.json missing from $base"; fail=1; }
