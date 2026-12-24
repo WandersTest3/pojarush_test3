@@ -97,8 +97,13 @@ data class ControlStick(
     val doubleTap: List<Action> = emptyList(),
     val style: Style? = null,
     val autoRun: Boolean = false,
+    /** How far around the joystick a touch moves it there, in its own radii. */
     val floatArea: Float = 0f,
-)
+) {
+    companion object {
+        const val MAX_FLOAT_AREA = 6f
+    }
+}
 
 data class ControlLayer(val id: String, val visible: Boolean, val visibility: Visibility)
 
@@ -1169,7 +1174,7 @@ private object PojarushFormat {
                 lockThreshold = s.optDouble("lockThreshold", 0.25).toFloat(), deadZone = s.optDouble("deadZone", 0.15).toFloat(),
                 doubleTap = actions(s.optJSONArray("doubleTap")), style = style(s.optJSONObject("style")),
                 autoRun = s.optBoolean("autoRun", false),
-                floatArea = s.optDouble("floatArea", 0.0).toFloat().coerceIn(0f, 3f),
+                floatArea = s.optDouble("floatArea", 0.0).toFloat().coerceIn(0f, ControlStick.MAX_FLOAT_AREA),
             )
         },
     )

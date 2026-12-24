@@ -562,6 +562,7 @@ impl Game<'_> {
             m.head_pitch = self.pitch;
             self.player_model = Some(m);
         }
+        let own_facts = self.own_facts(p);
         let pose = p.pose;
         // The server's pose for the own player, while the local pose is the one it came over.
         let own_pose = self
@@ -737,6 +738,7 @@ impl Game<'_> {
         m.extra.sprinting = p.sprinting;
         m.fluids.in_water = in_water;
         m.extra.fall_flying = fall_flying;
+        m.extra.own = own_facts;
         m.extra.fall_fly_ticks = fly_ticks;
         m.extra.auto_spin_attack = spinning;
         // LivingEntity.DATA_ARROW_COUNT_ID and DATA_STINGER_COUNT_ID: as the
@@ -813,6 +815,36 @@ impl Game<'_> {
             // clampRotation moves `yRotO` with the view.
             self.rope_rot_old.0 += super::boats::clamp_rider_yaw(&mut self.yaw, b.yaw);
         }
+    }
+    /// What a custom model's animations read of the player and the world around it; none without
+    /// custom models.
+    fn own_facts(&self, p: &crate::game::PlayerMotion) -> Option<std::sync::Arc<horizon_client::mobs::cem_nbt::OwnFacts>> {
+        use horizon_client::blocks::Fluid;
+        if self.res.mob_data().cem.read().is_ok_and(|cem| cem.is_empty()) {
+            return None;
+        }
+        let [x, y, z] = [p.position.x, p.position.y, p.position.z].map(|v| v.floor() as i32);
+        let facts = |y: i32| self.res.facts().get(self.world.block(x, y, z));
+        let fluid = |y: &i32| facts(*y).fluid != Fluid::None;
+        // Farther than this is as far as any animation tells apart.
+        const FAR: i32 = 64;
+        let ground = (0..FAR).find(|d| !facts(y - d).outline.is_empty() && facts(y - d).sturdy_full != 0);
+        let up = (y..y + FAR).take_while(fluid).count();
+        let down = (0..FAR).map(|d| y - d).take_while(fluid).count();
+        let vehicle = self.riding.and_then(|id| {
+            let mob = self.mobs.iter().find(|m| m.id == id).map(|m| m.kind.id.clone());
+            mob.or_else(|| self.boats.iter().any(|b| b.id == id).then(|| "minecraft:oak_boat".into())).map(Into::into)
+        });
+        Some(std::sync::Arc::new(horizon_client::mobs::cem_nbt::OwnFacts {
+            flying: p.flying,
+            may_fly: p.may_fly,
+            selected_slot: self.selected as u8,
+            vehicle,
+            // From the top of the ground: standing on it is 0.
+            above_ground: (p.position.y - f64::from(y + 1 - ground.unwrap_or(FAR))).max(0.0) as f32,
+            fluid_up: up as f32,
+            fluid_down: down as f32,
+        }))
     }
     /// What the player rides that sets their body's yaw: a boat's yaw, or a
     /// living vehicle's body yaw. Minecarts and cushions leave it to the

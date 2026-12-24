@@ -1,0 +1,83 @@
+name: Engine tests
+
+# The tests of what Pojarush changed in the engine (pushes to ci/tests): the client's test binary
+# needs more memory than a small computer has.
+on:
+  push:
+    branches: [ci/tests]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            horizon
+            tools
+
+      - name: Rust
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift
+          rustup toolchain install "$(cat horizon/tools/ci/rust-version)" --profile minimal
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev > /dev/null
+
+      - name: The parts
+        working-directory: horizon
+        run: |
+          cargo "+$(cat tools/ci/rust-version)" test -p horizon-optifine -p horizon-voice-chat --lib
+          cargo "+$(cat tools/ci/rust-version)" test -p horizon-gameplay --lib mob_index
+          cargo "+$(cat tools/ci/rust-version)" test -p horizon-mods --lib api_level
+          cargo "+$(cat tools/ci/rust-version)" test -p horizon-client-render --lib -- mods_screen dynamic_light menu_blur
+
+      - name: The client
+        if: always()
+        working-directory: horizon
+        run: |
+          cargo "+$(cat tools/ci/rust-version)" test -p horizon-client --features mods --lib --bins -- \
+            cem hand_motion pojarush dynamic_light perspective voice mods_list slam chunk_cache bundle
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      # Downloaded from Mojang into the machine that runs the tests, where it stays.
+      - name: Prepare Minecraft
+        run: |
+          (cd horizon && cargo "+$(cat tools/ci/rust-version)" build --profile fast -p horizon-prepare)
+          root="$RUNNER_TEMP/root"
+          mkdir -p "$root/crates/horizon-prepare/src" "$RUNNER_TEMP/upstream"
+          cp horizon/research-lock.json "$root/"
+          cp horizon/crates/horizon-prepare/src/exporters.rs "$root/crates/horizon-prepare/src/"
+          cd "$RUNNER_TEMP/upstream"
+          git init -q . && git remote add origin https://github.com/horizon-rust/horizon
+          git sparse-checkout set mods/horizon/src/test/java
+          git fetch -q --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/horizon/ENGINE")"
+          git checkout -q FETCH_HEAD
+          cp -r mods "$root/"
+          cd "$GITHUB_WORKSPACE"
+          server=$(python3 tools/ci/fetch_minecraft.py horizon/research-lock.json "$RUNNER_TEMP/minecraft")
+          horizon/target/fast/horizon-prepare --prepare --root "$root" --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server" 2>&1 | tail -5
+
+      - name: The client, with the game's files
+        working-directory: horizon
+        run: |
+          export HORIZON_TEST_RESOURCES="$RUNNER_TEMP/root/.local/horizon-client/26.3"
+          cargo "+$(cat tools/ci/rust-version)" test -p horizon-client --features mods --lib -- --ignored --test-threads 2 \
+            own::tests hand_motion pojarush_mods voice_chat mod_models dynamic_lights \
+            transient_old_cache_center a_travel_drops_columns replay_playback_keeps world_snapshot_keeps

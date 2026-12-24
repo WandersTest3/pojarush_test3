@@ -212,7 +212,7 @@ impl Game<'_> {
             fire_resistance: self.potions.effects.get("fire_resistance").is_some()
                 || self.pvp_clear_fluids().0,
             full_water_vision: self.pvp_clear_fluids().1,
-            night_vision: self.fog_night_vision(),
+            night_vision: self.fog_night_vision().max(self.mod_night_vision()),
             environment: self.pack.polytone_colors.env,
             fluid_fog: self.pack.polytone_colors.fluid_fog,
         };
@@ -273,6 +273,15 @@ impl Game<'_> {
         } else {
             original
         }
+    }
+    /// Pojarush: the night vision a mod asked for (`render.set-night-vision`), where Fullbright may
+    /// be drawn too (`fullbright_held`).
+    pub(super) fn mod_night_vision(&self) -> f32 {
+        #[cfg(feature = "mods")]
+        if !self.settings.fullbright_held {
+            return horizon_mods::NIGHT_VISION.lock().map_or(0.0, |n| *n);
+        }
+        0.0
     }
     /// `FogRenderer.computeFogColor`'s night vision brightenFactor:
     /// `GameRenderer.nightVisionScale`, but not while Darkness is on.

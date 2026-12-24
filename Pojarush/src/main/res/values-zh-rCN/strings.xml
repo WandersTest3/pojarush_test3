@@ -309,4 +309,24 @@
     <string name="report_limit_body">你的反馈已收到。现在请等待新版本：继续发送只会造成干扰并拖慢下一次更新。可再次反馈的时间：%1$s。</string>
     <string name="report_sent_wait">现在请等待新版本发布。请不要再次反馈同一个问题：这会造成干扰并拖慢下一次更新。</string>
     <string name="tut_welcome_ready">这个简短教程会告诉你各项功能在哪里。请跟着高亮的选项走到最后。</string>
+    <string name="tut_tap_anywhere">点击任意位置继续</string>
+    <string name="messages_title">消息</string>
+    <string name="messages_none">还没有消息。</string>
+    <string name="messages_answer">你的回复</string>
+    <string name="messages_logs">同时发送我的日志</string>
+    <string name="messages_send">发送</string>
+    <string name="messages_sending">正在发送…</string>
+    <string name="messages_you">你</string>
+    <string name="messages_team">Pojarush 团队</string>
+    <string name="controls_auto_keyboard">自动打开键盘</string>
+    <string name="controls_auto_keyboard_desc">关闭后，点击文本框或键盘按钮时才会打开手机键盘。</string>
+    <string name="controls_input_device">输入设备</string>
+    <string name="controls_input_device_desc">自动模式会在你使用手柄或键鼠游玩时隐藏屏幕按钮，触摸屏幕时再次显示。</string>
+    <string name="input_auto">自动</string>
+    <string name="input_touch">触摸</string>
+    <string name="input_keyboard">鼠标和键盘</string>
+    <string name="input_controller">手柄</string>
+    <string name="editor_border">边框颜色</string>
+    <string name="editor_border_width">边框粗细</string>
+    <string name="compile_other_api">此模组的代码是为其他版本的 Horizon 编写的，因此暂时无法为当前版本编译。</string>
 </resources>

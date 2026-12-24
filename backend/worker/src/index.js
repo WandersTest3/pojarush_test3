@@ -46,6 +46,98 @@ export class ReportLimit {
   }
 }
 
+const DISCORD = "https://discord.com/api/v10";
+const ID = /PJ-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/i;
+const SYNC_EVERY = 5 * 60 * 1000;
+const REPLIES_PER_DAY = 20;
+
+async function idHash(id) {
+  return sha256hex("id:" + id);
+}
+
+async function discordGet(env, path) {
+  const res = await fetch((env.DISCORD_API || DISCORD) + path, {
+    headers: { authorization: "Bot " + env.DISCORD_BOT_TOKEN, "user-agent": "DiscordBot (https://github.com/WandersTest3/Pojarush_Test3, 1.0)" },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("discord " + res.status);
+  return res.json();
+}
+
+/** Which posts of the report forum are about which launcher, by the hash of the launcher's ID: the
+ * reports it sent, and the posts whose title names it. One object for the whole forum. */
+export class Inbox {
+  constructor(state, env) {
+    this.state = state;
+    this.storage = state.storage;
+    this.env = env;
+  }
+
+  async fetch(request) {
+    const { op, hash, thread } = await request.json();
+    if (op === "add") {
+      await this.link(thread, hash);
+      return Response.json({ ok: true });
+    }
+    if (op === "drop") {
+      await this.drop(thread);
+      return Response.json({ ok: true });
+    }
+    try {
+      await this.state.blockConcurrencyWhile(() => this.sync());
+    } catch (e) {
+      console.error("inbox: " + e);
+    }
+    const forum = (await this.storage.get("forum")) || {};
+    return Response.json({ threads: (await this.storage.get("h:" + hash)) || [], owner: forum.owner || "" });
+  }
+
+  async link(thread, hash) {
+    if ((await this.storage.get("t:" + thread)) !== undefined) return;
+    await this.storage.put("t:" + thread, hash);
+    if (!hash) return;
+    const threads = (await this.storage.get("h:" + hash)) || [];
+    await this.storage.put("h:" + hash, [...threads, thread].slice(-10));
+  }
+
+  async drop(thread) {
+    const hash = await this.storage.get("t:" + thread);
+    await this.storage.delete("t:" + thread);
+    if (!hash) return;
+    const threads = ((await this.storage.get("h:" + hash)) || []).filter((t) => t !== thread);
+    if (threads.length) await this.storage.put("h:" + hash, threads);
+    else await this.storage.delete("h:" + hash);
+  }
+
+  async sync() {
+    const now = Date.now();
+    if (now - ((await this.storage.get("synced")) || 0) < SYNC_EVERY) return;
+    await this.storage.put("synced", now);
+    let forum = await this.storage.get("forum");
+    if (!forum || !forum.owner) {
+      const hook = await (await fetch(this.env.DISCORD_REPORTS_WEBHOOK)).json();
+      const guild = await discordGet(this.env, "/guilds/" + hook.guild_id);
+      forum = { guild: String(hook.guild_id), channel: String(hook.channel_id), owner: String((guild && guild.owner_id) || "") };
+      await this.storage.put("forum", forum);
+    }
+    const active = await discordGet(this.env, `/guilds/${forum.guild}/threads/active`);
+    const archived = await discordGet(this.env, `/channels/${forum.channel}/threads/archived/public?limit=100`);
+    const posts = [...((active && active.threads) || []).filter((t) => t.parent_id === forum.channel), ...((archived && archived.threads) || [])];
+    let read = 0;
+    for (const post of posts) {
+      const id = String(post.id);
+      if ((await this.storage.get("t:" + id)) !== undefined) continue;
+      let found = ID.exec(post.name || "");
+      if (!found) {
+        // A free worker makes 50 requests at a time: the rest waits for the next look.
+        if (++read > 30) break;
+        found = ID.exec(JSON.stringify((await discordGet(this.env, `/channels/${id}/messages/${id}`)) || {}));
+      }
+      await this.link(id, found ? await idHash(normalizeId(found[0])) : "");
+    }
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -56,11 +148,14 @@ export default {
           service: "pojarush-backend",
           reports: Boolean(env.DISCORD_REPORTS_WEBHOOK),
           donors: Boolean(env.DONORS_TOKEN),
+          messages: canTalk(env),
         });
       }
       if (request.method === "POST" && url.pathname === "/report") return await createReport(request, env);
       const file = url.pathname.match(/^\/report\/(\d{5,25}|-)\/file$/);
       if (request.method === "POST" && file) return await addFile(request, env, ctx, file[1], url);
+      if (request.method === "POST" && url.pathname === "/inbox") return await readInbox(request, env);
+      if (request.method === "POST" && url.pathname === "/reply") return await sendReply(request, env);
       if (request.method === "POST" && url.pathname === "/donor") return await publishDonor(request, env);
       return json({ error: "not found" }, 404);
     } catch (e) {
@@ -292,7 +387,95 @@ async function postReport(env, hook, body, text) {
   }
   if (!res.ok) return json({ error: "discord " + res.status }, 502);
   const message = await res.json();
-  return json({ thread: message.channel_id ? String(message.channel_id) : "-" });
+  const thread = message.channel_id ? String(message.channel_id) : "-";
+  const id = normalizeId(body.id).slice(0, 32);
+  if (id && thread !== "-" && canTalk(env)) {
+    await inboxCall(env, { op: "add", thread, hash: await idHash(id) }).catch((e) => console.error("inbox: " + e));
+  }
+  return json({ thread });
+}
+
+function canTalk(env) {
+  return Boolean(env.INBOX && env.DISCORD_BOT_TOKEN && env.DISCORD_REPORTS_WEBHOOK);
+}
+
+async function inboxCall(env, body) {
+  const stub = env.INBOX.get(env.INBOX.idFromName("forum"));
+  const res = await stub.fetch("https://inbox/", { method: "POST", body: JSON.stringify(body) });
+  return res.json();
+}
+
+function snowflake(value) {
+  return /^\d{5,25}$/.test(String(value || "")) ? String(value) : "";
+}
+
+/** What was written to a launcher: the messages that start with "!" in the posts about it, by the
+ * server's owner or one of `MESSAGE_AUTHORS`. Nobody else's reach a player. */
+async function readInbox(request, env) {
+  if (!canTalk(env)) return json({ error: "messages are not set up yet" }, 503);
+  if (limited(request, "inbox", 120, 3600 * 1000)) return json({ error: "too many tries, try again in an hour" }, 403);
+  let body;
+  try {
+    body = await readJson(request, 4096);
+  } catch {
+    return json({ error: "bad request" }, 400);
+  }
+  const id = normalizeId(body.id);
+  if (!/^PJ[0-9A-Z]{16}$/.test(id)) return json({ error: "bad id" }, 400);
+  const after = snowflake(body.after);
+  const { threads, owner } = await inboxCall(env, { op: "threads", hash: await idHash(id) });
+  const authors = new Set([owner, ...String(env.MESSAGE_AUTHORS || "").split(/[\s,]+/)].filter(Boolean));
+  const messages = [];
+  for (const thread of threads) {
+    const found = await discordGet(env, `/channels/${thread}/messages?limit=100` + (after ? "&after=" + after : ""));
+    if (!found) {
+      await inboxCall(env, { op: "drop", thread });
+      continue;
+    }
+    for (const m of found) {
+      const text = String(m.content || "").trim();
+      if (m.webhook_id || !m.author || m.author.bot || !authors.has(String(m.author.id)) || !text.startsWith("!")) continue;
+      const said = block(text.slice(1), 2000);
+      if (said) messages.push({ id: String(m.id), thread, text: said, time: Date.parse(m.timestamp) || 0 });
+    }
+  }
+  messages.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+  return json({ messages: messages.slice(-50) });
+}
+
+/** A player's answer, into the post it is about. */
+async function sendReply(request, env) {
+  if (!canTalk(env)) return json({ error: "messages are not set up yet" }, 503);
+  if (limited(request, "reply", 30, 3600 * 1000)) return json({ error: "too many tries, try again in an hour" }, 403);
+  let body;
+  try {
+    body = await readJson(request, 16 * 1024);
+  } catch {
+    return json({ error: "bad request" }, 400);
+  }
+  const text = block(body.text, 1800);
+  const thread = snowflake(body.thread);
+  const id = normalizeId(body.id);
+  if (!text || !thread || !/^PJ[0-9A-Z]{16}$/.test(id)) return json({ error: "bad request" }, 400);
+  const hash = await idHash(id);
+  const { threads } = await inboxCall(env, { op: "threads", hash });
+  if (!threads.includes(thread)) return json({ error: "not found" }, 404);
+  if (env.REPORT_LIMIT) {
+    const count = await limitCall(env, "reply:" + hash, { max: REPLIES_PER_DAY }).catch(() => ({ ok: true }));
+    if (!count.ok) return json({ error: "too many answers today", code: "daily_limit", next: count.next }, 403);
+  }
+  const hook = new URL(env.DISCORD_REPORTS_WEBHOOK);
+  hook.searchParams.set("thread_id", thread);
+  const embed = {
+    title: "The player answered",
+    description: text,
+    color: 0x57197f,
+    footer: { text: [line(body.player, 32), line(body.version, 32)].filter(Boolean).join(" · ") || "?" },
+    timestamp: new Date().toISOString(),
+  };
+  const res = await discordJson(hook, { embeds: [embed], allowed_mentions: { parse: [] } });
+  if (!res.ok) return json({ error: "discord " + res.status }, 502);
+  return json({ ok: true });
 }
 
 async function addFile(request, env, ctx, thread, url) {

@@ -13,7 +13,9 @@ This page is about the first two. Horizon's own API is in `horizon/docs/modding/
 
 ### Native mods
 
-A phone has no compiler, so a native mod runs from a copy compiled to WebAssembly from the same source. That works for
+A native mod runs from a copy compiled to WebAssembly from the same source, by the workflow below or on a 64-bit phone
+(`ModCompiler.kt`: Rust in a small Linux, downloaded once, and the mod API of the engine in the APK,
+`tools/mods/sdk-files.txt`). That works for
 mods that only use the API's hooks; one that changes the game's own functions (`[[native.mixin]]` and the other
 `[[native.*]]` tables, or `internals`) can't be compiled this way. `tools/mods/compile_mods.py` does it:
 
@@ -330,6 +332,26 @@ render::set_camera_offset(None);
 render::set_perspective(Perspective::FirstPerson);
 ```
 
+Light (level 31, capability `render`): `render::set_night_vision(1.0)` lights the world as the Night Vision effect does,
+from 0.0 to 1.0 and without the potion; like Fullbright, it is off on the servers of others. `render::set_dynamic_lights`
+sets what gives off light and how often it is looked for:
+
+```rust
+use horizon_mod_sdk::render::{self, DynamicLights};
+
+render::set_dynamic_lights(DynamicLights {
+    enabled: true,
+    updates_per_second: 30, // 0 is every frame
+    most: 16,
+    strength: 1.0,
+    underwater: true,
+    player: true,
+    entities: true,
+    items: true,
+    fire: true,
+});
+```
+
 Full examples in this repository:
 
 - `horizon/mods/pojarush-autototem`: reads the inventory, puts a totem in the off hand when the last one is used and
@@ -339,6 +361,8 @@ Full examples in this repository:
   from the jar.
 - `horizon/mods/combat-hitboxes`: a port of Combat Hitboxes (Apache-2.0).
 - `horizon/mods/pr-punshi`: both arms in view, with their size, place and movement on a settings page.
+- `horizon/mods/pr-nightvision`: night vision with a key (G) and a settings page.
+- `horizon/mods/pr-dynamiclights`: what gives off light lights what is around it, with its update rate and its kinds.
 - `horizon/mods/pojarush-3dskinlayers`: an unofficial test port of 3D Skin Layers, by tr7zw (all credit to the
   original author; do not redistribute): the skin's second layer as 3D voxels.
 - `horizon/crates/horizon-mod-sdk/examples/`: `welcome`, `coords-hud`, `beacons`, `ruby-content`, `predator-missile`.
@@ -355,6 +379,8 @@ Made with the mod API of Horizon itself (`api = "0.2"`, `horizon/docs/modding/`)
 - `horizon/mods/pojarush-firstperson`: your own body in first person, a key (F6) and a setting.
 - `horizon/mods/pojarush-veinminer`: a server mod: breaks a tree or a vein as the player would, with a command and a file
   for each player in the world's folder.
+- `horizon/mods/pojarush-voicechat`: no code, only the package that turns on the voice chat the game has
+  (`horizon/crates/horizon-voice-chat`, JKearnsl's, MIT): a mod gets no microphone and no sockets.
 
 The zoom, the FPS counter, the Mod Menu and the shader pack list were mods until 2.1.35. They are part of the game
 now (`horizon/crates/horizon-client-render/src/pojarush.rs`, `horizon/crates/horizon-client/src/game/pojarush/own.rs`),

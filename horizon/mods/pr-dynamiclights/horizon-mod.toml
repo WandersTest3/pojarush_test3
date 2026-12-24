@@ -1,0 +1,25 @@
+id = "pr_dynamiclights"
+name = "PR Dynamic Lights"
+version = "1.0.0"
+description = "Whatever gives off light lights what is around it, as bright as the item's own light level: what you, other players and mobs hold and wear, dropped and framed items, falling blocks, glowing mobs and anything on fire, under water too. Choose how many times a second the lights update, how many there are at once and how strong they are."
+authors = ["Wanders_Test3"]
+api = "0.1"
+side = "client"
+capabilities = ["render", "input", "ui", "storage"]
+experimental = ["render", "input", "ui"]
+minecraft = "26.3"
+license = "Mod Test3 License V1.0"
+icon = "assets/pr_dynamiclights/icon.png"
+
+[contact]
+homepage = "https://github.com/WandersTest3/Pojarush_Test3"
+sources = "https://github.com/WandersTest3/Pojarush_Test3/tree/main/horizon/mods/pr-dynamiclights"
+issues = "https://github.com/WandersTest3/Pojarush_Test3/issues"
+
+[translations.pt_br]
+name = "PR Luz Dinâmica"
+description = "Tudo que emite luz ilumina ao redor, com o nível de luz do próprio item: o que você, outros jogadores e mobs seguram e vestem, itens no chão e em molduras, blocos caindo, mobs que brilham e tudo que pega fogo, também embaixo d'água. Escolha quantas vezes por segundo a luz atualiza, quantas luzes aparecem ao mesmo tempo e a força delas."
+
+[translations.pt_pt]
+name = "PR Luz Dinâmica"
+description = "Tudo o que emite luz ilumina à volta, com o nível de luz do próprio item: o que tu, outros jogadores e mobs seguram e vestem, itens no chão e em molduras, blocos a cair, mobs que brilham e tudo o que arde, também debaixo de água. Escolhe quantas vezes por segundo a luz atualiza, quantas luzes aparecem ao mesmo tempo e a força delas."

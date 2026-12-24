@@ -414,8 +414,6 @@
     <string name="music_next">Sonraki parça</string>
     <string name="music_now_playing">Çalıyor: %1$s</string>
     <string name="menu_music_failed">Müzik eklenemedi: %s</string>
-    <string name="controls_border_custom">Özel kenarlık rengi</string>
-    <string name="controls_border_custom_desc">Her kontrolün kendi rengi yerine tüm kontrollerin kenarlığı için tek renk.</string>
     <string name="account_add_title">Hesap ekle</string>
     <string name="account_add_which">Hangi hesabı eklemek istiyorsun?</string>
     <string name="account_remove_confirm">%1$s hesabı başlatıcıdan kaldırılsın mı?</string>
@@ -509,4 +507,24 @@
     <string name="report_limit_body">Bildirimlerin ulaştı. Şimdi yeni sürümü bekle: daha fazlası yalnızca işi aksatır ve güncellemeyi geciktirir. Yeniden bildirebileceğin zaman: %1$s.</string>
     <string name="report_sent_wait">Şimdi yeni sürümün çıkmasını bekle. Aynı sorunu yeniden bildirme: işi aksatır ve sonraki güncellemeyi geciktirir.</string>
     <string name="tut_welcome_ready">Bu kısa eğitim her şeyin nerede olduğunu gösterir. Sonuna kadar vurgulanan seçenekleri izle.</string>
+    <string name="tut_tap_anywhere">Devam etmek için herhangi bir yere dokun</string>
+    <string name="messages_title">Mesajlar</string>
+    <string name="messages_none">Henüz mesaj yok.</string>
+    <string name="messages_answer">Cevabın</string>
+    <string name="messages_logs">Günlüklerimi de gönder</string>
+    <string name="messages_send">Gönder</string>
+    <string name="messages_sending">Gönderiliyor…</string>
+    <string name="messages_you">Sen</string>
+    <string name="messages_team">Pojarush ekibi</string>
+    <string name="controls_auto_keyboard">Klavyeyi kendiliğinden aç</string>
+    <string name="controls_auto_keyboard_desc">Kapalıyken telefonun klavyesi, bir metin alanına ya da klavye düğmesine dokunduğunda açılır.</string>
+    <string name="controls_input_device">Giriş aygıtı</string>
+    <string name="controls_input_device_desc">Otomatik, oyun koluyla ya da fare ve klavyeyle oynarken ekrandaki düğmeleri gizler, ekrana dokunduğunda yeniden gösterir.</string>
+    <string name="input_auto">Otomatik</string>
+    <string name="input_touch">Dokunma</string>
+    <string name="input_keyboard">Fare ve klavye</string>
+    <string name="input_controller">Oyun kolu</string>
+    <string name="editor_border">Kenarlık rengi</string>
+    <string name="editor_border_width">Kenarlık kalınlığı</string>
+    <string name="compile_other_api">Bu modun kodu Horizon\'un başka bir sürümü için yazılmış, bu yüzden bu sürüm için henüz derlenemiyor.</string>
 </resources>

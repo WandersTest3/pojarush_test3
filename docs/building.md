@@ -25,6 +25,7 @@ Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and
 | `runtimes/jre-25/` | Java 25 for arm64 and 32-bit arm (from Zalith Launcher 2), downloaded by the app on the first preparation. The 32-bit one is corrected when it is unpacked (`JavaRuntime.fixMath`) |
 | `horizon/` | Horizon's code with the Android port (`crates/horizon-android`, `horizon-client/src/android.rs`); `horizon/ENGINE` is the commit of Horizon it is based on |
 | `tools/mods/compile_mods.py` | Compiles the catalog's mods to WebAssembly for this game; the **Compile mods** workflow, started by hand, runs it and publishes the result in the release `mods-<engine>` |
+| `tools/mods/sdk-files.txt` | The files of `horizon/` the APK carries for compiling a mod on the phone (`packModSdk` in `Pojarush/build.gradle.kts`); `tools/mods/check_sdk.sh` compiles a mod with only them |
 | `tools/ci/` | The **Emulator test** workflow (pushes to `ci/launcher` and `ci/game`): opens the launcher and the game in an Android emulator |
 | `.github/workflows/engine.yml` | **Engine for phones**: builds the game's libraries for both ABIs on GitHub, as `horizon/android/build-android.sh` does on a computer |
 | `.github/workflows/phone.yml` | **Phone build test** (pushes to `ci/phone`): plays with the arm64-v8a library of the last **Engine for phones** run, in an emulator that translates ARM code |

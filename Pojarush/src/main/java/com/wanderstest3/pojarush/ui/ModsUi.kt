@@ -151,13 +151,13 @@ fun ModsPage() {
                                 selected = tab == i,
                                 onClick = { tab = i },
                                 label = { OneLine(stringResource(label)) },
-                                modifier = if (i == PackKind.SHADER.ordinal) Modifier.tutorialSpot(Spot.PackShaders) else Modifier,
+                                modifier = if (i == PackKind.SHADER.ordinal) Modifier.tutorialSpot(Spot.PackShaders) { tab = i } else Modifier,
                             )
                         }
                     }
                     Spacer(Modifier.width(16.dp))
                     FilterChip(selected = !browse, onClick = { browse = false }, label = { OneLine(stringResource(R.string.registry_tab_installed)) })
-                    FilterChip(selected = browse, onClick = { browse = true }, label = { OneLine(stringResource(R.string.registry_tab_download)) }, modifier = Modifier.tutorialSpot(Spot.PackDownload))
+                    FilterChip(selected = browse, onClick = { browse = true }, label = { OneLine(stringResource(R.string.registry_tab_download)) }, modifier = Modifier.tutorialSpot(Spot.PackDownload) { browse = true })
                 }
                 if (browse) CatalogControls(catalog)
                 else {

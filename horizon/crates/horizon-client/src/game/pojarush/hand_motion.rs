@@ -351,7 +351,10 @@ pub(super) fn grip_of(item: &str, block_lit: bool) -> Grip {
 }
 
 /// How big a tool (or a weapon with a handle) is in PR Punshi's fist against vanilla's view.
-const TOOL_SCALE: f32 = 0.62 * 1.15;
+const TOOL_SCALE: f32 = 0.62 * 1.15 * 1.25;
+/// The same of flat items and blocks.
+const FLAT_SCALE: f32 = 0.55 * 1.15;
+const BLOCK_SCALE: f32 = 0.80 * 1.15;
 
 /// The yaw and the pitch of the way to `v` from the eye, in radians.
 fn way_to(v: Vec3) -> (f32, f32) {
@@ -401,10 +404,10 @@ impl Placing<'_> {
         let (to, held, k) = match (self.grip, handle) {
             (Grip::Tool, Some((display, handle))) => (self.palm, display.transform_point3(handle), TOOL_SCALE),
             (Grip::Tool, None) => (self.fist, Vec3::ZERO, TOOL_SCALE),
-            (Grip::Flat, _) => (self.fist, Vec3::ZERO, 0.55),
+            (Grip::Flat, _) => (self.fist, Vec3::ZERO, FLAT_SCALE),
             (Grip::Block, _) => {
                 let f = if self.left { -1.0 } else { 1.0 };
-                (self.fist + Vec3::new(f * 0.12, 0.02, -0.15) * grown, Vec3::ZERO, 0.80)
+                (self.fist + Vec3::new(f * 0.12, 0.02, -0.15) * grown, Vec3::ZERO, BLOCK_SCALE)
             }
             (Grip::Strapped, _) => (self.fist, Vec3::ZERO, 1.0),
         };

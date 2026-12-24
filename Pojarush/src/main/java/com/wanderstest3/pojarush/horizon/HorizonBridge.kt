@@ -15,6 +15,7 @@ object HorizonBridge {
     @JvmStatic external fun nativeQuit()
     @JvmStatic external fun nativeIsTyping(): Boolean
     @JvmStatic external fun nativeFieldBottom(): Float
+    @JvmStatic external fun nativeFieldTop(): Float
     @JvmStatic external fun nativeHudDragStart(x: Float, y: Float): Boolean
     @JvmStatic external fun nativeHudDragMove(x: Float, y: Float, done: Boolean)
 
@@ -31,6 +32,7 @@ object HorizonBridge {
     /** Asks the game to save its world and end. */
     fun quit() { runCatching { nativeQuit() } }
     fun fieldBottom(): Float = runCatching { nativeFieldBottom() }.getOrDefault(1f)
+    fun fieldTop(): Float = runCatching { nativeFieldTop() }.getOrDefault(0f)
     fun isTyping(): Boolean = runCatching { nativeIsTyping() }.getOrDefault(false)
     fun hudDragStart(x: Float, y: Float): Boolean = runCatching { nativeHudDragStart(x, y) }.getOrDefault(false)
     fun hudDragMove(x: Float, y: Float, done: Boolean) { runCatching { nativeHudDragMove(x, y, done) } }

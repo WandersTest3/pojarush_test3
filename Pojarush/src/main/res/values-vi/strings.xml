@@ -309,4 +309,24 @@
     <string name="report_limit_body">Báo cáo của bạn đã đến nơi. Giờ hãy đợi phiên bản mới: gửi thêm chỉ gây cản trở và làm chậm bản cập nhật. Bạn có thể báo cáo lại vào %1$s.</string>
     <string name="report_sent_wait">Giờ hãy đợi phiên bản mới ra mắt. Đừng báo cáo lại cùng một lỗi: việc đó gây cản trở và làm chậm bản cập nhật tiếp theo.</string>
     <string name="tut_welcome_ready">Phần hướng dẫn ngắn này sẽ chỉ cho bạn mọi thứ nằm ở đâu. Hãy làm theo các mục được làm nổi bật đến hết.</string>
+    <string name="tut_tap_anywhere">Chạm vào bất cứ đâu để tiếp tục</string>
+    <string name="messages_title">Tin nhắn</string>
+    <string name="messages_none">Chưa có tin nhắn nào.</string>
+    <string name="messages_answer">Câu trả lời của bạn</string>
+    <string name="messages_logs">Gửi kèm nhật ký của tôi</string>
+    <string name="messages_send">Gửi</string>
+    <string name="messages_sending">Đang gửi…</string>
+    <string name="messages_you">Bạn</string>
+    <string name="messages_team">Nhóm Pojarush</string>
+    <string name="controls_auto_keyboard">Tự mở bàn phím</string>
+    <string name="controls_auto_keyboard_desc">Khi tắt, bàn phím điện thoại chỉ mở khi bạn chạm vào ô văn bản hoặc nút bàn phím.</string>
+    <string name="controls_input_device">Thiết bị nhập</string>
+    <string name="controls_input_device_desc">Tự động ẩn các nút trên màn hình khi bạn chơi bằng tay cầm hoặc chuột và bàn phím, và hiện lại khi bạn chạm vào màn hình.</string>
+    <string name="input_auto">Tự động</string>
+    <string name="input_touch">Cảm ứng</string>
+    <string name="input_keyboard">Chuột và bàn phím</string>
+    <string name="input_controller">Tay cầm</string>
+    <string name="editor_border">Màu viền</string>
+    <string name="editor_border_width">Độ dày viền</string>
+    <string name="compile_other_api">Mã của mod này được viết cho một phiên bản Horizon khác nên chưa thể biên dịch cho phiên bản này.</string>
 </resources>

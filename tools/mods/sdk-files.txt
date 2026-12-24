@@ -1,0 +1,55 @@
+# What compiling a mod needs of `horizon/`: the mod API, its generator and the client's hook
+# declarations it reads. The APK carries these files (Pojarush/build.gradle.kts, packModSdk), so
+# the compile on the phone always has the SDK of its own engine and downloads none.
+# One pattern a line, from `horizon/`. `tools/mods/check_sdk.sh` compiles a mod with only these.
+Cargo.toml
+Cargo.lock
+ENGINE
+LICENSE
+THIRD_PARTY_NOTICES.md
+LICENSES/**
+tools/ci/rust-version
+tools/layering/mod_vocab_state.json
+tools/native-hook-fragments/**
+crates/*/Cargo.toml
+crates/horizon-core/**
+crates/horizon-game-discovery/**
+crates/horizon-mod-api/**
+crates/horizon-mod-api-gen/**
+crates/horizon-mod-api-macros/**
+crates/horizon-mod-runtime/**
+crates/horizon-mod-source/**
+crates/horizon-mod-surface/**
+crates/horizon-mod-vocab/**
+crates/horizon-simd/**
+crates/horizon-client/src/game.rs
+crates/horizon-client/src/game/native_hooks/**
+crates/horizon-client-render/src/gfx/stars.rs
+crates/horizon-client-render/src/mod_block_state_models.rs
+crates/horizon-client-render/src/mod_model_loaders.rs
+crates/horizon-client-render/src/mod_sprite_sources.rs
+crates/horizon-client-render/src/models/catalog/baking_result.rs
+crates/horizon-client-render/src/particles/hooks.rs
+crates/horizon-client-render/src/sound_engine/hooks.rs
+crates/horizon-client/src/block_sounds.rs
+crates/horizon-client/src/breathing.rs
+crates/horizon-client/src/crafting/mod_kinds.rs
+crates/horizon-client/src/crafting/native_hooks.rs
+crates/horizon-client/src/hunger.rs
+crates/horizon-client/src/lan/conn.rs
+crates/horizon-client/src/lan/guest.rs
+crates/horizon-client/src/lan/hub.rs
+crates/horizon-client/src/lan/menu.rs
+crates/horizon-client/src/landing.rs
+crates/horizon-client/src/menu.rs
+crates/horizon-client/src/menu/container_items.rs
+crates/horizon-client/src/menu/max_stack.rs
+crates/horizon-client/src/mobs/enderman.rs
+crates/horizon-client/src/mobs/render.rs
+crates/horizon-client/src/motion.rs
+crates/horizon-client/src/motion/ladder.rs
+crates/horizon-client/src/motion/surface.rs
+crates/horizon-client/src/move_gate.rs
+crates/horizon-client/src/stations.rs
+crates/horizon-world/src/item_defaults.rs
+crates/horizon-world/src/loot.rs

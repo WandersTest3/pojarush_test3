@@ -340,7 +340,7 @@ impl Voice {
             let plan = session.plan(protocol);
             if let Some(&compat) = plan.get(session.asked.len()) {
                 session.asked.push(compat);
-                session.next_ask = now + Duration::from_secs(3);
+                session.next_ask = now + super::session::ASK_EVERY;
                 self.send(proto::request_secret(compat));
             }
         }

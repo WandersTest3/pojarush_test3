@@ -160,6 +160,28 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun InputDeviceChoice(settings: ControlSettings, onChange: () -> Unit) {
+    var chosen by remember { mutableStateOf(settings.inputDevice) }
+    Text(stringResource(R.string.controls_input_device), style = MaterialTheme.typography.bodyMedium)
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val names = listOf(R.string.input_auto, R.string.input_touch, R.string.input_keyboard, R.string.input_controller)
+        ControlSettings.INPUT_DEVICES.zip(names).forEach { (device, name) ->
+            androidx.compose.material3.FilterChip(
+                selected = chosen == device,
+                onClick = {
+                    chosen = device
+                    settings.inputDevice = device
+                    onChange()
+                },
+                label = { OneLine(stringResource(name)) },
+            )
+        }
+    }
+    Hint(stringResource(R.string.controls_input_device_desc))
+}
+
 @Composable
 fun ControlsSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
     PojarushCard {
@@ -170,18 +192,8 @@ fun ControlsSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
         SettingSlider(stringResource(R.string.controls_long_press), settings.longPressMs.toFloat(), 0f..800f, 50f, { "${it.toInt()} ms" }, default = 350f) { settings.longPressMs = it.toInt(); onChange(Change.CONTROLS) }
         SettingSwitch(stringResource(R.string.controls_tap_use), settings.tapToUse) { settings.tapToUse = it; onChange(Change.CONTROLS) }
         SettingSwitch(stringResource(R.string.controls_vibrate), settings.vibrate) { settings.vibrate = it; onChange(Change.CONTROLS) }
-        var border by remember { mutableStateOf(settings.borderCustom) }
-        SettingSwitch(stringResource(R.string.controls_border_custom), border, stringResource(R.string.controls_border_custom_desc)) {
-            settings.borderCustom = it
-            border = it
-            onChange(Change.CONTROLS)
-        }
-        if (border) {
-            ColorPanel(androidx.compose.ui.graphics.Color(settings.borderColor)) { c ->
-                settings.borderColor = c.toArgb()
-                onChange(Change.CONTROLS)
-            }
-        }
+        InputDeviceChoice(settings) { onChange(Change.CONTROLS) }
+        SettingSwitch(stringResource(R.string.controls_auto_keyboard), settings.autoKeyboard, stringResource(R.string.controls_auto_keyboard_desc)) { settings.autoKeyboard = it; onChange(Change.CONTROLS) }
         SettingSwitch(stringResource(R.string.controls_hidden), settings.controlsHidden, stringResource(R.string.controls_hidden_desc)) { settings.controlsHidden = it; onChange(Change.CONTROLS) }
         SettingSwitch(stringResource(R.string.controls_hotbar_swap), settings.hotbarSwap, stringResource(R.string.controls_hotbar_swap_desc)) { settings.hotbarSwap = it; onChange(Change.CONTROLS) }
         SettingSwitch(stringResource(R.string.controls_text_actions), settings.textActions, stringResource(R.string.controls_text_actions_desc)) { settings.textActions = it; onChange(Change.CONTROLS) }

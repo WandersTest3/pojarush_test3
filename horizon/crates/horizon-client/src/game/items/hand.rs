@@ -318,13 +318,24 @@ impl Game<'_> {
         self.play_mouse(button, true)?;
         self.play_mouse(button, false)
     }
-    /// After a tick's attacks: a Stun Slam's second slot and its attack, for the next tick.
-    pub(super) fn slam_second_hit(&mut self) -> Result<()> {
-        if let Some(slot) = self.slam_next.take() {
-            if self.screen != Screen::Playing {
-                return Ok(());
-            }
+    /// A Stun Slam: a hit with each slot, one a tick. Faster taps than that wait their turn, as
+    /// many as make the button answer without going on long after it is let go.
+    pub(super) fn queue_slam(&mut self, slots: [usize; 2]) -> Result<()> {
+        const WAITING: usize = 4;
+        if self.slam_hits.len() + slots.len() <= WAITING {
+            self.slam_hits.extend(slots);
+        }
+        if self.slam_clicked { Ok(()) } else { self.next_slam_hit() }
+    }
+    /// After a tick's attacks: the next hit's slot and its click, for the next tick.
+    pub(super) fn next_slam_hit(&mut self) -> Result<()> {
+        self.slam_clicked = false;
+        if self.screen != Screen::Playing {
+            self.slam_hits.clear();
+        }
+        if let Some(slot) = self.slam_hits.pop_front() {
             self.selected = slot;
+            self.slam_clicked = true;
             self.slam_click()?;
         }
         Ok(())

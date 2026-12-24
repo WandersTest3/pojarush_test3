@@ -112,9 +112,17 @@ macro_rules! funcs {
                     } else {
                         (Ease::Out, rest.strip_prefix("out")?)
                     };
-                    return Some((Func::Ease(Curve::named(curve)?, ease), 3, 3));
+                    // Without a curve's name, the sine's.
+                    let curve = if curve.is_empty() { Curve::Sine } else { Curve::named(curve)? };
+                    return Some((Func::Ease(curve, ease), 3, 3));
                 }
-                Some(match name { $($name => (Func::$f, $min, $max),)* _ => return None })
+                Some(match name {
+                    "cubiceasein" => (Func::Ease(Curve::Cubic, Ease::In), 3, 3),
+                    "cubiceaseout" => (Func::Ease(Curve::Cubic, Ease::Out), 3, 3),
+                    "cubiceaseinout" => (Func::Ease(Curve::Cubic, Ease::InOut), 3, 3),
+                    $($name => (Func::$f, $min, $max),)*
+                    _ => return None,
+                })
             }
         }
     };
@@ -295,6 +303,8 @@ enum Tok<'a> {
 struct Parser<'a, 'r> {
     src: &'a str,
     pos: usize,
+    /// Where the last call skipped by [`Self::skip_call`] closes.
+    closed: usize,
     tok: Tok<'a>,
     at: usize,
     /// Open brackets, unary operators and calls around the current token.
@@ -489,15 +499,19 @@ impl<'a> Parser<'a, '_> {
             }
             self.pos += 1;
         }
+        self.closed = self.pos - 1;
         self.next()
     }
 
     fn call(&mut self, name: &str, at: usize) -> Result<Node, Error> {
         if name == "nbt" {
-            // EMF's `nbt(key, test)` needs the entity's NBT, which the client model doesn't
-            // have; its test (`exists:false`...) isn't an expression either.
+            // EMF's `nbt(key, test)`: neither is an expression, and what they ask of the entity is
+            // a variable of its own, named by the whole call.
+            let from = self.pos;
             self.skip_call()?;
-            return Ok(Node::Num(0.0));
+            let text = self.src[from..].split_at(self.closed - from).0;
+            let slot = (self.resolve)(&format!("nbt({text})"));
+            return Ok(slot.map_or(Node::Num(0.0), Node::Slot));
         }
         self.enter(self.at)?;
         self.expect("(")?;
@@ -650,6 +664,7 @@ pub fn compile(src: &str, resolve: &mut dyn FnMut(&str) -> Option<u32>) -> Resul
     let mut p = Parser {
         src,
         pos: 0,
+        closed: 0,
         tok: Tok::End,
         at: 0,
         nesting: 0,

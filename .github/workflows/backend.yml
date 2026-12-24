@@ -50,9 +50,10 @@ jobs:
           DISCORD_REPORTS_WEBHOOK: ${{ secrets.DISCORD_REPORTS_WEBHOOK }}
           DONORS_TOKEN: ${{ secrets.DONORS_TOKEN }}
           DISCORD_DONORS_WEBHOOK: ${{ secrets.DISCORD_DONORS_WEBHOOK }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: |
           npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
-          for name in DISCORD_REPORTS_WEBHOOK DONORS_TOKEN DISCORD_DONORS_WEBHOOK; do
+          for name in DISCORD_REPORTS_WEBHOOK DONORS_TOKEN DISCORD_DONORS_WEBHOOK DISCORD_BOT_TOKEN; do
             value="${!name}"
             if [ -n "$value" ]; then
               printf '%s' "$value" | npx --yes wrangler@4 secret put "$name"

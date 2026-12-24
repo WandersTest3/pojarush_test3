@@ -5,6 +5,9 @@ use crate::proto::{COMPAT_26, COMPAT_27, Group, PlayerState, Secret};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+/// The time an ask has to be answered before the next one.
+pub(crate) const ASK_EVERY: Duration = Duration::from_secs(3);
+
 /// One server visit.
 pub(crate) struct Session {
     pub(crate) address: String,
@@ -88,6 +91,13 @@ impl Session {
             names.sort_by_cached_key(|n| n.to_lowercase());
         }
         members
+    }
+
+    /// How long ago the last version was asked, once every one was and none answered.
+    pub(crate) fn unanswered(&self, protocol: Protocol) -> Option<Duration> {
+        let all = self.secret.is_none() && self.asked.len() >= self.plan(protocol).len();
+        // Each ask puts the next one `ASK_EVERY` later.
+        all.then(|| (Instant::now() + ASK_EVERY).saturating_duration_since(self.next_ask))
     }
 
     pub(crate) fn compat(&self) -> i32 {

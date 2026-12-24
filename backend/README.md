@@ -1,11 +1,12 @@
 # Pojarush backend
 
-A small Cloudflare Worker (`backend/worker`) that the launcher talks to for two things:
+A small Cloudflare Worker (`backend/worker`) that the launcher talks to for three things:
 
 | Feature | What the launcher sends | Where it ends up |
 |---|---|---|
 | **Report a problem** (Play page) | The player's description, their logs (zip), up to 5 photos and 1 video | A post in a **forum channel of your Discord server**, one post per report |
 | **Supporter cards** (loading screen) | A donor's name, message (up to 32 characters) and skin | `donors.json` and `skins/` on the `donors` branch of this repository |
+| **Messages** (Play page) | Its ID, to ask for what was written to it, and the player's answers with their logs | The answers go into the post of the report |
 
 The launcher reads everything else straight from the `donors` branch on GitHub
 (`https://raw.githubusercontent.com/WandersTest3/Pojarush_Test3/donors/...`):
@@ -38,6 +39,7 @@ Changes to the branch reach every launcher within about 5 minutes (GitHub's cach
    | `DISCORD_REPORTS_WEBHOOK` | the forum channel's webhook URL |
    | `DONORS_TOKEN` | the GitHub token |
    | `DISCORD_DONORS_WEBHOOK` | optional: a webhook that is told when a donor publishes a card |
+   | `DISCORD_BOT_TOKEN` | optional: the bot's token, for writing to players |
 
 5. Actions → **Deploy backend** → Run workflow. It deploys the worker, gives it the secrets and writes its address
    to `config.json`. Opening that address in a browser shows `"reports": true, "donors": true` when it all works.
@@ -56,6 +58,24 @@ Each launcher sends at most 2 reports in 24 hours. The launcher counts its own a
 counts again (`ReportLimit`, a Durable Object, which Cloudflare's free plan includes), by a hash of the launcher ID, and
 allows 8 for one internet connection, which several players may share. To change it: `REPORTS_PER_DAY` in the worker and
 `Reports.PER_DAY` in the launcher.
+
+## Writing to a player
+
+In the post of a report, write a message that starts with `!`:
+
+    !Open the game, join a world and send me the logs again
+
+The launcher that sent the report shows it the next time it opens (or within a few minutes, when it is open), and the
+player can answer from there, with their logs; the answer comes as a new message in the same post. Messages without the
+`!` stay between you and whoever else sees the channel.
+
+To write to a launcher that sent no report, make a post in the forum with its ID (`PJ-XXXX-XXXX-XXXX-XXXX`) in the
+title, and write the `!` messages in it.
+
+Only the server's owner reaches players this way; to let someone else, add their Discord user ID to `MESSAGE_AUTHORS`
+in `wrangler.toml`. It needs a bot in your server that can see the forum channel, with *Message Content Intent* on, and
+its token in the repository secret `DISCORD_BOT_TOKEN`. The worker keeps which post belongs to which launcher by the
+SHA-256 of the ID (`Inbox`, a Durable Object). A launcher from before 3.0.3 shows no messages.
 
 ## Donations
 

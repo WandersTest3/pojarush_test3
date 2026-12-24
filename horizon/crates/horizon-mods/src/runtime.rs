@@ -233,6 +233,7 @@ pub use render_bindings::horizon::mods::render::{
     WorldPos, WorldShape, Zoom as ModZoom, CameraOffset as ModCameraOffset,
     Perspective as RenderPerspective,
 };
+use render_bindings::horizon::mods::render::DynamicLights as DynamicLightsWit;
 use render_bindings::horizon::mods::render::HandAnimations as HandAnimationsWit;
 /// Shapes in the world one mod may draw per list (`render.set-world-shapes`).
 pub const MAX_WORLD_SHAPES: usize = 8192;
@@ -285,6 +286,23 @@ pub struct HandAnimations {
     pub swing: f32,
     pub equip: f32,
 }
+/// How much of the Night Vision effect a mod asked for (`render.set-night-vision`), 0 to 1.
+pub static NIGHT_VISION: Mutex<f32> = Mutex::new(0.0);
+/// The dynamic lights a mod asked for (`render.set-dynamic-lights`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DynamicLights {
+    /// The time between two looks for lights; zero is every frame.
+    pub every: std::time::Duration,
+    pub most: usize,
+    pub strength: f32,
+    pub underwater: bool,
+    pub own: bool,
+    pub entities: bool,
+    pub items: bool,
+    pub fire: bool,
+}
+/// None leaves the dynamic lights to the game's own setting.
+pub static DYNAMIC_LIGHTS: Mutex<Option<DynamicLights>> = Mutex::new(None);
 /// The first-person arms' size a mod asked for (`render.set-hand-size`), 0.75 (the unchanged size) by default.
 pub static HAND_SIZE: Mutex<f32> = Mutex::new(0.75);
 /// `render.set-hand-offset`: where the first-person arms are moved, in blocks.
@@ -3061,6 +3079,29 @@ impl render::Host for State {
         if let Ok(mut h) = HAND_ROTATION.lock() {
             let c = |v: f32| if v.is_finite() { v.clamp(-90.0, 90.0) } else { 0.0 };
             *h = [c(pitch), c(yaw), c(roll)];
+        }
+    }
+    fn set_night_vision(&mut self, strength: f32) {
+        if let Ok(mut n) = NIGHT_VISION.lock() {
+            *n = if strength.is_finite() { strength.clamp(0.0, 1.0) } else { 0.0 };
+        }
+    }
+    fn set_dynamic_lights(&mut self, l: DynamicLightsWit) {
+        let every = match l.updates_per_second {
+            0 => std::time::Duration::ZERO,
+            n => std::time::Duration::from_secs(1) / n.min(60),
+        };
+        if let Ok(mut lights) = DYNAMIC_LIGHTS.lock() {
+            *lights = l.enabled.then(|| DynamicLights {
+                every,
+                most: l.most.clamp(1, 16) as usize,
+                strength: if l.strength.is_finite() { l.strength.clamp(0.1, 2.0) } else { 1.0 },
+                underwater: l.underwater,
+                own: l.player,
+                entities: l.entities,
+                items: l.items,
+                fire: l.fire,
+            });
         }
     }
     fn player_skin_slim(&mut self) -> bool {

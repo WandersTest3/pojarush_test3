@@ -74,11 +74,13 @@ private val pages = setOf(Spot.NavControls, Spot.NavPacks, Spot.NavGraphics, Spo
 private class Lesson(val spot: Spot?, val title: Int, val text: Int, val tap: Boolean = false)
 
 /** The guided tour of the launcher's first start. All but the option being taught is dark and
- * doesn't answer, until the last step. */
+ * doesn't answer, until the last step. Whoever saw it to the end can see it again, and then a tap
+ * anywhere goes on. */
 object Tutorial {
     private const val PREFS = "pojarush_tutorial"
     private const val DONE = "done"
     private const val STEP = "step"
+    private const val SEEN = "seen"
     private const val FOR_EVERYONE = "3.0.2"
 
     private val steps = listOf(
@@ -106,8 +108,12 @@ object Tutorial {
 
     var active by mutableStateOf(false)
         private set
+    /** The player saw it to the end before. */
+    var again by mutableStateOf(false)
+        private set
     private var index by mutableIntStateOf(0)
     internal val places = mutableStateMapOf<Spot, Rect>()
+    internal val skips = HashMap<Spot, () -> Unit>()
 
     /** What the player has to tap now, or null. */
     internal val wanted: Spot? get() = if (active) steps[index].spot else null
@@ -120,13 +126,15 @@ object Tutorial {
         val prefs = prefs(context)
         if (!prefs.contains(DONE)) prefs.edit().putBoolean(DONE, setUpBefore && BuildConfig.VERSION_NAME != FOR_EVERYONE).apply()
         active = !prefs.getBoolean(DONE, false)
+        again = prefs.getBoolean(SEEN, false)
         index = prefs.getInt(STEP, 0).coerceIn(steps.indices)
     }
 
     fun restart(context: Context) {
         index = 0
         active = true
-        prefs(context).edit().putBoolean(DONE, false).putInt(STEP, 0).apply()
+        again = true
+        prefs(context).edit().putBoolean(DONE, false).putBoolean(SEEN, true).putInt(STEP, 0).apply()
     }
 
     internal val step get() = index
@@ -138,11 +146,18 @@ object Tutorial {
     /** The side button whose page the step is on, which a start in the middle of the tour opens. */
     val page: Spot? get() = steps.take(index).lastOrNull { it.tap && it.spot in pages }?.spot
 
+    /** On without tapping what the step shows. */
+    internal fun skip(context: Context, from: Int) {
+        if (!active || from != index) return
+        if (tap) wanted?.let { skips[it]?.invoke() }
+        next(context, from)
+    }
+
     internal fun next(context: Context, from: Int) {
         if (!active || from != index) return
         if (index == steps.lastIndex) {
             active = false
-            prefs(context).edit().putBoolean(DONE, true).remove(STEP).apply()
+            prefs(context).edit().putBoolean(DONE, true).putBoolean(SEEN, true).remove(STEP).apply()
         } else {
             index++
             prefs(context).edit().putInt(STEP, index).apply()
@@ -151,14 +166,22 @@ object Tutorial {
 }
 
 /** Marks an option the tutorial teaches. It reports where the option is, scrolls to it when its
- * step comes and, in a step that asks for it, goes on once it is tapped. */
-fun Modifier.tutorialSpot(spot: Spot): Modifier = composed {
+ * step comes and, in a step that asks for it, goes on once it is tapped. [skipped] does what the
+ * tap would have when the player goes on without it. */
+fun Modifier.tutorialSpot(spot: Spot, skipped: (() -> Unit)? = null): Modifier = composed {
     if (!Tutorial.active) return@composed Modifier
     val context = LocalContext.current
     val requester = remember { BringIntoViewRequester() }
     val current = Tutorial.wanted == spot
     LaunchedEffect(current) { if (current) runCatching { requester.bringIntoView() } }
-    androidx.compose.runtime.DisposableEffect(spot) { onDispose { Tutorial.places.remove(spot) } }
+    val skip by androidx.compose.runtime.rememberUpdatedState(skipped)
+    androidx.compose.runtime.DisposableEffect(spot) {
+        Tutorial.skips[spot] = { skip?.invoke() }
+        onDispose {
+            Tutorial.places.remove(spot)
+            Tutorial.skips.remove(spot)
+        }
+    }
     Modifier
         .bringIntoViewRequester(requester)
         .onGloballyPositioned { at: LayoutCoordinates -> Tutorial.places[spot] = at.boundsInRoot() }
@@ -216,17 +239,18 @@ fun TutorialOverlay() {
                 drawRoundRect(accent, it.topLeft, it.size, CornerRadius(14.dp.toPx()), style = Stroke(3.dp.toPx()))
             }
         }
-        Blockers(if (Tutorial.tap) hole else null)
+        val skip: (() -> Unit)? = if (Tutorial.again) ({ Tutorial.skip(context, step) }) else null
+        Blockers(if (Tutorial.tap && skip == null) hole else null, skip)
         Beside(hole) {
-            Card(step, canGoOn = !Tutorial.tap || lost) { Tutorial.next(context, step) }
+            Card(step, canGoOn = !Tutorial.tap || lost, skip) { Tutorial.next(context, step) }
         }
     }
 }
 
-/** Takes every touch outside [hole]; all of them without one. */
+/** Takes every touch outside [hole]; all of them without one. A tap does [onTap]. */
 @Composable
-private fun Blockers(hole: Rect?) {
-    Layout(content = { repeat(if (hole == null) 1 else 4) { Box(Modifier.taking()) } }, modifier = Modifier.fillMaxSize()) { parts, constraints ->
+private fun Blockers(hole: Rect?, onTap: (() -> Unit)?) {
+    Layout(content = { repeat(if (hole == null) 1 else 4) { Box(Modifier.taking(onTap)) } }, modifier = Modifier.fillMaxSize()) { parts, constraints ->
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val areas = if (hole == null) listOf(Rect(0f, 0f, w.toFloat(), h.toFloat())) else {
@@ -243,8 +267,23 @@ private fun Blockers(hole: Rect?) {
     }
 }
 
-private fun Modifier.taking() = pointerInput(Unit) {
-    awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+private fun Modifier.taking(onTap: (() -> Unit)? = null) = composed {
+    val tap by androidx.compose.runtime.rememberUpdatedState(onTap)
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false).also { it.consume() }
+            var still = true
+            while (true) {
+                val changes = awaitPointerEvent().changes
+                changes.forEach {
+                    if ((it.position - down.position).getDistance() > viewConfiguration.touchSlop) still = false
+                    it.consume()
+                }
+                if (changes.none { it.pressed }) break
+            }
+            if (still) tap?.invoke()
+        }
+    }
 }
 
 /** Puts the card on the side of [hole] with the most room, or in the middle without one; over
@@ -281,10 +320,10 @@ private fun Beside(hole: Rect?, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Card(step: Int, canGoOn: Boolean, onNext: () -> Unit) {
+private fun Card(step: Int, canGoOn: Boolean, skip: (() -> Unit)?, onNext: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Column(
-        Modifier.clip(shape).background(Color(0xFF15101C)).border(1.5.dp, UiPrefs.accent, shape).taking()
+        Modifier.clip(shape).background(Color(0xFF15101C)).border(1.5.dp, UiPrefs.accent, shape).taking(skip)
             .verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -312,7 +351,9 @@ private fun Card(step: Int, canGoOn: Boolean, onNext: () -> Unit) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
-        if (canGoOn) {
+        if (skip != null) {
+            Text("👆 " + stringResource(R.string.tut_tap_anywhere), color = AccentText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        } else if (canGoOn) {
             Button(onClick = onNext, modifier = Modifier.align(Alignment.End)) {
                 Text(stringResource(if (step == Tutorial.count - 1) R.string.tut_finish else R.string.tut_next), fontWeight = FontWeight.Bold)
             }

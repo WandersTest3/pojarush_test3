@@ -309,4 +309,24 @@
     <string name="report_limit_body">เราได้รับรายงานของคุณแล้ว ตอนนี้โปรดรอเวอร์ชันใหม่ การส่งเพิ่มมีแต่จะรบกวนและทำให้อัปเดตถัดไปล่าช้า รายงานได้อีกครั้งเมื่อ %1$s</string>
     <string name="report_sent_wait">ตอนนี้โปรดรอให้เวอร์ชันใหม่ออกมา อย่ารายงานปัญหาเดิมซ้ำ เพราะจะรบกวนและทำให้อัปเดตถัดไปล่าช้า</string>
     <string name="tut_welcome_ready">บทแนะนำสั้น ๆ นี้จะบอกว่าแต่ละอย่างอยู่ที่ไหน ทำตามตัวเลือกที่ไฮไลต์จนจบ</string>
+    <string name="tut_tap_anywhere">แตะที่ใดก็ได้เพื่อไปต่อ</string>
+    <string name="messages_title">ข้อความ</string>
+    <string name="messages_none">ยังไม่มีข้อความ</string>
+    <string name="messages_answer">คำตอบของคุณ</string>
+    <string name="messages_logs">ส่งบันทึกของฉันด้วย</string>
+    <string name="messages_send">ส่ง</string>
+    <string name="messages_sending">กำลังส่ง…</string>
+    <string name="messages_you">คุณ</string>
+    <string name="messages_team">ทีม Pojarush</string>
+    <string name="controls_auto_keyboard">เปิดแป้นพิมพ์เอง</string>
+    <string name="controls_auto_keyboard_desc">เมื่อปิด แป้นพิมพ์ของโทรศัพท์จะเปิดเมื่อคุณแตะช่องข้อความหรือปุ่มแป้นพิมพ์</string>
+    <string name="controls_input_device">อุปกรณ์ป้อนข้อมูล</string>
+    <string name="controls_input_device_desc">อัตโนมัติจะซ่อนปุ่มบนหน้าจอขณะที่คุณเล่นด้วยจอยหรือเมาส์และคีย์บอร์ด และแสดงอีกครั้งเมื่อคุณแตะหน้าจอ</string>
+    <string name="input_auto">อัตโนมัติ</string>
+    <string name="input_touch">สัมผัส</string>
+    <string name="input_keyboard">เมาส์และคีย์บอร์ด</string>
+    <string name="input_controller">จอย</string>
+    <string name="editor_border">สีขอบ</string>
+    <string name="editor_border_width">ความหนาของขอบ</string>
+    <string name="compile_other_api">โค้ดของม็อดนี้เขียนไว้สำหรับ Horizon เวอร์ชันอื่น จึงยังคอมไพล์สำหรับเวอร์ชันนี้ไม่ได้</string>
 </resources>
