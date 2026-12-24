@@ -68,13 +68,7 @@ android {
         }
     }
 
-    // The APK carries the launcher's name, not the module folder's: Peak-arm64-v8a-release.apk.
-    applicationVariants.all {
-        outputs.all {
-            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
-                outputFileName.replace("Pojarush-", "Peak-")
-        }
-    }
+
 
     packaging {
         jniLibs {
@@ -117,6 +111,22 @@ val stageLicenses = tasks.register<StageLicenses>("stageLicenses") {
     val engine = rootProject.file("horizon")
     texts.from(engine.resolve("LICENSE"), engine.resolve("THIRD_PARTY_NOTICES.md"), engine.resolve("LICENSES/MIT.txt"))
     texts.from(rootProject.fileTree("tools/mods/licenses"))
+}
+
+// The APK carries the launcher's name, not the module folder's: Peak-arm64-v8a-release.apk.
+// AGP 9 has no API for naming outputs, so the files are renamed once they are on disk; every
+// consumer (the workflows, docs/building.md) reads the Peak-* names.
+afterEvaluate {
+    val releaseApks = layout.buildDirectory.dir("outputs/apk/release")
+    tasks.matching { it.name == "assembleRelease" }.configureEach {
+        doLast {
+            releaseApks.get().asFile.listFiles()?.forEach { apk ->
+                if (apk.isFile && apk.name.startsWith("Pojarush-")) {
+                    apk.renameTo(File(apk.parentFile, "Peak-" + apk.name.removePrefix("Pojarush-")))
+                }
+            }
+        }
+    }
 }
 
 androidComponents {

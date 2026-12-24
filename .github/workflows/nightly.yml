@@ -139,6 +139,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.POJARUSH_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.POJARUSH_KEY_ALIAS }}
         run: |
+          set -o pipefail
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > pojarush.jks
           else
@@ -148,11 +149,24 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 30 -dname CN=Peak-Nightly
           fi
           export JAVA_HOME="$JAVA_HOME_21_X64"
+          log="$RUNNER_TEMP/gradle.log"
+          ok=""
           for i in 1 2 3; do
-            ./gradlew :Pojarush:assembleRelease --console=plain -q && { ./gradlew --stop -q; exit 0; }
+            if ./gradlew :Pojarush:assembleRelease --console=plain 2>&1 | tee "$log"; then
+              ./gradlew --stop -q || true
+              ok=1
+              break
+            fi
+            echo "attempt $i of 3 failed"
             sleep 40
           done
-          exit 1
+          if [ -z "$ok" ]; then
+            # The reason, as annotations that can be read back through the API.
+            grep -E "(^e: |error:|FAILURE:|What went wrong|Caused by:|Execution failed for task|Preparation bundle incomplete|Could not |Unresolved reference)" "$log" \
+              | head -25 | sed 's/^/::error::/'
+            tail -40 "$log"
+            exit 1
+          fi
 
       - name: Publish the nightly release
         env:
