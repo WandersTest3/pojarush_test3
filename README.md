@@ -63,7 +63,7 @@ Button icons live in `Android/data/com.wanderstest3.pojarush/files/hud_image/`, 
 
 ## Mods
 
-Find mods and HUDs for Pojarush on the [Pojarush Mods](https://wanderstest3.github.io/Pojarush_Test3-Mods/) site, or straight
+Find mods for Pojarush on the [Pojarush Mods](https://wanderstest3.github.io/Pojarush_Test3-Mods/) site, or straight
 from the **Packs** page of the launcher, which also opens Horizon's own catalog:
 
 - Content and WebAssembly mods install and run as they are.
@@ -76,10 +76,9 @@ Fabric, Forge and NeoForge `.jar` mods don't run in Horizon.
 
 ## For creators
 
-- [**Mod tutorials**](docs/mods/README.md): a folder just for them, with examples
+- [Making mods](docs/making-mods.md)
 - [Making shaders](docs/making-shaders.md)
 - [Building the launcher](docs/building.md)
-- [The mods and HUDs site](site/README.md)
 - [The backend: problem reports and supporter cards](backend/README.md)
 
 ## Credits and license
