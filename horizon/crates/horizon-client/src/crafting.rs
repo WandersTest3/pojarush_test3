@@ -2277,6 +2277,7 @@ impl Recipes {
                 crafting.push((name.clone(), recipe));
             }
         }
+        horizon_items::content_namespaces::leave_out_recipe_errors(root, &mut errors);
         if !errors.is_empty() {
             return Err(errors.join("\n").into());
         }

@@ -40,8 +40,9 @@ Both APKs update each other, so you can switch at any time.
 - **Accounts and skins:** Microsoft, Ely.by and offline accounts, with a skin preview.
 - **Make it yours:** wallpapers (including videos), launcher color, fonts, menu music, mouse cursor and floating menu
   icon.
+- **A guided tour** the first time, while Minecraft downloads; see it again in **Other**.
 - **19 languages**, chosen in **Other → Interface → Language**.
-- **Report a problem** from the Play page: describe it, add up to 5 photos and a video, and your logs go with it.
+- **Report a problem** from the Play page: describe it, add up to 5 photos and a video, and your logs go with it. Up to 2 reports a day.
 - **Supporters** who donate appear on everyone's loading screen for a month, with their skin, name and a message.
 
 ## Where your files are

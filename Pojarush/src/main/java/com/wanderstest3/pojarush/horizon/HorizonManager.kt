@@ -700,6 +700,7 @@ object HorizonManager {
             runCatching { Os.chmod(session.absolutePath, "600".toInt(8)) }
             args += listOf("--session-file", session.absolutePath)
         }
+        if (profile != null && !profile.microsoft) com.wanderstest3.pojarush.Skins.prepareForGame(profile)
         return Intent(context, HorizonActivity::class.java)
             .putStringArrayListExtra(HorizonActivity.EXTRA_ARGS, args)
             .putExtra(HorizonActivity.EXTRA_GAME_DIR, gameDir.absolutePath)

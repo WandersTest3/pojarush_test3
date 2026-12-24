@@ -220,6 +220,51 @@ pub(crate) fn note_atlas_limit(gpu_limit: u32) {
 pub(crate) fn atlas_limit() -> u32 {
     clamp_atlas_limit(ATLAS_TEXTURE_LIMIT.load(std::sync::atomic::Ordering::Relaxed))
 }
+/// Pojarush: the atlas side below which the run-time slots are fewer. PowerVR's phones stop at
+/// 4096, where vanilla's textures and every slot don't fit together.
+const FULL_SLOTS_SIDE: u32 = 8192;
+/// Pojarush: how many of a pool of `all` slots the atlas has under `max` texels a side.
+fn slots_under(all: usize, small: usize, max: u32) -> usize {
+    if max < FULL_SLOTS_SIDE { small } else { all }
+}
+/// The map slots this device's atlas has, of [`MAP_SLOTS`].
+pub fn map_slots() -> usize {
+    slots_under(MAP_SLOTS, SMALL_MAP_SLOTS, atlas_limit())
+}
+/// The skin slots this device's atlas has, of [`SKIN_SLOTS`].
+pub fn skin_slots() -> usize {
+    slots_under(SKIN_SLOTS, SMALL_SKIN_SLOTS, atlas_limit())
+}
+/// The pack icon slots this device's atlas has, of [`PACK_ICON_SLOTS`].
+pub fn pack_icon_slots() -> usize {
+    slots_under(PACK_ICON_SLOTS, SMALL_PACK_ICON_SLOTS, atlas_limit())
+}
+const SMALL_MAP_SLOTS: usize = 64;
+const SMALL_SKIN_SLOTS: usize = 64;
+const SMALL_PACK_ICON_SLOTS: usize = 24;
+/// Leaves out of `images` the run-time slots an atlas of `max` texels a side doesn't have.
+fn fewer_slots(images: &mut Vec<PackedImage>, max: u32) {
+    if max >= FULL_SLOTS_SIDE {
+        return;
+    }
+    let pools = [
+        ("horizon/map", SMALL_MAP_SLOTS),
+        ("horizon/skin", SMALL_SKIN_SLOTS),
+        ("horizon/pack-icon", SMALL_PACK_ICON_SLOTS),
+    ];
+    images.retain(|(name, ..)| {
+        pools.iter().all(|(pool, kept)| {
+            name.strip_prefix(pool)
+                .and_then(|slot| slot.parse::<usize>().ok())
+                .is_none_or(|slot| slot < *kept)
+        })
+    });
+    for (name, _, height, _) in images.iter_mut() {
+        if name == "horizon/ui-text" {
+            *height = (*height).min(512);
+        }
+    }
+}
 /// 128x128 atlas slots for map textures. A lobby paints its signs as walls of
 /// framed maps, so the pool holds a wall; too few slots re-upload every map
 /// every frame. 26.3's `MapTextureManager` keeps a texture per map instead.
@@ -1419,6 +1464,13 @@ impl HudAtlas {
                     }
                 }
             }
+            // Pojarush: the last width gets the tighter packing before anything loses its pixels.
+            if width >= max && wide_enough {
+                let (placements, glyph_region) = Self::skyline(images, width);
+                if glyph_region + GLYPH_ROWS <= max {
+                    return Ok((width, placements, glyph_region));
+                }
+            }
             if width >= max {
                 let texels: u64 = images.iter().map(|i| u64::from(i.1) * u64::from(i.2)).sum();
                 return Err(format!(
@@ -1456,6 +1508,39 @@ impl HudAtlas {
         }
         let glyph_region = shelves.last().map_or(1, |s| s.0 + s.1 + 1);
         (placements, glyph_region)
+    }
+    /// Pojarush: `shelves` without the rows left empty under a shelf's shorter images: each image
+    /// goes to the highest free place over the outline of the ones before it.
+    fn skyline(images: &[PackedImage], width: u32) -> (Vec<(u32, u32)>, u32) {
+        // The outline from left to right: where each step starts and its first free row.
+        let mut steps: Vec<(u32, u32)> = vec![(0, 0)];
+        let mut placements = Vec::with_capacity(images.len());
+        let mut bottom = 1;
+        for (_, w, h, _) in images {
+            let mut best: Option<(u32, usize)> = None;
+            for i in 0..steps.len() {
+                let end = steps[i].0 + w;
+                if end >= width {
+                    break;
+                }
+                let top = steps[i..].iter().take_while(|s| s.0 <= end).map(|s| s.1).max();
+                let top = top.unwrap_or(0);
+                if best.is_none_or(|b| top < b.0) {
+                    best = Some((top, i));
+                }
+            }
+            let (top, i) = best.unwrap_or((bottom, 0));
+            let x = steps[i].0;
+            placements.push((x, top));
+            bottom = bottom.max(top + h + 1);
+            // The image covers the steps under it; the last of them goes on past its end.
+            let end = x + w + 1;
+            let last = steps[i..].iter().take_while(|s| s.0 < end).count() + i;
+            let rest = (end, steps[last - 1].1);
+            let goes_on = end < width && steps.get(last).is_none_or(|s| s.0 > end);
+            steps.splice(i..last, [(x, top + h + 1)].into_iter().chain(goes_on.then_some(rest)));
+        }
+        (placements, bottom)
     }
     /// Pack the textures under these folders of `textures/`, and for the
     /// `full` atlas the generated sprites and the run-time slots too, within
@@ -1885,7 +1970,6 @@ impl HudAtlas {
                 decode_bytes(include_bytes!("jei_recipes/config_button.png"))?;
             images.push(("horizon/recipes/settings".to_owned(), width, height, rgba));
         }
-        images.sort_by(|a, b| b.2.cmp(&a.2).then(b.1.cmp(&a.1)));
         // Only now, once the threaded decoding above is done, wait for the
         // device (as block-texture planning does), so the atlas is laid out
         // for the GPU it will be uploaded to without serializing decoding
@@ -1894,6 +1978,11 @@ impl HudAtlas {
             crate::gfx::await_adapter();
             atlas_limit()
         });
+        fewer_slots(&mut images, atlas_limit);
+        images.sort_by(|a, b| b.2.cmp(&a.2).then(b.1.cmp(&a.1)));
+        if atlas_limit < FULL_SLOTS_SIDE && Self::layout(&images, atlas_limit).is_err() {
+            Self::halve_backdrops(&mut images, &mut gui_sizes, &bordered);
+        }
         let (width, placements, glyph_region) =
             Self::layout_leaving_out(&mut images, &mut animated, &cit_names, atlas_limit)
                 .or_else(|error| -> Result<_> {

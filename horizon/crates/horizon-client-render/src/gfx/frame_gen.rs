@@ -192,10 +192,66 @@ pub struct Camera {
     pub world_warp: super::world_warp::WarpUniform,
 }
 
+/// Pojarush: whether an adapter is a Mali or an Immortalis on Arm's own driver, not on Mesa's.
+fn arm_driver(name: &str, driver: &str) -> bool {
+    (name.starts_with("Mali") || name.starts_with("Immortalis"))
+        && !driver.to_ascii_lowercase().contains("panvk")
+}
+
+/// Pojarush: the file left in the game's folder while the pipelines build
+/// (`graphics::FRAME_GENERATION_MARKER`).
+fn building_marker() -> std::path::PathBuf {
+    std::path::PathBuf::from(crate::graphics::FRAME_GENERATION_MARKER)
+}
+
+fn driver_line(info: &wgpu::AdapterInfo) -> String {
+    format!("{} {} {}", info.name, info.driver, info.driver_info)
+}
+
+/// Whether the marker was left by `driver`: the game closed while it built the pipelines.
+fn build_crashed_on(marker: &std::path::Path, driver: &str) -> bool {
+    std::fs::read_to_string(marker).is_ok_and(|left| left == driver)
+}
+
+#[cfg(test)]
+mod driver_tests {
+    use super::*;
+
+    #[test]
+    fn arms_own_driver_is_left_out_and_mesas_is_not() {
+        assert!(arm_driver("Mali-G57 MC2", "Mali-G57 MC2"));
+        assert!(arm_driver("Immortalis-G715", "Immortalis-G715"));
+        assert!(!arm_driver("Mali-G610 (Panfrost)", "panvk"));
+        assert!(!arm_driver("Adreno (TM) 640", "Qualcomm"));
+    }
+
+    #[test]
+    fn a_marker_holds_back_only_the_driver_that_left_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("marker");
+        assert!(!build_crashed_on(&marker, "Adreno 1"));
+        std::fs::write(&marker, "Adreno 1").unwrap();
+        assert!(build_crashed_on(&marker, "Adreno 1"));
+        assert!(!build_crashed_on(&marker, "Adreno 2"));
+    }
+}
+
 impl FrameGen {
     pub fn supported(adapter: &wgpu::Adapter, device: &wgpu::Device) -> bool {
         let info = adapter.get_info();
         if info.backend == wgpu::Backend::Gl {
+            return false;
+        }
+        // Pojarush: Arm's own driver for Mali and Immortalis crashes (SIGSEGV in its shader
+        // compiler) while it builds these pipelines, and takes the game down with it.
+        if arm_driver(&info.name, &info.driver) {
+            log::info!("Horizon renderer: frame generation left out on {}", info.name);
+            return false;
+        }
+        if build_crashed_on(&building_marker(), &driver_line(&info)) {
+            log::warn!(
+                "Horizon renderer: frame generation left out: the game closed the last time this driver built it"
+            );
             return false;
         }
         let flags = adapter.get_downlevel_capabilities().flags;
@@ -423,6 +479,8 @@ impl FrameGen {
                     texture_binding_view_dimension: None,
                 })
                 .create_view(&Default::default());
+            let marker = building_marker();
+            let marked = std::fs::write(&marker, driver_line(&device.adapter_info())).is_ok();
             let interpolation = interpolation::Interpolation::new(device, size);
             let present = super::world_post::Post::new(device, config.format);
             let present_world = present.bind(device, &world);
@@ -438,6 +496,9 @@ impl FrameGen {
                 world,
                 reset: true,
             });
+            if marked {
+                let _ = std::fs::remove_file(&marker);
+            }
         }
         self.gpu.as_ref().expect("made above").world.clone()
     }

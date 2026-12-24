@@ -9,6 +9,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +78,8 @@ fun ReportPage(onClose: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var unavailable by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<Reports.Outcome?>(null) }
+    var allowance by remember { mutableStateOf(Reports.allowance(context)) }
+    var understood by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = !sending) { onClose() }
 
@@ -115,10 +118,30 @@ fun ReportPage(onClose: () -> Unit) {
             PojarushCard {
                 CardTitle(stringResource(R.string.report_sent_title))
                 Text(stringResource(R.string.report_sent_body), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.report_sent_wait), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = WarningColor)
                 if (done.videosSkipped > 0) Text(stringResource(R.string.report_video_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 Button(onClick = onClose) { Text(stringResource(R.string.donation_close)) }
             }
             return@Column
+        }
+
+        if (allowance.left == 0) {
+            WarningCard(
+                stringResource(R.string.report_limit_title),
+                stringResource(
+                    R.string.report_limit_body,
+                    android.text.format.DateUtils.formatDateTime(
+                        context,
+                        allowance.next,
+                        android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME,
+                    ),
+                ),
+            )
+            return@Column
+        }
+
+        WarningCard(stringResource(R.string.report_notice_title), stringResource(R.string.report_notice_body)) {
+            Text(stringResource(R.string.report_left, allowance.left, Reports.PER_DAY), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }
 
         PojarushCard {
@@ -209,9 +232,16 @@ fun ReportPage(onClose: () -> Unit) {
                 }
             }) { Text(stringResource(R.string.share_logs)) }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = !sending) { understood = !understood },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Checkbox(checked = understood, enabled = !sending, onCheckedChange = { understood = it })
+            Text(stringResource(R.string.report_notice_ok), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        }
         if (!textOk && text.isNotEmpty()) Hint(stringResource(R.string.report_too_short, Reports.MIN_TEXT))
         Button(
-            enabled = !sending && textOk && (logs != null || logsError != null),
+            enabled = !sending && textOk && understood && (logs != null || logsError != null),
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 sending = true
@@ -228,12 +258,32 @@ fun ReportPage(onClose: () -> Unit) {
                         }
                     }.onSuccess { outcome = it }
                         .onFailure { e ->
-                            if (e is Reports.Unavailable) unavailable = true else error = e.message ?: e.toString()
+                            when (e) {
+                                is Reports.Unavailable -> unavailable = true
+                                is Reports.DailyLimit -> allowance = Reports.Allowance(0, e.next)
+                                else -> error = e.message ?: e.toString()
+                            }
                         }
                     sending = false
                 }
             }
         ) { Text(stringResource(R.string.report_send), fontWeight = FontWeight.Bold) }
+    }
+}
+
+private val WarningColor = Color(0xFFFF5252)
+
+@Composable
+private fun WarningCard(title: String, body: String, more: @Composable () -> Unit = {}) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(shape).background(Color(0xFF3A0B0F).copy(alpha = 0.92f))
+            .border(2.dp, WarningColor, shape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("⚠ $title", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = WarningColor)
+        Text(body, style = MaterialTheme.typography.bodyLarge, color = Color.White)
+        more()
     }
 }
 

@@ -162,7 +162,43 @@ object Skins {
             ?: throw IOException("Not a PNG image")
         val ok = bitmap.width >= 64 && (bitmap.height == bitmap.width || bitmap.height * 2 == bitmap.width)
         if (!ok) throw IOException("A skin is 64x64 or 64x32 pixels (or the same ratio at a higher resolution)")
-        replace(localFile(profile), bytes)
+        replace(localFile(profile), forGame(bytes) ?: throw IOException("Not a PNG image"))
+    }
+
+    private val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+
+    /** The skin as the game reads it, a PNG 64 pixels wide: any other picture or size left the
+     * player with the default skin. */
+    private fun forGame(bytes: ByteArray): ByteArray? {
+        val options = BitmapFactory.Options().apply {
+            inScaled = false
+            inPremultiplied = false
+        }
+        val skin = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+        val png = bytes.size > PNG.size && PNG.indices.all { bytes[it] == PNG[it] }
+        if (png && skin.width == 64) return bytes
+        val width = 64
+        val height = if (skin.height == skin.width) 64 else 32
+        val pixels = IntArray(width * height) { i ->
+            val x = (i % width * 2 + 1) * skin.width / (width * 2)
+            val y = (i / width * 2 + 1) * skin.height / (height * 2)
+            skin.getPixel(x, y)
+        }
+        val small = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        small.isPremultiplied = false
+        small.setPixels(pixels, 0, width, 0, 0, width, height)
+        return java.io.ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    /** Puts right a skin an older version kept as it came. */
+    fun prepareForGame(profile: Profile) {
+        runCatching {
+            val file = localFile(profile)
+            if (!file.isFile) return
+            val bytes = file.readBytes()
+            val ready = forGame(bytes) ?: return
+            if (ready !== bytes) replace(file, ready)
+        }
     }
 
     fun clearLocal(profile: Profile) {

@@ -92,6 +92,33 @@ pub(super) fn full_size_sprites(
 }
 
 impl HudAtlas {
+    /// Pojarush: on the small atlas, halve the large pictures nobody looks at closely (Realms' and
+    /// the title's, screen overlays, world presets) before any mob, item or button loses a pixel.
+    /// They keep their logical GUI sizes.
+    pub(super) fn halve_backdrops(
+        images: &mut [PackedImage],
+        gui_sizes: &mut HashMap<String, (u32, u32)>,
+        bordered: &HashSet<String>,
+    ) {
+        for (name, w, h, pixels) in images.iter_mut() {
+            let backdrop = ["gui/realms/", "gui/title/", "gui/presets/", "misc/"]
+                .iter()
+                .any(|folder| name.starts_with(folder));
+            if !backdrop
+                || name == "gui/title/minecraft"
+                || pixels.is_empty()
+                || bordered.contains(name)
+                || (*w).max(*h) < 256
+            {
+                continue;
+            }
+            let (nw, nh) = ((*w / 2).max(1), (*h / 2).max(1));
+            gui_sizes.entry(name.clone()).or_insert((*w, *h));
+            *pixels = scaled(pixels, (*w, *h), (nw, nh));
+            (*w, *h) = (nw, nh);
+        }
+        images.sort_by(|a, b| b.2.cmp(&a.2).then(b.1.cmp(&a.1)));
+    }
     /// `layout`, but when `extras` (Custom Item Textures) make the images more than `max`
     /// holds, without them: they are left out, not the packs.
     pub(super) fn layout_leaving_out(

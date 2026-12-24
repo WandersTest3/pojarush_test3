@@ -43,5 +43,7 @@ object Backend {
         }
     }.getOrNull()
 
+    fun codeOf(body: String?): String? = runCatching { JSONObject(body.orEmpty()).optString("code").takeIf { it.isNotBlank() } }.getOrNull()
+
     fun errorOf(body: String?): String? = runCatching { JSONObject(body.orEmpty()).optString("error").takeIf { it.isNotBlank() } }.getOrNull()
 }

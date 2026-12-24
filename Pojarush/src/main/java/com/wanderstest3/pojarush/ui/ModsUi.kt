@@ -142,14 +142,22 @@ fun ModsPage() {
         contentPadding = PaddingValues(bottom = 72.dp),
     ) {
         item(key = "tabs") {
+            Box(Modifier.tutorialSpot(Spot.PackCatalog)) {
             PojarushCard {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(R.string.mods_tab_mods, R.string.mods_tab_resource, R.string.mods_tab_shaders).forEachIndexed { i, label ->
-                        FilterChip(selected = tab == i, onClick = { tab = i }, label = { OneLine(stringResource(label)) })
+                    FlowRow(Modifier.tutorialSpot(Spot.PackKinds), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(R.string.mods_tab_mods, R.string.mods_tab_resource, R.string.mods_tab_shaders).forEachIndexed { i, label ->
+                            FilterChip(
+                                selected = tab == i,
+                                onClick = { tab = i },
+                                label = { OneLine(stringResource(label)) },
+                                modifier = if (i == PackKind.SHADER.ordinal) Modifier.tutorialSpot(Spot.PackShaders) else Modifier,
+                            )
+                        }
                     }
                     Spacer(Modifier.width(16.dp))
                     FilterChip(selected = !browse, onClick = { browse = false }, label = { OneLine(stringResource(R.string.registry_tab_installed)) })
-                    FilterChip(selected = browse, onClick = { browse = true }, label = { OneLine(stringResource(R.string.registry_tab_download)) })
+                    FilterChip(selected = browse, onClick = { browse = true }, label = { OneLine(stringResource(R.string.registry_tab_download)) }, modifier = Modifier.tutorialSpot(Spot.PackDownload))
                 }
                 if (browse) CatalogControls(catalog)
                 else {
@@ -173,6 +181,7 @@ fun ModsPage() {
                         }
                     }
                 }
+            }
             }
         }
         if (kind == PackKind.MOD && (ModCompiles.busy || ModCompiles.failed != null)) item(key = "compiler") { CompilerCard() }

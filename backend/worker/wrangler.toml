@@ -7,3 +7,11 @@ workers_dev = true
 DATA_REPO = "WandersTest3/Pojarush_Test3"
 DATA_BRANCH = "donors"
 FILE_LIMIT_MB = "20"
+
+[[durable_objects.bindings]]
+name = "REPORT_LIMIT"
+class_name = "ReportLimit"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ReportLimit"]

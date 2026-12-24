@@ -461,7 +461,7 @@ impl IconSlots {
             self.held.push(kept);
             return Some((slot, !same));
         }
-        let slot = match (0..PACK_ICON_SLOTS).find(|i| !self.held.iter().any(|h| h.1 == *i)) {
+        let slot = match (0..crate::hud::pack_icon_slots()).find(|i| !self.held.iter().any(|h| h.1 == *i)) {
             Some(free) => free,
             None if self.held.first().is_some_and(|h| h.3 < self.frame) => self.held.remove(0).1,
             None => return None,
