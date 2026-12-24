@@ -52,6 +52,11 @@ the photos and the video. Tag the post or close it when the problem is fixed.
 Files above `FILE_LIMIT_MB` (20, in `wrangler.toml`) or above what Discord accepts for your server are refused; the
 launcher then tells the player the video was not sent and the rest of the report still arrives.
 
+Each launcher sends at most 2 reports in 24 hours. The launcher counts its own and says so on the page; the worker
+counts again (`ReportLimit`, a Durable Object, which Cloudflare's free plan includes), by a hash of the launcher ID, and
+allows 8 for one internet connection, which several players may share. To change it: `REPORTS_PER_DAY` in the worker and
+`Reports.PER_DAY` in the launcher.
+
 ## Donations
 
 The flow, once someone donates and sends you their launcher ID (Others → Launcher ID, or the donation window):

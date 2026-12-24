@@ -31,11 +31,41 @@ object Reports {
     const val MIN_TEXT = 10
     const val MAX_TEXT = 3500
     private const val PHOTO_SIDE = 1920
+    /** The worker counts them too (`REPORTS_PER_DAY`). */
+    const val PER_DAY = 2
+    private const val DAY = 24L * 3600 * 1000
+    private const val PREFS = "pojarush_reports"
+    private const val SENT = "sent"
 
     class Unavailable : IOException("reports are not available")
     class TooLarge : IOException("too large")
 
+    /** The day's reports were already sent; [next] is when another one may be, in milliseconds. */
+    class DailyLimit(val next: Long) : IOException("daily limit")
+
     data class Outcome(val videosSkipped: Int)
+
+    /** How many reports are left for now and, with none left, when the next one may be sent. */
+    data class Allowance(val left: Int, val next: Long)
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun sent(context: Context): List<Long> {
+        val now = System.currentTimeMillis()
+        // A time ahead of the clock was written before the clock was put back.
+        return prefs(context).getString(SENT, "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+            .filter { it in (now - DAY + 1)..now }.sorted()
+    }
+
+    fun allowance(context: Context): Allowance {
+        val sent = sent(context)
+        val left = (PER_DAY - sent.size).coerceAtLeast(0)
+        return Allowance(left, if (left == 0) sent[sent.size - PER_DAY] + DAY else 0L)
+    }
+
+    private fun count(context: Context, times: List<Long>) {
+        prefs(context).edit().putString(SENT, times.joinToString(",")).commit()
+    }
 
     private val client: OkHttpClient by lazy {
         Http.client.newBuilder()
@@ -98,6 +128,8 @@ object Reports {
                         Thread.sleep((wait.coerceIn(0.5, 30.0) * 1000).toLong())
                     }
                     r.code == 503 -> throw Unavailable()
+                    r.code == 403 && Backend.codeOf(text) == "daily_limit" ->
+                        throw DailyLimit(runCatching { JSONObject(text).getLong("next") }.getOrDefault(System.currentTimeMillis() + DAY))
                     else -> throw IOException(Backend.errorOf(text) ?: "HTTP ${r.code}")
                 }
             }
@@ -157,6 +189,7 @@ object Reports {
         videos: List<Uri>,
         progress: (Int, Int) -> Unit,
     ): Outcome {
+        allowance(context).let { if (it.left == 0) throw DailyLimit(it.next) }
         val api = Backend.resolveApi(context) ?: throw Unavailable()
         val profile = Accounts.profile.value
         val total = 1 + (if (logs != null) 1 else 0) + photos.size + videos.size
@@ -181,13 +214,20 @@ object Reports {
             .put("video", videos.isNotEmpty())
             .put("videos", videos.size)
             .put("text", text.take(MAX_TEXT))
-        val created = call(
-            Request.Builder()
-                .url("$api/report")
-                .header("User-Agent", "Pojarush/${BuildConfig.VERSION_NAME}")
-                .post(info.toString().toRequestBody("application/json".toMediaType()))
-                .build()
-        )
+        val created = try {
+            call(
+                Request.Builder()
+                    .url("$api/report")
+                    .header("User-Agent", "Pojarush/${BuildConfig.VERSION_NAME}")
+                    .post(info.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+            )
+        } catch (e: DailyLimit) {
+            // The launcher's own count was lost (its data was cleared): the server's stands.
+            count(context, List(PER_DAY) { e.next - DAY })
+            throw e
+        }
+        count(context, sent(context) + System.currentTimeMillis())
         val thread = runCatching { JSONObject(created).optString("thread") }.getOrNull()
             ?.takeIf { it == "-" || it.all(Char::isDigit) && it.isNotEmpty() } ?: "-"
         progress(++done, total)

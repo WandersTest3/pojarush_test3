@@ -11,7 +11,7 @@ pub const FILE: &str = "horizon-graphics.txt";
 /// that driver ([`Graphics::hdr_failed_start`]), and the mode stays as the player chose it.
 pub const HDR_MARKER: &str = "horizon-hdr-pending";
 /// Left while frame generation's pipelines build: the driver that stopped the game on them
-/// last time, for this shader (`gfx/frame_interp.rs`).
+/// last time, for this shader (`gfx/frame_gen.rs`).
 pub const FRAME_GENERATION_MARKER: &str = "horizon-frame-generation-building";
 /// The marker's text for a window whose HDR output starts on `driver`
 /// (`gfx::output::window_driver`).

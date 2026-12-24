@@ -16,6 +16,35 @@ const TYPES = {
 };
 const BRASILIA = -3 * 3600 * 1000;
 const hits = new Map();
+const REPORTS_PER_DAY = 2;
+const DAY = 24 * 3600 * 1000;
+
+/** The times of one launcher's reports in the last 24 hours. One object for each launcher ID and
+ * each connection, both kept only as a hash; it forgets everything a day after the last report. */
+export class ReportLimit {
+  constructor(state) {
+    this.storage = state.storage;
+  }
+
+  async fetch(request) {
+    const { undo, max } = await request.json();
+    const now = Date.now();
+    const sent = ((await this.storage.get("sent")) || []).filter((t) => now - t < DAY);
+    if (undo) {
+      await this.storage.put("sent", sent.filter((t) => t !== undo));
+      return Response.json({ ok: true });
+    }
+    if (sent.length >= max) return Response.json({ ok: false, next: sent[0] + DAY });
+    sent.push(now);
+    await this.storage.put("sent", sent);
+    await this.storage.setAlarm(now + DAY);
+    return Response.json({ ok: true, at: now });
+  }
+
+  async alarm() {
+    await this.storage.deleteAll();
+  }
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -162,6 +191,41 @@ async function discordJson(hook, payload) {
   return res;
 }
 
+async function limitCall(env, key, body) {
+  const stub = env.REPORT_LIMIT.get(env.REPORT_LIMIT.idFromName(key));
+  const res = await stub.fetch("https://limit/", { method: "POST", body: JSON.stringify(body) });
+  return res.json();
+}
+
+/** Counts a report against its launcher ID and, more loosely, its connection (a family or a mobile
+ * carrier shares one). Gives what `forget` needs, or when the next report may be sent. A failing
+ * counter never keeps a report back. */
+async function countReport(request, env, id) {
+  if (!env.REPORT_LIMIT) return { taken: [] };
+  const keys = [];
+  if (id) keys.push([await sha256hex("id:" + id), REPORTS_PER_DAY]);
+  const ip = request.headers.get("cf-connecting-ip");
+  if (ip) keys.push([await sha256hex("ip:" + ip), id ? REPORTS_PER_DAY * 4 : REPORTS_PER_DAY]);
+  const taken = [];
+  try {
+    for (const [key, max] of keys) {
+      const answer = await limitCall(env, key, { max });
+      if (!answer.ok) {
+        await forget(env, taken);
+        return { taken: [], next: answer.next };
+      }
+      taken.push([key, answer.at]);
+    }
+  } catch (e) {
+    console.error("report limit: " + e);
+  }
+  return { taken };
+}
+
+async function forget(env, taken) {
+  for (const [key, at] of taken) await limitCall(env, key, { undo: at }).catch(() => {});
+}
+
 async function createReport(request, env) {
   const hook = env.DISCORD_REPORTS_WEBHOOK;
   if (!hook) return json({ error: "reports are not set up yet" }, 503);
@@ -174,6 +238,29 @@ async function createReport(request, env) {
   }
   const text = block(body.text, 3500);
   if ([...text].length < 10) return json({ error: "the description is too short" }, 400);
+  const count = await countReport(request, env, normalizeId(body.id).slice(0, 32));
+  if (count.next) {
+    return json(
+      {
+        error:
+          "You already sent 2 reports today. Please wait for a new version to come out: reporting again and again gets in the way and delays the next update.",
+        code: "daily_limit",
+        next: count.next,
+      },
+      403,
+    );
+  }
+  let sent = false;
+  try {
+    const answer = await postReport(env, hook, body, text);
+    sent = answer.ok;
+    return answer;
+  } finally {
+    if (!sent) await forget(env, count.taken);
+  }
+}
+
+async function postReport(env, hook, body, text) {
   const player = line(body.player, 32);
   const photos = Math.max(0, Math.min(5, Number(body.photos) || 0));
   const videos = Math.max(0, Math.min(5, Number(body.videos) || (body.video === true ? 1 : 0)));

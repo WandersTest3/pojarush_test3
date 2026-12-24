@@ -243,12 +243,12 @@ pub fn build_with_conditions(
                 {
                     continue;
                 }
-                let bytes = layer.data.read(&file).ok_or_else(|| {
-                    std::io::Error::new(
-                        std::io::ErrorKind::InvalidData,
-                        format!("{}: {file}", layer.assets.id),
-                    )
-                })?;
+                // Pojarush: a file a mod can't give is left out; it doesn't keep the game from
+                // opening.
+                let Some(bytes) = layer.data.read(&file) else {
+                    warnings.push(format!("mod {}: {file}: left out: unreadable", m.id));
+                    continue;
+                };
                 // Dynamic registry entries use the same owning-load conditions as tags.
                 // Evaluate before parsing required modifier fields.
                 let carver = worldgen_entry(&file).filter(|(bundle, _)| *bundle == CARVERS);
@@ -262,10 +262,16 @@ pub fn build_with_conditions(
                     }
                 }
                 if is_tag {
-                    let doc: J =
-                        serde_json::from_slice(&bytes).map_err(|e| format!("{file}: {e}"))?;
+                    let doc: J = match serde_json::from_slice(&bytes) {
+                        Ok(doc) => doc,
+                        Err(e) => {
+                            warnings.push(format!("mod {}: {file}: left out: {e}", m.id));
+                            continue;
+                        }
+                    };
                     let Some(J::Arr(values)) = doc.get("values") else {
-                        return Err(format!("{}: {file}: no values", m.id).into());
+                        warnings.push(format!("mod {}: {file}: left out: no values", m.id));
+                        continue;
                     };
                     let replace = doc.get("replace") == Some(&J::Bool(true));
                     let ns = file.split('/').nth(1).unwrap_or_default();

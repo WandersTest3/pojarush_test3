@@ -7,7 +7,7 @@
 use super::Game;
 use horizon_client::{
     blocks::Fluid,
-    hud::{HudBatch, MAP_SLOTS, Rect, map_slot_sprite},
+    hud::{HudBatch, Rect, map_slot_sprite, map_slots},
     items::ItemStack,
     mesher::Vertex,
 };
@@ -814,7 +814,7 @@ impl Default for Maps {
             last_id: None,
             pool: None,
             lent_base: -1,
-            slots: super::atlas_slots::AtlasSlots::new(MAP_SLOTS),
+            slots: super::atlas_slots::AtlasSlots::new(map_slots()),
             missing: Default::default(),
             bad_color_warned: HashSet::new(),
         }

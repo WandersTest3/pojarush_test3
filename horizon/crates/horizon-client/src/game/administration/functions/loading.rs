@@ -72,6 +72,7 @@ impl PackStack {
             }
             Err(error) => errors.push(error.to_string()),
         }
+        horizon_items::content_namespaces::leave_out_recipe_errors(root, &mut errors);
         if errors.is_empty() {
             Ok(())
         } else {

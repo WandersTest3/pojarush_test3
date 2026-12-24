@@ -109,6 +109,10 @@ import com.wanderstest3.pojarush.ui.PojarushCard
 import com.wanderstest3.pojarush.ui.PojarushTheme
 import com.wanderstest3.pojarush.ui.Purple
 import com.wanderstest3.pojarush.ui.ResolutionSettings
+import com.wanderstest3.pojarush.ui.Spot
+import com.wanderstest3.pojarush.ui.Tutorial
+import com.wanderstest3.pojarush.ui.TutorialOverlay
+import com.wanderstest3.pojarush.ui.tutorialSpot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -116,16 +120,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
-private enum class Section(val label: Int, val icon: Int, val launcher: Boolean = false) {
-    Home(R.string.nav_home, R.drawable.ic_px_play),
-    Controls(R.string.nav_controls, R.drawable.ic_px_controls),
-    Mouse(R.string.nav_mouse, R.drawable.ic_px_mouse),
-    Mods(R.string.nav_mods, R.drawable.ic_px_packs),
-    Graphics(R.string.nav_graphics, R.drawable.ic_px_graphics),
-    Nbt(R.string.nav_nbt, R.drawable.ic_px_nbt),
-    Music(R.string.nav_music, R.drawable.ic_px_music, true),
-    Interface(R.string.interface_title, R.drawable.ic_px_interface, true),
-    Others(R.string.nav_others, R.drawable.ic_px_others, true),
+private enum class Section(val label: Int, val icon: Int, val spot: Spot, val launcher: Boolean = false) {
+    Home(R.string.nav_home, R.drawable.ic_px_play, Spot.NavHome),
+    Controls(R.string.nav_controls, R.drawable.ic_px_controls, Spot.NavControls),
+    Mouse(R.string.nav_mouse, R.drawable.ic_px_mouse, Spot.NavMouse),
+    Mods(R.string.nav_mods, R.drawable.ic_px_packs, Spot.NavPacks),
+    Graphics(R.string.nav_graphics, R.drawable.ic_px_graphics, Spot.NavGraphics),
+    Nbt(R.string.nav_nbt, R.drawable.ic_px_nbt, Spot.NavNbt),
+    Music(R.string.nav_music, R.drawable.ic_px_music, Spot.NavMusic, true),
+    Interface(R.string.interface_title, R.drawable.ic_px_interface, Spot.NavInterface, true),
+    Others(R.string.nav_others, R.drawable.ic_px_others, Spot.NavOthers, true),
 }
 
 /** What the play page shows: the skin and its buttons, the log or the problem report. */
@@ -147,6 +151,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Fullscreen.apply(this)
         com.wanderstest3.pojarush.ui.UiPrefs.load(this)
+        com.wanderstest3.pojarush.ui.Tutorial.load(this, setUpBefore = ControlSettings(this).wallpaperOnboardingDone)
         setContent {
             PojarushTheme {
                 Box(modifier = Modifier.fillMaxSize().background(com.wanderstest3.pojarush.ui.pojarushBackgroundBrush())) {
@@ -225,6 +230,16 @@ private fun PojarushScreen() {
         return
     }
 
+    val touring = Tutorial.active
+    LaunchedEffect(touring) {
+        if (touring) section = when (Tutorial.page) {
+            Spot.NavControls -> Section.Controls
+            Spot.NavPacks -> Section.Mods
+            Spot.NavGraphics -> Section.Graphics
+            Spot.NavInterface -> Section.Interface
+            else -> Section.Home
+        }
+    }
     var askExit by rememberSaveable { mutableStateOf(false) }
     var homePage by rememberSaveable { mutableStateOf(HomePage.Main) }
     var accountsOpen by rememberSaveable { mutableStateOf(false) }
@@ -251,14 +266,20 @@ private fun PojarushScreen() {
         )
     }
     if (accountsOpen) com.wanderstest3.pojarush.ui.AccountsDialog { accountsOpen = false }
-    com.wanderstest3.pojarush.ui.UpdateDialogs()
-    com.wanderstest3.pojarush.ui.DonorHost()
-    val donation = com.wanderstest3.pojarush.ui.rememberDonation()
-    com.wanderstest3.pojarush.ui.DonationHost(donation)
-    CrashHost {
-        section = Section.Home
-        homePage = HomePage.Report
+    // Nothing opens over the tutorial.
+    if (!touring) {
+        com.wanderstest3.pojarush.ui.UpdateDialogs()
+        com.wanderstest3.pojarush.ui.DonorHost()
     }
+    val donation = com.wanderstest3.pojarush.ui.rememberDonation()
+    if (!touring) {
+        com.wanderstest3.pojarush.ui.DonationHost(donation)
+        CrashHost {
+            section = Section.Home
+            homePage = HomePage.Report
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
     Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -290,8 +311,10 @@ private fun PojarushScreen() {
                         when (section) {
                             Section.Controls -> {
                                 val settings = remember { ControlSettings(context) }
-                                androidx.compose.runtime.key(resumes) {
-                                    LayoutSettings(settings, onEdit = { context.startActivity(Intent(context, ControlEditorActivity::class.java)) }) {}
+                                Box(Modifier.tutorialSpot(Spot.Layouts)) {
+                                    androidx.compose.runtime.key(resumes) {
+                                        LayoutSettings(settings, onEdit = { context.startActivity(Intent(context, ControlEditorActivity::class.java)) }) {}
+                                    }
                                 }
                                 com.wanderstest3.pojarush.ui.HudImagesSettings()
                                 ControlsSettings(settings) {}
@@ -302,18 +325,29 @@ private fun PojarushScreen() {
                             Section.Mouse -> MouseSettings(remember { ControlSettings(context) }) {}
                             Section.Graphics -> {
                                 val settings = remember { ControlSettings(context) }
-                                ResolutionSettings(settings) {}
-                                GraphicsApiSettings(settings)
+                                Column(Modifier.tutorialSpot(Spot.Graphics), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    ResolutionSettings(settings) {}
+                                    GraphicsApiSettings(settings)
+                                }
                                 MemorySettings(settings)
                             }
                             Section.Interface -> {
                                 val settings = remember { ControlSettings(context) }
-                                com.wanderstest3.pojarush.ui.InterfaceSettings(settings)
+                                Column(Modifier.tutorialSpot(Spot.Interface), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    com.wanderstest3.pojarush.ui.InterfaceSettings(settings)
+                                }
                             }
                             Section.Others -> {
                                 val settings = remember { ControlSettings(context) }
                                 com.wanderstest3.pojarush.ui.ExtrasSettings(settings)
                                 com.wanderstest3.pojarush.ui.LauncherIdCard()
+                                PojarushCard {
+                                    com.wanderstest3.pojarush.ui.AreaButton(stringResource(R.string.tut_again)) {
+                                        section = Section.Home
+                                        homePage = HomePage.Main
+                                        Tutorial.restart(context)
+                                    }
+                                }
                             }
                             Section.Home, Section.Mods -> {}
                         }
@@ -323,7 +357,9 @@ private fun PojarushScreen() {
             }
         }
         }
-        PlayButton(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp), onNeedAccount = { accountsOpen = true })
+        PlayButton(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp).tutorialSpot(Spot.Play), onNeedAccount = { accountsOpen = true })
+    }
+    TutorialOverlay()
     }
 }
 
@@ -373,7 +409,7 @@ private fun NavLine() {
 private fun NavItem(section: Section, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier = Modifier.fillMaxWidth().liquidGlass(shape, selected = selected).clip(shape).clickable(onClick = onClick).padding(vertical = 5.dp),
+        modifier = Modifier.fillMaxWidth().tutorialSpot(section.spot).liquidGlass(shape, selected = selected).clip(shape).clickable(onClick = onClick).padding(vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Icon(
@@ -656,10 +692,10 @@ private fun HomePage(
                 PrepareStatus()
                 // As wide as the longest of them.
                 Column(Modifier.widthIn(max = 300.dp).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), onClick = onAccounts)
+                    HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), outer = Modifier.tutorialSpot(Spot.Accounts), onClick = onAccounts)
                     HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs)) { onPage(HomePage.Logs) }
                     if (donation.buttonVisible) DonationButton { donation.open() }
-                    HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed) { onPage(HomePage.Report) }
+                    HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed, outer = Modifier.tutorialSpot(Spot.Report)) { onPage(HomePage.Report) }
                     HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short)) { donation.info = true }
                     if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again)) { askSounds = true }
                 }
@@ -673,10 +709,13 @@ private val MoneyGreen = Color(0xFF58D68D)
 private val MoneyGold = Color(0xFFFFC83D)
 
 @Composable
-private fun HomeButton(icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = com.wanderstest3.pojarush.ui.AccentText, onClick: () -> Unit) {
+private fun HomeButton(
+    icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = com.wanderstest3.pojarush.ui.AccentText,
+    outer: Modifier = Modifier, onClick: () -> Unit,
+) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier = Modifier.fillMaxWidth().liquidGlass(shape).clip(shape).clickable(onClick = onClick)
+        modifier = outer.fillMaxWidth().liquidGlass(shape).clip(shape).clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

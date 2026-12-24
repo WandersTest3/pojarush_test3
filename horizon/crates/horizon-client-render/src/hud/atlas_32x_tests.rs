@@ -127,3 +127,63 @@ fn index(files: Vec<(&str, u32)>) -> ResourceSource {
         .collect();
     ResourceSource::indexed(map)
 }
+
+/// Pojarush: PowerVR's phones take textures of 4096 a side at most. Vanilla's own textures and
+/// the run-time slots fit there, with the mobs' and the GUI's pixels as they are.
+#[test]
+#[ignore = "daily"]
+fn vanilla_fits_the_smallest_atlas_of_phones() {
+    let root = std::env::var_os("HORIZON_TEST_RESOURCES")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/horizon-client/26.3")
+        });
+    let root = ResourceSource::directory(root);
+    for mod_image in [false, true] {
+        let atlas =
+            HudAtlas::pack(&root, &root, WALKED_TEXTURE_FOLDERS, true, mod_image, Some(4096)).unwrap();
+        assert!(atlas.width <= 4096 && atlas.height <= 4096);
+        let texels = |name: &str| atlas.sprites[name].texels((atlas.width, atlas.height));
+        assert_eq!(texels("entity/player/wide/steve"), (64, 64));
+        assert_eq!(texels("horizon/map0"), (128, 128));
+        assert!(atlas.sprites.contains_key("horizon/map63"));
+        assert!(!atlas.sprites.contains_key("horizon/map64"));
+    }
+}
+
+/// The run-time slots only shrink on the small atlas.
+#[test]
+fn run_time_slots_are_fewer_only_on_small_atlases() {
+    let slots = || -> Vec<PackedImage> {
+        (0..100)
+            .map(|i| (format!("horizon/map{i}"), 128, 128, Vec::new()))
+            .collect()
+    };
+    let (mut small, mut large) = (slots(), slots());
+    fewer_slots(&mut small, 4096);
+    fewer_slots(&mut large, 8192);
+    assert_eq!((small.len(), large.len()), (64, 100));
+}
+
+/// Pojarush: the tighter packing keeps every image inside the atlas, apart from the others, in
+/// fewer rows than the shelves when a few are much taller than the rest.
+#[test]
+fn the_skyline_packs_without_overlaps_and_tighter() {
+    let mut images: Vec<PackedImage> = (0..600u32)
+        .map(|i| (format!("i{i}"), 8 + i * 37 % 150, 8 + i * i % 61, Vec::new()))
+        .chain([("tall".into(), 144, 900, Vec::new()), ("wide".into(), 700, 300, Vec::new())])
+        .collect();
+    images.sort_by(|a, b| b.2.cmp(&a.2).then(b.1.cmp(&a.1)));
+    let (places, rows) = HudAtlas::skyline(&images, 1024);
+    let mut taken = vec![false; 1024 * rows as usize];
+    for ((_, w, h, _), (x, y)) in images.iter().zip(places) {
+        assert!(x + w < 1024 && y + h < rows);
+        for row in y..y + h {
+            for column in x..x + w {
+                let at = (row * 1024 + column) as usize;
+                assert!(!std::mem::replace(&mut taken[at], true));
+            }
+        }
+    }
+    assert!(rows < HudAtlas::shelves(&images, 1024, true).1);
+}

@@ -23,6 +23,26 @@ pub fn decode_namespaces(bytes: &[u8]) -> Vec<String> {
     namespaces
 }
 
+/// Pojarush: takes the errors about recipe files of the content mods in `root` out of `errors`
+/// (`recipe data/<namespace>/...`) and logs them. A mod's bad recipe is left out; it doesn't
+/// keep the game from opening. Vanilla's and the data packs' stay.
+pub fn leave_out_recipe_errors(root: &Path, errors: &mut Vec<String>) {
+    if errors.is_empty() {
+        return;
+    }
+    let owned = namespaces(root);
+    errors.retain(|error| {
+        let of_mod = error
+            .strip_prefix("recipe data/")
+            .and_then(|rest| rest.split_once('/'))
+            .is_some_and(|(namespace, _)| owned.iter().any(|ns| ns == namespace));
+        if of_mod {
+            log::error!("left out: {error}");
+        }
+        !of_mod
+    });
+}
+
 /// Vanilla, shared convention namespaces, and the content mods' own.
 pub fn tag_namespaces(root: &Path) -> Vec<String> {
     let mut out = vec![
@@ -40,6 +60,22 @@ pub fn tag_namespaces(root: &Path) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    /// A content mod's bad recipe is left out; a data pack's still refuses the load.
+    #[test]
+    fn only_content_mods_recipe_errors_are_left_out() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join(super::MARKER), br#"["voltz"]"#).unwrap();
+        let mut errors = vec![
+            "recipe data/voltz/recipe/orig/drum.json: unused key symbol 'T'".to_owned(),
+            "recipe data/minecraft/recipe/stick.json: empty pattern".to_owned(),
+        ];
+        super::leave_out_recipe_errors(root.path(), &mut errors);
+        assert_eq!(
+            errors,
+            ["recipe data/minecraft/recipe/stick.json: empty pattern"]
+        );
+    }
+
     /// A root built while a mod's `data/minecraft/...` files still listed
     /// vanilla's namespace reads as if they hadn't.
     #[test]

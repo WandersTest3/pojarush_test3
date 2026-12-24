@@ -16475,11 +16475,12 @@ impl Renderer {
         if menu_blur.is_some() {
             let format = self.output.frame.overlay_format;
             let device = &self.device;
-            let software = is_software(self.info.device_type);
+            // Pojarush: phones blur at half size too, a quarter of the work under every menu.
+            let half_blur = is_software(self.info.device_type) || cfg!(target_os = "android");
             let size = [self.config.width, self.config.height];
             let blur = self
                 .menu_blur
-                .get_or_insert_with(|| crate::menu_blur::MenuBlur::new(device, format, software));
+                .get_or_insert_with(|| crate::menu_blur::MenuBlur::new(device, format, half_blur));
             if !blur.ready(device, size) {
                 menu_blur = None;
             }
@@ -16498,10 +16499,11 @@ impl Renderer {
         if let Some(radius) = menu_blur {
             let format = self.output.frame.overlay_format;
             let device = &self.device;
-            let software = is_software(self.info.device_type);
+            // Pojarush: phones blur at half size too, a quarter of the work under every menu.
+            let half_blur = is_software(self.info.device_type) || cfg!(target_os = "android");
             let blur = self
                 .menu_blur
-                .get_or_insert_with(|| crate::menu_blur::MenuBlur::new(device, format, software));
+                .get_or_insert_with(|| crate::menu_blur::MenuBlur::new(device, format, half_blur));
             let size = [self.config.width, self.config.height];
             match self.hdr.as_ref().filter(|_| layered) {
                 // The blur keeps light above white: it blurs the picture so far, the HUD over
