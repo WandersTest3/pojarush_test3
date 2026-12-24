@@ -8,7 +8,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-horizon-mod-sdk = { git = "https://github.com/WandersTest3/Pojarush_Test3" }
+horizon-mod-sdk = { git = "https://github.com/kushaladhikari982648-lgtm/Peak" }
 
 [profile.release]
 opt-level = "s"

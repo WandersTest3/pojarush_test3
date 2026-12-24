@@ -16,7 +16,7 @@
     <string name="play">플레이</string>
     <string name="prepare_again">다시 다운로드/복구</string>
     <string name="cancel">취소</string>
-    <string name="storage_title">Pojarush_Test3 폴더</string>
+    <string name="storage_title">Peak 폴더</string>
     <string name="storage_grant">접근 허용</string>
     <string name="onboarding_account_title">플레이하려면 로그인하세요</string>
     <string name="onboarding_download_title">Minecraft 다운로드</string>
@@ -85,7 +85,7 @@
     <string name="language_system">시스템 기본값</string>
     <string name="vulkan_warn_title">여기서는 Vulkan이 작동하지 않을 수 있습니다</string>
     <string name="vulkan_warn_continue">그래도 사용</string>
-    <string name="controls_default_name">Pojarush (기본값)</string>
+    <string name="controls_default_name">Peak (기본값)</string>
     <string name="keep_alive_game_title">Minecraft 실행 중</string>
     <string name="keep_alive_prepare_title">Minecraft 준비 중</string>
     <string name="onboarding_wallpaper_skip">건너뛰기</string>
@@ -93,7 +93,7 @@
 
 
     <string name="third_party_licenses">타사 라이선스</string>
-    <string name="third_party_licenses_desc">게임은 Horizon(LGPL-3.0-or-later, © Ludovic Marie 및 Horizon 기여자)과 기타 오픈 소스 코드로 실행됩니다. Pojarush의 변경 사항이 포함된 소스는 프로젝트 GitHub 저장소의 horizon 폴더에 있습니다.</string>
+    <string name="third_party_licenses_desc">게임은 Horizon(LGPL-3.0-or-later, © Ludovic Marie 및 Horizon 기여자)과 기타 오픈 소스 코드로 실행됩니다. Peak의 변경 사항이 포함된 소스는 프로젝트 GitHub 저장소의 horizon 폴더에 있습니다.</string>
 
     <string name="accent_title">런처 색상</string>
     <string name="accent_desc">런처 팔레트에 원하는 RGB 색상을 고르세요.</string>
@@ -126,7 +126,7 @@
     <string name="menu_music_volume">음악 볼륨</string>
     <string name="overlay_close_game_confirm">게임을 닫을까요? 이번 세션의 저장되지 않은 진행 상황이 사라질 수 있습니다.</string>
     <string name="donation_title">프로젝트 후원하기</string>
-    <string name="donation_message">Pojarush는 저 혼자, Wanders_Test3가 만들고 있습니다. 런처가 마음에 드신다면 프로젝트가 계속될 수 있도록 도와주세요.</string>
+    <string name="donation_message">Peak는 저 혼자, Wanders_Test3가 만들고 있습니다. 런처가 마음에 드신다면 프로젝트가 계속될 수 있도록 도와주세요.</string>
     <string name="donation_question">후원하시겠습니까?</string>
     <string name="donation_yes">예</string>
     <string name="donation_no">아니요</string>
@@ -161,7 +161,7 @@
     <string name="editor_undo">실행 취소</string>
     <string name="editor_section_actions">동작</string>
     <string name="editor_section_icons">아이콘</string>
-    <string name="exit_title">Pojarush_Test3를 종료할까요?</string>
+    <string name="exit_title">Peak를 종료할까요?</string>
     <string name="exit_yes">예</string>
     <string name="exit_no">아니요</string>
     <string name="skin_arms">팔</string>
@@ -170,11 +170,11 @@
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">정보</string>
-    <string name="info_title">Pojarush 정보</string>
+    <string name="info_title">Peak 정보</string>
     <string name="info_author">Wanders_Test3가 만들고 관리합니다. All rights reserved.</string>
     <string name="info_website">웹사이트</string>
     <string name="info_credits">크레딧 및 라이선스</string>
-    <string name="info_minecraft">Minecraft는 Mojang Synergies AB의 상표입니다. Pojarush는 Mojang 및 Microsoft와 관련이 없습니다.</string>
+    <string name="info_minecraft">Minecraft는 Mojang Synergies AB의 상표입니다. Peak는 Mojang 및 Microsoft와 관련이 없습니다.</string>
     <string name="birthday_soon">Wanders_Test3의 생일이 다가오고 있어요 👀</string>
     <string name="birthday_ok">확인</string>
     <string name="birthday_today_title">오늘은 Wanders_Test3의 생일이에요! 🎉</string>
@@ -205,12 +205,12 @@
     <string name="report_too_short">최소 %1$d자 이상 입력하세요.</string>
     <string name="report_video_skipped">일부 동영상이 서버에 비해 너무 커서 보내지 않았습니다. 나머지 보고서는 보냈습니다.</string>
     <string name="launcher_id_title">런처 ID</string>
-    <string name="launcher_id_hint">이 코드는 내 Pojarush를 식별합니다. 후원했다면 이 코드를 Wanders_Test3에게 보내세요. 내 이름, 스킨, 한마디가 모두의 로딩 화면에 표시됩니다.</string>
+    <string name="launcher_id_hint">이 코드는 내 Peak를 식별합니다. 후원했다면 이 코드를 Wanders_Test3에게 보내세요. 내 이름, 스킨, 한마디가 모두의 로딩 화면에 표시됩니다.</string>
     <string name="launcher_id_copy">복사</string>
     <string name="launcher_id_copied">ID를 복사했습니다</string>
     <string name="donation_id_hint">후원한 뒤 로딩 화면에 표시되려면 이 런처 ID를 Wanders_Test3에게 보내세요:</string>
     <string name="donor_thanks_title">정말 감사합니다! 💜</string>
-    <string name="donor_thanks_body">Pojarush를 응원해 주셔서 감사합니다! 진심으로 고마워요. 여러분의 후원이 프로젝트를 계속 이어가게 해 줍니다. 감사의 뜻으로 여러분의 이름, 스킨, 한마디가 1개월 동안 모든 Pojarush의 로딩 화면에 표시됩니다.</string>
+    <string name="donor_thanks_body">Peak를 응원해 주셔서 감사합니다! 진심으로 고마워요. 여러분의 후원이 프로젝트를 계속 이어가게 해 줍니다. 감사의 뜻으로 여러분의 이름, 스킨, 한마디가 1개월 동안 모든 Peak의 로딩 화면에 표시됩니다.</string>
     <string name="donor_amount">후원 금액: US$ %1$s</string>
     <string name="donor_continue">계속</string>
     <string name="donor_later">나중에</string>
@@ -224,10 +224,10 @@
     <string name="donor_publishing">게시 중…</string>
     <string name="donor_published">완료! 내 카드가 %1$s까지 모두의 로딩 화면에 표시됩니다.</string>
     <string name="donor_failed">게시할 수 없습니다: %1$s</string>
-    <string name="backend_unavailable">지금은 Pojarush 서버를 사용할 수 없습니다. 나중에 다시 시도하세요.</string>
+    <string name="backend_unavailable">지금은 Peak 서버를 사용할 수 없습니다. 나중에 다시 시도하세요.</string>
     <string name="loading_donor_amount">US$ %1$s 후원</string>
     <string name="controls_export_for">어느 런처용으로 내보낼까요?</string>
-    <string name="controls_export_for_desc">레이아웃은 그 런처가 가져올 수 있는 형식으로 저장됩니다. 버튼 이미지나 Pojarush 전용 동작처럼 지원하지 않는 항목은 빠집니다.</string>
+    <string name="controls_export_for_desc">레이아웃은 그 런처가 가져올 수 있는 형식으로 저장됩니다. 버튼 이미지나 Peak 전용 동작처럼 지원하지 않는 항목은 빠집니다.</string>
     <string name="controls_details">세부 정보</string>
     <string name="controls_info_version">버전</string>
     <string name="controls_info_author">제작자</string>
@@ -251,7 +251,7 @@
     <string name="hud_export">이미지 내보내기</string>
     <string name="hud_exported">이미지 %1$s개를 내보냈습니다</string>
     <string name="hud_export_failed">이미지를 내보낼 수 없습니다: %1$s</string>
-    <string name="controls_export_images_hint">Pojarush에 포함된 아이콘만 사용했다면 아이콘을 내보내지 마세요.</string>
+    <string name="controls_export_images_hint">Peak에 포함된 아이콘만 사용했다면 아이콘을 내보내지 마세요.</string>
     <string name="mod_menu_depends">필요: %1$s</string>
     <string name="mods_missing_title">일부 모드에 다른 모드가 필요합니다</string>
     <string name="mods_missing_line">%1$s에 %2$s이(가) 필요합니다</string>
@@ -260,27 +260,27 @@
     <string name="mods_missing_play">없이 플레이</string>
     <string name="native_not_compiled">네이티브 모드: 다운로드 탭에서 컴파일된 버전을 설치하세요</string>
     <string name="native_import_title">네이티브 모드</string>
-    <string name="native_import_body">%1$s은(는) PC용 Horizon을 위한 소스 코드입니다. 휴대폰에서는 Pojarush용으로 컴파일된 버전이 실행됩니다.</string>
+    <string name="native_import_body">%1$s은(는) PC용 Horizon을 위한 소스 코드입니다. 휴대폰에서는 Peak용으로 컴파일된 버전이 실행됩니다.</string>
     <string name="native_import_searching">컴파일된 버전을 찾는 중…</string>
     <string name="native_import_found">%1$s 버전을 설치할 수 있습니다.</string>
     <string name="native_import_none">이 모드는 카탈로그에 없어서 컴파일된 버전이 없습니다.</string>
-    <string name="registry_native_ready">네이티브 모드, Pojarush용으로 컴파일됨</string>
+    <string name="registry_native_ready">네이티브 모드, Peak용으로 컴파일됨</string>
     <string name="registry_problem_mixin">게임 자체 코드를 변경하므로 휴대폰에서는 아직 실행되지 않습니다</string>
-    <string name="registry_problem_error">Pojarush용으로 컴파일할 수 없었습니다</string>
+    <string name="registry_problem_error">Peak용으로 컴파일할 수 없었습니다</string>
     <string name="registry_problem_license">라이선스가 컴파일된 사본의 배포를 허용하지 않습니다</string>
-    <string name="registry_problem_waiting">아직 Pojarush용으로 컴파일되지 않았습니다</string>
+    <string name="registry_problem_waiting">아직 Peak용으로 컴파일되지 않았습니다</string>
     <string name="sounds_question_desc">Minecraft 사운드를 포함하면 다운로드가 커지고 준비가 길어집니다. 나중에 플레이 화면의 “다시 다운로드/복구”로 추가할 수 있습니다.</string>
-    <string name="mods_desc_mods">Horizon 및 Pojarush 모드(.hmod, .hnmod): 콘텐츠, WebAssembly, 그리고 Pojarush용으로 컴파일된 버전으로 설치되는 네이티브 모드. 코드가 있는 모드는 64비트 기기가 필요합니다. Fabric 및 NeoForge .jar 파일은 Horizon에서 실행되지 않습니다.</string>
+    <string name="mods_desc_mods">Horizon 및 Peak 모드(.hmod, .hnmod): 콘텐츠, WebAssembly, 그리고 Peak용으로 컴파일된 버전으로 설치되는 네이티브 모드. 코드가 있는 모드는 64비트 기기가 필요합니다. Fabric 및 NeoForge .jar 파일은 Horizon에서 실행되지 않습니다.</string>
     <string name="loading_mod">모드 %1$s을(를) 처음 준비하는 중…</string>
     <string name="mod_outdated">이전 Horizon용이라 여기서는 실행되지 않습니다. 새 빌드는 컴파일되면 다운로드 탭에 나옵니다</string>
     <string name="outdated_import_title">오래된 모드</string>
-    <string name="outdated_import_body">%1$s은(는) 이전 Horizon용이라 이 게임이 받아들이지 않습니다. Pojarush용으로 컴파일된 버전으로 실행됩니다.</string>
+    <string name="outdated_import_body">%1$s은(는) 이전 Horizon용이라 이 게임이 받아들이지 않습니다. Peak용으로 컴파일된 버전으로 실행됩니다.</string>
     <string name="tut_next">다음</string>
     <string name="tut_finish">완료</string>
     <string name="tut_tap">강조된 항목을 누르세요</string>
     <string name="tut_again">튜토리얼 다시 보기</string>
     <string name="tut_download">Minecraft 다운로드 중: %1$d%%</string>
-    <string name="tut_welcome_t">Pojarush에 오신 것을 환영합니다!</string>
+    <string name="tut_welcome_t">Peak에 오신 것을 환영합니다!</string>
     <string name="tut_welcome">Minecraft가 백그라운드에서 다운로드되는 동안, 이 짧은 튜토리얼이 각 기능의 위치를 알려 드립니다. 끝까지 강조된 항목을 따라가세요.</string>
     <string name="tut_accounts">여기서 계정(Microsoft, Ely.by 또는 오프라인)을 추가하고 바꾸며 스킨을 변경합니다.</string>
     <string name="tut_controls">터치 조작을 살펴봅시다. 조작 항목을 누르세요.</string>

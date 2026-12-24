@@ -5,7 +5,7 @@ import okhttp3.Request
 import org.json.JSONObject
 
 object Backend {
-    const val DATA = "https://raw.githubusercontent.com/WandersTest3/Pojarush_Test3/donors/"
+    const val DATA = "https://raw.githubusercontent.com/kushaladhikari982648-lgtm/Peak/donors/"
     private const val PREFS = "pojarush_backend"
     private const val API = "api"
 
@@ -30,7 +30,7 @@ object Backend {
 
     private fun valid(url: String) = url.startsWith("https://") && url.length < 200
 
-    private fun request(url: String) = Request.Builder().url(url).header("User-Agent", "Pojarush/${BuildConfig.VERSION_NAME}").build()
+    private fun request(url: String) = Request.Builder().url(url).header("User-Agent", "Peak/${BuildConfig.VERSION_NAME}").build()
 
     fun fetchText(url: String): String? = runCatching {
         Http.client.newCall(request(url)).execute().use { r -> if (r.isSuccessful) r.body.string() else null }

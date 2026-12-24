@@ -120,7 +120,7 @@ jobs:
           heap-size: 512M
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 tools/ci/emulator.py game Pojarush/build/outputs/apk/release/Pojarush-arm64-v8a-release.apk shots "$RUNNER_TEMP/res.tar"
+          script: python3 tools/ci/emulator.py game Pojarush/build/outputs/apk/release/Peak-arm64-v8a-release.apk shots "$RUNNER_TEMP/res.tar"
 
       - name: What this computer says
         if: always()

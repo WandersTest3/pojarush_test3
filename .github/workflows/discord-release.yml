@@ -7,6 +7,9 @@ on:
 
 jobs:
   notify:
+    # Only a real release is an update: the rolling nightly prerelease must not ping Discord
+    # on every push (nightly.yml keeps the two separate).
+    if: ${{ github.event_name != 'release' || github.event.release.prerelease == false }}
     runs-on: ubuntu-latest
     steps:
       - name: Send release to Discord

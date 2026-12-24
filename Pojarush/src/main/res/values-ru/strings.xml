@@ -16,7 +16,7 @@
     <string name="play">Играть</string>
     <string name="prepare_again">Скачать заново/Исправить</string>
     <string name="cancel">Отмена</string>
-    <string name="storage_title">Папка Pojarush_Test3</string>
+    <string name="storage_title">Папка Peak</string>
     <string name="storage_grant">Разрешить доступ</string>
     <string name="onboarding_account_title">Войдите, чтобы играть</string>
     <string name="onboarding_download_title">Скачать Minecraft</string>
@@ -85,7 +85,7 @@
     <string name="language_system">Как в системе</string>
     <string name="vulkan_warn_title">Vulkan здесь может не работать</string>
     <string name="vulkan_warn_continue">Всё равно использовать</string>
-    <string name="controls_default_name">Pojarush (по умолчанию)</string>
+    <string name="controls_default_name">Peak (по умолчанию)</string>
     <string name="keep_alive_game_title">Minecraft запущен</string>
     <string name="keep_alive_prepare_title">Подготовка Minecraft</string>
     <string name="onboarding_wallpaper_skip">Пропустить</string>
@@ -93,7 +93,7 @@
 
 
     <string name="third_party_licenses">Лицензии сторонних компонентов</string>
-    <string name="third_party_licenses_desc">Игра работает на Horizon (LGPL-3.0-or-later, © Ludovic Marie и участники Horizon) и другом открытом коде. Исходный код с изменениями Pojarush — в папке horizon репозитория проекта на GitHub.</string>
+    <string name="third_party_licenses_desc">Игра работает на Horizon (LGPL-3.0-or-later, © Ludovic Marie и участники Horizon) и другом открытом коде. Исходный код с изменениями Peak — в папке horizon репозитория проекта на GitHub.</string>
 
     <string name="accent_title">Цвета лаунчера</string>
     <string name="accent_desc">Выберите любой цвет RGB для палитры лаунчера.</string>
@@ -126,7 +126,7 @@
     <string name="menu_music_volume">Громкость музыки</string>
     <string name="overlay_close_game_confirm">Закрыть игру? Несохранённый прогресс этой сессии может быть потерян.</string>
     <string name="donation_title">Поддержите проект</string>
-    <string name="donation_message">Pojarush делает один человек: я, Wanders_Test3. Если вам нравится лаунчер, пожалуйста, помогите проекту продолжать развиваться.</string>
+    <string name="donation_message">Peak делает один человек: я, Wanders_Test3. Если вам нравится лаунчер, пожалуйста, помогите проекту продолжать развиваться.</string>
     <string name="donation_question">Хотите сделать пожертвование?</string>
     <string name="donation_yes">Да</string>
     <string name="donation_no">Нет</string>
@@ -161,7 +161,7 @@
     <string name="editor_undo">Отменить</string>
     <string name="editor_section_actions">Действия кнопок</string>
     <string name="editor_section_icons">Значки кнопок</string>
-    <string name="exit_title">Выйти из Pojarush_Test3?</string>
+    <string name="exit_title">Выйти из Peak?</string>
     <string name="exit_yes">Да</string>
     <string name="exit_no">Нет</string>
     <string name="skin_arms">Руки</string>
@@ -170,11 +170,11 @@
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">Инфо</string>
-    <string name="info_title">О Pojarush</string>
+    <string name="info_title">О Peak</string>
     <string name="info_author">Создан и поддерживается Wanders_Test3. Все права защищены.</string>
     <string name="info_website">Сайт</string>
     <string name="info_credits">Благодарности и лицензии</string>
-    <string name="info_minecraft">Minecraft — товарный знак Mojang Synergies AB. Pojarush не связан с Mojang и Microsoft.</string>
+    <string name="info_minecraft">Minecraft — товарный знак Mojang Synergies AB. Peak не связан с Mojang и Microsoft.</string>
     <string name="birthday_soon">Скоро день рождения Wanders_Test3 👀</string>
     <string name="birthday_ok">OK</string>
     <string name="birthday_today_title">Сегодня день рождения Wanders_Test3! 🎉</string>
@@ -205,12 +205,12 @@
     <string name="report_too_short">Напишите не менее %1$d символов.</string>
     <string name="report_video_skipped">Некоторые видео были слишком большими для сервера и не отправлены; остальной отчёт отправлен.</string>
     <string name="launcher_id_title">ID лаунчера</string>
-    <string name="launcher_id_hint">Этот код определяет ваш Pojarush. Если вы сделаете пожертвование, отправьте его Wanders_Test3, чтобы ваше имя, скин и ваша фраза появились на экране загрузки у всех.</string>
+    <string name="launcher_id_hint">Этот код определяет ваш Peak. Если вы сделаете пожертвование, отправьте его Wanders_Test3, чтобы ваше имя, скин и ваша фраза появились на экране загрузки у всех.</string>
     <string name="launcher_id_copy">Копировать</string>
     <string name="launcher_id_copied">ID скопирован</string>
     <string name="donation_id_hint">После пожертвования отправьте этот ID лаунчера Wanders_Test3, чтобы появиться на экране загрузки:</string>
     <string name="donor_thanks_title">Огромное спасибо! 💜</string>
-    <string name="donor_thanks_body">Спасибо, что поддерживаете Pojarush! Я благодарен от всего сердца: ваше пожертвование помогает проекту продолжаться. В знак благодарности ваше имя, ваш скин и ваша фраза будут показываться на экране загрузки каждого Pojarush в течение 1 месяца.</string>
+    <string name="donor_thanks_body">Спасибо, что поддерживаете Peak! Я благодарен от всего сердца: ваше пожертвование помогает проекту продолжаться. В знак благодарности ваше имя, ваш скин и ваша фраза будут показываться на экране загрузки каждого Peak в течение 1 месяца.</string>
     <string name="donor_amount">Ваше пожертвование: US$ %1$s</string>
     <string name="donor_continue">Продолжить</string>
     <string name="donor_later">Позже</string>
@@ -224,10 +224,10 @@
     <string name="donor_publishing">Публикация…</string>
     <string name="donor_published">Готово! Ваша карточка видна на экране загрузки у всех до %1$s.</string>
     <string name="donor_failed">Не удалось опубликовать: %1$s</string>
-    <string name="backend_unavailable">Сервер Pojarush сейчас недоступен. Попробуйте позже.</string>
+    <string name="backend_unavailable">Сервер Peak сейчас недоступен. Попробуйте позже.</string>
     <string name="loading_donor_amount">Пожертвовал US$ %1$s</string>
     <string name="controls_export_for">Для какого лаунчера экспортировать?</string>
-    <string name="controls_export_for_desc">Раскладка сохраняется в формате, который импортирует этот лаунчер. То, что он не поддерживает, например изображения кнопок или действия только для Pojarush, не переносится.</string>
+    <string name="controls_export_for_desc">Раскладка сохраняется в формате, который импортирует этот лаунчер. То, что он не поддерживает, например изображения кнопок или действия только для Peak, не переносится.</string>
     <string name="controls_details">Подробнее</string>
     <string name="controls_info_version">Версия</string>
     <string name="controls_info_author">Автор</string>
@@ -237,16 +237,16 @@
     <string name="controls_info_by">автор: %1$s</string>
     <string name="report_video_too_big_title">Видео слишком большое</string>
     <string name="report_video_limit">До 5 видео, каждое не больше %1$s (ограничение Discord). Лучше видео до 20 секунд.</string>
-    <string name="app_name">Pojarush_Test3</string>
+    <string name="app_name">Peak</string>
     <string name="account_type_microsoft">Microsoft</string>
     <string name="account_type_ely">Ely.by</string>
     <string name="memory_value">%1$d MB</string>
     <string name="editor_stun_slam">Stun Slam</string>
     <string name="onboarding_wallpaper_4k">4K · 107 MB · 60 FPS</string>
-    <string name="ownership">В Pojarush_Test3 нет файлов Mojang: он скачивает Minecraft 26.3 у Mojang и готовит его на телефоне. Нужно владеть Minecraft: Java Edition.</string>
-    <string name="storage_needed">Разрешите доступ к внутренней памяти, чтобы хранить миры, настройки, пакеты, раскладки и логи в папке Pojarush_Test3 в корне. До этого они остаются в папке приложения.</string>
-    <string name="onboarding_storage_title">Где Pojarush хранить файлы?</string>
-    <string name="onboarding_storage_body">Разрешите доступ к внутренней памяти, чтобы миры, настройки, пакеты, раскладки и логи лежали в папке Pojarush_Test3 в корне, а не в Android/data, куда другие приложения не попадают.</string>
+    <string name="ownership">В Peak нет файлов Mojang: он скачивает Minecraft 26.3 у Mojang и готовит его на телефоне. Нужно владеть Minecraft: Java Edition.</string>
+    <string name="storage_needed">Разрешите доступ к внутренней памяти, чтобы хранить миры, настройки, пакеты, раскладки и логи в папке Peak в корне. До этого они остаются в папке приложения.</string>
+    <string name="onboarding_storage_title">Где Peak хранить файлы?</string>
+    <string name="onboarding_storage_body">Разрешите доступ к внутренней памяти, чтобы миры, настройки, пакеты, раскладки и логи лежали в папке Peak в корне, а не в Android/data, куда другие приложения не попадают.</string>
     <string name="onboarding_download_body">Horizon нужна ваша копия Minecraft: Java Edition, чтобы подготовить файлы игры (около 330 МБ плюс звуки).</string>
     <string name="onboarding_download_background">Можно продолжать настройку во время загрузки.</string>
     <string name="controls_imported">Раскладка импортирована: %1$s</string>
@@ -316,7 +316,7 @@
     <string name="account_ely_login">Войти в Ely.by</string>
     <string name="skin_title">Скин: %1$s</string>
     <string name="skin_microsoft_note">Скин и плащ берутся из аккаунта Microsoft. Измените их на minecraft.net.</string>
-    <string name="mods_desc_mods">Моды Horizon и Pojarush (.hmod, .hnmod): с контентом, WebAssembly и нативные, которые ставятся в версии, скомпилированной для Pojarush. Модам с кодом нужно 64-битное устройство. Файлы .jar Fabric и NeoForge в Horizon не работают.</string>
+    <string name="mods_desc_mods">Моды Horizon и Peak (.hmod, .hnmod): с контентом, WebAssembly и нативные, которые ставятся в версии, скомпилированной для Peak. Модам с кодом нужно 64-битное устройство. Файлы .jar Fabric и NeoForge в Horizon не работают.</string>
     <string name="mods_desc_resource">Пакеты ресурсов Java Edition (.zip с pack.mcmeta).</string>
     <string name="mods_desc_shaders">Пакеты шейдеров Horizon (.hshader) — рекомендуемый формат. Классические .zip OptiFine/Iris работают экспериментально, тяжёлые могут давать графические ошибки.</string>
     <string name="mods_folder">Папка: %1$s</string>
@@ -345,7 +345,7 @@
     <string name="editor_auto_run">Автобег</string>
     <string name="editor_auto_run_desc">Бег, пока джойстик направлен вперёд, не отпуская его.</string>
     <string name="keep_alive_channel">Работа в фоне</string>
-    <string name="keep_alive_game_body">Pojarush_Test3 держит игру открытой в фоне.</string>
+    <string name="keep_alive_game_body">Peak держит игру открытой в фоне.</string>
     <string name="keep_alive_prepare_body">Загрузка и подготовка продолжаются в фоне.</string>
     <string name="wallpaper_hint">Изображения (PNG, JPG, WebP, GIF) или видео (MP4, WebM). Видео всегда без звука.</string>
     <string name="keep_alive_desc">Не даёт игре и загрузкам остановиться, пока вы в других приложениях (показывает уведомление).</string>
@@ -384,7 +384,7 @@
     <string name="overlay_send_keys_send">Отправить</string>
     <string name="overlay_send_keys_clear">Очистить</string>
     <string name="custom_font_choose">Выбрать шрифт (.ttf, .otf)</string>
-    <string name="custom_font_desc">Шрифты хранятся в папке «font» Pojarush и заменяют шрифт лаунчера.</string>
+    <string name="custom_font_desc">Шрифты хранятся в папке «font» Peak и заменяют шрифт лаунчера.</string>
     <string name="wallpaper_official">Официальные обои Black Hole</string>
     <string name="prepare_failed">Подготовка не удалась:</string>
     <string name="clean_logs_desc">Оставляет только 3 последних лога и 3 последних отчёта о сбоях, чтобы они не копились и не занимали место зря.</string>
@@ -434,7 +434,7 @@
     <string name="crash_fine">Всё под контролем</string>
     <string name="controls_edit_short">Изменить</string>
     <string name="controls_export_images_question">Экспортировать и значки HUD?</string>
-    <string name="controls_export_images_hint">Если вы использовали только значки из Pojarush, не экспортируйте значки.</string>
+    <string name="controls_export_images_hint">Если вы использовали только значки из Peak, не экспортируйте значки.</string>
     <string name="controls_export_continue">Продолжить</string>
     <string name="details_unsaved_text">Вы изменили детали этой раскладки. Выйти без сохранения?</string>
     <string name="editor_switch_side">Перенести меню на другую сторону</string>
@@ -462,25 +462,25 @@
     <string name="mods_missing_play">Играть без них</string>
     <string name="native_not_compiled">Нативный мод: установите скомпилированную версию на вкладке загрузок</string>
     <string name="native_import_title">Нативный мод</string>
-    <string name="native_import_body">%1$s поставляется в исходном коде для Horizon на компьютере. На телефоне работает версия, скомпилированная для Pojarush.</string>
+    <string name="native_import_body">%1$s поставляется в исходном коде для Horizon на компьютере. На телефоне работает версия, скомпилированная для Peak.</string>
     <string name="native_import_searching">Поиск скомпилированной версии…</string>
     <string name="native_import_found">Версия %1$s готова к установке.</string>
     <string name="native_import_none">Этого мода нет в каталогах, поэтому скомпилированной версии нет.</string>
-    <string name="registry_native_ready">Нативный мод, скомпилирован для Pojarush</string>
+    <string name="registry_native_ready">Нативный мод, скомпилирован для Peak</string>
     <string name="registry_problem_mixin">Меняет код самой игры: на телефоне пока не работает</string>
-    <string name="registry_problem_error">Не удалось скомпилировать для Pojarush</string>
+    <string name="registry_problem_error">Не удалось скомпилировать для Peak</string>
     <string name="registry_problem_license">Лицензия не разрешает распространять скомпилированную копию</string>
-    <string name="registry_problem_waiting">Ещё не скомпилирован для Pojarush</string>
+    <string name="registry_problem_waiting">Ещё не скомпилирован для Peak</string>
     <string name="loading_mod">Первая подготовка мода %1$s…</string>
     <string name="mod_outdated">Сделан для старого Horizon: здесь не работает. Новая версия появится на вкладке «Скачать», когда её скомпилируют</string>
     <string name="outdated_import_title">Устаревший мод</string>
-    <string name="outdated_import_body">%1$s сделан для старого Horizon, и эта игра его не принимает. Он работает в версии, скомпилированной для Pojarush.</string>
+    <string name="outdated_import_body">%1$s сделан для старого Horizon, и эта игра его не принимает. Он работает в версии, скомпилированной для Peak.</string>
     <string name="tut_next">Далее</string>
     <string name="tut_finish">Готово</string>
     <string name="tut_tap">Нажмите выделенный пункт</string>
     <string name="tut_again">Пройти обучение снова</string>
     <string name="tut_download">Загрузка Minecraft: %1$d%%</string>
-    <string name="tut_welcome_t">Добро пожаловать в Pojarush!</string>
+    <string name="tut_welcome_t">Добро пожаловать в Peak!</string>
     <string name="tut_welcome">Пока Minecraft загружается в фоне, это короткое обучение покажет, где что находится. Следуйте за выделенными пунктами до конца.</string>
     <string name="tut_accounts">Здесь добавляют и меняют аккаунты (Microsoft, Ely.by или офлайн) и скин.</string>
     <string name="tut_controls">Посмотрим на сенсорное управление. Нажмите «Управление».</string>

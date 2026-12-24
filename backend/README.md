@@ -1,4 +1,4 @@
-# Pojarush backend
+# Peak backend
 
 A small Cloudflare Worker (`backend/worker`) that the launcher talks to for two things:
 
@@ -8,7 +8,7 @@ A small Cloudflare Worker (`backend/worker`) that the launcher talks to for two 
 | **Supporter cards** (loading screen) | A donor's name, message (up to 32 characters) and skin | `donors.json` and `skins/` on the `donors` branch of this repository |
 
 The launcher reads everything else straight from the `donors` branch on GitHub
-(`https://raw.githubusercontent.com/WandersTest3/Pojarush_Test3/donors/...`):
+(`https://raw.githubusercontent.com/kushaladhikari982648-lgtm/Peak/donors/...`):
 
 | File | What it holds |
 |---|---|
@@ -24,7 +24,7 @@ Changes to the branch reach every launcher within about 5 minutes (GitHub's cach
 1. **Discord.** In your server, create a **Forum** channel (for example `pojarush-reports`) that only you can see.
    Channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.
 2. **GitHub token.** github.com → Settings → Developer settings → Personal access tokens → Fine-grained tokens →
-   Generate new token: Repository access *Only select repositories* → `Pojarush_Test3`; Permissions → *Contents:
+   Generate new token: Repository access *Only select repositories* → `Peak`; Permissions → *Contents:
    Read and write*. Copy the token. It expires on the date you choose: make a new one before then.
 3. **Cloudflare** (free plan). Create an account at dash.cloudflare.com, open **Workers & Pages** once so it gives you
    a `workers.dev` subdomain, then My Profile → API Tokens → Create Token → template **Edit Cloudflare Workers**.
@@ -45,7 +45,7 @@ Changes to the branch reach every launcher within about 5 minutes (GitHub's cach
 ## Reading the reports
 
 Each report is a post in the forum channel, titled with the player's name and the start of their description. The
-first message has the description, the launcher ID, the Pojarush version and ABI, the account and the device; then
+first message has the description, the launcher ID, the Peak version and ABI, the account and the device; then
 come `logs.zip` (device info, the game's latest and archived logs, crash reports, the preparation logs and logcat),
 the photos and the video. Tag the post or close it when the problem is fixed.
 
@@ -71,7 +71,7 @@ The flow, once someone donates and sends you their launcher ID (Others → Launc
 2. The next time that launcher starts, it thanks the donor and opens a form with their account's skin already in it
    (they can change it), their name and a message of up to 32 characters.
 3. When they publish it, the worker checks the grant, saves the card and the skin to the `donors` branch, and every
-   Pojarush shows it on the loading screen for one month: a card published on the 13th disappears on the 13th of the
+   Peak shows it on the loading screen for one month: a card published on the 13th disappears on the 13th of the
    next month, at the same time.
 
 Other commands:

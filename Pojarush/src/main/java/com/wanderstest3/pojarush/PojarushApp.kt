@@ -35,7 +35,10 @@ class PojarushApp : Application() {
 }
 
 object Paths {
-    const val FOLDER = "Pojarush_Test3"
+    const val FOLDER = "Peak"
+    /** The folder older versions of the launcher created; [renameStorageFolder] moves it to
+     * [FOLDER] once so worlds, options, packs, layouts and logs survive the rename. */
+    private const val OLD_FOLDER = "Pojarush_Test3"
     lateinit var privateRoot: File
         private set
     lateinit var publicRoot: File
@@ -66,7 +69,10 @@ object Paths {
         else context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 
     private fun choose(context: Context): File =
-        if (hasStorageAccess(context) && (sharedRoot.isDirectory || sharedRoot.mkdirs())) sharedRoot else appExternal
+        if (hasStorageAccess(context)) {
+            renameStorageFolder(Environment.getExternalStorageDirectory(), OLD_FOLDER, FOLDER)
+            if (sharedRoot.isDirectory || sharedRoot.mkdirs()) sharedRoot else appExternal
+        } else appExternal
 
     fun refresh(context: Context): Boolean {
         val next = choose(context)
@@ -94,6 +100,16 @@ object Paths {
             }
         }
     }
+}
+
+/** Moves the player's storage folder from [oldName] to [newName] under [root] once, so the
+ * worlds, options, packs, layouts and logs of an older install survive a rename of the folder.
+ * Nothing is touched when the new folder is already there or the old one isn't. */
+internal fun renameStorageFolder(root: File, oldName: String, newName: String): Boolean {
+    val old = File(root, oldName)
+    val new = File(root, newName)
+    if (!old.isDirectory || new.exists()) return false
+    return old.renameTo(new)
 }
 
 object Http {

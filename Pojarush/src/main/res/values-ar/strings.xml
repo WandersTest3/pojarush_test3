@@ -16,7 +16,7 @@
     <string name="play">العب</string>
     <string name="prepare_again">إعادة التنزيل/إصلاح</string>
     <string name="cancel">إلغاء</string>
-    <string name="storage_title">مجلد Pojarush_Test3</string>
+    <string name="storage_title">مجلد Peak</string>
     <string name="storage_grant">السماح بالوصول</string>
     <string name="onboarding_account_title">سجّل الدخول للعب</string>
     <string name="onboarding_download_title">تنزيل Minecraft</string>
@@ -85,7 +85,7 @@
     <string name="language_system">افتراضي النظام</string>
     <string name="vulkan_warn_title">قد لا يعمل Vulkan هنا</string>
     <string name="vulkan_warn_continue">استخدمه على أي حال</string>
-    <string name="controls_default_name">Pojarush (افتراضي)</string>
+    <string name="controls_default_name">Peak (افتراضي)</string>
     <string name="keep_alive_game_title">Minecraft قيد التشغيل</string>
     <string name="keep_alive_prepare_title">جارٍ تجهيز Minecraft</string>
     <string name="onboarding_wallpaper_skip">تخطي</string>
@@ -93,7 +93,7 @@
 
 
     <string name="third_party_licenses">تراخيص الجهات الخارجية</string>
-    <string name="third_party_licenses_desc">تعمل اللعبة على Horizon (LGPL-3.0-or-later، © Ludovic Marie والمساهمون في Horizon) وشيفرات أخرى مفتوحة المصدر. شيفرتها المصدرية مع تعديلات Pojarush موجودة في مجلد horizon بمستودع المشروع على GitHub.</string>
+    <string name="third_party_licenses_desc">تعمل اللعبة على Horizon (LGPL-3.0-or-later، © Ludovic Marie والمساهمون في Horizon) وشيفرات أخرى مفتوحة المصدر. شيفرتها المصدرية مع تعديلات Peak موجودة في مجلد horizon بمستودع المشروع على GitHub.</string>
 
     <string name="accent_title">ألوان المشغّل</string>
     <string name="accent_desc">اختر أي لون RGB للوحة ألوان المشغّل.</string>
@@ -126,7 +126,7 @@
     <string name="menu_music_volume">مستوى صوت الموسيقى</string>
     <string name="overlay_close_game_confirm">إغلاق اللعبة؟ قد يضيع التقدم غير المحفوظ في هذه الجلسة.</string>
     <string name="donation_title">ادعم المشروع</string>
-    <string name="donation_message">يقوم بصنع Pojarush شخص واحد فقط: أنا، Wanders_Test3. إذا أعجبك المشغّل، فكّر في المساهمة حتى يستمر المشروع.</string>
+    <string name="donation_message">يقوم بصنع Peak شخص واحد فقط: أنا، Wanders_Test3. إذا أعجبك المشغّل، فكّر في المساهمة حتى يستمر المشروع.</string>
     <string name="donation_question">هل تريد التبرع؟</string>
     <string name="donation_yes">نعم</string>
     <string name="donation_no">لا</string>
@@ -161,7 +161,7 @@
     <string name="editor_undo">تراجع</string>
     <string name="editor_section_actions">الإجراءات</string>
     <string name="editor_section_icons">الأيقونات</string>
-    <string name="exit_title">هل تريد الخروج من Pojarush_Test3؟</string>
+    <string name="exit_title">هل تريد الخروج من Peak؟</string>
     <string name="exit_yes">نعم</string>
     <string name="exit_no">لا</string>
     <string name="skin_arms">الذراعان</string>
@@ -170,11 +170,11 @@
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">معلومات</string>
-    <string name="info_title">حول Pojarush</string>
+    <string name="info_title">حول Peak</string>
     <string name="info_author">أنشأه ويطوره Wanders_Test3. جميع الحقوق محفوظة.</string>
     <string name="info_website">الموقع</string>
     <string name="info_credits">الشكر والتراخيص</string>
-    <string name="info_minecraft">Minecraft علامة تجارية لشركة Mojang Synergies AB. لا يرتبط Pojarush بـ Mojang أو Microsoft.</string>
+    <string name="info_minecraft">Minecraft علامة تجارية لشركة Mojang Synergies AB. لا يرتبط Peak بـ Mojang أو Microsoft.</string>
     <string name="birthday_soon">عيد ميلاد Wanders_Test3 يقترب 👀</string>
     <string name="birthday_ok">حسنًا</string>
     <string name="birthday_today_title">اليوم عيد ميلاد Wanders_Test3! 🎉</string>
@@ -205,12 +205,12 @@
     <string name="report_too_short">اكتب %1$d حرفًا على الأقل.</string>
     <string name="report_video_skipped">كانت بعض المقاطع كبيرة جدًا على الخادم ولم تُرسل؛ أُرسل باقي البلاغ.</string>
     <string name="launcher_id_title">معرّف المشغّل</string>
-    <string name="launcher_id_hint">هذا الرمز يعرّف نسخة Pojarush الخاصة بك. إذا تبرعت، أرسله إلى Wanders_Test3 ليظهر اسمك وسكنك وعبارة منك على شاشة التحميل لدى الجميع.</string>
+    <string name="launcher_id_hint">هذا الرمز يعرّف نسخة Peak الخاصة بك. إذا تبرعت، أرسله إلى Wanders_Test3 ليظهر اسمك وسكنك وعبارة منك على شاشة التحميل لدى الجميع.</string>
     <string name="launcher_id_copy">نسخ</string>
     <string name="launcher_id_copied">نُسخ المعرّف</string>
     <string name="donation_id_hint">بعد التبرع، أرسل معرّف المشغّل هذا إلى Wanders_Test3 لتظهر على شاشة التحميل:</string>
     <string name="donor_thanks_title">شكرًا جزيلًا! 💜</string>
-    <string name="donor_thanks_body">شكرًا لدعمك Pojarush! أنا ممتن لك من كل قلبي: تبرعك يساعد المشروع على الاستمرار. وكشكر لك، سيظهر اسمك وسكنك وعبارة منك على شاشة التحميل في كل Pojarush لمدة شهر واحد.</string>
+    <string name="donor_thanks_body">شكرًا لدعمك Peak! أنا ممتن لك من كل قلبي: تبرعك يساعد المشروع على الاستمرار. وكشكر لك، سيظهر اسمك وسكنك وعبارة منك على شاشة التحميل في كل Peak لمدة شهر واحد.</string>
     <string name="donor_amount">تبرعك: US$ %1$s</string>
     <string name="donor_continue">متابعة</string>
     <string name="donor_later">لاحقًا</string>
@@ -224,10 +224,10 @@
     <string name="donor_publishing">جارٍ النشر…</string>
     <string name="donor_published">تم! تظهر بطاقتك على شاشة التحميل لدى الجميع حتى %1$s.</string>
     <string name="donor_failed">تعذّر النشر: %1$s</string>
-    <string name="backend_unavailable">خادم Pojarush غير متاح الآن. حاول مرة أخرى لاحقًا.</string>
+    <string name="backend_unavailable">خادم Peak غير متاح الآن. حاول مرة أخرى لاحقًا.</string>
     <string name="loading_donor_amount">تبرع بـ US$ %1$s</string>
     <string name="controls_export_for">التصدير لأي مشغّل؟</string>
-    <string name="controls_export_for_desc">يُحفظ التخطيط بالتنسيق الذي يستورده ذلك المشغّل. ما لا يدعمه، مثل صور الأزرار أو الإجراءات الخاصة بـ Pojarush، يُستبعد.</string>
+    <string name="controls_export_for_desc">يُحفظ التخطيط بالتنسيق الذي يستورده ذلك المشغّل. ما لا يدعمه، مثل صور الأزرار أو الإجراءات الخاصة بـ Peak، يُستبعد.</string>
     <string name="controls_details">التفاصيل</string>
     <string name="controls_info_version">الإصدار</string>
     <string name="controls_info_author">المؤلف</string>
@@ -251,7 +251,7 @@
     <string name="hud_export">تصدير الصور</string>
     <string name="hud_exported">صُدّرت %1$s صورة</string>
     <string name="hud_export_failed">تعذّر تصدير الصور: %1$s</string>
-    <string name="controls_export_images_hint">إذا استخدمت أيقونات Pojarush المرفقة فقط، فلا تصدّر الأيقونات.</string>
+    <string name="controls_export_images_hint">إذا استخدمت أيقونات Peak المرفقة فقط، فلا تصدّر الأيقونات.</string>
     <string name="mod_menu_depends">يحتاج إلى: %1$s</string>
     <string name="mods_missing_title">بعض التعديلات تحتاج إلى غيرها</string>
     <string name="mods_missing_line">يحتاج %1$s إلى %2$s</string>
@@ -260,27 +260,27 @@
     <string name="mods_missing_play">اللعب بدونها</string>
     <string name="native_not_compiled">تعديل أصلي: ثبّت نسخته المترجمة من تبويب التنزيل</string>
     <string name="native_import_title">تعديل أصلي</string>
-    <string name="native_import_body">يأتي %1$s كشيفرة مصدرية لـ Horizon على الحاسوب. على الهاتف تعمل النسخة المترجمة لـ Pojarush.</string>
+    <string name="native_import_body">يأتي %1$s كشيفرة مصدرية لـ Horizon على الحاسوب. على الهاتف تعمل النسخة المترجمة لـ Peak.</string>
     <string name="native_import_searching">جارٍ البحث عن النسخة المترجمة…</string>
     <string name="native_import_found">النسخة %1$s جاهزة للتثبيت.</string>
     <string name="native_import_none">هذا التعديل غير موجود في الكتالوجات، لذا لا توجد نسخة مترجمة منه.</string>
-    <string name="registry_native_ready">تعديل أصلي مترجم لـ Pojarush</string>
+    <string name="registry_native_ready">تعديل أصلي مترجم لـ Peak</string>
     <string name="registry_problem_mixin">يغيّر شيفرة اللعبة نفسها: لا يعمل على الهاتف بعد</string>
-    <string name="registry_problem_error">تعذّرت ترجمته لـ Pojarush</string>
+    <string name="registry_problem_error">تعذّرت ترجمته لـ Peak</string>
     <string name="registry_problem_license">رخصته لا تسمح بتوزيع نسخة مترجمة</string>
-    <string name="registry_problem_waiting">لم يُترجم لـ Pojarush بعد</string>
+    <string name="registry_problem_waiting">لم يُترجم لـ Peak بعد</string>
     <string name="sounds_question_desc">أصوات Minecraft تجعل التنزيل أكبر والتحضير أطول. يمكنك إضافتها لاحقًا عبر «إعادة التنزيل/إصلاح» في صفحة اللعب.</string>
-    <string name="mods_desc_mods">تعديلات Horizon وPojarush (‎.hmod و‎.hnmod): محتوى وWebAssembly وأصلية تُثبَّت بنسختها المترجمة لـ Pojarush. التعديلات التي فيها شيفرة تحتاج جهاز 64 بت. ملفات ‎.jar الخاصة بـ Fabric وNeoForge لا تعمل في Horizon.</string>
+    <string name="mods_desc_mods">تعديلات Horizon وPeak (‎.hmod و‎.hnmod): محتوى وWebAssembly وأصلية تُثبَّت بنسختها المترجمة لـ Peak. التعديلات التي فيها شيفرة تحتاج جهاز 64 بت. ملفات ‎.jar الخاصة بـ Fabric وNeoForge لا تعمل في Horizon.</string>
     <string name="loading_mod">يجري تجهيز التعديل %1$s لأول مرة…</string>
     <string name="mod_outdated">صُنع لإصدار أقدم من Horizon: لا يعمل هنا. ستجد إصداره الجديد في تبويب التنزيل بعد تجميعه</string>
     <string name="outdated_import_title">مود قديم</string>
-    <string name="outdated_import_body">%1$s صُنع لإصدار أقدم من Horizon، وهذه اللعبة ترفضه. يعمل بالإصدار المجمّع لـ Pojarush.</string>
+    <string name="outdated_import_body">%1$s صُنع لإصدار أقدم من Horizon، وهذه اللعبة ترفضه. يعمل بالإصدار المجمّع لـ Peak.</string>
     <string name="tut_next">التالي</string>
     <string name="tut_finish">إنهاء</string>
     <string name="tut_tap">اضغط على الخيار المميز</string>
     <string name="tut_again">مشاهدة الشرح مرة أخرى</string>
     <string name="tut_download">جارٍ تنزيل Minecraft: ‏%1$d%%</string>
-    <string name="tut_welcome_t">مرحبًا بك في Pojarush!</string>
+    <string name="tut_welcome_t">مرحبًا بك في Peak!</string>
     <string name="tut_welcome">بينما يتم تنزيل Minecraft في الخلفية، يوضح لك هذا الشرح السريع مكان كل شيء. اتبع الخيارات المميزة حتى النهاية.</string>
     <string name="tut_accounts">من هنا تضيف الحسابات وتبدّلها (Microsoft أو Ely.by أو بدون اتصال) وتغيّر السكن.</string>
     <string name="tut_controls">لنرَ أزرار اللمس. اضغط على قسم التحكم.</string>

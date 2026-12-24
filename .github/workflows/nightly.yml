@@ -1,0 +1,165 @@
+name: Nightly release
+
+# Builds both release APKs and updates the rolling `nightly` prerelease on every push (except
+# the ci/* test branches and the donors data branch). This is separate from real releases:
+# those are made by hand from the Releases page, nothing here automates them, and only a real
+# release announces itself on Discord (discord-release.yml skips prereleases).
+#
+# Before the first successful run it needs one successful "Engine for phones" run (the arm64
+# and 32-bit libraries) and one successful "Emulator test" run (the engine's wasm and
+# horizon-prepare). Dispatch them once from a branch that has this workflow file:
+#
+#     gh workflow run engine.yml --ref <branch>
+#     gh workflow run emulator.yml --ref <branch>
+#
+# Their artifacts expire (5 and 3 days); when the run below says so, dispatch them again.
+#
+# Optional signing secrets, so a nightly installs over a release-signed build:
+# POJARUSH_KEYSTORE_B64 (pojarush.jks, base64), POJARUSH_STORE_PASSWORD,
+# POJARUSH_KEY_PASSWORD, POJARUSH_KEY_ALIAS. Without them a throwaway key is generated and
+# the run warns about it.
+
+on:
+  push:
+    branches-ignore:
+      - ci/**
+      - donors
+  workflow_dispatch:
+
+permissions:
+  contents: write    # create the release, upload its APKs, move its tag
+  actions: read      # download the libraries' and the engine's artifacts
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: The last builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last() { gh run list -R "$GITHUB_REPOSITORY" --workflow "$1" --status success -L 1 --json databaseId -q '.[0].databaseId'; }
+          libs="$(last engine.yml)"
+          engine="$(last emulator.yml)"
+          if [ -z "$libs" ] || [ -z "$engine" ]; then
+            echo "::error::No successful 'Engine for phones' or 'Emulator test' run yet. Bootstrap once: gh workflow run engine.yml --ref $GITHUB_REF_NAME && gh workflow run emulator.yml --ref $GITHUB_REF_NAME"
+            exit 1
+          fi
+          gh run download "$libs" -R "$GITHUB_REPOSITORY" -D phones
+          gh run download "$engine" -R "$GITHUB_REPOSITORY" -n engine -D engine
+          find phones engine -type f | xargs ls -la
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: A second address for Maven Central, which refuses some runners
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle.kts <<'E'
+          beforeSettings {
+              val mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+              pluginManagement.repositories { maven(mirror) }
+              dependencyResolutionManagement.repositories { maven(mirror) }
+          }
+          E
+
+      # The preparation bundle the APK must carry to prepare the game on the phone: the same
+      # run of horizon-prepare as the phone test makes, plus tools/prepare_bundle.py, which
+      # writes src/main/assets/horizon so verifyPrepareBundle passes for real.
+      - name: Preparation bundle
+        run: |
+          set -o pipefail
+          root="$RUNNER_TEMP/root"
+          mkdir -p "$root/crates/horizon-prepare/src" "$RUNNER_TEMP/upstream"
+          cp horizon/research-lock.json "$root/"
+          cp horizon/crates/horizon-prepare/src/exporters.rs "$root/crates/horizon-prepare/src/"
+          cd "$RUNNER_TEMP/upstream"
+          git init -q . && git remote add origin https://github.com/horizon-rust/horizon
+          git sparse-checkout set mods/horizon/src/test/java
+          git fetch -q --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/horizon/ENGINE")"
+          git checkout -q FETCH_HEAD
+          cp -r mods "$root/"
+          cd "$GITHUB_WORKSPACE"
+          server=$(python3 tools/ci/fetch_minecraft.py horizon/research-lock.json "$RUNNER_TEMP/minecraft")
+          chmod +x engine/horizon-prepare
+          export JAVA_HOME="$JAVA_HOME_25_X64"
+          engine/horizon-prepare --prepare --root "$root" --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server" 2>&1 | tail -20
+          python3 tools/prepare_bundle.py "$root"
+
+      - name: Build
+        env:
+          KEYSTORE_B64: ${{ secrets.POJARUSH_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.POJARUSH_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.POJARUSH_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.POJARUSH_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > pojarush.jks
+          else
+            echo "::warning::POJARUSH_KEYSTORE_B64 is not set: signed with a throwaway key, so this nightly cannot install over a release-signed build."
+            export STORE_PASSWORD=nightly KEY_PASSWORD=nightly KEY_ALIAS=pojarush
+            keytool -genkeypair -keystore pojarush.jks -storepass nightly -keypass nightly -alias pojarush \
+              -keyalg RSA -keysize 2048 -validity 30 -dname CN=Peak-Nightly
+          fi
+          cp phones/arm64-v8a/libhorizon_android.so Pojarush/src/main/jniLibs/arm64-v8a/
+          mkdir -p Pojarush/src/main/jniLibs/armeabi-v7a
+          cp phones/armeabi-v7a/libhorizon_android.so Pojarush/src/main/jniLibs/armeabi-v7a/
+          cp engine/horizon-wasm-std.wasm Pojarush/src/main/assets/
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          for i in 1 2 3; do
+            ./gradlew :Pojarush:assembleRelease --console=plain -q && { ./gradlew --stop -q; exit 0; }
+            sleep 40
+          done
+          exit 1
+
+      - name: Publish the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(Pojarush/build/outputs/apk/release/Peak-*-release.apk)
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "::error::No APKs in Pojarush/build/outputs/apk/release/"
+            ls -laR Pojarush/build/outputs/apk/ || true
+            exit 1
+          fi
+          subject="$(git log -1 --pretty=%s)"
+          notes=$(cat <<EOF
+          Rolling nightly of \`${GITHUB_SHA:0:7}\` — ${subject}
+
+          [The run that built it](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})
+
+          Prerelease, rebuilt on every push. Stable releases are made by hand and are the ones announced on Discord.
+          EOF
+          )
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly "${apks[@]}" --clobber
+            gh release edit nightly --notes "$notes"
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true >/dev/null \
+              || echo "::warning::the nightly tag could not be moved to this commit"
+          else
+            gh release create nightly "${apks[@]}" --prerelease --title "Nightly" --target "$GITHUB_SHA" --notes "$notes"
+          fi
+          echo "Published ${#apks[@]} APK(s) to the nightly release."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-apks
+          path: Pojarush/build/outputs/apk/release/Peak-*-release.apk
+          retention-days: 7

@@ -16,7 +16,7 @@
     <string name="play">Main</string>
     <string name="prepare_again">Unduh ulang/Perbaiki</string>
     <string name="cancel">Batal</string>
-    <string name="storage_title">Folder Pojarush_Test3</string>
+    <string name="storage_title">Folder Peak</string>
     <string name="storage_grant">Izinkan akses</string>
     <string name="onboarding_account_title">Masuk untuk bermain</string>
     <string name="onboarding_download_title">Unduh Minecraft</string>
@@ -85,7 +85,7 @@
     <string name="language_system">Bawaan sistem</string>
     <string name="vulkan_warn_title">Vulkan mungkin tidak berfungsi di sini</string>
     <string name="vulkan_warn_continue">Tetap gunakan</string>
-    <string name="controls_default_name">Pojarush (bawaan)</string>
+    <string name="controls_default_name">Peak (bawaan)</string>
     <string name="keep_alive_game_title">Minecraft sedang berjalan</string>
     <string name="keep_alive_prepare_title">Menyiapkan Minecraft</string>
     <string name="onboarding_wallpaper_skip">Lewati</string>
@@ -93,7 +93,7 @@
 
 
     <string name="third_party_licenses">Lisensi pihak ketiga</string>
-    <string name="third_party_licenses_desc">Game berjalan di atas Horizon (LGPL-3.0-or-later, © Ludovic Marie dan para kontributor Horizon) serta kode sumber terbuka lain. Kode sumbernya, dengan perubahan Pojarush, ada di folder horizon pada repositori GitHub proyek ini.</string>
+    <string name="third_party_licenses_desc">Game berjalan di atas Horizon (LGPL-3.0-or-later, © Ludovic Marie dan para kontributor Horizon) serta kode sumber terbuka lain. Kode sumbernya, dengan perubahan Peak, ada di folder horizon pada repositori GitHub proyek ini.</string>
 
     <string name="accent_title">Warna launcher</string>
     <string name="accent_desc">Pilih warna RGB apa pun untuk palet launcher.</string>
@@ -126,7 +126,7 @@
     <string name="menu_music_volume">Volume musik</string>
     <string name="overlay_close_game_confirm">Tutup game? Progres yang belum disimpan di sesi ini bisa hilang.</string>
     <string name="donation_title">Dukung proyek ini</string>
-    <string name="donation_message">Pojarush dibuat oleh satu orang saja: saya, Wanders_Test3. Jika Anda suka launcher ini, pertimbangkan untuk berkontribusi agar proyek terus berjalan.</string>
+    <string name="donation_message">Peak dibuat oleh satu orang saja: saya, Wanders_Test3. Jika Anda suka launcher ini, pertimbangkan untuk berkontribusi agar proyek terus berjalan.</string>
     <string name="donation_question">Apakah Anda ingin berdonasi?</string>
     <string name="donation_yes">Ya</string>
     <string name="donation_no">Tidak</string>
@@ -161,7 +161,7 @@
     <string name="editor_undo">Urungkan</string>
     <string name="editor_section_actions">Aksi tombol</string>
     <string name="editor_section_icons">Ikon tombol</string>
-    <string name="exit_title">Keluar dari Pojarush_Test3?</string>
+    <string name="exit_title">Keluar dari Peak?</string>
     <string name="exit_yes">Ya</string>
     <string name="exit_no">Tidak</string>
     <string name="skin_arms">Lengan</string>
@@ -170,11 +170,11 @@
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">Info</string>
-    <string name="info_title">Tentang Pojarush</string>
+    <string name="info_title">Tentang Peak</string>
     <string name="info_author">Dibuat dan dikelola oleh Wanders_Test3. Hak cipta dilindungi.</string>
     <string name="info_website">Situs web</string>
     <string name="info_credits">Kredit dan lisensi</string>
-    <string name="info_minecraft">Minecraft adalah merek dagang Mojang Synergies AB. Pojarush tidak berafiliasi dengan Mojang atau Microsoft.</string>
+    <string name="info_minecraft">Minecraft adalah merek dagang Mojang Synergies AB. Peak tidak berafiliasi dengan Mojang atau Microsoft.</string>
     <string name="birthday_soon">Ulang tahun Wanders_Test3 sudah dekat 👀</string>
     <string name="birthday_ok">OK</string>
     <string name="birthday_today_title">Hari ini ulang tahun Wanders_Test3! 🎉</string>
@@ -205,12 +205,12 @@
     <string name="report_too_short">Tulis minimal %1$d karakter.</string>
     <string name="report_video_skipped">Beberapa video terlalu besar untuk server dan tidak dikirim; sisa laporan terkirim.</string>
     <string name="launcher_id_title">ID launcher</string>
-    <string name="launcher_id_hint">Kode ini mengenali Pojarush Anda. Jika Anda berdonasi, kirimkan ke Wanders_Test3 agar nama, skin, dan satu kalimat dari Anda muncul di layar pemuatan semua orang.</string>
+    <string name="launcher_id_hint">Kode ini mengenali Peak Anda. Jika Anda berdonasi, kirimkan ke Wanders_Test3 agar nama, skin, dan satu kalimat dari Anda muncul di layar pemuatan semua orang.</string>
     <string name="launcher_id_copy">Salin</string>
     <string name="launcher_id_copied">ID disalin</string>
     <string name="donation_id_hint">Setelah berdonasi, kirim ID launcher ini ke Wanders_Test3 agar muncul di layar pemuatan:</string>
     <string name="donor_thanks_title">Terima kasih banyak! 💜</string>
-    <string name="donor_thanks_body">Terima kasih telah mendukung Pojarush! Saya berterima kasih dari lubuk hati: donasi Anda membantu proyek ini terus berjalan. Sebagai ucapan terima kasih, nama, skin, dan satu kalimat dari Anda akan muncul di layar pemuatan setiap Pojarush selama 1 bulan.</string>
+    <string name="donor_thanks_body">Terima kasih telah mendukung Peak! Saya berterima kasih dari lubuk hati: donasi Anda membantu proyek ini terus berjalan. Sebagai ucapan terima kasih, nama, skin, dan satu kalimat dari Anda akan muncul di layar pemuatan setiap Peak selama 1 bulan.</string>
     <string name="donor_amount">Donasi Anda: US$ %1$s</string>
     <string name="donor_continue">Lanjutkan</string>
     <string name="donor_later">Nanti</string>
@@ -224,10 +224,10 @@
     <string name="donor_publishing">Menerbitkan…</string>
     <string name="donor_published">Selesai! Kartu Anda muncul di layar pemuatan semua orang hingga %1$s.</string>
     <string name="donor_failed">Tidak dapat menerbitkan: %1$s</string>
-    <string name="backend_unavailable">Server Pojarush sedang tidak tersedia. Coba lagi nanti.</string>
+    <string name="backend_unavailable">Server Peak sedang tidak tersedia. Coba lagi nanti.</string>
     <string name="loading_donor_amount">Berdonasi US$ %1$s</string>
     <string name="controls_export_for">Ekspor untuk launcher mana?</string>
-    <string name="controls_export_for_desc">Tata letak disimpan dalam format yang diimpor launcher itu. Yang tidak didukungnya, seperti gambar tombol atau aksi khusus Pojarush, tidak disertakan.</string>
+    <string name="controls_export_for_desc">Tata letak disimpan dalam format yang diimpor launcher itu. Yang tidak didukungnya, seperti gambar tombol atau aksi khusus Peak, tidak disertakan.</string>
     <string name="controls_details">Detail</string>
     <string name="controls_info_version">Versi</string>
     <string name="controls_info_author">Pembuat</string>
@@ -237,16 +237,16 @@
     <string name="controls_info_by">oleh %1$s</string>
     <string name="report_video_too_big_title">Video terlalu besar</string>
     <string name="report_video_limit">Hingga 5 video, masing-masing paling besar %1$s (batas Discord). Sebaiknya video 20 detik atau kurang.</string>
-    <string name="app_name">Pojarush_Test3</string>
+    <string name="app_name">Peak</string>
     <string name="account_type_microsoft">Microsoft</string>
     <string name="account_type_ely">Ely.by</string>
     <string name="memory_value">%1$d MB</string>
     <string name="editor_stun_slam">Stun Slam</string>
     <string name="onboarding_wallpaper_4k">4K · 107 MB · 60 FPS</string>
-    <string name="ownership">Pojarush_Test3 tidak berisi file Mojang: ia mengunduh Minecraft 26.3 dari Mojang dan menyiapkannya di ponsel. Kamu perlu memiliki Minecraft: Java Edition.</string>
-    <string name="storage_needed">Izinkan akses ke penyimpanan internal agar dunia, opsi, paket, tata letak, dan log disimpan di folder Pojarush_Test3 di root. Sampai saat itu, semuanya tetap di folder aplikasi.</string>
-    <string name="onboarding_storage_title">Di mana Pojarush menyimpan filenya?</string>
-    <string name="onboarding_storage_body">Izinkan akses ke penyimpanan internal agar dunia, opsi, paket, tata letak, dan log ada di folder Pojarush_Test3 di root, bukan di Android/data yang tidak bisa dijangkau aplikasi lain.</string>
+    <string name="ownership">Peak tidak berisi file Mojang: ia mengunduh Minecraft 26.3 dari Mojang dan menyiapkannya di ponsel. Kamu perlu memiliki Minecraft: Java Edition.</string>
+    <string name="storage_needed">Izinkan akses ke penyimpanan internal agar dunia, opsi, paket, tata letak, dan log disimpan di folder Peak di root. Sampai saat itu, semuanya tetap di folder aplikasi.</string>
+    <string name="onboarding_storage_title">Di mana Peak menyimpan filenya?</string>
+    <string name="onboarding_storage_body">Izinkan akses ke penyimpanan internal agar dunia, opsi, paket, tata letak, dan log ada di folder Peak di root, bukan di Android/data yang tidak bisa dijangkau aplikasi lain.</string>
     <string name="onboarding_download_body">Horizon butuh salinan Minecraft: Java Edition milikmu untuk menyiapkan file game (sekitar 330 MB, ditambah suara).</string>
     <string name="onboarding_download_background">Kamu bisa terus mengatur selama unduhan berjalan.</string>
     <string name="controls_imported">Tata letak diimpor: %1$s</string>
@@ -316,7 +316,7 @@
     <string name="account_ely_login">Masuk ke Ely.by</string>
     <string name="skin_title">Skin: %1$s</string>
     <string name="skin_microsoft_note">Skin dan jubah berasal dari akun Microsoft-mu. Ubah di minecraft.net.</string>
-    <string name="mods_desc_mods">Mod Horizon dan Pojarush (.hmod, .hnmod): konten, WebAssembly, dan native, yang dipasang dalam versi yang dikompilasi untuk Pojarush. Mod dengan kode perlu perangkat 64-bit. File .jar Fabric dan NeoForge tidak berjalan di Horizon.</string>
+    <string name="mods_desc_mods">Mod Horizon dan Peak (.hmod, .hnmod): konten, WebAssembly, dan native, yang dipasang dalam versi yang dikompilasi untuk Peak. Mod dengan kode perlu perangkat 64-bit. File .jar Fabric dan NeoForge tidak berjalan di Horizon.</string>
     <string name="mods_desc_resource">Paket sumber daya Java Edition (.zip dengan pack.mcmeta).</string>
     <string name="mods_desc_shaders">Paket shader Horizon (.hshader) adalah format yang disarankan. Paket .zip OptiFine/Iris klasik berjalan secara eksperimental dan yang berat bisa menampilkan gangguan visual.</string>
     <string name="mods_folder">Folder: %1$s</string>
@@ -345,7 +345,7 @@
     <string name="editor_auto_run">Lari otomatis</string>
     <string name="editor_auto_run_desc">Berlari selama joystick mengarah ke depan, tanpa melepasnya.</string>
     <string name="keep_alive_channel">Berjalan di latar belakang</string>
-    <string name="keep_alive_game_body">Pojarush_Test3 menjaga game-mu tetap terbuka di latar belakang.</string>
+    <string name="keep_alive_game_body">Peak menjaga game-mu tetap terbuka di latar belakang.</string>
     <string name="keep_alive_prepare_body">Unduhan dan persiapan berlanjut di latar belakang.</string>
     <string name="wallpaper_hint">Gambar (PNG, JPG, WebP, GIF) atau video (MP4, WebM). Video selalu diputar tanpa suara.</string>
     <string name="keep_alive_desc">Menjaga game dan unduhan tetap hidup saat kamu memakai aplikasi lain (menampilkan notifikasi).</string>
@@ -384,7 +384,7 @@
     <string name="overlay_send_keys_send">Kirim</string>
     <string name="overlay_send_keys_clear">Hapus</string>
     <string name="custom_font_choose">Pilih font (.ttf, .otf)</string>
-    <string name="custom_font_desc">Font disimpan di folder \"font\" Pojarush dan menggantikan font launcher.</string>
+    <string name="custom_font_desc">Font disimpan di folder \"font\" Peak dan menggantikan font launcher.</string>
     <string name="wallpaper_official">Wallpaper resmi Black Hole</string>
     <string name="prepare_failed">Persiapan gagal:</string>
     <string name="clean_logs_desc">Hanya menyimpan 3 log terbaru dan 3 laporan crash terbaru, agar tidak menumpuk dan memakan ruang percuma.</string>
@@ -434,7 +434,7 @@
     <string name="crash_fine">Semuanya terkendali</string>
     <string name="controls_edit_short">Edit</string>
     <string name="controls_export_images_question">Ekspor juga ikon HUD?</string>
-    <string name="controls_export_images_hint">Jika hanya memakai ikon bawaan Pojarush, jangan ekspor ikonnya.</string>
+    <string name="controls_export_images_hint">Jika hanya memakai ikon bawaan Peak, jangan ekspor ikonnya.</string>
     <string name="controls_export_continue">Lanjut</string>
     <string name="details_unsaved_text">Kamu mengubah detail tata letak ini. Keluar tanpa menyimpan?</string>
     <string name="editor_switch_side">Pindahkan menu ke sisi lain</string>
@@ -462,25 +462,25 @@
     <string name="mods_missing_play">Main tanpa mod itu</string>
     <string name="native_not_compiled">Mod native: pasang versi terkompilasinya dari tab Unduh</string>
     <string name="native_import_title">Mod native</string>
-    <string name="native_import_body">%1$s berupa kode sumber untuk Horizon di komputer. Di ponsel, yang berjalan adalah versi yang dikompilasi untuk Pojarush.</string>
+    <string name="native_import_body">%1$s berupa kode sumber untuk Horizon di komputer. Di ponsel, yang berjalan adalah versi yang dikompilasi untuk Peak.</string>
     <string name="native_import_searching">Mencari versi terkompilasi…</string>
     <string name="native_import_found">Versi %1$s siap dipasang.</string>
     <string name="native_import_none">Mod ini tidak ada di katalog, jadi tidak ada versi terkompilasinya.</string>
-    <string name="registry_native_ready">Mod native, dikompilasi untuk Pojarush</string>
+    <string name="registry_native_ready">Mod native, dikompilasi untuk Peak</string>
     <string name="registry_problem_mixin">Mengubah kode game: belum berjalan di ponsel</string>
-    <string name="registry_problem_error">Tidak dapat dikompilasi untuk Pojarush</string>
+    <string name="registry_problem_error">Tidak dapat dikompilasi untuk Peak</string>
     <string name="registry_problem_license">Lisensinya tidak mengizinkan membagikan salinan terkompilasi</string>
-    <string name="registry_problem_waiting">Belum dikompilasi untuk Pojarush</string>
+    <string name="registry_problem_waiting">Belum dikompilasi untuk Peak</string>
     <string name="loading_mod">Menyiapkan mod %1$s untuk pertama kali…</string>
     <string name="mod_outdated">Dibuat untuk Horizon lama: tidak berjalan di sini. Versi barunya ada di tab Unduh setelah dikompilasi</string>
     <string name="outdated_import_title">Mod usang</string>
-    <string name="outdated_import_body">%1$s dibuat untuk Horizon lama dan ditolak oleh game ini. Mod ini berjalan dengan versi yang dikompilasi untuk Pojarush.</string>
+    <string name="outdated_import_body">%1$s dibuat untuk Horizon lama dan ditolak oleh game ini. Mod ini berjalan dengan versi yang dikompilasi untuk Peak.</string>
     <string name="tut_next">Lanjut</string>
     <string name="tut_finish">Selesai</string>
     <string name="tut_tap">Ketuk opsi yang disorot</string>
     <string name="tut_again">Lihat tutorial lagi</string>
     <string name="tut_download">Mengunduh Minecraft: %1$d%%</string>
-    <string name="tut_welcome_t">Selamat datang di Pojarush!</string>
+    <string name="tut_welcome_t">Selamat datang di Peak!</string>
     <string name="tut_welcome">Selagi Minecraft diunduh di latar belakang, tutorial singkat ini menunjukkan letak semuanya. Ikuti opsi yang disorot sampai selesai.</string>
     <string name="tut_accounts">Di sini kamu menambah dan mengganti akun (Microsoft, Ely.by, atau Offline) serta mengganti skin.</string>
     <string name="tut_controls">Mari lihat kontrol sentuh. Ketuk Kontrol.</string>

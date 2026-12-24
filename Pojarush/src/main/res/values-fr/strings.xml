@@ -16,7 +16,7 @@
     <string name="play">Jouer</string>
     <string name="prepare_again">Retélécharger/Réparer</string>
     <string name="cancel">Annuler</string>
-    <string name="storage_title">Dossier Pojarush_Test3</string>
+    <string name="storage_title">Dossier Peak</string>
     <string name="storage_grant">Autoriser l\'accès</string>
     <string name="onboarding_account_title">Connectez-vous pour jouer</string>
     <string name="onboarding_download_title">Télécharger Minecraft</string>
@@ -85,7 +85,7 @@
     <string name="language_system">Par défaut du système</string>
     <string name="vulkan_warn_title">Vulkan peut ne pas fonctionner ici</string>
     <string name="vulkan_warn_continue">Utiliser quand même</string>
-    <string name="controls_default_name">Pojarush (par défaut)</string>
+    <string name="controls_default_name">Peak (par défaut)</string>
     <string name="keep_alive_game_title">Minecraft est en cours d\'exécution</string>
     <string name="keep_alive_prepare_title">Préparation de Minecraft</string>
     <string name="onboarding_wallpaper_skip">Ignorer</string>
@@ -93,7 +93,7 @@
 
 
     <string name="third_party_licenses">Licences tierces</string>
-    <string name="third_party_licenses_desc">Le jeu repose sur Horizon (LGPL-3.0-or-later, © Ludovic Marie et les contributeurs de Horizon) et d\'autres codes libres. Son code, avec les modifications de Pojarush, se trouve dans le dossier horizon du dépôt GitHub du projet.</string>
+    <string name="third_party_licenses_desc">Le jeu repose sur Horizon (LGPL-3.0-or-later, © Ludovic Marie et les contributeurs de Horizon) et d\'autres codes libres. Son code, avec les modifications de Peak, se trouve dans le dossier horizon du dépôt GitHub du projet.</string>
 
     <string name="accent_title">Couleurs du launcher</string>
     <string name="accent_desc">Choisissez n\'importe quelle couleur RVB pour la palette du launcher.</string>
@@ -126,7 +126,7 @@
     <string name="menu_music_volume">Volume de la musique</string>
     <string name="overlay_close_game_confirm">Fermer le jeu ? La progression non sauvegardée de cette session peut être perdue.</string>
     <string name="donation_title">Soutenez le projet</string>
-    <string name="donation_message">Pojarush est réalisé par une seule personne : moi, Wanders_Test3. Si le launcher vous plaît, pensez à contribuer pour que le projet continue.</string>
+    <string name="donation_message">Peak est réalisé par une seule personne : moi, Wanders_Test3. Si le launcher vous plaît, pensez à contribuer pour que le projet continue.</string>
     <string name="donation_question">Voulez-vous faire un don ?</string>
     <string name="donation_yes">Oui</string>
     <string name="donation_no">Non</string>
@@ -161,7 +161,7 @@
     <string name="editor_undo">Annuler</string>
     <string name="editor_section_actions">Actions des boutons</string>
     <string name="editor_section_icons">Icônes des boutons</string>
-    <string name="exit_title">Quitter Pojarush_Test3 ?</string>
+    <string name="exit_title">Quitter Peak ?</string>
     <string name="exit_yes">Oui</string>
     <string name="exit_no">Non</string>
     <string name="skin_arms">Bras</string>
@@ -170,11 +170,11 @@
     <string name="editor_stick_float_area">Zone de tolérance</string>
     <string name="editor_stick_float_area_desc">Toucher jusqu\'à cette distance autour du joystick le place sous votre doigt tant que vous appuyez ; il revient en relâchant.</string>
     <string name="info_short">Infos</string>
-    <string name="info_title">À propos de Pojarush</string>
+    <string name="info_title">À propos de Peak</string>
     <string name="info_author">Créé et maintenu par Wanders_Test3. Tous droits réservés.</string>
     <string name="info_website">Site web</string>
     <string name="info_credits">Crédits et licences</string>
-    <string name="info_minecraft">Minecraft est une marque de Mojang Synergies AB. Pojarush n\'est pas affilié à Mojang ni à Microsoft.</string>
+    <string name="info_minecraft">Minecraft est une marque de Mojang Synergies AB. Peak n\'est pas affilié à Mojang ni à Microsoft.</string>
     <string name="birthday_soon">L\'anniversaire de Wanders_Test3 approche 👀</string>
     <string name="birthday_ok">OK</string>
     <string name="birthday_today_title">C\'est l\'anniversaire de Wanders_Test3 aujourd\'hui ! 🎉</string>
@@ -205,12 +205,12 @@
     <string name="report_too_short">Écrivez au moins %1$d caractères.</string>
     <string name="report_video_skipped">Certaines vidéos étaient trop lourdes pour le serveur et n\'ont pas été envoyées ; le reste du rapport l\'a été.</string>
     <string name="launcher_id_title">ID du launcher</string>
-    <string name="launcher_id_hint">Ce code identifie votre Pojarush. Si vous faites un don, envoyez-le à Wanders_Test3 pour que votre nom, votre skin et une phrase de vous apparaissent sur l\'écran de chargement de tout le monde.</string>
+    <string name="launcher_id_hint">Ce code identifie votre Peak. Si vous faites un don, envoyez-le à Wanders_Test3 pour que votre nom, votre skin et une phrase de vous apparaissent sur l\'écran de chargement de tout le monde.</string>
     <string name="launcher_id_copy">Copier</string>
     <string name="launcher_id_copied">ID copié</string>
     <string name="donation_id_hint">Après votre don, envoyez cet ID du launcher à Wanders_Test3 pour apparaître sur l\'écran de chargement :</string>
     <string name="donor_thanks_title">Merci beaucoup ! 💜</string>
-    <string name="donor_thanks_body">Merci de soutenir Pojarush ! Je vous en suis reconnaissant du fond du cœur : votre don aide le projet à continuer. En remerciement, votre nom, votre skin et une phrase de vous apparaîtront sur l\'écran de chargement de tous les Pojarush pendant 1 mois.</string>
+    <string name="donor_thanks_body">Merci de soutenir Peak ! Je vous en suis reconnaissant du fond du cœur : votre don aide le projet à continuer. En remerciement, votre nom, votre skin et une phrase de vous apparaîtront sur l\'écran de chargement de tous les Peak pendant 1 mois.</string>
     <string name="donor_amount">Votre don : US$ %1$s</string>
     <string name="donor_continue">Continuer</string>
     <string name="donor_later">Plus tard</string>
@@ -224,10 +224,10 @@
     <string name="donor_publishing">Publication…</string>
     <string name="donor_published">C\'est fait ! Votre carte apparaît sur l\'écran de chargement de tout le monde jusqu\'au %1$s.</string>
     <string name="donor_failed">Impossible de publier : %1$s</string>
-    <string name="backend_unavailable">Le serveur de Pojarush n\'est pas disponible pour le moment. Réessayez plus tard.</string>
+    <string name="backend_unavailable">Le serveur de Peak n\'est pas disponible pour le moment. Réessayez plus tard.</string>
     <string name="loading_donor_amount">A donné US$ %1$s</string>
     <string name="controls_export_for">Exporter pour quel launcher ?</string>
-    <string name="controls_export_for_desc">La disposition est enregistrée dans le format que ce launcher importe. Ce qu\'il ne gère pas, comme les images des boutons ou les actions propres à Pojarush, est omis.</string>
+    <string name="controls_export_for_desc">La disposition est enregistrée dans le format que ce launcher importe. Ce qu\'il ne gère pas, comme les images des boutons ou les actions propres à Peak, est omis.</string>
     <string name="controls_details">Détails</string>
     <string name="controls_info_version">Version</string>
     <string name="controls_info_author">Auteur</string>
@@ -237,16 +237,16 @@
     <string name="controls_info_by">par %1$s</string>
     <string name="report_video_too_big_title">Vidéo trop lourde</string>
     <string name="report_video_limit">Jusqu\'à 5 vidéos d\'au plus %1$s chacune (limite de Discord). Préférez des vidéos de 20 secondes ou moins.</string>
-    <string name="app_name">Pojarush_Test3</string>
+    <string name="app_name">Peak</string>
     <string name="account_type_microsoft">Microsoft</string>
     <string name="account_type_ely">Ely.by</string>
     <string name="memory_value">%1$d MB</string>
     <string name="editor_stun_slam">Stun Slam</string>
     <string name="onboarding_wallpaper_4k">4K · 107 MB · 60 FPS</string>
-    <string name="ownership">Pojarush_Test3 ne contient aucun fichier de Mojang : il télécharge Minecraft 26.3 chez Mojang et le prépare sur le téléphone. Tu dois posséder Minecraft: Java Edition.</string>
-    <string name="storage_needed">Autorise l’accès au stockage interne pour garder mondes, options, packs, dispositions et journaux dans le dossier Pojarush_Test3 à la racine. D’ici là, ils restent dans le dossier de l’app.</string>
-    <string name="onboarding_storage_title">Où Pojarush doit-il garder ses fichiers ?</string>
-    <string name="onboarding_storage_body">Autorise l’accès au stockage interne pour que mondes, options, packs, dispositions et journaux soient dans le dossier Pojarush_Test3 à la racine, au lieu d’Android/data où les autres apps ne peuvent pas les atteindre.</string>
+    <string name="ownership">Peak ne contient aucun fichier de Mojang : il télécharge Minecraft 26.3 chez Mojang et le prépare sur le téléphone. Tu dois posséder Minecraft: Java Edition.</string>
+    <string name="storage_needed">Autorise l’accès au stockage interne pour garder mondes, options, packs, dispositions et journaux dans le dossier Peak à la racine. D’ici là, ils restent dans le dossier de l’app.</string>
+    <string name="onboarding_storage_title">Où Peak doit-il garder ses fichiers ?</string>
+    <string name="onboarding_storage_body">Autorise l’accès au stockage interne pour que mondes, options, packs, dispositions et journaux soient dans le dossier Peak à la racine, au lieu d’Android/data où les autres apps ne peuvent pas les atteindre.</string>
     <string name="onboarding_download_body">Horizon a besoin de ta propre copie de Minecraft: Java Edition pour préparer les fichiers du jeu (environ 330 Mo, plus les sons).</string>
     <string name="onboarding_download_background">Tu peux continuer les réglages pendant le téléchargement.</string>
     <string name="controls_imported">Disposition importée : %1$s</string>
@@ -316,7 +316,7 @@
     <string name="account_ely_login">Se connecter à Ely.by</string>
     <string name="skin_title">Skin : %1$s</string>
     <string name="skin_microsoft_note">Le skin et la cape viennent de ton compte Microsoft. Change-les sur minecraft.net.</string>
-    <string name="mods_desc_mods">Mods Horizon et Pojarush (.hmod, .hnmod) : de contenu, WebAssembly et natifs, installés dans la version compilée pour Pojarush. Les mods avec du code demandent un appareil 64 bits. Les .jar Fabric et NeoForge ne fonctionnent pas dans Horizon.</string>
+    <string name="mods_desc_mods">Mods Horizon et Peak (.hmod, .hnmod) : de contenu, WebAssembly et natifs, installés dans la version compilée pour Peak. Les mods avec du code demandent un appareil 64 bits. Les .jar Fabric et NeoForge ne fonctionnent pas dans Horizon.</string>
     <string name="mods_desc_resource">Packs de ressources Java Edition (.zip avec pack.mcmeta).</string>
     <string name="mods_desc_shaders">Les packs de shaders Horizon (.hshader) sont le format recommandé. Les .zip OptiFine/Iris classiques fonctionnent de façon expérimentale et les plus lourds peuvent avoir des défauts visuels.</string>
     <string name="mods_folder">Dossier : %1$s</string>
@@ -345,7 +345,7 @@
     <string name="editor_auto_run">Sprint automatique</string>
     <string name="editor_auto_run_desc">Sprinte tant que le joystick pointe vers l’avant, sans le relâcher.</string>
     <string name="keep_alive_channel">En arrière-plan</string>
-    <string name="keep_alive_game_body">Pojarush_Test3 garde ta partie ouverte en arrière-plan.</string>
+    <string name="keep_alive_game_body">Peak garde ta partie ouverte en arrière-plan.</string>
     <string name="keep_alive_prepare_body">Le téléchargement et la préparation continuent en arrière-plan.</string>
     <string name="wallpaper_hint">Images (PNG, JPG, WebP, GIF) ou vidéos (MP4, WebM). Les vidéos sont toujours muettes.</string>
     <string name="keep_alive_desc">Garde le jeu et les téléchargements actifs pendant que tu utilises d’autres apps (affiche une notification).</string>
@@ -384,7 +384,7 @@
     <string name="overlay_send_keys_send">Envoyer</string>
     <string name="overlay_send_keys_clear">Effacer</string>
     <string name="custom_font_choose">Choisir une police (.ttf, .otf)</string>
-    <string name="custom_font_desc">Les polices sont enregistrées dans le dossier « font » de Pojarush et remplacent la police du launcher.</string>
+    <string name="custom_font_desc">Les polices sont enregistrées dans le dossier « font » de Peak et remplacent la police du launcher.</string>
     <string name="wallpaper_official">Fond officiel Black Hole</string>
     <string name="prepare_failed">La préparation a échoué :</string>
     <string name="clean_logs_desc">Garde seulement les 3 journaux et les 3 rapports de plantage les plus récents, pour qu’ils ne s’accumulent pas inutilement.</string>
@@ -434,7 +434,7 @@
     <string name="crash_fine">J’ai tout sous contrôle</string>
     <string name="controls_edit_short">Modifier</string>
     <string name="controls_export_images_question">Exporter aussi les icônes du HUD ?</string>
-    <string name="controls_export_images_hint">Si vous n\'avez utilisé que les icônes fournies avec Pojarush, n\'exportez pas les icônes.</string>
+    <string name="controls_export_images_hint">Si vous n\'avez utilisé que les icônes fournies avec Peak, n\'exportez pas les icônes.</string>
     <string name="controls_export_continue">Continuer</string>
     <string name="details_unsaved_text">Tu as changé les détails de cette disposition. Quitter sans enregistrer ?</string>
     <string name="editor_switch_side">Passer le menu de l’autre côté</string>
@@ -462,25 +462,25 @@
     <string name="mods_missing_play">Jouer sans eux</string>
     <string name="native_not_compiled">Mod natif : installez sa version compilée depuis l\'onglet Télécharger</string>
     <string name="native_import_title">Mod natif</string>
-    <string name="native_import_body">%1$s est fourni en code source, pour Horizon sur ordinateur. Sur téléphone, il fonctionne avec la version compilée pour Pojarush.</string>
+    <string name="native_import_body">%1$s est fourni en code source, pour Horizon sur ordinateur. Sur téléphone, il fonctionne avec la version compilée pour Peak.</string>
     <string name="native_import_searching">Recherche de la version compilée…</string>
     <string name="native_import_found">La version %1$s est prête à être installée.</string>
     <string name="native_import_none">Ce mod n\'est pas dans les catalogues : il n\'en existe pas de version compilée.</string>
-    <string name="registry_native_ready">Mod natif, compilé pour Pojarush</string>
+    <string name="registry_native_ready">Mod natif, compilé pour Peak</string>
     <string name="registry_problem_mixin">Modifie le code du jeu : ne fonctionne pas encore sur téléphone</string>
-    <string name="registry_problem_error">Impossible à compiler pour Pojarush</string>
+    <string name="registry_problem_error">Impossible à compiler pour Peak</string>
     <string name="registry_problem_license">Sa licence n\'autorise pas la diffusion d\'une copie compilée</string>
-    <string name="registry_problem_waiting">Pas encore compilé pour Pojarush</string>
+    <string name="registry_problem_waiting">Pas encore compilé pour Peak</string>
     <string name="loading_mod">Première préparation du mod %1$s…</string>
     <string name="mod_outdated">Fait pour un ancien Horizon : il ne fonctionne pas ici. Sa nouvelle version arrive dans l\'onglet Télécharger une fois compilée</string>
     <string name="outdated_import_title">Mod obsolète</string>
-    <string name="outdated_import_body">%1$s a été fait pour un ancien Horizon et ce jeu le refuse. Il fonctionne avec la version compilée pour Pojarush.</string>
+    <string name="outdated_import_body">%1$s a été fait pour un ancien Horizon et ce jeu le refuse. Il fonctionne avec la version compilée pour Peak.</string>
     <string name="tut_next">Suivant</string>
     <string name="tut_finish">Terminer</string>
     <string name="tut_tap">Touchez l’option en surbrillance</string>
     <string name="tut_again">Revoir le tutoriel</string>
     <string name="tut_download">Téléchargement de Minecraft : %1$d %%</string>
-    <string name="tut_welcome_t">Bienvenue dans Pojarush !</string>
+    <string name="tut_welcome_t">Bienvenue dans Peak !</string>
     <string name="tut_welcome">Pendant que Minecraft se télécharge en arrière-plan, ce court tutoriel montre où se trouve chaque chose. Suivez les options en surbrillance jusqu’à la fin.</string>
     <string name="tut_accounts">Ici, vous ajoutez et changez de compte (Microsoft, Ely.by ou hors ligne) et modifiez votre skin.</string>
     <string name="tut_controls">Voyons les commandes tactiles. Touchez Commandes.</string>

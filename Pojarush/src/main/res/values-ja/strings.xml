@@ -16,7 +16,7 @@
     <string name="play">プレイ</string>
     <string name="prepare_again">再ダウンロード/修復</string>
     <string name="cancel">キャンセル</string>
-    <string name="storage_title">Pojarush_Test3 フォルダ</string>
+    <string name="storage_title">Peak フォルダ</string>
     <string name="storage_grant">アクセスを許可</string>
     <string name="onboarding_account_title">プレイするにはログインしてください</string>
     <string name="onboarding_download_title">Minecraft をダウンロード</string>
@@ -85,7 +85,7 @@
     <string name="language_system">システムの既定</string>
     <string name="vulkan_warn_title">ここでは Vulkan が動作しない可能性があります</string>
     <string name="vulkan_warn_continue">それでも使用する</string>
-    <string name="controls_default_name">Pojarush（デフォルト）</string>
+    <string name="controls_default_name">Peak（デフォルト）</string>
     <string name="keep_alive_game_title">Minecraft を実行中</string>
     <string name="keep_alive_prepare_title">Minecraft を準備中</string>
     <string name="onboarding_wallpaper_skip">スキップ</string>
@@ -93,7 +93,7 @@
 
 
     <string name="third_party_licenses">サードパーティライセンス</string>
-    <string name="third_party_licenses_desc">ゲームは Horizon（LGPL-3.0-or-later、© Ludovic Marie と Horizon の貢献者）とその他のオープンソースコードで動作します。Pojarush の変更を含むソースは、プロジェクトの GitHub リポジトリの horizon フォルダーにあります。</string>
+    <string name="third_party_licenses_desc">ゲームは Horizon（LGPL-3.0-or-later、© Ludovic Marie と Horizon の貢献者）とその他のオープンソースコードで動作します。Peak の変更を含むソースは、プロジェクトの GitHub リポジトリの horizon フォルダーにあります。</string>
 
     <string name="accent_title">ランチャーの色</string>
     <string name="accent_desc">ランチャーのパレットに任意のRGBカラーを選べます。</string>
@@ -126,7 +126,7 @@
     <string name="menu_music_volume">音楽の音量</string>
     <string name="overlay_close_game_confirm">ゲームを閉じますか？このセッションの未保存の進行状況は失われる可能性があります。</string>
     <string name="donation_title">プロジェクトを支援する</string>
-    <string name="donation_message">Pojarush は私、Wanders_Test3 ひとりで作っています。ランチャーを気に入っていただけたら、プロジェクトを続けられるようご支援をご検討ください。</string>
+    <string name="donation_message">Peak は私、Wanders_Test3 ひとりで作っています。ランチャーを気に入っていただけたら、プロジェクトを続けられるようご支援をご検討ください。</string>
     <string name="donation_question">寄付しますか？</string>
     <string name="donation_yes">はい</string>
     <string name="donation_no">いいえ</string>
@@ -161,7 +161,7 @@
     <string name="editor_undo">元に戻す</string>
     <string name="editor_section_actions">アクション</string>
     <string name="editor_section_icons">アイコン</string>
-    <string name="exit_title">Pojarush_Test3を終了しますか？</string>
+    <string name="exit_title">Peakを終了しますか？</string>
     <string name="exit_yes">はい</string>
     <string name="exit_no">いいえ</string>
     <string name="skin_arms">腕</string>
@@ -170,11 +170,11 @@
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">情報</string>
-    <string name="info_title">Pojarush について</string>
+    <string name="info_title">Peak について</string>
     <string name="info_author">Wanders_Test3 が制作・管理しています。All rights reserved.</string>
     <string name="info_website">ウェブサイト</string>
     <string name="info_credits">クレジットとライセンス</string>
-    <string name="info_minecraft">Minecraft は Mojang Synergies AB の商標です。Pojarush は Mojang および Microsoft とは無関係です。</string>
+    <string name="info_minecraft">Minecraft は Mojang Synergies AB の商標です。Peak は Mojang および Microsoft とは無関係です。</string>
     <string name="birthday_soon">Wanders_Test3 の誕生日が近づいています 👀</string>
     <string name="birthday_ok">OK</string>
     <string name="birthday_today_title">今日は Wanders_Test3 の誕生日です！🎉</string>
@@ -205,12 +205,12 @@
     <string name="report_too_short">%1$d文字以上入力してください。</string>
     <string name="report_video_skipped">一部の動画はサーバーには大きすぎたため送信されませんでした。レポートの残りは送信されました。</string>
     <string name="launcher_id_title">ランチャーID</string>
-    <string name="launcher_id_hint">このコードはあなたのPojarushを識別します。寄付をしたら、このコードをWanders_Test3に送ってください。あなたの名前、スキン、ひとことが全員のロード画面に表示されます。</string>
+    <string name="launcher_id_hint">このコードはあなたのPeakを識別します。寄付をしたら、このコードをWanders_Test3に送ってください。あなたの名前、スキン、ひとことが全員のロード画面に表示されます。</string>
     <string name="launcher_id_copy">コピー</string>
     <string name="launcher_id_copied">IDをコピーしました</string>
     <string name="donation_id_hint">寄付のあと、ロード画面に表示されるようにこのランチャーIDをWanders_Test3に送ってください：</string>
     <string name="donor_thanks_title">本当にありがとうございます！💜</string>
-    <string name="donor_thanks_body">Pojarushを応援してくれてありがとうございます！心から感謝しています。あなたの寄付がプロジェクトを続ける力になります。お礼として、あなたの名前、スキン、ひとことが1か月間、すべてのPojarushのロード画面に表示されます。</string>
+    <string name="donor_thanks_body">Peakを応援してくれてありがとうございます！心から感謝しています。あなたの寄付がプロジェクトを続ける力になります。お礼として、あなたの名前、スキン、ひとことが1か月間、すべてのPeakのロード画面に表示されます。</string>
     <string name="donor_amount">寄付額：US$ %1$s</string>
     <string name="donor_continue">続ける</string>
     <string name="donor_later">あとで</string>
@@ -224,10 +224,10 @@
     <string name="donor_publishing">公開中…</string>
     <string name="donor_published">完了！あなたのカードは%1$sまで全員のロード画面に表示されます。</string>
     <string name="donor_failed">公開できませんでした：%1$s</string>
-    <string name="backend_unavailable">現在Pojarushのサーバーを利用できません。あとでもう一度お試しください。</string>
+    <string name="backend_unavailable">現在Peakのサーバーを利用できません。あとでもう一度お試しください。</string>
     <string name="loading_donor_amount">US$ %1$sを寄付</string>
     <string name="controls_export_for">どのランチャー向けにエクスポートしますか？</string>
-    <string name="controls_export_for_desc">レイアウトはそのランチャーが読み込める形式で保存されます。ボタン画像や Pojarush 専用の操作など、対応していないものは含まれません。</string>
+    <string name="controls_export_for_desc">レイアウトはそのランチャーが読み込める形式で保存されます。ボタン画像や Peak 専用の操作など、対応していないものは含まれません。</string>
     <string name="controls_details">詳細</string>
     <string name="controls_info_version">バージョン</string>
     <string name="controls_info_author">作者</string>
@@ -251,7 +251,7 @@
     <string name="hud_export">画像をエクスポート</string>
     <string name="hud_exported">%1$s 枚の画像をエクスポートしました</string>
     <string name="hud_export_failed">画像をエクスポートできませんでした: %1$s</string>
-    <string name="controls_export_images_hint">Pojarush 付属のアイコンだけを使った場合は、アイコンをエクスポートしないでください。</string>
+    <string name="controls_export_images_hint">Peak 付属のアイコンだけを使った場合は、アイコンをエクスポートしないでください。</string>
     <string name="mod_menu_depends">必要: %1$s</string>
     <string name="mods_missing_title">他のModが必要なModがあります</string>
     <string name="mods_missing_line">%1$s には %2$s が必要です</string>
@@ -260,27 +260,27 @@
     <string name="mods_missing_play">それらなしでプレイ</string>
     <string name="native_not_compiled">ネイティブMod: ダウンロードタブからコンパイル済みの版をインストールしてください</string>
     <string name="native_import_title">ネイティブMod</string>
-    <string name="native_import_body">%1$s はPC版 Horizon 向けのソースコードです。スマホでは Pojarush 用にコンパイルされた版が動作します。</string>
+    <string name="native_import_body">%1$s はPC版 Horizon 向けのソースコードです。スマホでは Peak 用にコンパイルされた版が動作します。</string>
     <string name="native_import_searching">コンパイル済みの版を探しています…</string>
     <string name="native_import_found">バージョン %1$s をインストールできます。</string>
     <string name="native_import_none">このModはカタログにないため、コンパイル済みの版はありません。</string>
-    <string name="registry_native_ready">ネイティブMod（Pojarush 用にコンパイル済み）</string>
+    <string name="registry_native_ready">ネイティブMod（Peak 用にコンパイル済み）</string>
     <string name="registry_problem_mixin">ゲーム本体のコードを変更するため、スマホではまだ動きません</string>
-    <string name="registry_problem_error">Pojarush 用にコンパイルできませんでした</string>
+    <string name="registry_problem_error">Peak 用にコンパイルできませんでした</string>
     <string name="registry_problem_license">ライセンスがコンパイル済みの配布を許可していません</string>
-    <string name="registry_problem_waiting">Pojarush 用にはまだコンパイルされていません</string>
+    <string name="registry_problem_waiting">Peak 用にはまだコンパイルされていません</string>
     <string name="sounds_question_desc">Minecraft のサウンドを含めるとダウンロードが大きくなり、準備も長くなります。後からプレイ画面の「再ダウンロード/修復」で追加できます。</string>
-    <string name="mods_desc_mods">Horizon と Pojarush のMod（.hmod、.hnmod）: コンテンツ、WebAssembly、そして Pojarush 用にコンパイルされた版で入るネイティブMod。コードを含むModには64ビット端末が必要です。Fabric や NeoForge の .jar は Horizon では動きません。</string>
+    <string name="mods_desc_mods">Horizon と Peak のMod（.hmod、.hnmod）: コンテンツ、WebAssembly、そして Peak 用にコンパイルされた版で入るネイティブMod。コードを含むModには64ビット端末が必要です。Fabric や NeoForge の .jar は Horizon では動きません。</string>
     <string name="loading_mod">Mod「%1$s」を初めて準備しています…</string>
     <string name="mod_outdated">古い Horizon 用のため、ここでは動きません。新しいビルドはコンパイル後に「ダウンロード」タブに出ます</string>
     <string name="outdated_import_title">古い Mod</string>
-    <string name="outdated_import_body">%1$s は古い Horizon 用に作られたため、このゲームでは使えません。Pojarush 用にコンパイルされた版で動きます。</string>
+    <string name="outdated_import_body">%1$s は古い Horizon 用に作られたため、このゲームでは使えません。Peak 用にコンパイルされた版で動きます。</string>
     <string name="tut_next">次へ</string>
     <string name="tut_finish">完了</string>
     <string name="tut_tap">ハイライトされた項目をタップ</string>
     <string name="tut_again">チュートリアルをもう一度見る</string>
     <string name="tut_download">Minecraft をダウンロード中：%1$d%%</string>
-    <string name="tut_welcome_t">Pojarush へようこそ！</string>
+    <string name="tut_welcome_t">Peak へようこそ！</string>
     <string name="tut_welcome">Minecraft をバックグラウンドでダウンロードしている間に、どこに何があるかを短く案内します。最後までハイライトされた項目に沿って進んでください。</string>
     <string name="tut_accounts">ここでアカウント（Microsoft、Ely.by、オフライン）の追加と切り替え、スキンの変更ができます。</string>
     <string name="tut_controls">タッチ操作を見てみましょう。操作の項目をタップしてください。</string>

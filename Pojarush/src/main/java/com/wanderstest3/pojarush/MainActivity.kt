@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize().background(com.wanderstest3.pojarush.ui.pojarushBackgroundBrush())) {
                     com.wanderstest3.pojarush.ui.WallpaperBackground()
                     PojarushScreen()
+                    com.wanderstest3.pojarush.ui.IntroOverlay()
                 }
             }
         }
@@ -326,6 +327,7 @@ private fun PojarushScreen() {
                             Section.Graphics -> {
                                 val settings = remember { ControlSettings(context) }
                                 Column(Modifier.tutorialSpot(Spot.Graphics), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    com.wanderstest3.pojarush.ui.PerformancePresetSettings()
                                     ResolutionSettings(settings) {}
                                     GraphicsApiSettings(settings)
                                 }
@@ -387,7 +389,7 @@ private fun Header() {
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            "Pojarush",
+            "Peak",
             modifier = Modifier.liquidGlass(RoundedCornerShape(11.dp))
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             style = MaterialTheme.typography.titleSmall,

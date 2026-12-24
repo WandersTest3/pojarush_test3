@@ -6,6 +6,9 @@
 .key_alias.txt
 keystore.properties
 
+# OAuth client id (read by build.gradle.kts as OAUTH_CLIENT_ID) — keep out of Git
+.oauth_client_id.txt
+
 # Gradle
 .gradle/
 .kotlin/

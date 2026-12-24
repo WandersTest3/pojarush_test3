@@ -16,7 +16,7 @@
     <string name="play">Oyna</string>
     <string name="prepare_again">Yeniden indir/Onar</string>
     <string name="cancel">İptal</string>
-    <string name="storage_title">Pojarush_Test3 klasörü</string>
+    <string name="storage_title">Peak klasörü</string>
     <string name="storage_grant">Erişime izin ver</string>
     <string name="onboarding_account_title">Oynamak için giriş yap</string>
     <string name="onboarding_download_title">Minecraft\'ı indir</string>
@@ -85,7 +85,7 @@
     <string name="language_system">Sistem varsayılanı</string>
     <string name="vulkan_warn_title">Vulkan burada çalışmayabilir</string>
     <string name="vulkan_warn_continue">Yine de kullan</string>
-    <string name="controls_default_name">Pojarush (varsayılan)</string>
+    <string name="controls_default_name">Peak (varsayılan)</string>
     <string name="keep_alive_game_title">Minecraft çalışıyor</string>
     <string name="keep_alive_prepare_title">Minecraft hazırlanıyor</string>
     <string name="onboarding_wallpaper_skip">Atla</string>
@@ -93,7 +93,7 @@
 
 
     <string name="third_party_licenses">Üçüncü taraf lisansları</string>
-    <string name="third_party_licenses_desc">Oyun, Horizon (LGPL-3.0-or-later, © Ludovic Marie ve Horizon katkıcıları) ve diğer açık kaynak kodlar üzerinde çalışır. Pojarush değişiklikleriyle birlikte kaynak kodu, projenin GitHub deposundaki horizon klasöründedir.</string>
+    <string name="third_party_licenses_desc">Oyun, Horizon (LGPL-3.0-or-later, © Ludovic Marie ve Horizon katkıcıları) ve diğer açık kaynak kodlar üzerinde çalışır. Peak değişiklikleriyle birlikte kaynak kodu, projenin GitHub deposundaki horizon klasöründedir.</string>
 
     <string name="accent_title">Başlatıcı renkleri</string>
     <string name="accent_desc">Başlatıcı paleti için herhangi bir RGB rengi seç.</string>
@@ -126,7 +126,7 @@
     <string name="menu_music_volume">Müzik sesi</string>
     <string name="overlay_close_game_confirm">Oyun kapatılsın mı? Bu oturumdaki kaydedilmemiş ilerleme kaybolabilir.</string>
     <string name="donation_title">Projeyi destekleyin</string>
-    <string name="donation_message">Pojarush tek bir kişi tarafından yapılıyor: ben, Wanders_Test3. Launcher\'ı beğendiyseniz, projenin devam etmesi için katkıda bulunmayı düşünün.</string>
+    <string name="donation_message">Peak tek bir kişi tarafından yapılıyor: ben, Wanders_Test3. Launcher\'ı beğendiyseniz, projenin devam etmesi için katkıda bulunmayı düşünün.</string>
     <string name="donation_question">Bağış yapmak ister misiniz?</string>
     <string name="donation_yes">Evet</string>
     <string name="donation_no">Hayır</string>
@@ -161,7 +161,7 @@
     <string name="editor_undo">Geri al</string>
     <string name="editor_section_actions">Düğmelerin eylemleri</string>
     <string name="editor_section_icons">Düğmelerin simgeleri</string>
-    <string name="exit_title">Pojarush_Test3\'ten çıkılsın mı?</string>
+    <string name="exit_title">Peak\'ten çıkılsın mı?</string>
     <string name="exit_yes">Evet</string>
     <string name="exit_no">Hayır</string>
     <string name="skin_arms">Kollar</string>
@@ -170,11 +170,11 @@
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">Bilgi</string>
-    <string name="info_title">Pojarush hakkında</string>
+    <string name="info_title">Peak hakkında</string>
     <string name="info_author">Wanders_Test3 tarafından oluşturuldu ve sürdürülüyor. Tüm hakları saklıdır.</string>
     <string name="info_website">Web sitesi</string>
     <string name="info_credits">Emeği geçenler ve lisanslar</string>
-    <string name="info_minecraft">Minecraft, Mojang Synergies AB\'nin ticari markasıdır. Pojarush, Mojang veya Microsoft ile bağlantılı değildir.</string>
+    <string name="info_minecraft">Minecraft, Mojang Synergies AB\'nin ticari markasıdır. Peak, Mojang veya Microsoft ile bağlantılı değildir.</string>
     <string name="birthday_soon">Wanders_Test3\'ün doğum günü yaklaşıyor 👀</string>
     <string name="birthday_ok">Tamam</string>
     <string name="birthday_today_title">Bugün Wanders_Test3\'ün doğum günü! 🎉</string>
@@ -205,12 +205,12 @@
     <string name="report_too_short">En az %1$d karakter yazın.</string>
     <string name="report_video_skipped">Bazı videolar sunucu için çok büyüktü ve gönderilmedi; raporun geri kalanı gönderildi.</string>
     <string name="launcher_id_title">Launcher kimliği</string>
-    <string name="launcher_id_hint">Bu kod Pojarush\'ınızı tanımlar. Bağış yaparsanız, adınızın, skininizin ve bir sözünüzün herkesin yükleme ekranında görünmesi için bunu Wanders_Test3\'e gönderin.</string>
+    <string name="launcher_id_hint">Bu kod Peak\'ınızı tanımlar. Bağış yaparsanız, adınızın, skininizin ve bir sözünüzün herkesin yükleme ekranında görünmesi için bunu Wanders_Test3\'e gönderin.</string>
     <string name="launcher_id_copy">Kopyala</string>
     <string name="launcher_id_copied">Kimlik kopyalandı</string>
     <string name="donation_id_hint">Bağıştan sonra yükleme ekranında görünmek için bu launcher kimliğini Wanders_Test3\'e gönderin:</string>
     <string name="donor_thanks_title">Çok teşekkürler! 💜</string>
-    <string name="donor_thanks_body">Pojarush\'ı desteklediğiniz için teşekkürler! Size yürekten minnettarım: bağışınız projenin devam etmesine yardım ediyor. Teşekkür olarak adınız, skininiz ve bir sözünüz 1 ay boyunca her Pojarush\'ın yükleme ekranında görünecek.</string>
+    <string name="donor_thanks_body">Peak\'ı desteklediğiniz için teşekkürler! Size yürekten minnettarım: bağışınız projenin devam etmesine yardım ediyor. Teşekkür olarak adınız, skininiz ve bir sözünüz 1 ay boyunca her Peak\'ın yükleme ekranında görünecek.</string>
     <string name="donor_amount">Bağışınız: US$ %1$s</string>
     <string name="donor_continue">Devam</string>
     <string name="donor_later">Sonra</string>
@@ -224,10 +224,10 @@
     <string name="donor_publishing">Yayınlanıyor…</string>
     <string name="donor_published">Tamam! Kartınız %1$s tarihine kadar herkesin yükleme ekranında görünecek.</string>
     <string name="donor_failed">Yayınlanamadı: %1$s</string>
-    <string name="backend_unavailable">Pojarush sunucusu şu anda kullanılamıyor. Daha sonra tekrar deneyin.</string>
+    <string name="backend_unavailable">Peak sunucusu şu anda kullanılamıyor. Daha sonra tekrar deneyin.</string>
     <string name="loading_donor_amount">US$ %1$s bağışladı</string>
     <string name="controls_export_for">Hangi başlatıcı için dışa aktarılsın?</string>
-    <string name="controls_export_for_desc">Düzen, o başlatıcının içe aktardığı biçimde kaydedilir. Desteklemediği şeyler, örneğin düğme görselleri veya yalnızca Pojarush\'a özel eylemler, dahil edilmez.</string>
+    <string name="controls_export_for_desc">Düzen, o başlatıcının içe aktardığı biçimde kaydedilir. Desteklemediği şeyler, örneğin düğme görselleri veya yalnızca Peak\'a özel eylemler, dahil edilmez.</string>
     <string name="controls_details">Ayrıntılar</string>
     <string name="controls_info_version">Sürüm</string>
     <string name="controls_info_author">Yazar</string>
@@ -237,16 +237,16 @@
     <string name="controls_info_by">yazan: %1$s</string>
     <string name="report_video_too_big_title">Video çok büyük</string>
     <string name="report_video_limit">Her biri en fazla %1$s olan en fazla 5 video (Discord sınırı). 20 saniye veya daha kısa videolar tercih edin.</string>
-    <string name="app_name">Pojarush_Test3</string>
+    <string name="app_name">Peak</string>
     <string name="account_type_microsoft">Microsoft</string>
     <string name="account_type_ely">Ely.by</string>
     <string name="memory_value">%1$d MB</string>
     <string name="editor_stun_slam">Stun Slam</string>
     <string name="onboarding_wallpaper_4k">4K · 107 MB · 60 FPS</string>
-    <string name="ownership">Pojarush_Test3 hiçbir Mojang dosyası içermez: Minecraft 26.3\'ü Mojang\'dan indirir ve telefonda hazırlar. Minecraft: Java Edition\'a sahip olmalısın.</string>
-    <string name="storage_needed">Dünyaları, seçenekleri, paketleri, düzenleri ve günlükleri kök dizindeki Pojarush_Test3 klasöründe tutmak için dahili depolamaya erişime izin ver. O zamana kadar uygulama klasöründe kalırlar.</string>
-    <string name="onboarding_storage_title">Pojarush dosyalarını nerede tutsun?</string>
-    <string name="onboarding_storage_body">Dahili depolamaya erişime izin ver; böylece dünyalar, seçenekler, paketler, düzenler ve günlükler diğer uygulamaların erişemediği Android/data yerine kök dizindeki Pojarush_Test3 klasöründe olur.</string>
+    <string name="ownership">Peak hiçbir Mojang dosyası içermez: Minecraft 26.3\'ü Mojang\'dan indirir ve telefonda hazırlar. Minecraft: Java Edition\'a sahip olmalısın.</string>
+    <string name="storage_needed">Dünyaları, seçenekleri, paketleri, düzenleri ve günlükleri kök dizindeki Peak klasöründe tutmak için dahili depolamaya erişime izin ver. O zamana kadar uygulama klasöründe kalırlar.</string>
+    <string name="onboarding_storage_title">Peak dosyalarını nerede tutsun?</string>
+    <string name="onboarding_storage_body">Dahili depolamaya erişime izin ver; böylece dünyalar, seçenekler, paketler, düzenler ve günlükler diğer uygulamaların erişemediği Android/data yerine kök dizindeki Peak klasöründe olur.</string>
     <string name="onboarding_download_body">Horizon, oyun dosyalarını hazırlamak için kendi Minecraft: Java Edition kopyana ihtiyaç duyar (yaklaşık 330 MB, artı sesler).</string>
     <string name="onboarding_download_background">İndirme sürerken ayarlamaya devam edebilirsin.</string>
     <string name="controls_imported">Düzen içe aktarıldı: %1$s</string>
@@ -316,7 +316,7 @@
     <string name="account_ely_login">Ely.by\'ye giriş yap</string>
     <string name="skin_title">Kostüm: %1$s</string>
     <string name="skin_microsoft_note">Kostüm ve pelerin Microsoft hesabından gelir. Onları minecraft.net\'te değiştir.</string>
-    <string name="mods_desc_mods">Horizon ve Pojarush modları (.hmod, .hnmod): içerik, WebAssembly ve Pojarush için derlenmiş sürümüyle yüklenen yerel modlar. Kod içeren modlar 64 bit cihaz ister. Fabric ve NeoForge .jar dosyaları Horizon\'da çalışmaz.</string>
+    <string name="mods_desc_mods">Horizon ve Peak modları (.hmod, .hnmod): içerik, WebAssembly ve Peak için derlenmiş sürümüyle yüklenen yerel modlar. Kod içeren modlar 64 bit cihaz ister. Fabric ve NeoForge .jar dosyaları Horizon\'da çalışmaz.</string>
     <string name="mods_desc_resource">Java Edition kaynak paketleri (pack.mcmeta içeren .zip).</string>
     <string name="mods_desc_shaders">Horizon gölgelendirici paketleri (.hshader) önerilen biçimdir. Klasik OptiFine/Iris .zip paketleri deneysel çalışır, ağır olanlar görsel hatalar gösterebilir.</string>
     <string name="mods_folder">Klasör: %1$s</string>
@@ -345,7 +345,7 @@
     <string name="editor_auto_run">Otomatik koşu</string>
     <string name="editor_auto_run_desc">Joystick ileriyi gösterdiği sürece bırakmadan koşar.</string>
     <string name="keep_alive_channel">Arka planda çalışıyor</string>
-    <string name="keep_alive_game_body">Pojarush_Test3 oyununu arka planda açık tutar.</string>
+    <string name="keep_alive_game_body">Peak oyununu arka planda açık tutar.</string>
     <string name="keep_alive_prepare_body">İndirme ve hazırlık arka planda sürer.</string>
     <string name="wallpaper_hint">Resimler (PNG, JPG, WebP, GIF) veya videolar (MP4, WebM). Videolar her zaman sessiz oynar.</string>
     <string name="keep_alive_desc">Diğer uygulamaları kullanırken oyunu ve indirmeleri canlı tutar (bildirim gösterir).</string>
@@ -384,7 +384,7 @@
     <string name="overlay_send_keys_send">Gönder</string>
     <string name="overlay_send_keys_clear">Temizle</string>
     <string name="custom_font_choose">Yazı tipi seç (.ttf, .otf)</string>
-    <string name="custom_font_desc">Yazı tipleri Pojarush\'ın \"font\" klasörüne kaydedilir ve başlatıcının yazı tipinin yerini alır.</string>
+    <string name="custom_font_desc">Yazı tipleri Peak\'ın \"font\" klasörüne kaydedilir ve başlatıcının yazı tipinin yerini alır.</string>
     <string name="wallpaper_official">Resmî Black Hole duvar kâğıdı</string>
     <string name="prepare_failed">Hazırlık başarısız oldu:</string>
     <string name="clean_logs_desc">Yalnızca en yeni 3 günlüğü ve en yeni 3 çökme raporunu tutar; böylece birikip boşuna yer kaplamazlar.</string>
@@ -434,7 +434,7 @@
     <string name="crash_fine">Her şey kontrolümde</string>
     <string name="controls_edit_short">Düzenle</string>
     <string name="controls_export_images_question">HUD simgeleri de dışa aktarılsın mı?</string>
-    <string name="controls_export_images_hint">Yalnızca Pojarush ile gelen simgeleri kullandıysanız simgeleri dışa aktarmayın.</string>
+    <string name="controls_export_images_hint">Yalnızca Peak ile gelen simgeleri kullandıysanız simgeleri dışa aktarmayın.</string>
     <string name="controls_export_continue">Devam</string>
     <string name="details_unsaved_text">Bu düzenin ayrıntılarını değiştirdin. Kaydetmeden çıkılsın mı?</string>
     <string name="editor_switch_side">Menüyü diğer tarafa taşı</string>
@@ -462,25 +462,25 @@
     <string name="mods_missing_play">Onlarsız oyna</string>
     <string name="native_not_compiled">Yerel mod: derlenmiş sürümünü İndir sekmesinden yükleyin</string>
     <string name="native_import_title">Yerel mod</string>
-    <string name="native_import_body">%1$s, bilgisayardaki Horizon için kaynak kod olarak gelir. Telefonda Pojarush için derlenmiş sürümü çalışır.</string>
+    <string name="native_import_body">%1$s, bilgisayardaki Horizon için kaynak kod olarak gelir. Telefonda Peak için derlenmiş sürümü çalışır.</string>
     <string name="native_import_searching">Derlenmiş sürüm aranıyor…</string>
     <string name="native_import_found">%1$s sürümü yüklenmeye hazır.</string>
     <string name="native_import_none">Bu mod kataloglarda yok, bu yüzden derlenmiş sürümü de yok.</string>
-    <string name="registry_native_ready">Yerel mod, Pojarush için derlendi</string>
+    <string name="registry_native_ready">Yerel mod, Peak için derlendi</string>
     <string name="registry_problem_mixin">Oyunun kendi kodunu değiştirir: telefonda henüz çalışmıyor</string>
-    <string name="registry_problem_error">Pojarush için derlenemedi</string>
+    <string name="registry_problem_error">Peak için derlenemedi</string>
     <string name="registry_problem_license">Lisansı derlenmiş kopyanın paylaşılmasına izin vermiyor</string>
-    <string name="registry_problem_waiting">Henüz Pojarush için derlenmedi</string>
+    <string name="registry_problem_waiting">Henüz Peak için derlenmedi</string>
     <string name="loading_mod">%1$s modu ilk kez hazırlanıyor…</string>
     <string name="mod_outdated">Eski bir Horizon için yapılmış: burada çalışmaz. Yeni sürümü derlenince İndir sekmesinde olur</string>
     <string name="outdated_import_title">Eski mod</string>
-    <string name="outdated_import_body">%1$s eski bir Horizon için yapılmış ve bu oyun onu kabul etmiyor. Pojarush için derlenen sürümle çalışır.</string>
+    <string name="outdated_import_body">%1$s eski bir Horizon için yapılmış ve bu oyun onu kabul etmiyor. Peak için derlenen sürümle çalışır.</string>
     <string name="tut_next">İleri</string>
     <string name="tut_finish">Bitir</string>
     <string name="tut_tap">Vurgulanan seçeneğe dokun</string>
     <string name="tut_again">Eğitimi yeniden göster</string>
     <string name="tut_download">Minecraft indiriliyor: %%%1$d</string>
-    <string name="tut_welcome_t">Pojarush’a hoş geldin!</string>
+    <string name="tut_welcome_t">Peak’a hoş geldin!</string>
     <string name="tut_welcome">Minecraft arka planda inerken bu kısa eğitim her şeyin nerede olduğunu gösterir. Sonuna kadar vurgulanan seçenekleri izle.</string>
     <string name="tut_accounts">Hesapları (Microsoft, Ely.by veya Çevrimdışı) buradan ekler, değiştirir ve görünümünü seçersin.</string>
     <string name="tut_controls">Dokunmatik kontrollere bakalım. Kontroller’e dokun.</string>

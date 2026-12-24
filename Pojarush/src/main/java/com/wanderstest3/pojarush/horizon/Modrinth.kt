@@ -16,7 +16,7 @@ object Modrinth {
 
     private fun get(url: String): String {
         val request = Request.Builder().url(url)
-            .header("User-Agent", "WandersTest3/Pojarush_Test3/${BuildConfig.VERSION_NAME} (github.com/WandersTest3/Pojarush_Test3)")
+            .header("User-Agent", "kushaladhikari982648-lgtm/Peak/${BuildConfig.VERSION_NAME} (github.com/kushaladhikari982648-lgtm/Peak)")
             .build()
         return Http.client.newCall(request).execute().use { r ->
             if (!r.isSuccessful) throw IOException("Modrinth HTTP ${r.code}")

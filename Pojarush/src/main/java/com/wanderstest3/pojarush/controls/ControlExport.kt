@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
  * the app: with [app] the icon comes from the launcher installed on the phone, with [picture] from
  * the launcher's own page, and [icon] stands in for it when neither is there. */
 enum class LayoutLauncher(val title: String, val icon: Int, val app: String? = null, val picture: String? = null) {
-    POJARUSH("Pojarush", R.drawable.launcher_pojarush),
+    PEAK("Peak", R.drawable.launcher_pojarush),
     CRYOGENIC("Cryogenic Launcher", R.drawable.launcher_cryogenic, "com.russoviller.cryogenic"),
     ZALITH2("ZalithLauncher2", R.drawable.launcher_zalith),
     POJAV("PojavLauncher", R.drawable.launcher_pojav),
@@ -27,7 +27,7 @@ enum class LayoutLauncher(val title: String, val icon: Int, val app: String? = n
 
 /** A control layout format Pojarush can write, and the launchers that import it. */
 enum class ExportTarget(vararg launchers: LayoutLauncher) {
-    POJARUSH(LayoutLauncher.POJARUSH, LayoutLauncher.CRYOGENIC),
+    POJARUSH(LayoutLauncher.PEAK, LayoutLauncher.CRYOGENIC),
     ZALITH(LayoutLauncher.ZALITH2),
     POJAV(LayoutLauncher.POJAV, LayoutLauncher.GLOW_WORM, LayoutLauncher.ZALITH, LayoutLauncher.AMETHYST, LayoutLauncher.MOJO),
     FCL(LayoutLauncher.FCL),

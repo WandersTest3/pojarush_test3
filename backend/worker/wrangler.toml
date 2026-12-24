@@ -4,7 +4,7 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 
 [vars]
-DATA_REPO = "WandersTest3/Pojarush_Test3"
+DATA_REPO = "kushaladhikari982648-lgtm/Peak"
 DATA_BRANCH = "donors"
 FILE_LIMIT_MB = "20"
 

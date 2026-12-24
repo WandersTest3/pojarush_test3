@@ -21,7 +21,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.wanderstest3.pojarush"
+        applicationId = "com.wanderstest3.peak"
         minSdk = 26
         targetSdk = 34
         versionCode = (project.property("pojarush_version_code") as String).toInt()
@@ -65,6 +65,14 @@ android {
             // Another one, such as x86_64 for an emulator: -Ppojarush_abis=x86_64
             include(*(project.findProperty("pojarush_abis") as String? ?: "arm64-v8a,armeabi-v7a").split(",").toTypedArray())
             isUniversalApk = false
+        }
+    }
+
+    // The APK carries the launcher's name, not the module folder's: Peak-arm64-v8a-release.apk.
+    applicationVariants.all {
+        outputs.all {
+            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
+                outputFileName.replace("Pojarush-", "Peak-")
         }
     }
 

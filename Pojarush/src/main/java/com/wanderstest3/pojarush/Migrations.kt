@@ -65,7 +65,7 @@ object Migrations {
     }
 
     /** Moves what [from] holds into [to] without writing over anything there. */
-    private fun merge(from: File, to: File) {
+    internal fun merge(from: File, to: File) {
         if (!from.isDirectory) return
         if (!to.exists() && to.parentFile?.let { it.isDirectory || it.mkdirs() } == true && from.renameTo(to)) return
         from.listFiles().orEmpty().forEach { f ->

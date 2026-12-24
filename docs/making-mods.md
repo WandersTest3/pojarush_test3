@@ -33,8 +33,8 @@ looks up the mod's current version by its id.
 You need Rust installed and this repository cloned. For a ready project, a GitHub workflow that builds the `.hmod` without a computer, and an installer, see [`toolchain/`](../toolchain/README.md).
 
 ```sh
-git clone https://github.com/WandersTest3/Pojarush_Test3
-cd Pojarush_Test3/horizon
+git clone https://github.com/kushaladhikari982648-lgtm/Peak
+cd Peak/horizon
 cargo install --path crates/cargo-horizon-mod
 rustup target add wasm32-unknown-unknown
 ```
@@ -365,7 +365,7 @@ More mods, and how to publish your own: https://github.com/WandersTest3/Pojarush
 ## 4. Install and turn on
 
 1. Install it from the Packs page (Mods > Download), or with Import, or copy the `.hmod` to
-   `Pojarush_Test3/horizon/game/mods/`.
+   `Peak/horizon/game/mods/`.
 2. It is on from the start; the switch in Packs > Mods turns it off, and a touch on its row shows what it may do.
 3. Start the game again: mods only load at startup.
 

@@ -36,7 +36,7 @@ In the new project's `Cargo.toml`, `horizon-mod-sdk` can stay a path to a clone 
 dependency the template uses:
 
 ```toml
-horizon-mod-sdk = { git = "https://github.com/WandersTest3/Pojarush_Test3" }
+horizon-mod-sdk = { git = "https://github.com/kushaladhikari982648-lgtm/Peak" }
 ```
 
 ## Rules for published mods

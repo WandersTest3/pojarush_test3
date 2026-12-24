@@ -271,7 +271,7 @@ async function postReport(env, hook, body, text) {
     color: 0x57197f,
     fields: [
       { name: "Launcher ID", value: "`" + (line(body.id, 32) || "?") + "`", inline: true },
-      { name: "Pojarush", value: `${line(body.version, 32) || "?"} (${line(body.abi, 16) || "?"})`, inline: true },
+      { name: "Peak", value: `${line(body.version, 32) || "?"} (${line(body.abi, 16) || "?"})`, inline: true },
       { name: "Account", value: [player, line(body.account, 16)].filter(Boolean).join(" · ") || "?", inline: true },
       { name: "Device", value: line(body.device, 200) || "?", inline: false },
       { name: "Attachments", value: attachments, inline: false },
@@ -347,7 +347,7 @@ async function addFile(request, env, ctx, thread, url) {
 
 function github(env) {
   const api = env.GITHUB_API || GITHUB;
-  const repo = env.DATA_REPO || "WandersTest3/Pojarush_Test3";
+  const repo = env.DATA_REPO || "kushaladhikari982648-lgtm/Peak";
   const branch = env.DATA_BRANCH || "donors";
   const headers = {
     authorization: "Bearer " + env.DONORS_TOKEN,

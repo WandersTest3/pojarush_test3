@@ -16,7 +16,7 @@
     <string name="play">開始遊戲</string>
     <string name="prepare_again">重新下載/修復</string>
     <string name="cancel">取消</string>
-    <string name="storage_title">Pojarush_Test3 資料夾</string>
+    <string name="storage_title">Peak 資料夾</string>
     <string name="storage_grant">允許存取</string>
     <string name="onboarding_account_title">登入後開始遊戲</string>
     <string name="onboarding_download_title">下載 Minecraft</string>
@@ -85,7 +85,7 @@
     <string name="language_system">跟隨系統</string>
     <string name="vulkan_warn_title">Vulkan 在此裝置上可能無法使用</string>
     <string name="vulkan_warn_continue">仍要使用</string>
-    <string name="controls_default_name">Pojarush（預設）</string>
+    <string name="controls_default_name">Peak（預設）</string>
     <string name="keep_alive_game_title">Minecraft 正在執行</string>
     <string name="keep_alive_prepare_title">正在準備 Minecraft</string>
     <string name="onboarding_wallpaper_skip">略過</string>
@@ -93,7 +93,7 @@
 
 
     <string name="third_party_licenses">第三方授權</string>
-    <string name="third_party_licenses_desc">遊戲執行於 Horizon（LGPL-3.0-or-later，© Ludovic Marie 及 Horizon 貢獻者）和其他開源程式碼之上。包含 Pojarush 改動的原始碼位於專案 GitHub 儲存庫的 horizon 資料夾。</string>
+    <string name="third_party_licenses_desc">遊戲執行於 Horizon（LGPL-3.0-or-later，© Ludovic Marie 及 Horizon 貢獻者）和其他開源程式碼之上。包含 Peak 改動的原始碼位於專案 GitHub 儲存庫的 horizon 資料夾。</string>
 
     <string name="accent_title">啟動器顏色</string>
     <string name="accent_desc">為啟動器調色盤選擇任何 RGB 顏色。</string>
@@ -126,7 +126,7 @@
     <string name="menu_music_volume">音樂音量</string>
     <string name="overlay_close_game_confirm">關閉遊戲？本次未儲存的進度可能會遺失。</string>
     <string name="donation_title">支持這個專案</string>
-    <string name="donation_message">Pojarush 只由一個人製作：我，Wanders_Test3。如果你喜歡這個啟動器，請考慮支持，讓專案能夠繼續下去。</string>
+    <string name="donation_message">Peak 只由一個人製作：我，Wanders_Test3。如果你喜歡這個啟動器，請考慮支持，讓專案能夠繼續下去。</string>
     <string name="donation_question">你想捐款嗎？</string>
     <string name="donation_yes">是</string>
     <string name="donation_no">否</string>
@@ -161,7 +161,7 @@
     <string name="editor_undo">復原</string>
     <string name="editor_section_actions">動作</string>
     <string name="editor_section_icons">圖示</string>
-    <string name="exit_title">要退出 Pojarush_Test3 嗎？</string>
+    <string name="exit_title">要退出 Peak 嗎？</string>
     <string name="exit_yes">是</string>
     <string name="exit_no">否</string>
     <string name="skin_arms">手臂</string>
@@ -170,11 +170,11 @@
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">資訊</string>
-    <string name="info_title">關於 Pojarush</string>
+    <string name="info_title">關於 Peak</string>
     <string name="info_author">由 Wanders_Test3 建立並維護。保留所有權利。</string>
     <string name="info_website">網站</string>
     <string name="info_credits">致謝與授權</string>
-    <string name="info_minecraft">Minecraft 是 Mojang Synergies AB 的商標。Pojarush 與 Mojang 和 Microsoft 無關。</string>
+    <string name="info_minecraft">Minecraft 是 Mojang Synergies AB 的商標。Peak 與 Mojang 和 Microsoft 無關。</string>
     <string name="birthday_soon">Wanders_Test3 的生日快到了 👀</string>
     <string name="birthday_ok">確定</string>
     <string name="birthday_today_title">今天是 Wanders_Test3 的生日！🎉</string>
@@ -205,12 +205,12 @@
     <string name="report_too_short">請至少輸入 %1$d 個字元。</string>
     <string name="report_video_skipped">部分影片對伺服器來說太大,未傳送;回報的其餘部分已傳送。</string>
     <string name="launcher_id_title">啟動器 ID</string>
-    <string name="launcher_id_hint">這組代碼用來識別你的 Pojarush。如果你贊助了，請把它傳給 Wanders_Test3，你的名字、造型和一句話就會出現在所有人的載入畫面上。</string>
+    <string name="launcher_id_hint">這組代碼用來識別你的 Peak。如果你贊助了，請把它傳給 Wanders_Test3，你的名字、造型和一句話就會出現在所有人的載入畫面上。</string>
     <string name="launcher_id_copy">複製</string>
     <string name="launcher_id_copied">已複製 ID</string>
     <string name="donation_id_hint">贊助後，請把這個啟動器 ID 傳給 Wanders_Test3，以便出現在載入畫面上：</string>
     <string name="donor_thanks_title">非常感謝！💜</string>
-    <string name="donor_thanks_body">感謝你支持 Pojarush！我由衷感激：你的贊助幫助這個專案繼續下去。為了表達謝意，你的名字、造型和一句話將在 1 個月內顯示在每個 Pojarush 的載入畫面上。</string>
+    <string name="donor_thanks_body">感謝你支持 Peak！我由衷感激：你的贊助幫助這個專案繼續下去。為了表達謝意，你的名字、造型和一句話將在 1 個月內顯示在每個 Peak 的載入畫面上。</string>
     <string name="donor_amount">你的贊助：US$ %1$s</string>
     <string name="donor_continue">繼續</string>
     <string name="donor_later">稍後</string>
@@ -224,10 +224,10 @@
     <string name="donor_publishing">正在發布…</string>
     <string name="donor_published">完成！你的卡片將在所有人的載入畫面上顯示到 %1$s。</string>
     <string name="donor_failed">無法發布：%1$s</string>
-    <string name="backend_unavailable">Pojarush 伺服器目前無法使用。請稍後再試。</string>
+    <string name="backend_unavailable">Peak 伺服器目前無法使用。請稍後再試。</string>
     <string name="loading_donor_amount">贊助了 US$ %1$s</string>
     <string name="controls_export_for">要匯出給哪個啟動器？</string>
-    <string name="controls_export_for_desc">配置會以該啟動器能匯入的格式儲存。它不支援的內容（例如按鍵圖片或 Pojarush 獨有的動作）不會包含在內。</string>
+    <string name="controls_export_for_desc">配置會以該啟動器能匯入的格式儲存。它不支援的內容（例如按鍵圖片或 Peak 獨有的動作）不會包含在內。</string>
     <string name="controls_details">詳細資訊</string>
     <string name="controls_info_version">版本</string>
     <string name="controls_info_author">作者</string>
@@ -251,7 +251,7 @@
     <string name="hud_export">匯出圖片</string>
     <string name="hud_exported">已匯出 %1$s 張圖片</string>
     <string name="hud_export_failed">無法匯出圖片：%1$s</string>
-    <string name="controls_export_images_hint">如果你只用了 Pojarush 內建的圖示，請不要匯出圖示。</string>
+    <string name="controls_export_images_hint">如果你只用了 Peak 內建的圖示，請不要匯出圖示。</string>
     <string name="mod_menu_depends">需要：%1$s</string>
     <string name="mods_missing_title">有些模組需要其他模組</string>
     <string name="mods_missing_line">%1$s 需要 %2$s</string>
@@ -260,27 +260,27 @@
     <string name="mods_missing_play">不用它們直接玩</string>
     <string name="native_not_compiled">原生模組：請在下載頁安裝已編譯的版本</string>
     <string name="native_import_title">原生模組</string>
-    <string name="native_import_body">%1$s 是為電腦版 Horizon 編寫的原始碼。手機上執行的是為 Pojarush 編譯的版本。</string>
+    <string name="native_import_body">%1$s 是為電腦版 Horizon 編寫的原始碼。手機上執行的是為 Peak 編譯的版本。</string>
     <string name="native_import_searching">正在尋找已編譯的版本…</string>
     <string name="native_import_found">版本 %1$s 可以安裝。</string>
     <string name="native_import_none">此模組不在目錄中，因此沒有已編譯的版本。</string>
-    <string name="registry_native_ready">原生模組，已為 Pojarush 編譯</string>
+    <string name="registry_native_ready">原生模組，已為 Peak 編譯</string>
     <string name="registry_problem_mixin">修改遊戲本身的程式碼：暫時無法在手機上執行</string>
-    <string name="registry_problem_error">無法為 Pojarush 編譯</string>
+    <string name="registry_problem_error">無法為 Peak 編譯</string>
     <string name="registry_problem_license">其授權不允許散布編譯版本</string>
-    <string name="registry_problem_waiting">尚未為 Pojarush 編譯</string>
+    <string name="registry_problem_waiting">尚未為 Peak 編譯</string>
     <string name="sounds_question_desc">Minecraft 的音效會讓下載更大、準備更久。之後可以在「開始遊戲」頁用「重新下載/修復」加入。</string>
-    <string name="mods_desc_mods">Horizon 和 Pojarush 模組（.hmod、.hnmod）：內容模組、WebAssembly 模組，以及以 Pojarush 編譯版安裝的原生模組。含程式碼的模組需要 64 位元裝置。Fabric 和 NeoForge 的 .jar 檔案無法在 Horizon 中執行。</string>
+    <string name="mods_desc_mods">Horizon 和 Peak 模組（.hmod、.hnmod）：內容模組、WebAssembly 模組，以及以 Peak 編譯版安裝的原生模組。含程式碼的模組需要 64 位元裝置。Fabric 和 NeoForge 的 .jar 檔案無法在 Horizon 中執行。</string>
     <string name="loading_mod">首次準備模組 %1$s…</string>
     <string name="mod_outdated">為舊版 Horizon 製作，在這裡無法執行。新版編譯完成後會出現在「下載」分頁</string>
     <string name="outdated_import_title">過時的模組</string>
-    <string name="outdated_import_body">%1$s 是為舊版 Horizon 製作的，本遊戲不接受它。它需要使用為 Pojarush 編譯的版本。</string>
+    <string name="outdated_import_body">%1$s 是為舊版 Horizon 製作的，本遊戲不接受它。它需要使用為 Peak 編譯的版本。</string>
     <string name="tut_next">下一步</string>
     <string name="tut_finish">完成</string>
     <string name="tut_tap">請點選醒目標示的選項</string>
     <string name="tut_again">重新查看教學</string>
     <string name="tut_download">正在下載 Minecraft：%1$d%%</string>
-    <string name="tut_welcome_t">歡迎使用 Pojarush！</string>
+    <string name="tut_welcome_t">歡迎使用 Peak！</string>
     <string name="tut_welcome">Minecraft 在背景下載時，這個簡短教學會告訴你各項功能在哪裡。請跟著醒目標示的選項走到最後。</string>
     <string name="tut_accounts">在這裡新增和切換帳號（Microsoft、Ely.by 或離線），並更換外觀。</string>
     <string name="tut_controls">來看看觸控按鍵。請點選「控制」。</string>

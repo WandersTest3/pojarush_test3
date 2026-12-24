@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
@@ -530,6 +531,39 @@ fun GraphicsApiSettings(settings: ControlSettings) {
                 androidx.compose.material3.TextButton(onClick = { warn = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
+    }
+}
+
+/// Sodium-style performance presets (PvP, Balanced, FPS Boost, Survival, Low End, Low RAM),
+/// from `assets/performance-presets.json`. Shown only once the engine is prepared, because
+/// applying one writes the game's live settings files.
+@Composable
+fun PerformancePresetSettings() {
+    val context = LocalContext.current
+    if (!com.wanderstest3.pojarush.horizon.HorizonManager.isPrepared()) return
+    val presets = remember { com.wanderstest3.pojarush.horizon.PerformancePresets.list(context) }
+    if (presets.isEmpty()) return
+    var selected by remember { mutableStateOf(com.wanderstest3.pojarush.horizon.PerformancePresets.selected(context)) }
+    PojarushCard {
+        CardTitle(stringResource(R.string.performance_presets_title))
+        presets.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { preset ->
+                    FilterChip(
+                        selected = selected == preset.id,
+                        onClick = {
+                            if (com.wanderstest3.pojarush.horizon.PerformancePresets.apply(context, preset.id)) {
+                                selected = preset.id
+                                com.wanderstest3.pojarush.horizon.PerformancePresets.select(context, preset.id)
+                            }
+                        },
+                        label = { Text(preset.name) },
+                    )
+                }
+            }
+        }
+        presets.firstOrNull { it.id == selected }?.let { Hint(it.desc) }
+        Hint(stringResource(R.string.performance_presets_desc))
     }
 }
 

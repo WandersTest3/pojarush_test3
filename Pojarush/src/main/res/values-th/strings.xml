@@ -16,7 +16,7 @@
     <string name="play">เล่น</string>
     <string name="prepare_again">ดาวน์โหลดใหม่/ซ่อมแซม</string>
     <string name="cancel">ยกเลิก</string>
-    <string name="storage_title">โฟลเดอร์ Pojarush_Test3</string>
+    <string name="storage_title">โฟลเดอร์ Peak</string>
     <string name="storage_grant">อนุญาตการเข้าถึง</string>
     <string name="onboarding_account_title">ลงชื่อเข้าใช้เพื่อเล่น</string>
     <string name="onboarding_download_title">ดาวน์โหลด Minecraft</string>
@@ -85,7 +85,7 @@
     <string name="language_system">ค่าเริ่มต้นของระบบ</string>
     <string name="vulkan_warn_title">Vulkan อาจใช้งานไม่ได้ที่นี่</string>
     <string name="vulkan_warn_continue">ใช้ต่อไปอยู่ดี</string>
-    <string name="controls_default_name">Pojarush (ค่าเริ่มต้น)</string>
+    <string name="controls_default_name">Peak (ค่าเริ่มต้น)</string>
     <string name="keep_alive_game_title">Minecraft กำลังทำงาน</string>
     <string name="keep_alive_prepare_title">กำลังเตรียม Minecraft</string>
     <string name="onboarding_wallpaper_skip">ข้าม</string>
@@ -93,7 +93,7 @@
 
 
     <string name="third_party_licenses">สัญญาอนุญาตของบุคคลที่สาม</string>
-    <string name="third_party_licenses_desc">เกมทำงานบน Horizon (LGPL-3.0-or-later, © Ludovic Marie และผู้ร่วมพัฒนา Horizon) และโค้ดโอเพนซอร์สอื่น ๆ ซอร์สโค้ดพร้อมการแก้ไขของ Pojarush อยู่ในโฟลเดอร์ horizon ของที่เก็บ GitHub ของโปรเจกต์</string>
+    <string name="third_party_licenses_desc">เกมทำงานบน Horizon (LGPL-3.0-or-later, © Ludovic Marie และผู้ร่วมพัฒนา Horizon) และโค้ดโอเพนซอร์สอื่น ๆ ซอร์สโค้ดพร้อมการแก้ไขของ Peak อยู่ในโฟลเดอร์ horizon ของที่เก็บ GitHub ของโปรเจกต์</string>
 
     <string name="accent_title">สีของลันเชอร์</string>
     <string name="accent_desc">เลือกสี RGB ใดก็ได้สำหรับชุดสีของลันเชอร์</string>
@@ -126,7 +126,7 @@
     <string name="menu_music_volume">ระดับเสียงเพลง</string>
     <string name="overlay_close_game_confirm">ปิดเกมหรือไม่ ความคืบหน้าที่ยังไม่บันทึกในเซสชันนี้อาจหายไป</string>
     <string name="donation_title">สนับสนุนโปรเจกต์</string>
-    <string name="donation_message">Pojarush ทำโดยคนเพียงคนเดียว คือผม Wanders_Test3 หากคุณชอบแลนเชอร์นี้ โปรดพิจารณาช่วยสนับสนุนเพื่อให้โปรเจกต์ดำเนินต่อไปได้</string>
+    <string name="donation_message">Peak ทำโดยคนเพียงคนเดียว คือผม Wanders_Test3 หากคุณชอบแลนเชอร์นี้ โปรดพิจารณาช่วยสนับสนุนเพื่อให้โปรเจกต์ดำเนินต่อไปได้</string>
     <string name="donation_question">คุณต้องการบริจาคหรือไม่?</string>
     <string name="donation_yes">ใช่</string>
     <string name="donation_no">ไม่</string>
@@ -161,7 +161,7 @@
     <string name="editor_undo">เลิกทำ</string>
     <string name="editor_section_actions">การกระทำ</string>
     <string name="editor_section_icons">ไอคอน</string>
-    <string name="exit_title">ออกจาก Pojarush_Test3 หรือไม่</string>
+    <string name="exit_title">ออกจาก Peak หรือไม่</string>
     <string name="exit_yes">ใช่</string>
     <string name="exit_no">ไม่</string>
     <string name="skin_arms">แขน</string>
@@ -170,11 +170,11 @@
     <string name="editor_stick_float_area">Tolerance area</string>
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">ข้อมูล</string>
-    <string name="info_title">เกี่ยวกับ Pojarush</string>
+    <string name="info_title">เกี่ยวกับ Peak</string>
     <string name="info_author">สร้างและดูแลโดย Wanders_Test3 สงวนลิขสิทธิ์</string>
     <string name="info_website">เว็บไซต์</string>
     <string name="info_credits">เครดิตและสัญญาอนุญาต</string>
-    <string name="info_minecraft">Minecraft เป็นเครื่องหมายการค้าของ Mojang Synergies AB โดย Pojarush ไม่มีส่วนเกี่ยวข้องกับ Mojang หรือ Microsoft</string>
+    <string name="info_minecraft">Minecraft เป็นเครื่องหมายการค้าของ Mojang Synergies AB โดย Peak ไม่มีส่วนเกี่ยวข้องกับ Mojang หรือ Microsoft</string>
     <string name="birthday_soon">วันเกิดของ Wanders_Test3 ใกล้มาถึงแล้ว 👀</string>
     <string name="birthday_ok">ตกลง</string>
     <string name="birthday_today_title">วันนี้เป็นวันเกิดของ Wanders_Test3! 🎉</string>
@@ -205,12 +205,12 @@
     <string name="report_too_short">เขียนอย่างน้อย %1$d ตัวอักษร</string>
     <string name="report_video_skipped">วิดีโอบางรายการใหญ่เกินไปสำหรับเซิร์ฟเวอร์และไม่ได้ส่ง ส่วนที่เหลือของรายงานส่งแล้ว</string>
     <string name="launcher_id_title">ID ของแลนเชอร์</string>
-    <string name="launcher_id_hint">รหัสนี้ใช้ระบุ Pojarush ของคุณ หากคุณบริจาค ให้ส่งรหัสนี้ไปที่ Wanders_Test3 เพื่อให้ชื่อ สกิน และข้อความของคุณปรากฏบนหน้าจอโหลดของทุกคน</string>
+    <string name="launcher_id_hint">รหัสนี้ใช้ระบุ Peak ของคุณ หากคุณบริจาค ให้ส่งรหัสนี้ไปที่ Wanders_Test3 เพื่อให้ชื่อ สกิน และข้อความของคุณปรากฏบนหน้าจอโหลดของทุกคน</string>
     <string name="launcher_id_copy">คัดลอก</string>
     <string name="launcher_id_copied">คัดลอก ID แล้ว</string>
     <string name="donation_id_hint">หลังบริจาค ให้ส่ง ID ของแลนเชอร์นี้ไปที่ Wanders_Test3 เพื่อปรากฏบนหน้าจอโหลด:</string>
     <string name="donor_thanks_title">ขอบคุณมาก ๆ! 💜</string>
-    <string name="donor_thanks_body">ขอบคุณที่สนับสนุน Pojarush! ผมขอบคุณจากใจจริง: การบริจาคของคุณช่วยให้โปรเจกต์นี้ดำเนินต่อไปได้ เพื่อเป็นการขอบคุณ ชื่อ สกิน และข้อความของคุณจะปรากฏบนหน้าจอโหลดของ Pojarush ทุกเครื่องเป็นเวลา 1 เดือน</string>
+    <string name="donor_thanks_body">ขอบคุณที่สนับสนุน Peak! ผมขอบคุณจากใจจริง: การบริจาคของคุณช่วยให้โปรเจกต์นี้ดำเนินต่อไปได้ เพื่อเป็นการขอบคุณ ชื่อ สกิน และข้อความของคุณจะปรากฏบนหน้าจอโหลดของ Peak ทุกเครื่องเป็นเวลา 1 เดือน</string>
     <string name="donor_amount">การบริจาคของคุณ: US$ %1$s</string>
     <string name="donor_continue">ดำเนินการต่อ</string>
     <string name="donor_later">ภายหลัง</string>
@@ -224,10 +224,10 @@
     <string name="donor_publishing">กำลังเผยแพร่…</string>
     <string name="donor_published">เรียบร้อย! การ์ดของคุณจะแสดงบนหน้าจอโหลดของทุกคนจนถึง %1$s</string>
     <string name="donor_failed">ไม่สามารถเผยแพร่ได้: %1$s</string>
-    <string name="backend_unavailable">ขณะนี้ไม่สามารถใช้เซิร์ฟเวอร์ Pojarush ได้ โปรดลองอีกครั้งภายหลัง</string>
+    <string name="backend_unavailable">ขณะนี้ไม่สามารถใช้เซิร์ฟเวอร์ Peak ได้ โปรดลองอีกครั้งภายหลัง</string>
     <string name="loading_donor_amount">บริจาค US$ %1$s</string>
     <string name="controls_export_for">ส่งออกสำหรับลันเชอร์ใด?</string>
-    <string name="controls_export_for_desc">เลย์เอาต์จะถูกบันทึกในรูปแบบที่ลันเชอร์นั้นนำเข้าได้ สิ่งที่ไม่รองรับ เช่น รูปปุ่มหรือการกระทำเฉพาะของ Pojarush จะไม่ถูกรวมไว้</string>
+    <string name="controls_export_for_desc">เลย์เอาต์จะถูกบันทึกในรูปแบบที่ลันเชอร์นั้นนำเข้าได้ สิ่งที่ไม่รองรับ เช่น รูปปุ่มหรือการกระทำเฉพาะของ Peak จะไม่ถูกรวมไว้</string>
     <string name="controls_details">รายละเอียด</string>
     <string name="controls_info_version">เวอร์ชัน</string>
     <string name="controls_info_author">ผู้สร้าง</string>
@@ -251,7 +251,7 @@
     <string name="hud_export">ส่งออกรูปภาพ</string>
     <string name="hud_exported">ส่งออกรูปภาพ %1$s รูปแล้ว</string>
     <string name="hud_export_failed">ส่งออกรูปภาพไม่ได้: %1$s</string>
-    <string name="controls_export_images_hint">หากใช้เฉพาะไอคอนที่มากับ Pojarush อย่าส่งออกไอคอน</string>
+    <string name="controls_export_images_hint">หากใช้เฉพาะไอคอนที่มากับ Peak อย่าส่งออกไอคอน</string>
     <string name="mod_menu_depends">ต้องใช้: %1$s</string>
     <string name="mods_missing_title">บางม็อดต้องใช้ม็อดอื่น</string>
     <string name="mods_missing_line">%1$s ต้องใช้ %2$s</string>
@@ -260,27 +260,27 @@
     <string name="mods_missing_play">เล่นโดยไม่ใช้ม็อดเหล่านั้น</string>
     <string name="native_not_compiled">ม็อดเนทีฟ: ติดตั้งเวอร์ชันที่คอมไพล์แล้วจากแท็บดาวน์โหลด</string>
     <string name="native_import_title">ม็อดเนทีฟ</string>
-    <string name="native_import_body">%1$s เป็นซอร์สโค้ดสำหรับ Horizon บนคอมพิวเตอร์ บนโทรศัพท์จะใช้เวอร์ชันที่คอมไพล์สำหรับ Pojarush</string>
+    <string name="native_import_body">%1$s เป็นซอร์สโค้ดสำหรับ Horizon บนคอมพิวเตอร์ บนโทรศัพท์จะใช้เวอร์ชันที่คอมไพล์สำหรับ Peak</string>
     <string name="native_import_searching">กำลังค้นหาเวอร์ชันที่คอมไพล์แล้ว…</string>
     <string name="native_import_found">เวอร์ชัน %1$s พร้อมติดตั้ง</string>
     <string name="native_import_none">ม็อดนี้ไม่มีในแค็ตตาล็อก จึงไม่มีเวอร์ชันที่คอมไพล์แล้ว</string>
-    <string name="registry_native_ready">ม็อดเนทีฟ คอมไพล์สำหรับ Pojarush แล้ว</string>
+    <string name="registry_native_ready">ม็อดเนทีฟ คอมไพล์สำหรับ Peak แล้ว</string>
     <string name="registry_problem_mixin">แก้ไขโค้ดของตัวเกม: ยังใช้บนโทรศัพท์ไม่ได้</string>
-    <string name="registry_problem_error">คอมไพล์สำหรับ Pojarush ไม่ได้</string>
+    <string name="registry_problem_error">คอมไพล์สำหรับ Peak ไม่ได้</string>
     <string name="registry_problem_license">สัญญาอนุญาตไม่ให้เผยแพร่ฉบับที่คอมไพล์</string>
-    <string name="registry_problem_waiting">ยังไม่ได้คอมไพล์สำหรับ Pojarush</string>
+    <string name="registry_problem_waiting">ยังไม่ได้คอมไพล์สำหรับ Peak</string>
     <string name="sounds_question_desc">เสียงของ Minecraft ทำให้ดาวน์โหลดใหญ่ขึ้นและเตรียมนานขึ้น เพิ่มภายหลังได้ที่ “ดาวน์โหลดใหม่/ซ่อมแซม” ในหน้าเล่น</string>
-    <string name="mods_desc_mods">ม็อดของ Horizon และ Pojarush (.hmod, .hnmod): เนื้อหา, WebAssembly และเนทีฟซึ่งติดตั้งเป็นเวอร์ชันที่คอมไพล์สำหรับ Pojarush ม็อดที่มีโค้ดต้องใช้อุปกรณ์ 64 บิต ไฟล์ .jar ของ Fabric และ NeoForge ใช้ใน Horizon ไม่ได้</string>
+    <string name="mods_desc_mods">ม็อดของ Horizon และ Peak (.hmod, .hnmod): เนื้อหา, WebAssembly และเนทีฟซึ่งติดตั้งเป็นเวอร์ชันที่คอมไพล์สำหรับ Peak ม็อดที่มีโค้ดต้องใช้อุปกรณ์ 64 บิต ไฟล์ .jar ของ Fabric และ NeoForge ใช้ใน Horizon ไม่ได้</string>
     <string name="loading_mod">กำลังเตรียมม็อด %1$s ครั้งแรก…</string>
     <string name="mod_outdated">สร้างสำหรับ Horizon รุ่นเก่า: ใช้ที่นี่ไม่ได้ รุ่นใหม่จะอยู่ในแท็บดาวน์โหลดเมื่อคอมไพล์แล้ว</string>
     <string name="outdated_import_title">ม็อดเก่า</string>
-    <string name="outdated_import_body">%1$s สร้างสำหรับ Horizon รุ่นเก่า เกมนี้จึงไม่รับ ม็อดนี้ใช้ได้ด้วยรุ่นที่คอมไพล์สำหรับ Pojarush</string>
+    <string name="outdated_import_body">%1$s สร้างสำหรับ Horizon รุ่นเก่า เกมนี้จึงไม่รับ ม็อดนี้ใช้ได้ด้วยรุ่นที่คอมไพล์สำหรับ Peak</string>
     <string name="tut_next">ถัดไป</string>
     <string name="tut_finish">เสร็จสิ้น</string>
     <string name="tut_tap">แตะตัวเลือกที่ไฮไลต์</string>
     <string name="tut_again">ดูบทแนะนำอีกครั้ง</string>
     <string name="tut_download">กำลังดาวน์โหลด Minecraft: %1$d%%</string>
-    <string name="tut_welcome_t">ยินดีต้อนรับสู่ Pojarush!</string>
+    <string name="tut_welcome_t">ยินดีต้อนรับสู่ Peak!</string>
     <string name="tut_welcome">ระหว่างที่ Minecraft ดาวน์โหลดอยู่เบื้องหลัง บทแนะนำสั้น ๆ นี้จะบอกว่าแต่ละอย่างอยู่ที่ไหน ทำตามตัวเลือกที่ไฮไลต์จนจบ</string>
     <string name="tut_accounts">ที่นี่ใช้เพิ่มและสลับบัญชี (Microsoft, Ely.by หรือออฟไลน์) และเปลี่ยนสกิน</string>
     <string name="tut_controls">มาดูปุ่มควบคุมแบบสัมผัสกัน แตะเมนูการควบคุม</string>

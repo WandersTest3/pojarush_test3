@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Pojarush_Test3"
+rootProject.name = "Peak"
 include(":Pojarush")
