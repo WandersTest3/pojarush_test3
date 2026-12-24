@@ -414,8 +414,6 @@
     <string name="music_next">Наступний трек</string>
     <string name="music_now_playing">Зараз грає: %1$s</string>
     <string name="menu_music_failed">Не вдалося додати музику: %s</string>
-    <string name="controls_border_custom">Свій колір рамки</string>
-    <string name="controls_border_custom_desc">Один колір рамки для всіх елементів керування замість власного в кожного.</string>
     <string name="account_add_title">Додати обліковий запис</string>
     <string name="account_add_which">Який обліковий запис додати?</string>
     <string name="account_remove_confirm">Видалити обліковий запис %1$s з лаунчера?</string>
@@ -509,4 +507,24 @@
     <string name="report_limit_body">Ваші звіти отримано. Тепер чекайте на нову версію: нові звіти лише заважають і затримують оновлення. Знову надіслати звіт можна буде %1$s.</string>
     <string name="report_sent_wait">Тепер чекайте на вихід нової версії. Не повідомляйте про ту саму проблему знову: це заважає й затримує наступне оновлення.</string>
     <string name="tut_welcome_ready">Це коротке навчання покаже, де що розташовано. Ідіть за виділеними пунктами до кінця.</string>
+    <string name="tut_tap_anywhere">Торкніться будь-де, щоб продовжити</string>
+    <string name="messages_title">Повідомлення</string>
+    <string name="messages_none">Повідомлень ще немає.</string>
+    <string name="messages_answer">Ваша відповідь</string>
+    <string name="messages_logs">Надіслати й мої журнали</string>
+    <string name="messages_send">Надіслати</string>
+    <string name="messages_sending">Надсилання…</string>
+    <string name="messages_you">Ви</string>
+    <string name="messages_team">Команда Pojarush</string>
+    <string name="controls_auto_keyboard">Відкривати клавіатуру автоматично</string>
+    <string name="controls_auto_keyboard_desc">Якщо вимкнено, клавіатура телефона відкривається, коли ви торкаєтеся текстового поля або кнопки клавіатури.</string>
+    <string name="controls_input_device">Пристрій введення</string>
+    <string name="controls_input_device_desc">«Авто» ховає кнопки на екрані, поки ви граєте з геймпадом або з мишею та клавіатурою, і знову показує їх, коли ви торкаєтеся екрана.</string>
+    <string name="input_auto">Авто</string>
+    <string name="input_touch">Дотик</string>
+    <string name="input_keyboard">Миша та клавіатура</string>
+    <string name="input_controller">Геймпад</string>
+    <string name="editor_border">Колір рамки</string>
+    <string name="editor_border_width">Товщина рамки</string>
+    <string name="compile_other_api">Код цього мода написано для іншої версії Horizon, тож для цієї його поки не можна скомпілювати.</string>
 </resources>

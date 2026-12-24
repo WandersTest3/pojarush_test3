@@ -1359,6 +1359,7 @@ struct Game<'a> {
     /// Horizon Extras' dynamic lights this frame (`dynamic_lights.rs`), and how brightly each
     /// item glows (built the first time the extra is on).
     dynamic_lights: Vec<[f32; 4]>,
+    found_lights: dynamic_lights::Found,
     luminance: std::cell::OnceCell<horizon_client::dynamic_light::Luminance>,
     /// Name tags drawn over everything (`RenderPipelines.TEXT_SEE_THROUGH`).
     see_through_vertices: Vec<Vertex>,
@@ -2275,9 +2276,10 @@ struct Game<'a> {
     pmods: pojarush_mods::PojarushMods,
     /// Pojarush's own zoom and FPS counter (`game/pojarush/own.rs`).
     own: own::Own,
-    /// A Stun Slam's second hit (`slam` control command): the slot that attacks on the tick
-    /// after the first slot's attack.
-    slam_next: Option<usize>,
+    /// The hits left of the Stun Slams asked for (`slam` control command): their slots, one a
+    /// tick, and whether the one clicked last still waits for its tick.
+    slam_hits: std::collections::VecDeque<usize>,
+    slam_clicked: bool,
     /// The models Pojarush's mods registered (`game/pojarush/mod_models.rs`).
     mod_models: mod_models::ModModels,
     /// Voice Chat (`game/pojarush/voice_chat.rs`).
@@ -9636,7 +9638,7 @@ impl Game<'_> {
             }),
             ticks: self.texture_clock(),
             darkness: self.darkness_lighting(alpha as f32),
-            night_vision: self.night_vision_intensity(alpha as f32),
+            night_vision: self.night_vision_intensity(alpha as f32).max(self.mod_night_vision()),
             block_flicker: self.fog.block_light_flicker,
             boss_darken: self
                 .boss_overlay
@@ -11907,6 +11909,7 @@ impl<'a> Game<'a> {
             entity_vertices: Vec::new(),
             entity_draw: Default::default(),
             dynamic_lights: Vec::new(),
+            found_lights: Default::default(),
             luminance: Default::default(),
             see_through_vertices: Vec::new(),
             shadow_only_vertices: Default::default(),
@@ -12379,7 +12382,8 @@ impl<'a> Game<'a> {
             frame_drawn: true,
             pmods: Default::default(),
             own: Default::default(),
-            slam_next: None,
+            slam_hits: Default::default(),
+            slam_clicked: false,
             mod_models: Default::default(),
             voice_chat: Default::default(),
             world_icon: None,

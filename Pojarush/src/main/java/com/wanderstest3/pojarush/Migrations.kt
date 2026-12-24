@@ -1,6 +1,10 @@
 package com.wanderstest3.pojarush
 
 import android.content.Context
+import com.wanderstest3.pojarush.controls.ControlLayouts
+import com.wanderstest3.pojarush.controls.ControlSettings
+import com.wanderstest3.pojarush.controls.HudImages
+import com.wanderstest3.pojarush.controls.Style
 import com.wanderstest3.pojarush.horizon.GameDefaults
 import com.wanderstest3.pojarush.horizon.GameFiles
 import com.wanderstest3.pojarush.horizon.HorizonManager
@@ -21,10 +25,11 @@ object Migrations {
         runCatching { mods() }
         runCatching { logs() }
         runCatching { leftovers() }
+        runCatching { borders(context) }
         prefs.edit().putString(KEY, stamp).apply()
     }
 
-    /** `horizon-mods` became `mods`, the mods' data left the game folder, and a switch that
+    /** `horizon-mods` became `mods`, the mods' settings went to `config`, and a switch that
      * turned every mod or shader off by hiding its folder is gone. */
     private fun mods() {
         val game = HorizonManager.gameDir
@@ -32,8 +37,29 @@ object Migrations {
         listOf(File(game, ".mods.disabled"), File(game, ".horizon-mods.disabled"), File(game, "horizon-mods")).forEach { merge(it, mods) }
         merge(File(game, ".shaderpacks.disabled"), HorizonManager.shaderPacksDir)
         merge(File(mods, ".horizon-mod-data"), HorizonManager.modDataDir)
+        merge(File(HorizonManager.privateRoot, "mod-data"), HorizonManager.modDataDir)
         val list = File(game, ".horizon-mods.txt.disabled")
         if (list.isFile && !HorizonManager.modsFile.exists()) list.renameTo(HorizonManager.modsFile) else list.delete()
+    }
+
+    /** One border colour for every control became each control's own. */
+    private fun borders(context: Context) {
+        val settings = ControlSettings(context)
+        if (!settings.borderCustom) return
+        val name = context.getString(R.string.controls_default_name)
+        val layout = ControlLayouts.load(context, settings.layout, name)
+        val rgb = settings.borderColor and 0xFFFFFF
+        fun of(style: Style?): Style {
+            val st = style ?: HudImages.DEFAULT_STYLE
+            val alpha = android.graphics.Color.alpha(st.stroke).takeIf { it > 0 } ?: 255
+            return st.copy(stroke = rgb or (alpha shl 24), strokeDp = st.strokeDp.takeIf { it > 0f } ?: 1.5f)
+        }
+        val painted = layout.copy(
+            buttons = layout.buttons.map { it.copy(style = of(it.style)) },
+            sticks = layout.sticks.map { it.copy(style = of(it.style)) },
+        )
+        settings.layout = ControlLayouts.save(painted, settings.layout, "V2")
+        settings.borderCustom = false
     }
 
     private fun logs() {

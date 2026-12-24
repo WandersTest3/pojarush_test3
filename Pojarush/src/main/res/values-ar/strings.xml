@@ -309,4 +309,24 @@
     <string name="report_limit_body">وصلت بلاغاتك. انتظر الآن إصدارًا جديدًا: إرسال المزيد يعرقل العمل ويؤخر التحديث القادم. يمكنك الإبلاغ مجددًا في %1$s.</string>
     <string name="report_sent_wait">انتظر الآن صدور إصدار جديد. لا تبلغ عن المشكلة نفسها مرة أخرى: فذلك يعرقل العمل ويؤخر التحديث القادم.</string>
     <string name="tut_welcome_ready">يوضح لك هذا الشرح السريع مكان كل شيء. اتبع الخيارات المميزة حتى النهاية.</string>
+    <string name="tut_tap_anywhere">المس أي مكان للمتابعة</string>
+    <string name="messages_title">الرسائل</string>
+    <string name="messages_none">لا توجد رسائل بعد.</string>
+    <string name="messages_answer">ردّك</string>
+    <string name="messages_logs">إرسال سجلاتي أيضًا</string>
+    <string name="messages_send">إرسال</string>
+    <string name="messages_sending">جارٍ الإرسال…</string>
+    <string name="messages_you">أنت</string>
+    <string name="messages_team">فريق Pojarush</string>
+    <string name="controls_auto_keyboard">فتح لوحة المفاتيح تلقائيًا</string>
+    <string name="controls_auto_keyboard_desc">عند الإيقاف، تُفتح لوحة مفاتيح الهاتف عندما تلمس حقل نص أو زر لوحة المفاتيح.</string>
+    <string name="controls_input_device">جهاز الإدخال</string>
+    <string name="controls_input_device_desc">يُخفي الوضع التلقائي أزرار الشاشة أثناء اللعب بيد تحكم أو بالفأرة ولوحة المفاتيح، ويعيدها عندما تلمس الشاشة.</string>
+    <string name="input_auto">تلقائي</string>
+    <string name="input_touch">اللمس</string>
+    <string name="input_keyboard">الفأرة ولوحة المفاتيح</string>
+    <string name="input_controller">يد التحكم</string>
+    <string name="editor_border">لون الإطار</string>
+    <string name="editor_border_width">سُمك الإطار</string>
+    <string name="compile_other_api">كُتب كود هذا المود لإصدار آخر من Horizon، لذا لا يمكن تجميعه لهذا الإصدار بعد.</string>
 </resources>

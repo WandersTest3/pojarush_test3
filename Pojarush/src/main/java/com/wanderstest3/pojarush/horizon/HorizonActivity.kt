@@ -16,6 +16,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.system.Os
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -47,6 +48,11 @@ class HorizonActivity : GameActivity() {
         const val EXTRA_SKIN_PATH = "horizon_skin_path"
         const val EXTRA_CAPE_PATH = "horizon_cape_path"
         const val EXTRA_DATE = "horizon_date"
+
+        private val CONTROLLER_AXES = intArrayOf(
+            MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y,
+            MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, MotionEvent.AXIS_BRAKE,
+        )
 
         /** How long a closing game may take to save its world before its process is ended. */
         private const val SAVE_LIMIT_MS = 12_000L
@@ -279,6 +285,22 @@ class HorizonActivity : GameActivity() {
             return true
         }
         return super.onKeyUp(keyCode, event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val device = event.device
+        if (event.action == KeyEvent.ACTION_DOWN && device != null && !device.isVirtual) {
+            if (KeyEvent.isGamepadButton(event.keyCode)) overlay?.physicalUsed(controller = true)
+            else if (device.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC && !event.isSystem) overlay?.physicalUsed(controller = false)
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) && CONTROLLER_AXES.any { kotlin.math.abs(event.getAxisValue(it)) > 0.35f }) {
+            overlay?.physicalUsed(controller = true)
+        }
+        return super.dispatchGenericMotionEvent(event)
     }
 
     fun sendKey(keyCode: Int, down: Boolean, meta: Int = 0) {

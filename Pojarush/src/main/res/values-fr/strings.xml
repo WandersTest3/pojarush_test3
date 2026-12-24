@@ -414,8 +414,6 @@
     <string name="music_next">Morceau suivant</string>
     <string name="music_now_playing">En cours : %1$s</string>
     <string name="menu_music_failed">Impossible d’ajouter la musique : %s</string>
-    <string name="controls_border_custom">Couleur de bordure personnalisée</string>
-    <string name="controls_border_custom_desc">Une seule couleur pour la bordure de toutes les commandes, au lieu de celle de chacune.</string>
     <string name="account_add_title">Ajouter un compte</string>
     <string name="account_add_which">Quel compte veux-tu ajouter ?</string>
     <string name="account_remove_confirm">Retirer le compte %1$s du launcher ?</string>
@@ -509,4 +507,24 @@
     <string name="report_limit_body">Vos signalements sont bien arrivés. Attendez maintenant une nouvelle version : en envoyer d’autres ne fait que gêner et retarder la prochaine mise à jour. Vous pourrez signaler à nouveau le %1$s.</string>
     <string name="report_sent_wait">Attendez maintenant la sortie d’une nouvelle version. Ne signalez pas à nouveau le même problème : cela gêne et retarde la prochaine mise à jour.</string>
     <string name="tut_welcome_ready">Ce court tutoriel montre où se trouve chaque chose. Suivez les options en surbrillance jusqu’à la fin.</string>
+    <string name="tut_tap_anywhere">Touchez n\'importe où pour continuer</string>
+    <string name="messages_title">Messages</string>
+    <string name="messages_none">Aucun message pour l\'instant.</string>
+    <string name="messages_answer">Votre réponse</string>
+    <string name="messages_logs">Envoyer aussi mes journaux</string>
+    <string name="messages_send">Envoyer</string>
+    <string name="messages_sending">Envoi…</string>
+    <string name="messages_you">Vous</string>
+    <string name="messages_team">Équipe Pojarush</string>
+    <string name="controls_auto_keyboard">Ouvrir le clavier tout seul</string>
+    <string name="controls_auto_keyboard_desc">Désactivé, le clavier du téléphone s\'ouvre quand vous touchez un champ de texte ou le bouton du clavier.</string>
+    <string name="controls_input_device">Périphérique d\'entrée</string>
+    <string name="controls_input_device_desc">Automatique masque les boutons à l\'écran quand vous jouez à la manette ou à la souris et au clavier, et les réaffiche quand vous touchez l\'écran.</string>
+    <string name="input_auto">Automatique</string>
+    <string name="input_touch">Tactile</string>
+    <string name="input_keyboard">Souris et clavier</string>
+    <string name="input_controller">Manette</string>
+    <string name="editor_border">Couleur de la bordure</string>
+    <string name="editor_border_width">Épaisseur de la bordure</string>
+    <string name="compile_other_api">Le code de ce mod a été écrit pour une autre version de Horizon : il ne peut pas encore être compilé pour celle-ci.</string>
 </resources>

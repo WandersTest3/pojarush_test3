@@ -89,6 +89,14 @@ class ControlSettings(context: Context) {
     var bedrockDropMs: Int
         get() = prefs.getInt("bedrock_drop_ms", 200).coerceIn(50, 600)
         set(v) = prefs.edit().putInt("bedrock_drop_ms", v.coerceIn(50, 1000)).apply()
+    /** The phone's keyboard opens by itself with a text field; off, on a tap on the field. */
+    var autoKeyboard: Boolean
+        get() = prefs.getBoolean("auto_keyboard", false)
+        set(v) = prefs.edit().putBoolean("auto_keyboard", v).apply()
+    /** What the game is played with, one of [INPUT_DEVICES]: whether the touch controls show. */
+    var inputDevice: String
+        get() = prefs.getString("input_device", "auto")?.takeIf { it in INPUT_DEVICES } ?: "auto"
+        set(v) = prefs.edit().putString("input_device", v).apply()
     var gyro: Boolean
         get() = prefs.getBoolean("gyro", false)
         set(v) = prefs.edit().putBoolean("gyro", v).apply()
@@ -119,6 +127,7 @@ class ControlSettings(context: Context) {
     var menuBlur: Float
         get() = prefs.getFloat("menu_blur", 8f).coerceIn(0f, 10f)
         set(v) = prefs.edit().putFloat("menu_blur", v.coerceIn(0f, 10f)).apply()
+    /** The one border colour of versions before 3.0.3, which [Migrations] gives to each control. */
     var borderCustom: Boolean
         get() = prefs.getBoolean("border_custom", false)
         set(v) = prefs.edit().putBoolean("border_custom", v).apply()
@@ -213,6 +222,7 @@ class ControlSettings(context: Context) {
         private const val PREFS = "pojarush_controls"
         const val FONT_SCALE = 0.85f
         val GRAPHICS_APIS = listOf("auto", "vulkan", "opengl")
+        val INPUT_DEVICES = listOf("auto", "touch", "keyboard", "controller")
     }
 }
 

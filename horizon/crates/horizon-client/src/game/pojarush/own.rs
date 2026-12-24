@@ -399,4 +399,44 @@ mod tests {
             assert_eq!(game.settings.own.get(Opt::FpsCorner), 4);
         });
     }
+    #[test]
+    #[ignore = "daily"]
+    fn fast_stun_slams_hit_one_after_another() {
+        with_client_game(|game| {
+            game.screen = Screen::Playing;
+            for _ in 0..5 {
+                game.queue_slam([2, 6]).unwrap();
+            }
+            let mut slots = Vec::new();
+            while game.slam_clicked {
+                slots.push(game.selected);
+                game.next_slam_hit().unwrap();
+            }
+            assert_eq!(slots, [2, 6, 2, 6]);
+            // A screen that opens in the middle ends them.
+            game.queue_slam([2, 6]).unwrap();
+            game.screen = Screen::Paused;
+            game.next_slam_hit().unwrap();
+            assert!(!game.slam_clicked && game.slam_hits.is_empty());
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_new_atlas_gets_the_mods_button_picture_again() {
+        with_client_game(|game| {
+            game.map_patches.clear();
+            if game.mods_button_icon().is_none() {
+                // The test's atlas has no room for pictures.
+                return;
+            }
+            assert_eq!(game.map_patches.len(), 1);
+            game.map_patches.clear();
+            game.mods_button_icon();
+            assert!(game.map_patches.is_empty());
+            game.forget_atlas_slots();
+            assert!(game.mods_button_icon().is_some());
+            assert_eq!(game.map_patches.len(), 1);
+        });
+    }
 }

@@ -413,8 +413,6 @@
     <string name="music_next">Nächster Titel</string>
     <string name="music_now_playing">Läuft gerade: %1$s</string>
     <string name="menu_music_failed">Musik konnte nicht hinzugefügt werden: %s</string>
-    <string name="controls_border_custom">Eigene Randfarbe</string>
-    <string name="controls_border_custom_desc">Eine Farbe für den Rand aller Steuerelemente statt der jeweils eigenen.</string>
     <string name="account_add_title">Konto hinzufügen</string>
     <string name="account_add_which">Welches Konto möchtest du hinzufügen?</string>
     <string name="account_remove_confirm">Konto %1$s aus dem Launcher entfernen?</string>
@@ -509,4 +507,24 @@
     <string name="report_limit_body">Deine Meldungen sind angekommen. Warte jetzt auf eine neue Version: Weitere stören nur und verzögern das nächste Update. Du kannst wieder melden am %1$s.</string>
     <string name="report_sent_wait">Warte jetzt auf eine neue Version. Melde dasselbe Problem nicht noch einmal: Das stört und verzögert das nächste Update.</string>
     <string name="tut_welcome_ready">Dieses kurze Tutorial zeigt, wo alles ist. Folge den hervorgehobenen Optionen bis zum Ende.</string>
+    <string name="tut_tap_anywhere">Tippe irgendwo, um fortzufahren</string>
+    <string name="messages_title">Nachrichten</string>
+    <string name="messages_none">Noch keine Nachrichten.</string>
+    <string name="messages_answer">Deine Antwort</string>
+    <string name="messages_logs">Auch meine Protokolle senden</string>
+    <string name="messages_send">Senden</string>
+    <string name="messages_sending">Wird gesendet…</string>
+    <string name="messages_you">Du</string>
+    <string name="messages_team">Pojarush-Team</string>
+    <string name="controls_auto_keyboard">Tastatur von selbst öffnen</string>
+    <string name="controls_auto_keyboard_desc">Wenn aus, öffnet sich die Tastatur des Handys, sobald du ein Textfeld oder die Tastaturtaste antippst.</string>
+    <string name="controls_input_device">Eingabegerät</string>
+    <string name="controls_input_device_desc">Automatisch blendet die Bildschirmtasten aus, solange du mit Controller oder mit Maus und Tastatur spielst, und zeigt sie wieder, wenn du den Bildschirm berührst.</string>
+    <string name="input_auto">Automatisch</string>
+    <string name="input_touch">Touch</string>
+    <string name="input_keyboard">Maus und Tastatur</string>
+    <string name="input_controller">Controller</string>
+    <string name="editor_border">Rahmenfarbe</string>
+    <string name="editor_border_width">Rahmenstärke</string>
+    <string name="compile_other_api">Der Code dieser Mod wurde für eine andere Version von Horizon geschrieben und lässt sich für diese noch nicht kompilieren.</string>
 </resources>

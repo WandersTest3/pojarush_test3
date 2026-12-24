@@ -569,6 +569,11 @@ private fun ButtonEditor(
             onChange { it.copy(style = f(it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE)) }
         }
     }
+    EditorSection(stringResource(R.string.editor_border)) {
+        BorderPicker(b.id, b.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE) { f ->
+            onChange { it.copy(style = f(it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE)) }
+        }
+    }
     SettingSwitch(stringResource(R.string.editor_swipe), b.swipe) { v -> onChange { it.copy(swipe = v) } }
     SettingSwitch(stringResource(R.string.editor_penetrable), b.penetrable) { v -> onChange { it.copy(penetrable = v) } }
     SettingSwitch(stringResource(R.string.editor_spam), b.spam) { v -> onChange { it.copy(spam = v) } }
@@ -636,6 +641,13 @@ private fun StickEditor(
     onDelete: () -> Unit,
 ) {
     SettingNumber(stringResource(R.string.editor_size), dpOf(s.size), 30f..600f, 1f, "dp") { v -> onChange { it.copy(size = Size(v)) } }
+    SettingSlider(
+        stringResource(R.string.editor_stick_float_area),
+        s.floatArea, 0f..ControlStick.MAX_FLOAT_AREA, 0.25f,
+        { if (it <= 0f) "—" else "+${Math.round(it * 100)}%" },
+        default = 0f,
+    ) { v -> onChange { it.copy(floatArea = v) } }
+    Text(stringResource(R.string.editor_stick_float_area_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     VisibilityChips(s.visibility) { v -> onChange { it.copy(visibility = v) } }
     HudImageSlots(listOf(stringResource(R.string.hud_stick_frame) to s.style?.image.orEmpty(), stringResource(R.string.hud_stick_knob) to s.style?.imagePressed.orEmpty())) { i, ref ->
         onChange { val st = it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE; it.copy(style = if (i == 0) st.copy(image = ref) else st.copy(imagePressed = ref)) }
@@ -649,13 +661,11 @@ private fun StickEditor(
         onChange { it.copy(style = (it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE).copy(opacity = v)) }
     }
     SettingSwitch(stringResource(R.string.editor_sprint_lock), s.canLock) { v -> onChange { it.copy(canLock = v, lock = if (v && it.lock.isEmpty()) listOf(Action.Key(KeyEvent.KEYCODE_CTRL_LEFT)) else it.lock) } }
-    SettingSlider(
-        stringResource(R.string.editor_stick_float_area),
-        s.floatArea, 0f..3f, 0.25f,
-        { if (it <= 0f) "—" else "+${Math.round(it * 100)}%" },
-        default = 0f,
-    ) { v -> onChange { it.copy(floatArea = v) } }
-    Text(stringResource(R.string.editor_stick_float_area_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    EditorSection(stringResource(R.string.editor_border)) {
+        BorderPicker(s.id, s.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE) { f ->
+            onChange { it.copy(style = f(it.style ?: com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE)) }
+        }
+    }
     SettingSwitch(stringResource(R.string.editor_auto_run), s.autoRun, stringResource(R.string.editor_auto_run_desc)) { v -> onChange { it.copy(autoRun = v, lock = if (v && it.lock.isEmpty()) listOf(Action.Key(KeyEvent.KEYCODE_CTRL_LEFT)) else it.lock) } }
     OutlinedButton(onClick = onDelete) { Text(stringResource(R.string.editor_delete), color = MaterialTheme.colorScheme.error) }
 }
@@ -701,6 +711,22 @@ private fun ButtonColorPicker(id: String, style: com.wanderstest3.pojarush.contr
             val color = (st.tint and 0xFFFFFF).takeIf { it != 0 || android.graphics.Color.alpha(st.tint) > 0 } ?: TINT_DEFAULT
             st.copy(tint = color or (Math.round(v * 255).coerceIn(0, 255) shl 24))
         }
+    }
+}
+
+/** The colour and the thickness of one control's border. */
+@Composable
+private fun BorderPicker(id: String, style: com.wanderstest3.pojarush.controls.Style, update: ((com.wanderstest3.pojarush.controls.Style) -> com.wanderstest3.pojarush.controls.Style) -> Unit) {
+    androidx.compose.runtime.key(id) {
+        ColorPanel(Color(0xFF000000.toInt() or style.stroke), widthFraction = 0.82f, squareHeight = 110.dp) { c ->
+            update { st ->
+                val alpha = android.graphics.Color.alpha(st.stroke).takeIf { it > 0 } ?: 255
+                st.copy(stroke = (c.toArgb() and 0xFFFFFF) or (alpha shl 24), strokeDp = st.strokeDp.takeIf { it > 0f } ?: 1.5f)
+            }
+        }
+    }
+    SettingSlider(stringResource(R.string.editor_border_width), style.strokeDp, 0f..8f, 0.5f, { if (it <= 0f) "—" else "${"%.1f".format(it)} dp" }, default = com.wanderstest3.pojarush.controls.HudImages.DEFAULT_STYLE.strokeDp) { v ->
+        update { it.copy(strokeDp = v) }
     }
 }
 

@@ -361,8 +361,6 @@
     <string name="birthday_late">Wanders_Test3\'s birthday was on the 23rd, but it\'s not too late to give him a present 🎁</string>
     <string name="birthday_give">Give a present</string>
     <string name="birthday_no_thanks">No, thanks</string>
-    <string name="controls_border_custom">Custom border colour</string>
-    <string name="controls_border_custom_desc">One colour for the border of every control, instead of each control\'s own.</string>
     <string name="report_button">Report a problem</string>
     <string name="report_instructions">Explain the problem in detail: what happened, when and how it happened, where you were (menu, world or server) and what you were doing. Add screenshots and, if you can, a video showing the problem. Your logs are attached automatically.</string>
     <string name="report_text_label">Describe the problem</string>
@@ -482,7 +480,6 @@
     <string name="compile_running">Compiling %1$s</string>
     <string name="compile_step_download">Downloading the compiler: %1$s</string>
     <string name="compile_step_unpack">Unpacking %1$s</string>
-    <string name="compile_step_source">Downloading the mod API %1$s</string>
     <string name="compile_step_packages">Installing the C libraries</string>
     <string name="compile_step_build">Compiling… %1$s</string>
     <string name="compile_done">%1$s compiled and turned on</string>
@@ -529,4 +526,24 @@
     <string name="report_limit_body">Your reports arrived. Now wait for a new version to come out: sending more only gets in the way and delays the next update. You can report again on %1$s.</string>
     <string name="report_sent_wait">Now wait for a new version to come out. Do not report the same problem again: it gets in the way and delays the next update.</string>
     <string name="tut_welcome_ready">This quick tutorial shows where everything is. Follow the highlighted options until the end.</string>
+    <string name="tut_tap_anywhere">Tap anywhere to go on</string>
+    <string name="messages_title">Messages</string>
+    <string name="messages_none">No messages yet.</string>
+    <string name="messages_answer">Your answer</string>
+    <string name="messages_logs">Send my logs too</string>
+    <string name="messages_send">Send</string>
+    <string name="messages_sending">Sending…</string>
+    <string name="messages_you">You</string>
+    <string name="messages_team">Pojarush team</string>
+    <string name="controls_auto_keyboard">Open the keyboard by itself</string>
+    <string name="controls_auto_keyboard_desc">With this off, the phone\'s keyboard opens when you tap a text field or the keyboard button.</string>
+    <string name="controls_input_device">Input device</string>
+    <string name="controls_input_device_desc">Automatic hides the on-screen buttons while you play with a controller or with a mouse and keyboard, and brings them back when you touch the screen.</string>
+    <string name="input_auto">Automatic</string>
+    <string name="input_touch">Touch</string>
+    <string name="input_keyboard">Mouse and keyboard</string>
+    <string name="input_controller">Controller</string>
+    <string name="editor_border">Border colour</string>
+    <string name="editor_border_width">Border thickness</string>
+    <string name="compile_other_api">This mod\'s code was written for another version of Horizon, so it can\'t be compiled for this one yet.</string>
 </resources>

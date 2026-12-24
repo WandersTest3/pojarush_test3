@@ -414,8 +414,6 @@
     <string name="music_next">Siguiente pista</string>
     <string name="music_now_playing">Sonando: %1$s</string>
     <string name="menu_music_failed">No se pudo añadir la música: %s</string>
-    <string name="controls_border_custom">Color de borde personalizado</string>
-    <string name="controls_border_custom_desc">Un solo color para el borde de todos los controles, en lugar del propio de cada uno.</string>
     <string name="account_add_title">Añadir cuenta</string>
     <string name="account_add_which">¿Qué cuenta quieres añadir?</string>
     <string name="account_remove_confirm">¿Quitar la cuenta %1$s del launcher?</string>
@@ -509,4 +507,24 @@
     <string name="report_limit_body">Tus reportes llegaron. Ahora espera a que salga una nueva versión: enviar más solo estorba y retrasa la próxima actualización. Podrás reportar de nuevo el %1$s.</string>
     <string name="report_sent_wait">Ahora espera a que salga una nueva versión. No reportes el mismo problema otra vez: estorba y retrasa la próxima actualización.</string>
     <string name="tut_welcome_ready">Este tutorial rápido muestra dónde está cada cosa. Sigue las opciones resaltadas hasta el final.</string>
+    <string name="tut_tap_anywhere">Toca en cualquier lugar para seguir</string>
+    <string name="messages_title">Mensajes</string>
+    <string name="messages_none">Aún no hay mensajes.</string>
+    <string name="messages_answer">Tu respuesta</string>
+    <string name="messages_logs">Enviar también mis registros</string>
+    <string name="messages_send">Enviar</string>
+    <string name="messages_sending">Enviando…</string>
+    <string name="messages_you">Tú</string>
+    <string name="messages_team">Equipo de Pojarush</string>
+    <string name="controls_auto_keyboard">Abrir el teclado solo</string>
+    <string name="controls_auto_keyboard_desc">Desactivado, el teclado del teléfono se abre al tocar un campo de texto o el botón del teclado.</string>
+    <string name="controls_input_device">Dispositivo de entrada</string>
+    <string name="controls_input_device_desc">Automático oculta los botones de la pantalla mientras juegas con mando o con ratón y teclado, y los muestra de nuevo al tocar la pantalla.</string>
+    <string name="input_auto">Automático</string>
+    <string name="input_touch">Táctil</string>
+    <string name="input_keyboard">Ratón y teclado</string>
+    <string name="input_controller">Mando</string>
+    <string name="editor_border">Color del borde</string>
+    <string name="editor_border_width">Grosor del borde</string>
+    <string name="compile_other_api">El código de este mod se escribió para otra versión de Horizon, así que todavía no se puede compilar en esta.</string>
 </resources>

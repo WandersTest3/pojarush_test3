@@ -761,9 +761,23 @@ Where the third-person camera stands, in blocks from the player's eyes, in the c
 | `up` | `f32` |  |
 | `back` | `f32` |  |
 
-### record `hand-animations`
+### record `dynamic-lights`
 
-Where a mod's model stands: its feet in world coordinates, its yaw and pitch in degrees, and its size (1 = as modelled). First-person hand animations in the style of PR Punshi (API level 18). Each strength is 0 (off) to 2, 1 the default look.
+Where a mod's model stands: its feet in world coordinates, its yaw and pitch in degrees, and its size (1 = as modelled). First-person hand animations in the style of PR Punshi (API level 18). Each strength is 0 (off) to 2, 1 the default look. What `set-dynamic-lights` lights, and how much work it may take.
+
+| Field | Type | |
+| --- | --- | --- |
+| `enabled` | `bool` |  |
+| `updates-per-second` | `u32` | How many times a second the lights are looked for, 1 to 60; 0 is every frame. |
+| `most` | `u32` | The most lights drawn at once, the nearest ones, 1 to 16. |
+| `strength` | `f32` | The light against the item's own light level, 0.1 to 2. A level is never over 15. |
+| `underwater` | `bool` | Lights keep shining under water. |
+| `player` | `bool` | What the player at this device holds and wears. |
+| `entities` | `bool` | What other players, mobs and armor stands hold and wear, and mobs that glow by themselves. |
+| `items` | `bool` | Dropped items, framed items and falling blocks. |
+| `fire` | `bool` | Whatever is on fire. |
+
+### record `hand-animations`
 
 | Field | Type | |
 | --- | --- | --- |
@@ -863,7 +877,7 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `render-scale` | `u32` | The world's drawn size against the screen's, in percent: 25 to 100. |
 | `temporal` | `bool` | Rebuilds the full picture from several frames drawn a fraction of a pixel apart (true), or stretches the one frame (false). |
 | `sharpness` | `f32` | Sharpening once the picture has the screen's size: 0 (off) to 1. |
-| `frame-generation` | `u32` | Pictures shown per drawn frame: 0 picks them from the frame time and the display's refresh rate, 1 is off, 2 to 6 that many. The pictures between two drawn frames move the camera between them. |
+| `frame-generation` | `u32` | Pictures shown per drawn frame: 0 picks them from the frame time and the display's refresh rate, 1 is off, 2 to 6 that many. The pictures between two drawn frames move the camera between them. Flags over the count: 0x100 keeps entities as the drawn frame has them (no smearing), 0x200 pauses the generation while the drawn frame rate is too low for it to pay off. |
 
 | Function | Signature | What it does |
 | --- | --- | --- |
@@ -896,6 +910,8 @@ What `set-world-shapes` draws, as vanilla's gizmos (`Gizmos.line`, `arrow`, `cub
 | `set-hand-size` | `func(scale: f32)` | Sizes the first-person arms and what they hold (API level 19), from 0.05 to 2; 0.75 leaves them as they are (with the arm holding items it gives PR Punshi's proportions). It applies to vanilla's hands too. The game keeps the last call's value. |
 | `set-hand-offset` | `func(x: f32, y: f32, z: f32)` | Moves the first-person arms and what they hold by `x` (outwards), `y` (up) and `z` (backwards), in blocks from -1 to 1, the right arm's way; the left arm mirrors it. It applies to vanilla's hands too. The game keeps the last call's value (API level 23). |
 | `set-hand-rotation` | `func(pitch: f32, yaw: f32, roll: f32)` | Turns the first-person arms and what they hold about their shoulders, in degrees from -90 to 90, the right arm's way (the left one mirrors it): `pitch` raises the arm, `yaw` opens it outwards (negative brings it in, straighter), `roll` twists it outwards. It applies to vanilla's hands too. The game keeps the last call's value (API level 29). |
+| `set-night-vision` | `func(strength: f32)` | Brightens the world as the Night Vision effect does (API level 31), from 0 (not at all) to 1. It draws only: the effect isn't given. On another player's server the game leaves it off, as it does Fullbright. The game keeps the last call's value. |
+| `set-dynamic-lights` | `func(lights: dynamic-lights)` | Lets what gives off light, held, worn, dropped, framed or alive, light what is around it (API level 31). It draws only: mobs spawn and plants grow as they would without it. The game keeps the last call's values; `enabled: false` leaves it to the game's own Dynamic Lights setting. |
 | `player-skin-slim` | `func() -> bool` | Whether the local player's skin has slim (3 pixel) arms. |
 | `player-skin` | `func() -> option<list<u8>>` | The local player's skin as drawn: 64x64 RGBA, row by row; none before a world is open. |
 | `set-player-cape` | `func(texture: string) -> result<_, string>` | Gives the local player this cape, a 64x32 PNG in the mod's `models/` (also drawn on its elytra), in place of its account's; empty gives the account's back. |

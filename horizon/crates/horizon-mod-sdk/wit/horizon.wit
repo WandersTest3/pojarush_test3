@@ -868,6 +868,29 @@ interface render {
     /// pitch in degrees, and its size (1 = as modelled).
     /// First-person hand animations in the style of PR Punshi (API level 18).
     /// Each strength is 0 (off) to 2, 1 the default look.
+    /// What `set-dynamic-lights` lights, and how much work it may take.
+    record dynamic-lights {
+        enabled: bool,
+        /// How many times a second the lights are looked for, 1 to 60; 0 is
+        /// every frame.
+        updates-per-second: u32,
+        /// The most lights drawn at once, the nearest ones, 1 to 16.
+        most: u32,
+        /// The light against the item's own light level, 0.1 to 2. A level is
+        /// never over 15.
+        strength: f32,
+        /// Lights keep shining under water.
+        underwater: bool,
+        /// What the player at this device holds and wears.
+        player: bool,
+        /// What other players, mobs and armor stands hold and wear, and mobs
+        /// that glow by themselves.
+        entities: bool,
+        /// Dropped items, framed items and falling blocks.
+        items: bool,
+        /// Whatever is on fire.
+        fire: bool,
+    }
     record hand-animations {
         /// Turns every animation below on or off.
         enabled: bool,
@@ -949,6 +972,16 @@ interface render {
     /// in, straighter), `roll` twists it outwards. It applies to vanilla's
     /// hands too. The game keeps the last call's value (API level 29).
     set-hand-rotation: func(pitch: f32, yaw: f32, roll: f32);
+    /// Brightens the world as the Night Vision effect does (API level 31), from
+    /// 0 (not at all) to 1. It draws only: the effect isn't given. On another
+    /// player's server the game leaves it off, as it does Fullbright. The game
+    /// keeps the last call's value.
+    set-night-vision: func(strength: f32);
+    /// Lets what gives off light, held, worn, dropped, framed or alive, light
+    /// what is around it (API level 31). It draws only: mobs spawn and plants
+    /// grow as they would without it. The game keeps the last call's values;
+    /// `enabled: false` leaves it to the game's own Dynamic Lights setting.
+    set-dynamic-lights: func(lights: dynamic-lights);
     /// Whether the local player's skin has slim (3 pixel) arms.
     player-skin-slim: func() -> bool;
     /// The local player's skin as drawn: 64x64 RGBA, row by row; none before a

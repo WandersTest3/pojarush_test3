@@ -1,0 +1,25 @@
+id = "pr_nightvision"
+name = "PR Night Vision"
+version = "1.0.0"
+description = "See in the dark, in caves and under water, without a potion. Turn it on in the settings or with G, and choose how strong it is. On the servers of others the game keeps it off, as it does Fullbright."
+authors = ["Wanders_Test3"]
+api = "0.1"
+side = "client"
+capabilities = ["render", "input", "ui", "storage"]
+experimental = ["render", "input", "ui"]
+minecraft = "26.3"
+license = "Mod Test3 License V1.0"
+icon = "assets/pr_nightvision/icon.png"
+
+[contact]
+homepage = "https://github.com/WandersTest3/Pojarush_Test3"
+sources = "https://github.com/WandersTest3/Pojarush_Test3/tree/main/horizon/mods/pr-nightvision"
+issues = "https://github.com/WandersTest3/Pojarush_Test3/issues"
+
+[translations.pt_br]
+name = "PR Visão Noturna"
+description = "Enxergue no escuro, em cavernas e embaixo d'água, sem poção. Ative nas configurações ou com a tecla G e escolha a intensidade. Nos servidores de outras pessoas o jogo a deixa desligada, como faz com o Brilho Total."
+
+[translations.pt_pt]
+name = "PR Visão Noturna"
+description = "Vê no escuro, em grutas e debaixo de água, sem poção. Ativa nas definições ou com a tecla G e escolhe a intensidade. Nos servidores de outras pessoas o jogo deixa-a desligada, como faz com o Brilho Total."

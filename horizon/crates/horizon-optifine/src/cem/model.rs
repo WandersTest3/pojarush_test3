@@ -520,16 +520,15 @@ struct Shape {
 }
 
 /// A box's faces in `ModelPart.Cube`'s order of corners, keyed by the per-face UV name for the
-/// files' frame (up is vanilla's -y, north -z). `uvWest` is the min-x face and `uvEast` the
-/// max-x one, as in `ModelPart.Cube` and EMF (whose west face takes the middle row's first
-/// strip, its east the third): packs name the sides by the model's own frame, and Fresh
-/// Animations draws 54 models' side art through these two keys.
+/// files' frame (up is vanilla's -y, north -z). The files count x the other way (`invertAxis`
+/// "xy"): `uvEast` is vanilla's min-x face, an entity's right, and `uvWest` the max-x one, as EMF
+/// lays them and as every exported pack writes them (a player's `uvEast` head is `[0, 8, 8, 16]`).
 const FACES: [(&str, &str, [usize; 4], [f32; 3]); 6] = [
     ("uvUp", "", [5, 4, 0, 1], [0.0, -1.0, 0.0]),
     ("uvDown", "", [2, 3, 7, 6], [0.0, 1.0, 0.0]),
-    ("uvWest", "uvLeft", [0, 4, 7, 3], [-1.0, 0.0, 0.0]),
+    ("uvEast", "uvRight", [0, 4, 7, 3], [-1.0, 0.0, 0.0]),
     ("uvNorth", "uvFront", [1, 0, 3, 2], [0.0, 0.0, -1.0]),
-    ("uvEast", "uvRight", [5, 1, 2, 6], [1.0, 0.0, 0.0]),
+    ("uvWest", "uvLeft", [5, 1, 2, 6], [1.0, 0.0, 0.0]),
     ("uvSouth", "uvBack", [4, 5, 6, 7], [0.0, 0.0, 1.0]),
 ];
 /// `ModelPart.Cube`'s corners: which of x, y, z take the box's max.
@@ -587,9 +586,11 @@ impl Shape {
         };
         let rects = match boxed {
             Some(t) => box_rects(t, dims).map(Some),
-            None => FACES.map(|(key, alias, ..)| {
+            None => FACES.map(|(key, alias, _, normal)| {
                 nums::<4>(get(b, key).or_else(|| get(b, alias)), bake)
                     .filter(|r| r[0] != r[2] || r[1] != r[3])
+                    // The top and the bottom are named from the opposite corner of the box UV's.
+                    .map(|[u1, v1, u2, v2]| if normal[1] == 0.0 { [u1, v1, u2, v2] } else { [u2, v2, u1, v1] })
             }),
         };
         for ((_, _, corners, normal), rect) in FACES.iter().zip(rects) {
@@ -620,7 +621,7 @@ impl Shape {
 }
 
 /// `ModelPart.Cube`'s box UV: the faces' `[u1, v1, u2, v2]` around `textureOffset`, in
-/// `FACES` order (top strip: up then down; then east, north, west, south).
+/// `FACES` order (top strip: up then down; then the right side, front, left side and back).
 fn box_rects([u, v]: [f32; 2], [w, h, d]: [f32; 3]) -> [[f32; 4]; 6] {
     let (u1, u2, u3, u4, u5) = (
         u + d,
@@ -866,11 +867,10 @@ mod tests {
             assert_eq!(quads.len(), 1, "{key}");
             quads[0].clone()
         };
-        // `uvEast` is the max-x face and `uvWest` the min-x one, as `ModelPart.Cube` and
-        // EMF name them: Fresh Animations draws its side art by these names.
+        // `uvEast` is the min-x face and `uvWest` the max-x one, as EMF lays them.
         let east = face_of("uvEast", "");
-        assert_eq!(east.normal, [1.0, 0.0, 0.0]);
-        assert!(east.vertices.iter().all(|v| v[0] == 2.0));
+        assert_eq!(east.normal, [-1.0, 0.0, 0.0]);
+        assert!(east.vertices.iter().all(|v| v[0] == 0.0));
         assert_eq!(
             uvs(&east, 16.0, 16.0),
             [[2.0, 0.0], [0.0, 0.0], [0.0, 2.0], [2.0, 2.0]]
@@ -883,8 +883,37 @@ mod tests {
             [[2.0, 0.0], [0.0, 0.0], [0.0, 2.0], [2.0, 2.0]]
         );
         let west = face_of("uvWest", "");
-        assert_eq!(west.normal, [-1.0, 0.0, 0.0]);
-        assert!(west.vertices.iter().all(|v| v[0] == 0.0));
+        assert_eq!(west.normal, [1.0, 0.0, 0.0]);
+        assert!(west.vertices.iter().all(|v| v[0] == 2.0));
+    }
+
+    #[test]
+    fn a_head_with_named_faces_is_the_box_uv_head() {
+        let head = |uv: &str| {
+            let model = parse(&format!(
+                r#"{{"models": [{{"part": "head", "id": "head", "invertAxis": "xy", "translate": [0, -24, 0],
+                    "textureSize": [64, 64], "boxes": [{{"coordinates": [-4, 24, -4, 8, 8, 8], {uv}}}]}}]}}"#
+            ));
+            // Each corner of each face with its place on the skin, whatever corner it starts at.
+            let mut faces: Vec<_> = model.parts[0]
+                .bone
+                .quads
+                .iter()
+                .map(|q| {
+                    let mut corners = q.vertices.map(|v| v.map(|x| (x * 1000.0).round() as i32));
+                    corners.sort_unstable();
+                    (q.normal.map(|n| n as i32), corners)
+                })
+                .collect();
+            faces.sort_unstable();
+            faces
+        };
+        // As Blockbench exports a player's head (Fresh Moves, Fresh Animations).
+        let named = head(
+            r#""uvNorth": [8, 8, 16, 16], "uvEast": [0, 8, 8, 16], "uvSouth": [24, 8, 32, 16],
+               "uvWest": [16, 8, 24, 16], "uvUp": [16, 8, 8, 0], "uvDown": [24, 0, 16, 8]"#,
+        );
+        assert_eq!(named, head(r#""textureOffset": [0, 0]"#));
     }
 
     #[test]

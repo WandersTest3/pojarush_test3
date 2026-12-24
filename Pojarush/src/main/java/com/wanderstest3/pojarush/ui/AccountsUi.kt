@@ -401,7 +401,13 @@ private object SkinCache {
 fun PlayerBadge(profile: Profile, modifier: Modifier = Modifier) {
     val data = rememberSkin(profile)
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(profile.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+        Text(
+            profile.name,
+            Modifier.weight(1f, fill = false).clip(shape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                .border(1.dp, UiPrefs.accent.copy(alpha = 0.80f), shape).padding(horizontal = 10.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         if (data?.skin != null) SkinViewer(data, Modifier.size(38.dp), headOnly = true, pixels = 3)
         else Box(Modifier.size(38.dp))
     }

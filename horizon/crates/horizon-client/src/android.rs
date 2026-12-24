@@ -35,6 +35,14 @@ pub fn set_field(fraction: f32) {
     FIELD.store(fraction.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
 }
 
+pub static FIELD_TOP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Where the focused field starts, as [`set_field`] says where it ends: a tap between them opens
+/// the phone's keyboard.
+pub fn set_field_top(fraction: f32) {
+    FIELD_TOP.store(fraction.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+}
+
 pub fn in_background() -> bool {
     BACKGROUND.load(Ordering::Relaxed)
 }

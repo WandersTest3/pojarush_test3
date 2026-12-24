@@ -833,6 +833,10 @@ impl CemLayer {
             );
             let Some(node) = find_mut(&mut out, &target) else {
                 log::warn!("Horizon: custom entity model {name}: no part {}", p.part);
+                // Its animations run all the same, as EMF runs them: Detailed Animations works
+                // out the whole player's pose in variables on the `cloak`, which the player's
+                // own model has not had since the cape has one of its own.
+                entries.push((bone.name.clone(), target, p.animations.as_slice()));
                 continue;
             };
             if !p.attach {
@@ -1721,6 +1725,19 @@ mod tests {
         // `this.tx` writes the pack's bone; the vanilla head it replaces stays put.
         assert_eq!(poses.get("cem#0")[0], 7.0);
         assert_eq!(poses.get("head")[0], 0.0);
+    }
+
+    #[test]
+    fn a_part_the_model_lacks_still_works_out_its_variables() {
+        let player = r#"{"models": [
+            {"part": "cloak", "attach": true, "animations": [{"var.up": "3", "cloak.rx": "1"}]},
+            {"part": "head", "attach": true, "animations": [{"head.ty": "var.up + 1"}]}]}"#;
+        let tree = plane("root", vec![plane("head", vec![])]);
+        let models = models("lacking-part", &[("emf/cem/player.jem", player)], &["player#main"], &tree);
+        let layer = models.layer("player#main").unwrap();
+        let mut poses = super::super::anim::Poses::new(&layer.model);
+        layer.animation.as_ref().unwrap().run_with(1, 1, |_| {}, &mut poses);
+        assert_eq!(poses.get("head")[1], 4.0);
     }
 
     /// Fresh Animations' horse armour reads `neck.ty` to tell rearing from standing: in the

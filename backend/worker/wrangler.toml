@@ -7,11 +7,21 @@ workers_dev = true
 DATA_REPO = "WandersTest3/Pojarush_Test3"
 DATA_BRANCH = "donors"
 FILE_LIMIT_MB = "20"
+# The Discord user IDs, split by commas, who may write to players besides the server's owner.
+MESSAGE_AUTHORS = ""
 
 [[durable_objects.bindings]]
 name = "REPORT_LIMIT"
 class_name = "ReportLimit"
 
+[[durable_objects.bindings]]
+name = "INBOX"
+class_name = "Inbox"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ReportLimit"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Inbox"]

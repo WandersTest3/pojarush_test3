@@ -209,14 +209,11 @@ impl Game<'_> {
         }
         let listed = std::mem::take(&mut self.pmods.listed);
         self.settings.mods.installed.retain(|row| !listed.contains(&row.id));
-        for row in self.voice_chat_row() {
-            self.pmods.listed.push(row.id.clone());
-            self.settings.mods.installed.push(row);
-        }
+        self.voice_chat_page();
     }
     pub(super) fn merge_remote_tree(&mut self) {}
     pub(super) fn sync_mods(&mut self) {}
-    /// The engine listed its mods: Voice Chat's row after them.
+    /// The engine listed its mods.
     pub(super) fn pr_after_start_mods(&mut self) {
         self.pmods.listed.clear();
         self.pr_start_mods();
@@ -394,7 +391,6 @@ impl Game<'_> {
                 native: None,
             });
         }
-        let voice = self.voice_chat_row();
         let listed = std::mem::take(&mut self.pmods.listed);
         let mods = &mut self.settings.mods;
         mods.installed.retain(|row| !listed.contains(&row.id) && !rows.iter().any(|r| r.id == row.id && !r.id.is_empty()));
@@ -402,7 +398,7 @@ impl Game<'_> {
             mods.pojarush_config.remove(id);
         }
         let mut now = Vec::new();
-        for row in rows.into_iter().chain(voice) {
+        for row in rows {
             now.push(row.id.clone());
             mods.installed.push(row);
         }
@@ -411,6 +407,7 @@ impl Game<'_> {
         }
         mods.pojarush_config.extend(config);
         self.pmods.listed = now;
+        self.voice_chat_page();
     }
     /// The chat's tree after the running mods changed.
     fn sync_mod_commands(&mut self) {

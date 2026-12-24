@@ -414,8 +414,6 @@
     <string name="music_next">Lagu berikutnya</string>
     <string name="music_now_playing">Sedang diputar: %1$s</string>
     <string name="menu_music_failed">Gagal menambahkan musik: %s</string>
-    <string name="controls_border_custom">Warna tepi kustom</string>
-    <string name="controls_border_custom_desc">Satu warna untuk tepi semua kontrol, bukan warna masing-masing.</string>
     <string name="account_add_title">Tambah akun</string>
     <string name="account_add_which">Akun mana yang ingin kamu tambahkan?</string>
     <string name="account_remove_confirm">Hapus akun %1$s dari launcher?</string>
@@ -509,4 +507,24 @@
     <string name="report_limit_body">Laporanmu sudah diterima. Sekarang tunggu versi baru: mengirim lagi hanya mengganggu dan menunda pembaruan. Kamu bisa melapor lagi pada %1$s.</string>
     <string name="report_sent_wait">Sekarang tunggu versi baru dirilis. Jangan laporkan masalah yang sama lagi: itu mengganggu dan menunda pembaruan berikutnya.</string>
     <string name="tut_welcome_ready">Tutorial singkat ini menunjukkan letak semuanya. Ikuti opsi yang disorot sampai selesai.</string>
+    <string name="tut_tap_anywhere">Ketuk di mana saja untuk lanjut</string>
+    <string name="messages_title">Pesan</string>
+    <string name="messages_none">Belum ada pesan.</string>
+    <string name="messages_answer">Jawabanmu</string>
+    <string name="messages_logs">Kirim juga log saya</string>
+    <string name="messages_send">Kirim</string>
+    <string name="messages_sending">Mengirim…</string>
+    <string name="messages_you">Kamu</string>
+    <string name="messages_team">Tim Pojarush</string>
+    <string name="controls_auto_keyboard">Buka keyboard sendiri</string>
+    <string name="controls_auto_keyboard_desc">Jika mati, keyboard ponsel terbuka saat kamu mengetuk kolom teks atau tombol keyboard.</string>
+    <string name="controls_input_device">Perangkat input</string>
+    <string name="controls_input_device_desc">Otomatis menyembunyikan tombol di layar saat kamu bermain dengan kontroler atau mouse dan keyboard, lalu menampilkannya lagi saat kamu menyentuh layar.</string>
+    <string name="input_auto">Otomatis</string>
+    <string name="input_touch">Sentuh</string>
+    <string name="input_keyboard">Mouse dan keyboard</string>
+    <string name="input_controller">Kontroler</string>
+    <string name="editor_border">Warna garis tepi</string>
+    <string name="editor_border_width">Tebal garis tepi</string>
+    <string name="compile_other_api">Kode mod ini ditulis untuk versi Horizon yang lain, jadi belum bisa dikompilasi untuk versi ini.</string>
 </resources>

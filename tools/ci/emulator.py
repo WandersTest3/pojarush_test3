@@ -12,6 +12,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ElementTree
 import zipfile
@@ -247,6 +248,12 @@ def compile_a_mod(name):
     began = time.time()
     shown = 0
     log = f"cat {DATA}/files/pojarush/compiler/last-build.log"
+    # The connection drops in the middle of the download, which goes on from there.
+    time.sleep(6)
+    sh("svc wifi disable; svc data disable")
+    time.sleep(12)
+    shot("62-compiling-offline")
+    sh("svc wifi enable; svc data enable")
     while time.time() - began < 45 * 60 * PATIENCE:
         time.sleep(20)
         texts = [t for t, _, _ in nodes()]
@@ -277,8 +284,9 @@ def tutorial():
     def step(seen):
         return next((int(t.split("/")[0]) for t, _, _ in seen if re.fullmatch(rf"\d+/{STEPS}", t)), None)
 
-    # This version shows it to who had the launcher set up already.
-    sh(f"am force-stop {PKG}; rm -f {DATA}/shared_prefs/pojarush_tutorial.xml")
+    # As in a phone that never had the launcher.
+    sh(f"am force-stop {PKG}")
+    prefs("pojarush_tutorial", done=False)
     own()
     start()
     for wanted in range(1, STEPS + 1):
@@ -323,6 +331,75 @@ def tutorial():
     shot("63-report-limit")
     expect("the day's limit", any("Você já enviou os seus 2 reportes" in t for t, _, _ in nodes()), True)
     back()
+
+
+def tutorial_again():
+    """From the second time on a tap anywhere goes to the next step."""
+    sh(f"am force-stop {PKG}")
+    prefs("pojarush_tutorial", done=False, seen=True)
+    own()
+    start()
+    shot("64-tutorial-again")
+    width, height = sorted(map(int, re.findall(r"\d+", sh("wm size"))[:2]), reverse=True)
+    for wanted in range(1, STEPS + 1):
+        now = next((int(t.split("/")[0]) for t, _, _ in nodes() if re.fullmatch(rf"\d+/{STEPS}", t)), None)
+        if now != wanted:
+            broken.append(f"tutorial again: at step {now} instead of {wanted}")
+            shot(f"64-tutorial-again-lost-at-{wanted}")
+            return
+        tap(width // 2, height - 12)
+        time.sleep(1.5)
+    expect("the second tutorial is over", preference("pojarush_tutorial", "done"), "true")
+
+
+def messages():
+    """A message of the team, as the launcher keeps it, opens by itself and once."""
+    said = "Oi! Entre no jogo, faça o erro de novo e mande as logs."
+    row = {"id": "400000000000000001", "thread": "111111111111111111", "text": said, "time": int(time.time() * 1000), "mine": False}
+    sh(f"am force-stop {PKG}")
+    prefs("pojarush_messages", list=json.dumps([row], ensure_ascii=False))
+    own()
+    start()
+    there = [t for t, _, _ in nodes()]
+    shot("65-message")
+    expect("the message is shown", said in there and "Equipe do Pojarush" in there, True)
+    press("Sua resposta", exact=False)
+    sh("input text feito")
+    time.sleep(1)
+    shot("66-message-answer")
+    if "mInputShown=true" in sh("dumpsys input_method"):
+        back()
+    press("Fechar")
+    time.sleep(1)
+    expect("the message is read", (preference("pojarush_messages", "read") or "0") != "0", True)
+    expect("the messages have a button", bool(press("Mensagens")), True)
+    time.sleep(1)
+    shot("67-messages-again")
+    back()
+
+
+def editor():
+    """The joystick's own options: its tolerance area and its border."""
+    press("Controles")
+    time.sleep(1.5)
+    press("Editar")
+    time.sleep(4)
+    shot("70-editor")
+    width, height = sorted(map(int, re.findall(r"\d+", sh("wm size"))[:2]), reverse=True)
+    press("+ Joystick")
+    time.sleep(1.5)
+    shot("71-editor-joystick")
+    there = [t for t, _, _ in nodes()]
+    expect("the joystick's tolerance area", any(t.startswith("Área de tolerância") for t in there), True)
+    for n in range(4):
+        if any(t.startswith("Cor da borda") for t, _, _ in nodes()):
+            break
+        sh(f"input swipe {int(width * 0.85)} {int(height * 0.8)} {int(width * 0.85)} {int(height * 0.3)} 400")
+        time.sleep(1)
+    shot("72-editor-border")
+    expect("the joystick's border colour", any(t.startswith("Cor da borda") for t, _, _ in nodes()), True)
+    back()
+    time.sleep(1)
 
 
 def launcher(apk):
@@ -432,6 +509,9 @@ def launcher(apk):
             shot(f"1{n}-{page}-more")
             memory(page)
     tutorial()
+    tutorial_again()
+    messages()
+    editor()
     if os.environ.get("POJARUSH_COMPILE"):
         compile_a_mod(os.environ["POJARUSH_COMPILE"])
     return finish()
@@ -866,30 +946,90 @@ def shader_packs(play):
             broken.append(f"shader pack {name}: {refused[0][-300:]}")
 
 
-def game(apk, resources):
-    install(apk)
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
-    root = f"{GAME}/prepare/.local/horizon-client"
-    sh(f"mkdir -p {root}")
-    print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
-    print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
-    put_mods("POJARUSH_MODS")
-    put_mod("alpha", "beta")
-    packs = os.environ.get("POJARUSH_SHADERS")
-    if packs:
-        sh(f"mkdir -p {GAME_PUBLIC}/shaderpacks")
-        for f in sorted(Path(packs).glob("*.zip")):
-            adb("push", str(f), f"{GAME_PUBLIC}/shaderpacks/{f.name}")
-    sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
-    own()
-    start()
-    if where("Close app"):
-        press("Close app")
-    shot("01-launcher")
-    if "onboardAccessibility:false" not in sh(f"cat {GAME_PUBLIC}/options.txt"):
-        broken.append("the launcher didn't write the game's settings")
+def brightness(name):
+    """How bright the middle of a picture is, from 0 to 255."""
+    from PIL import Image
+    picture = Image.open(OUT / f"{name}.png").convert("L")
+    width, height = picture.size
+    middle = picture.crop((width // 4, height // 4, width * 3 // 4, height * 3 // 4))
+    return sum(value * count for value, count in enumerate(middle.histogram())) / (middle.width * middle.height)
 
-    # As a player does: Play, out to the home screen and back while it loads and after.
+
+def own_mods(play):
+    """Night Vision by its key and Dynamic Lights by a torch in the hand, at midnight."""
+    if not os.environ.get("POJARUSH_MODS"):
+        return
+    play("key f5 tap")
+    play("time 18000")
+    play("look 0 35")
+    time.sleep(4)
+    look("20-night")
+    play("key g tap")
+    time.sleep(3)
+    look("21-night-vision")
+    play("key g tap")
+    time.sleep(3)
+    look("22-night-again")
+    night, seen, again = (brightness(n) for n in ("20-night", "21-night-vision", "22-night-again"))
+    print(f"night {night:.1f}, with night vision {seen:.1f}, after it {again:.1f}", flush=True)
+    if seen < night + 15 or again > night + 8:
+        broken.append(f"night vision: {night:.1f}, {seen:.1f}, {again:.1f}")
+    play("give minecraft:torch")
+    time.sleep(1)
+    play("select minecraft:torch")
+    time.sleep(3)
+    look("23-torch-in-hand")
+    torch = brightness("23-torch-in-hand")
+    print(f"with a torch in the hand {torch:.1f}", flush=True)
+    if torch < again + 5:
+        broken.append(f"dynamic lights: {again:.1f} without the torch, {torch:.1f} with it")
+    play("time 6000")
+    play("look 0 10")
+    play("key f5 tap")
+
+
+def animation_packs(play):
+    """The player from the front with packs of animated models: standing, walking, running, hitting."""
+    folder = os.environ.get("POJARUSH_PACKS")
+    if not folder:
+        return
+    log = f"cat {GAME_PUBLIC}/logs/latest.log"
+    sh(f"mkdir -p {GAME_PUBLIC}/resourcepacks")
+    names = {f.stem: f for f in sorted(Path(folder).glob("*.zip"))}
+    for f in names.values():
+        adb("push", str(f), f"{GAME_PUBLIC}/resourcepacks/{f.name}")
+    # Not the open world's own files: the game could write them no more.
+    sh(f"chown -R media_rw:media_rw {GAME_PUBLIC}/resourcepacks")
+    # From the front.
+    play("key f5 tap")
+    play("key f5 tap")
+    for label, packs in (("fresh", ("fresh-animations", "fa-player")), ("detailed", ("detailed-animations",))):
+        if any(p not in names for p in packs):
+            failures.append(f"no pack for {label}")
+            continue
+        seen = len(sh(log).splitlines())
+        chosen = json.dumps(["vanilla", *(f"file/{p}.zip" for p in packs)])
+        play(f"options-set resourcePacks {chosen}")
+        time.sleep(45 * PATIENCE)
+        look(f"30-{label}-standing")
+        for way, name in (("move forward 3", "walking"), ("move forward 3 --sprint", "running"), ("move forward 2 --sneak", "sneaking")):
+            mover = threading.Thread(target=play, args=(way,))
+            mover.start()
+            time.sleep(1.2)
+            shot(f"31-{label}-{name}")
+            mover.join()
+        play("attack")
+        shot(f"32-{label}-hitting")
+        said = sh(log).splitlines()[seen:]
+        problems = [l for l in said if re.search(r"(?i)\bcem\b|\.jem|\.jpm|animation", l) and re.search(r"(?i)warn|error|unknown|unsupported", l)]
+        print(f"-- models of {label} --", *problems[:40], sep="\n", flush=True)
+    play('options-set resourcePacks ["vanilla"]')
+    time.sleep(20)
+    play("key f5 tap")
+
+
+def as_a_player():
+    """Play, out to the home screen and back while it loads and after."""
     press("Jogar", last=True)
     time.sleep(2)
     shot("01-missing-mods")
@@ -947,6 +1087,36 @@ def game(apk, resources):
     shot("07-after-a-crash")
     print([t for t, _, _ in nodes()][:30], flush=True)
 
+
+def game(apk, resources):
+    install(apk)
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
+    root = f"{GAME}/prepare/.local/horizon-client"
+    sh(f"mkdir -p {root}")
+    print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
+    print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
+    put_mods("POJARUSH_MODS")
+    if not os.environ.get("POJARUSH_QUICK"):
+        put_mod("alpha", "beta")
+    packs = os.environ.get("POJARUSH_SHADERS")
+    if packs:
+        sh(f"mkdir -p {GAME_PUBLIC}/shaderpacks")
+        for f in sorted(Path(packs).glob("*.zip")):
+            adb("push", str(f), f"{GAME_PUBLIC}/shaderpacks/{f.name}")
+    sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
+    own()
+    start()
+    if where("Close app"):
+        press("Close app")
+    shot("01-launcher")
+    if "onboardAccessibility:false" not in sh(f"cat {GAME_PUBLIC}/options.txt"):
+        broken.append("the launcher didn't write the game's settings")
+
+    # POJARUSH_QUICK: only the world, with the own mods and the animated packs.
+    quick = bool(os.environ.get("POJARUSH_QUICK"))
+    if not quick:
+        as_a_player()
+
     # A world, with the control socket.
     endpoint = f"{GAME}/control.json"
     sh(f"rm -f {endpoint}")
@@ -988,6 +1158,15 @@ def game(apk, resources):
         time.sleep(3)
         look("13-third-person")
         play("stats")
+        try:
+            own_mods(play)
+            animation_packs(play)
+        except Exception as e:
+            broken.append(f"what is new: {type(e).__name__}: {e}")
+        if quick:
+            tail()
+            adb("pull", f"{GAME_PUBLIC}/logs", str(OUT / "logs"))
+            return finish()
         shader_packs(play)
         # Out of a world and back, then the game is left from the launcher's side.
         sh("input keyevent 3")

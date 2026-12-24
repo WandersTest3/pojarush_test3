@@ -24,6 +24,7 @@ pub mod bedrock;
 pub mod caravan;
 pub mod cem;
 pub mod cem_anim;
+pub mod cem_nbt;
 pub mod combat;
 pub mod control;
 pub mod conversion;
@@ -1367,6 +1368,8 @@ pub struct Extra {
     /// `PiglinRenderer.extractRenderState`: the off hand holds a loved item.
     pub piglin_loved_offhand: bool,
     pub fall_flying: bool,
+    /// Pojarush: what the animations of a custom model read of the player at this device.
+    pub own: Option<Arc<cem_nbt::OwnFacts>>,
     pub fall_fly_ticks: i32,
     /// `Entity.deltaMovementOnPreviousTick`: the velocity before this tick's
     /// move, which the elytra lean interpolates from (`getDeltaMovementLerped`).

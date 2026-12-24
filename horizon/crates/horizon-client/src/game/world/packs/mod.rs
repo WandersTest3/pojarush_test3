@@ -616,6 +616,7 @@ impl Game<'_> {
             .borrow_mut()
             .set_resource_root(self.pack.source.clone());
         self.maps.slots.forget();
+        self.mod_models.forget_textures();
         self.map_patches.clear();
         self.text_patches.get_mut().clear();
         // Kept mod block entities name the old atlas's sprites, and their view distances the old

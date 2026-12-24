@@ -69,6 +69,9 @@ impl Luminance {
         }
         // A bucket of lava glows as lava does.
         map.insert("minecraft:lava_bucket".into(), 15);
+        // Pojarush: items whose block shines in another of its states, the one it grows into.
+        map.insert("minecraft:glow_berries".into(), 14);
+        map.insert("minecraft:glow_lichen".into(), 7);
         Self(map)
     }
 

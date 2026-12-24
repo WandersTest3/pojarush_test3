@@ -360,8 +360,6 @@
     <string name="birthday_late">O aniversário do Wanders_Test3 foi no dia 23, mas ainda não é tarde para lhe dar um presente 🎁</string>
     <string name="birthday_give">Dar presente</string>
     <string name="birthday_no_thanks">Não, obrigado(a)</string>
-    <string name="controls_border_custom">Cor do contorno personalizada</string>
-    <string name="controls_border_custom_desc">Uma cor para o contorno de todos os controlos, em vez da cor de cada um.</string>
     <string name="report_button">Reportar problema</string>
     <string name="report_instructions">Explique o problema em detalhe: o que aconteceu, quando e como aconteceu, onde estava (menu, mundo ou servidor) e o que estava a fazer. Envie capturas de ecrã e, se puder, um vídeo a mostrar o problema. Os seus registos são anexados automaticamente.</string>
     <string name="report_text_label">Descreva o problema</string>
@@ -481,7 +479,6 @@
     <string name="compile_running">A compilar %1$s</string>
     <string name="compile_step_download">A transferir o compilador: %1$s</string>
     <string name="compile_step_unpack">A descompactar %1$s</string>
-    <string name="compile_step_source">A transferir a API de mods %1$s</string>
     <string name="compile_step_packages">A instalar as bibliotecas C</string>
     <string name="compile_step_build">A compilar… %1$s</string>
     <string name="compile_done">%1$s compilado e ativado</string>
@@ -528,4 +525,24 @@
     <string name="report_limit_body">Os teus relatos chegaram. Agora espera que saia uma nova versão: enviar mais só atrapalha e atrasa a próxima atualização. Podes voltar a reportar em %1$s.</string>
     <string name="report_sent_wait">Agora espera que saia uma nova versão. Não reportes o mesmo problema outra vez: isso atrapalha e atrasa a próxima atualização.</string>
     <string name="tut_welcome_ready">Este tutorial rápido mostra onde está cada coisa. Segue as opções destacadas até ao fim.</string>
+    <string name="tut_tap_anywhere">Toca em qualquer lado para continuar</string>
+    <string name="messages_title">Mensagens</string>
+    <string name="messages_none">Ainda não há mensagens.</string>
+    <string name="messages_answer">A tua resposta</string>
+    <string name="messages_logs">Enviar também os meus registos</string>
+    <string name="messages_send">Enviar</string>
+    <string name="messages_sending">A enviar…</string>
+    <string name="messages_you">Tu</string>
+    <string name="messages_team">Equipa do Pojarush</string>
+    <string name="controls_auto_keyboard">Abrir o teclado sozinho</string>
+    <string name="controls_auto_keyboard_desc">Desligado, o teclado do telemóvel abre quando tocas num campo de texto ou no botão do teclado.</string>
+    <string name="controls_input_device">Dispositivo de entrada</string>
+    <string name="controls_input_device_desc">O Automático esconde os botões do ecrã enquanto jogas com comando ou com rato e teclado, e mostra-os de novo quando tocas no ecrã.</string>
+    <string name="input_auto">Automático</string>
+    <string name="input_touch">Toque</string>
+    <string name="input_keyboard">Rato e teclado</string>
+    <string name="input_controller">Comando</string>
+    <string name="editor_border">Cor do contorno</string>
+    <string name="editor_border_width">Espessura do contorno</string>
+    <string name="compile_other_api">O código deste mod foi escrito para outra versão do Horizon, por isso ainda não pode ser compilado nesta.</string>
 </resources>

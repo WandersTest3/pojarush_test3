@@ -1,6 +1,6 @@
 //! Pojarush's Mod Menu, the game's Mods screen: every mod with its icon, name and description on
 //! the left, and the chosen one's page on the right, with its settings button, facts and links.
-//! The two sides scroll apart. A search box, a sort and a filter sit above them. There is no
+//! The two sides scroll apart, under a search box. Every mod is in it, from A to Z. There is no
 //! switch on it: which mods run is the launcher's choice.
 //! [`ModsScreen::draw`] gives the screen's GUI calls; the options screens host it as
 //! `Page::Mods`.
@@ -12,7 +12,6 @@ use crate::{
     screen_draw::{self as d, Draw, Measure, TextField},
     text::{Style, Text},
 };
-use horizon_hooks::mod_links::{self, Links};
 use std::{cell::Cell, collections::HashMap, sync::Arc};
 
 /// The room above and below the two sides.
@@ -48,66 +47,6 @@ pub enum Action {
     Link(String),
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Sort {
-    /// In the order the mods were loaded.
-    #[default]
-    Installed,
-    AToZ,
-    ZToA,
-}
-impl Sort {
-    fn next(self) -> Self {
-        match self {
-            Self::Installed => Self::AToZ,
-            Self::AToZ => Self::ZToA,
-            Self::ZToA => Self::Installed,
-        }
-    }
-    fn key(self) -> &'static str {
-        match self {
-            Self::Installed => "horizon.modmenu.sort.installed",
-            Self::AToZ => "horizon.modmenu.sort.az",
-            Self::ZToA => "horizon.modmenu.sort.za",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Filter {
-    #[default]
-    All,
-    WithSettings,
-    On,
-    Off,
-}
-impl Filter {
-    fn next(self) -> Self {
-        match self {
-            Self::All => Self::WithSettings,
-            Self::WithSettings => Self::On,
-            Self::On => Self::Off,
-            Self::Off => Self::All,
-        }
-    }
-    fn key(self) -> &'static str {
-        match self {
-            Self::All => "horizon.modmenu.filter.all",
-            Self::WithSettings => "horizon.modmenu.filter.settings",
-            Self::On => "horizon.modmenu.filter.on",
-            Self::Off => "horizon.modmenu.filter.off",
-        }
-    }
-    fn keeps(self, e: &Entry) -> bool {
-        match self {
-            Self::All => true,
-            Self::WithSettings => e.config,
-            Self::On => e.on,
-            Self::Off => !e.on,
-        }
-    }
-}
-
 /// One mod as the screen shows it.
 #[derive(Clone, Debug, Default)]
 struct Entry {
@@ -124,8 +63,8 @@ struct Entry {
     description: String,
     /// The texture its icon is drawn from: a key of [`ModsScreen::icons`].
     icon: Option<String>,
-    /// Its place in `ModList::installed`; none for Horizon itself.
-    index: Option<usize>,
+    /// Its place in `ModList::installed`.
+    index: usize,
     /// It has a settings page for the gear to open.
     config: bool,
     on: bool,
@@ -133,27 +72,6 @@ struct Entry {
     status: Option<Text>,
     /// What loading it warned of.
     notes: Vec<Text>,
-}
-impl Entry {
-    /// The game the mods run in, last in the list, with the people who made it.
-    fn horizon(links: &[&Links]) -> Self {
-        let links = links.iter().find(|links| links.id == "horizon");
-        let link = |of: fn(&Links) -> Option<&'static str>| links.and_then(|l| of(l)).map(str::to_owned);
-        Self {
-            id: "horizon".into(),
-            name: "Horizon".into(),
-            version: horizon_core::release::VERSION.into(),
-            minecraft: horizon_core::VANILLA_VERSION.into(),
-            authors: "Ludovic Marie and the Horizon contributors".into(),
-            license: "LGPL-3.0-or-later".into(),
-            license_url: link(|l| l.license),
-            homepage: link(|l| l.homepage),
-            issues: link(|l| l.issues),
-            description: crate::lang::get("horizon.mods.screen.horizon.description"),
-            on: true,
-            ..Self::default()
-        }
-    }
 }
 
 /// A scroll position and the scrollbar press that holds it (`AbstractScrollArea`).
@@ -209,8 +127,6 @@ impl Scroll {
 /// The rectangles of the screen, `[x, y, width, height]`.
 struct Geo {
     search: [i32; 4],
-    sort: [i32; 4],
-    filter: [i32; 4],
     /// The rows' column, its scrollbar right of it.
     list: [i32; 4],
     /// The chosen mod's page, its scrollbar right of it.
@@ -259,9 +175,7 @@ pub struct ModsScreen {
     /// The mods' icons by [`Entry::icon`], 128x128 RGBA, for [`Self::bind_icons`].
     pub icons: HashMap<String, Arc<[u8]>>,
     search: TextField,
-    sort: Sort,
-    filter: Filter,
-    /// Indices into `entries` that the search and the filter keep, in the order shown.
+    /// Indices into `entries` that the search keeps, in the order shown.
     shown: Vec<usize>,
     selected: Option<usize>,
     list: Scroll,
@@ -271,7 +185,7 @@ pub struct ModsScreen {
 }
 
 impl ModsScreen {
-    /// The installed mods, then Horizon.
+    /// The installed mods, from A to Z.
     pub fn new(width: i32, height: i32, in_world: bool, mods: &ModList) -> Self {
         let mut icons = HashMap::new();
         let mut entries = Vec::new();
@@ -314,7 +228,7 @@ impl ModsScreen {
                 issues: info.issues,
                 description: installed.description.clone(),
                 icon,
-                index: Some(index),
+                index,
                 config: installed
                     .native
                     .as_ref()
@@ -325,7 +239,7 @@ impl ModsScreen {
                 notes,
             });
         }
-        entries.push(Entry::horizon(mod_links::engine::all()));
+        entries.sort_by_cached_key(|e: &Entry| e.name.to_lowercase());
         let mut search = TextField::new(0, 0, 0, CONTROL_H);
         search.max_length = 64;
         search.hint = Some(tr("horizon.mods.screen.search").with_color(d::GRAY));
@@ -336,8 +250,6 @@ impl ModsScreen {
             entries,
             icons,
             search,
-            sort: Sort::default(),
-            filter: Filter::default(),
             shown: Vec::new(),
             selected: None,
             list: Scroll::default(),
@@ -354,13 +266,10 @@ impl ModsScreen {
         let view = (self.height - HEADER_H - FOOTER_H).max(0);
         let right = half + MARGIN;
         let side_w = (half - MARGIN - RIGHT_PAD).max(0);
-        let control_w = ((self.width - right - MARGIN - 4) / 2).max(0);
         let footer_w = ((self.width - 4) / 2).clamp(1, 150);
         let footer_x = self.width / 2 - footer_w - 2;
         Geo {
-            search: [MARGIN, 6, side_w, CONTROL_H],
-            sort: [right, 6, control_w, CONTROL_H],
-            filter: [right + control_w + 4, 6, control_w, CONTROL_H],
+            search: [MARGIN, 6, (self.width - MARGIN * 2).max(0), CONTROL_H],
             list: [MARGIN, HEADER_H, side_w, view],
             panel: [right, HEADER_H, (self.width - right - RIGHT_PAD).max(0), view],
             footer: [0, 1].map(|i| {
@@ -388,22 +297,14 @@ impl ModsScreen {
         self.list.set(self.list.amount, list, g.list[3]);
         self.panel.set(self.panel.amount, panel, g.panel[3]);
     }
-    /// The mods the search and the filter keep, in the sort's order. The chosen one stays while it
-    /// is among them, else the first is chosen.
+    /// The mods the search keeps. The chosen one stays while it is among them, else the first is
+    /// chosen.
     fn refresh(&mut self) {
         let query = self.search.value.to_lowercase();
         let matches = |e: &Entry| {
             [&e.name, &e.id, &e.description].iter().any(|t| t.to_lowercase().contains(&query))
         };
-        let mut shown: Vec<usize> = (0..self.entries.len())
-            .filter(|&i| self.filter.keeps(&self.entries[i]) && matches(&self.entries[i]))
-            .collect();
-        if self.sort != Sort::Installed {
-            shown.sort_by_key(|&i| self.entries[i].name.to_lowercase());
-        }
-        if self.sort == Sort::ZToA {
-            shown.reverse();
-        }
+        let shown: Vec<usize> = (0..self.entries.len()).filter(|&i| matches(&self.entries[i])).collect();
         if !self.selected.is_some_and(|s| shown.contains(&s)) {
             self.selected = shown.first().copied();
             self.panel.amount = 0.0;
@@ -519,10 +420,7 @@ impl ModsScreen {
     fn page(&self, m: &Measure, e: &Entry, width: i32) -> (Vec<Placed>, i32) {
         let mut out = Vec::new();
         let mut y = 4;
-        let gear = match e.index {
-            Some(index) if e.config => Action::Config(index),
-            _ => Action::None,
-        };
+        let gear = if e.config { Action::Config(e.index) } else { Action::None };
         let has_gear = gear != Action::None;
         let mut name_x = 0;
         if let Some(icon) = &e.icon {
@@ -627,23 +525,13 @@ impl ModsScreen {
                 return (action, true);
             }
         }
-        if hit(g.sort, x, y) {
-            self.sort = self.sort.next();
-            self.refresh();
-            return (Action::None, true);
-        }
-        if hit(g.filter, x, y) {
-            self.filter = self.filter.next();
-            self.refresh();
-            return (Action::None, true);
-        }
         if let Some(row) = self.row_at(&g, x, y, self.list.amount) {
             let entry = self.shown[row];
             self.select(entry);
             // A press on the icon opens the settings at once.
             let e = &self.entries[entry];
-            if let (true, Some(index), true) = (e.config, e.index, x < f64::from(g.list[0] + ICON + 4)) {
-                return (Action::Config(index), true);
+            if e.config && x < f64::from(g.list[0] + ICON + 4) {
+                return (Action::Config(e.index), true);
             }
             return (Action::None, false);
         }
@@ -720,9 +608,6 @@ impl ModsScreen {
         }
         let hovered = self.search.contains(f64::from(mouse.0), f64::from(mouse.1));
         self.search.draw_hovered(&mut out, m, blink_ms, None, hovered);
-        for (r, key) in [(g.sort, self.sort.key()), (g.filter, self.filter.key())] {
-            control(&mut out, m, &tr(key), r, mouse, now_ms);
-        }
         self.draw_list(&mut out, m, &g, mouse);
         self.draw_page(&mut out, m, &g, mouse, now_ms);
         let [folder, done] = g.footer;
@@ -912,31 +797,20 @@ mod tests {
     }
 
     #[test]
-    fn the_sort_the_filter_and_the_search_choose_the_rows() {
+    fn every_mod_is_listed_from_a_to_z_and_the_search_chooses_the_rows() {
         let atlas = atlas();
         let m = Measure(&atlas.font);
         let mut screen = ModsScreen::new(427, 240, false, &mods());
-        assert_eq!(names(&screen), ["zoom", "actions", "zebra", "Horizon"]);
-        assert_eq!(screen.shown_mod(), Some("zoom"));
+        assert_eq!(names(&screen), ["actions", "zebra", "zoom"]);
+        assert_eq!(screen.shown_mod(), Some("actions"));
         let g = screen.geo();
-        press(&mut screen, &m, g.sort);
-        assert_eq!(names(&screen), ["actions", "Horizon", "zebra", "zoom"]);
-        press(&mut screen, &m, g.sort);
-        assert_eq!(names(&screen), ["zoom", "zebra", "Horizon", "actions"]);
-        press(&mut screen, &m, g.sort);
-        press(&mut screen, &m, g.filter);
-        assert_eq!(names(&screen), ["zoom"]);
-        for _ in 0..3 {
-            press(&mut screen, &m, g.filter);
-        }
-        assert_eq!(names(&screen).len(), 4);
         press(&mut screen, &m, g.search);
         assert!(screen.search_focused());
         screen.type_text(&m, "ZE");
         assert_eq!(names(&screen), ["zebra"]);
         assert_eq!(screen.shown_mod(), Some("zebra"));
         screen.erase(&m, 1);
-        assert_eq!(names(&screen), ["zoom", "zebra", "Horizon"]);
+        assert_eq!(names(&screen), ["zebra", "zoom"]);
         assert_eq!(screen.shown_mod(), Some("zebra"));
     }
 
@@ -947,7 +821,7 @@ mod tests {
         for (width, height) in [(320, 240), (427, 240), (534, 240), (960, 540)] {
             let mut screen = ModsScreen::new(width, height, true, &mods());
             let g = screen.geo();
-            for [x, y, w, h] in [g.search, g.sort, g.filter, g.list, g.panel, g.footer[0], g.footer[1]] {
+            for [x, y, w, h] in [g.search, g.list, g.panel, g.footer[0], g.footer[1]] {
                 assert!(w > 0 && h > 0 && x >= 0 && x + w <= width && y >= 0 && y + h <= height);
             }
             assert!(g.list[0] + g.list[2] + SCROLLBAR_W + 2 <= g.panel[0]);
@@ -955,9 +829,9 @@ mod tests {
             assert_eq!(press(&mut screen, &m, g.footer[1]), Action::Back);
             // The icon of a row opens its settings, its text only chooses it.
             let row = |k: i32| [g.list[0], g.list[1] + 2 + k * ROW_STEP, 20, ROW_H];
-            assert_eq!(press(&mut screen, &m, row(1)), Action::None);
+            assert_eq!(press(&mut screen, &m, row(0)), Action::None);
             assert_eq!(screen.shown_mod(), Some("actions"));
-            assert_eq!(press(&mut screen, &m, row(0)), Action::Config(0));
+            assert_eq!(press(&mut screen, &m, row(2)), Action::Config(0));
             let e = screen.current().unwrap().clone();
             let (items, content) = screen.page(&m, &e, g.panel[2]);
             let find = |action: &Action| {
@@ -982,6 +856,7 @@ mod tests {
         for i in 0..20 {
             let mut row = list.installed[1].clone();
             row.id = format!("more{i}");
+            row.title = format!("Actions {i}");
             list.installed.push(row);
         }
         let atlas = atlas();
@@ -990,17 +865,21 @@ mod tests {
         let g = screen.geo();
         let (x, _) = middle(g.list);
         assert!(screen.focus_row(x, f64::from(g.list[1] + 2 + ROW_STEP * 2), 0.0));
+        assert_eq!(screen.shown_mod(), Some("Actions 1"));
+        assert!(!screen.focus_row(middle(g.search).0, middle(g.search).1, 0.0));
+        for _ in 0..19 {
+            screen.step(1);
+        }
         assert_eq!(screen.shown_mod(), Some("zebra"));
         let status = screen.current().and_then(|e| e.status.as_ref()).map(Text::plain);
         assert_eq!(status.as_deref(), Some("Not loaded: boom"));
-        assert!(!screen.focus_row(middle(g.search).0, middle(g.search).1, 0.0));
         for _ in 0..40 {
             screen.step(1);
         }
-        assert_eq!(screen.shown_mod(), Some("Horizon"));
+        assert_eq!(screen.shown_mod(), Some("zoom"));
         assert_eq!(screen.list.amount, f64::from(screen.list_content() - g.list[3]));
         screen.step(-40);
-        assert_eq!((screen.shown_mod(), screen.list.amount), (Some("zoom"), 0.0));
+        assert_eq!((screen.shown_mod(), screen.list.amount), (Some("actions"), 0.0));
         // The page scrolls apart from the list.
         screen.draw(&m, (0, 0), 0, 0);
         let (px, py) = middle(g.panel);

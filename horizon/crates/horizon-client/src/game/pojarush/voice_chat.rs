@@ -1,8 +1,10 @@
 //! Voice Chat: the Simple Voice Chat client engine (`horizon-voice-chat`, by
 //! JKearnsl, MIT) joined to the game: the server's `voicechat:` payloads, the
-//! tick, the keys, the menu screen and the HUD.
+//! tick, the keys, the menu screen and the HUD. It is all at rest until the Voice Chat mod
+//! (`mods/pojarush-voicechat`) is installed and on: a phone's sandbox gives a mod no microphone
+//! and no sockets, so the game keeps the engine and the mod is what brings it in.
 use super::{Game, Screen};
-use horizon_client::mod_list::{Installed, NativePage, NativeSetting, NativeSettingValue};
+use horizon_client::mod_list::{NativePage, NativeSetting, NativeSettingValue};
 use horizon_client::{extras::Corner, extras_hud::Corners, hud::HudBatch, keybinds};
 use horizon_protocol::packets::{configuration::CustomPayload, play::Serverbound as S};
 use horizon_voice_chat::engine::{self as vc, Key, World, mix::Listener, ui::Draw};
@@ -15,7 +17,10 @@ use winit::{
     keyboard::{KeyCode, PhysicalKey},
 };
 
+/// What its settings and pictures are kept under.
 const ID: &str = vc::ID;
+/// The mod that turns it on.
+const PACKAGE: &str = "pojarush_voicechat";
 const LOCAL: &str = "local";
 const MICROPHONE_ASK: Duration = Duration::from_secs(20);
 
@@ -33,17 +38,27 @@ impl Game<'_> {
             .iter()
             .find(|h| h.0 == name)
             .map_or("key.keyboard.unknown", |h| h.2);
-        self.native_mod_key(ID, name, default)
+        // Keys chosen while it was part of the game are kept under its old name.
+        self.native_mod_key(PACKAGE, name, &self.native_mod_key(ID, name, default))
+    }
+    /// The Voice Chat mod is installed and on.
+    fn voice_chat_on(&self) -> bool {
+        let mods = &self.settings.mods;
+        self.native_window()
+            && mods.installed.iter().position(|m| m.id == PACKAGE).is_some_and(|i| mods.is_on(i))
     }
     fn voice_chat_ready(&self) -> bool {
-        self.native_window()
+        self.voice_chat_on()
             && self
                 .remote
                 .as_ref()
                 .is_some_and(|r| r.is_joined() && r.session.address != LOCAL)
     }
     pub(super) fn voice_chat_tick(&mut self) {
-        if !self.native_window() {
+        if !self.voice_chat_on() {
+            if std::mem::take(&mut self.voice_chat.started) {
+                vc::tick(None, &|_| None);
+            }
             return;
         }
         if !self.voice_chat.started {
@@ -132,7 +147,7 @@ impl Game<'_> {
         }
     }
     pub(super) fn voice_chat_payload(&mut self, channel: &str, data: &[u8]) {
-        if self.native_window() {
+        if self.voice_chat_on() {
             vc::payload(channel, data);
         }
     }
@@ -169,38 +184,34 @@ impl Game<'_> {
             self.capture(true);
         }
     }
-    /// Voice Chat's row on the Mods page: built in, on unless turned off, with its settings
-    /// (each a button that steps its value) as the rows of its page.
-    pub(super) fn voice_chat_row(&self) -> Option<Installed> {
-        if !self.native_window() {
-            return None;
+    /// The Mods page of the Voice Chat mod: its keys and its settings, each a button that steps
+    /// its value.
+    pub(super) fn voice_chat_page(&mut self) {
+        if !self.voice_chat_on() {
+            return;
         }
-        Some(Installed {
-            id: ID.to_owned(),
-            title: format!("{} 1.0.3", vc::NAME),
-            description: "Proximity voice chat for servers with Simple Voice Chat. An unofficial client by JKearnsl (MIT).".to_owned(),
-            problem: None,
-            dev: false,
-            native: Some(NativePage {
-                mappings: vc::HOTKEYS
-                    .iter()
-                    .map(|(name, what, default)| horizon_client::mod_list::KeyMapping {
-                        id: (*name).to_owned(),
-                        label: vc::i18n::game_translation(what).unwrap_or_else(|| (*what).to_owned()),
-                        key: (*default).to_owned(),
-                        modifiers: 0,
-                        context: horizon_client::mod_list::KeyConflictContext::InGame,
-                        category: vc::NAME.to_owned(),
-                    })
-                    .collect(),
-                settings: voice_chat_settings(),
-            }),
-        })
+        let page = NativePage {
+            mappings: vc::HOTKEYS
+                .iter()
+                .map(|(name, what, default)| horizon_client::mod_list::KeyMapping {
+                    id: (*name).to_owned(),
+                    label: vc::i18n::game_translation(what).unwrap_or_else(|| (*what).to_owned()),
+                    key: (*default).to_owned(),
+                    modifiers: 0,
+                    context: horizon_client::mod_list::KeyConflictContext::InGame,
+                    category: vc::NAME.to_owned(),
+                })
+                .collect(),
+            settings: voice_chat_settings(),
+        };
+        if let Some(row) = self.settings.mods.installed.iter_mut().find(|m| m.id == PACKAGE) {
+            row.native = Some(page);
+        }
     }
     /// Setting `j` of the Mods page row `i` was clicked: Voice Chat's buttons step their value.
     /// False when the row isn't Voice Chat's.
     pub(super) fn voice_chat_setting_event(&mut self, i: usize, j: usize) -> bool {
-        if self.settings.mods.installed.get(i).is_none_or(|m| m.id != ID) {
+        if self.settings.mods.installed.get(i).is_none_or(|m| m.id != PACKAGE) {
             return false;
         }
         vc::settings_click(j);
@@ -210,7 +221,7 @@ impl Game<'_> {
     /// Voice Chat's page opened or changed: its buttons' labels read again. False when the row
     /// isn't Voice Chat's.
     pub(super) fn voice_chat_settings_refresh(&mut self, i: usize) -> bool {
-        let Some(row) = self.settings.mods.installed.get_mut(i).filter(|m| m.id == ID) else {
+        let Some(row) = self.settings.mods.installed.get_mut(i).filter(|m| m.id == PACKAGE) else {
             return false;
         };
         if let Some(page) = row.native.as_mut() {

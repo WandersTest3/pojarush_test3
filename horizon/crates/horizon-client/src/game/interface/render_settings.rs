@@ -313,6 +313,7 @@ impl Game<'_> {
     pub(super) fn forget_atlas_slots(&mut self) {
         self.skin_slots.forget();
         self.maps.slots.forget();
+        self.mod_models.forget_textures();
         self.trim_slots.forget();
         self.map_patches.clear();
         self.text_patches.get_mut().clear();

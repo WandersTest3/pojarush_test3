@@ -414,8 +414,6 @@
     <string name="music_next">Brano successivo</string>
     <string name="music_now_playing">In riproduzione: %1$s</string>
     <string name="menu_music_failed">Impossibile aggiungere la musica: %s</string>
-    <string name="controls_border_custom">Colore del bordo personalizzato</string>
-    <string name="controls_border_custom_desc">Un solo colore per il bordo di tutti i controlli, invece di quello di ciascuno.</string>
     <string name="account_add_title">Aggiungi account</string>
     <string name="account_add_which">Quale account vuoi aggiungere?</string>
     <string name="account_remove_confirm">Rimuovere l’account %1$s dal launcher?</string>
@@ -509,4 +507,24 @@
     <string name="report_limit_body">Le tue segnalazioni sono arrivate. Ora aspetta che esca una nuova versione: inviarne altre intralcia e ritarda il prossimo aggiornamento. Potrai segnalare di nuovo il %1$s.</string>
     <string name="report_sent_wait">Ora aspetta che esca una nuova versione. Non segnalare di nuovo lo stesso problema: intralcia e ritarda il prossimo aggiornamento.</string>
     <string name="tut_welcome_ready">Questo breve tutorial mostra dove si trova ogni cosa. Segui le opzioni evidenziate fino alla fine.</string>
+    <string name="tut_tap_anywhere">Tocca un punto qualsiasi per continuare</string>
+    <string name="messages_title">Messaggi</string>
+    <string name="messages_none">Ancora nessun messaggio.</string>
+    <string name="messages_answer">La tua risposta</string>
+    <string name="messages_logs">Invia anche i miei log</string>
+    <string name="messages_send">Invia</string>
+    <string name="messages_sending">Invio…</string>
+    <string name="messages_you">Tu</string>
+    <string name="messages_team">Squadra di Pojarush</string>
+    <string name="controls_auto_keyboard">Apri la tastiera da sola</string>
+    <string name="controls_auto_keyboard_desc">Se disattivato, la tastiera del telefono si apre quando tocchi un campo di testo o il pulsante della tastiera.</string>
+    <string name="controls_input_device">Dispositivo di input</string>
+    <string name="controls_input_device_desc">Automatico nasconde i pulsanti sullo schermo mentre giochi con il controller o con mouse e tastiera, e li mostra di nuovo quando tocchi lo schermo.</string>
+    <string name="input_auto">Automatico</string>
+    <string name="input_touch">Tocco</string>
+    <string name="input_keyboard">Mouse e tastiera</string>
+    <string name="input_controller">Controller</string>
+    <string name="editor_border">Colore del bordo</string>
+    <string name="editor_border_width">Spessore del bordo</string>
+    <string name="compile_other_api">Il codice di questa mod è stato scritto per un\'altra versione di Horizon, quindi non si può ancora compilare per questa.</string>
 </resources>

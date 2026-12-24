@@ -29,8 +29,7 @@ jobs:
             Pojarush
             gradle
             tools
-            horizon/LICENSES
-            horizon/crates/horizon-prepare
+            horizon
 
       - name: The last builds
         env:

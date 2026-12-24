@@ -450,6 +450,12 @@ fn hud_shows_no_voice_server_with_disconnected_icon() {
     assert_eq!(lines[0].text, "No voice chat on this server");
     assert_eq!(lines[0].rgb, GREY);
     assert_eq!(lines[0].icon, Some(IC_DISCONNECTED));
+    // It leaves the screen 10 seconds after the last ask.
+    for (ago, shown) in [(9, 1), (11, 0)] {
+        let asked = Instant::now() - Duration::from_secs(ago);
+        voice().session.as_mut().unwrap().next_ask = asked + session::ASK_EVERY;
+        assert_eq!(hud().len(), shown, "{ago} s");
+    }
     tick(None, &none);
 }
 

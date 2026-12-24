@@ -2,12 +2,14 @@ package com.wanderstest3.pojarush.horizon
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
@@ -71,6 +73,7 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
         const val KEYBOARD_TRIES = 8
         const val KEYBOARD_RETRY_MS = 120L
         const val KEYBOARD_SETTLES_MS = 1000L
+        const val FIELD_CLICK_MS = 700L
     }
 
     private enum class Panel { NONE, SETTINGS, EDITOR, SEND_KEY }
@@ -100,16 +103,41 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
     private var keyboardTries = 0
     private val keyboardRetry = Runnable { if (!activity.keyboardOpen) showKeyboard(keyboardTries) }
 
-    /** The game's text field took the focus: the keyboard opens with it, unless a real one types;
-     * it closes when the field is left. */
+    /** The last click in a menu: when, and at which height of the screen. */
+    private var clickedAt = 0L
+    private var clickedY = 0f
+
+    /** Opens the keyboard for a click on the text field that has, or just got, the focus. */
+    private fun keyboardForClick() {
+        if (!controls.typing || SystemClock.uptimeMillis() - clickedAt > FIELD_CLICK_MS) return
+        if (clickedY < HorizonBridge.fieldTop() || clickedY > HorizonBridge.fieldBottom()) return
+        clickedAt = 0L
+        if (!hasRealKeyboard() && !activity.keyboardOpen) showKeyboard()
+    }
+
+    /** A keyboard with letters plugged in or paired. Some phones report their own buttons, or a
+     * controller, as a keyboard that is out, and nothing could be typed there. */
+    private fun hasRealKeyboard(): Boolean {
+        if (resources.configuration.hardKeyboardHidden != android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO) return false
+        return InputDevice.getDeviceIds().any { id ->
+            val device = InputDevice.getDevice(id) ?: return@any false
+            !device.isVirtual && device.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || device.isExternal)
+        }
+    }
+
+    /** The game's text field took the focus: the keyboard opens for a click on it, or by itself with
+     * the setting for it, unless a real one types; it closes when the field is left. */
     private fun setTyping(on: Boolean) {
         if (controls.typing == on) return
         controls.typing = on
         if (on) typingSince = SystemClock.uptimeMillis()
         if (!on) {
             if (textInput.hasFocus()) hideKeyboard()
-        } else if (resources.configuration.hardKeyboardHidden != android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO) {
-            showKeyboard()
+        } else if (settings.autoKeyboard) {
+            if (!hasRealKeyboard()) showKeyboard()
+        } else {
+            keyboardForClick()
         }
     }
 
@@ -125,7 +153,14 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
         }
     }
 
+    fun physicalUsed(controller: Boolean) = controls.physicalUsed(controller)
+
     init {
+        controls.onMenuClick = { y ->
+            clickedAt = SystemClock.uptimeMillis()
+            clickedY = y
+            keyboardForClick()
+        }
         controls.onHideControls = {
             settings.controlsHidden = !settings.controlsHidden
             hiddenOn = settings.controlsHidden

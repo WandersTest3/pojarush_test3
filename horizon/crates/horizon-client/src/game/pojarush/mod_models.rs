@@ -33,6 +33,15 @@ pub(super) struct ModModels {
     pub(super) cape: Option<String>,
 }
 
+impl ModModels {
+    /// The atlas was made again: what was uploaded into its model slots is gone.
+    pub(super) fn forget_textures(&mut self) {
+        self.slots.clear();
+        self.cells.clear();
+        self.failed.clear();
+    }
+}
+
 const MOD_CAPE: &str = "horizon/modcape";
 
 /// In place of a mod's package: a picture of Pojarush's own, in the game itself.

@@ -9,7 +9,7 @@
 //! entity's `var.*` / `varb.*`, which persist from frame to frame, the `global_var.*` /
 //! `global_varb.*` every entity shares, and `render.*`, which nothing reads back yet.
 
-use super::{Mob, Part, anim::Poses, anim::State};
+use super::{Mob, Part, anim::Poses, anim::State, cem_nbt::NbtTest};
 use horizon_core::use_animation::UseAnimation;
 use horizon_optifine::cem::expr::{Expr, compile};
 use std::{
@@ -70,6 +70,8 @@ params! {
     "is_holding_item_left" => HoldingLeft, "is_paused" => Paused, "is_hovered" => Hovered,
     "is_player_first_person" => FirstPerson, "is_player_third_person" => ThirdPerson,
     "is_player_third_person_reversed" => ThirdPersonReversed,
+    "is_gliding" => Gliding, "swing_progress_right" => SwingProgressRight,
+    "swing_progress_left" => SwingProgressLeft,
 }
 
 /// What every entity of a frame shares, set once per frame by the game.
@@ -176,6 +178,8 @@ pub struct Animation {
     vars: Vec<u32>,
     /// The `global_var.*` and `global_varb.*` slots and their index in `GLOBALS`.
     globals: Vec<(u32, u32)>,
+    /// The slots of the `nbt(key, test)` calls.
+    nbt: Vec<(NbtTest, u32)>,
     slots: usize,
     saved: Mutex<Saved>,
 }
@@ -287,6 +291,8 @@ struct Layout<'a, 'n> {
     vars: Vec<(String, u32)>,
     globals: Vec<(String, u32)>,
     render: Vec<(String, u32)>,
+    /// The `nbt(key, test)` calls by their text.
+    nbt: Vec<(String, u32)>,
     /// The slot every name that is nothing reads, handed out once.
     zero: Option<u32>,
 }
@@ -306,6 +312,10 @@ impl Layout<'_, '_> {
     fn slot(&mut self, name: &str, this: &str, part: &str) -> Option<u32> {
         if let Some(i) = PARAMS.iter().position(|(n, _)| *n == name) {
             return Some(i as u32);
+        }
+        if name.starts_with("nbt(") {
+            nbt_test(name)?;
+            return Some(named(&mut self.nbt, &mut self.next, name));
         }
         let (model, var) = name.rsplit_once('.')?;
         Some(match model {
@@ -341,6 +351,12 @@ impl Layout<'_, '_> {
     }
 }
 
+/// What a call `nbt(key, test)` asks.
+fn nbt_test(call: &str) -> Option<NbtTest> {
+    let (key, test) = call.strip_prefix("nbt(")?.strip_suffix(')')?.split_once(',')?;
+    NbtTest::parse(key, test)
+}
+
 /// The most expressions one model's animations may have; the rest are left out.
 const MAX_EXPRESSIONS: usize = 4096;
 
@@ -360,6 +376,7 @@ pub(super) fn compile_animation(
         vars: Vec::new(),
         globals: Vec::new(),
         render: Vec::new(),
+        nbt: Vec::new(),
         zero: None,
     };
     let mut steps = Vec::new();
@@ -411,6 +428,11 @@ pub(super) fn compile_animation(
             .into_iter()
             .map(|(name, slot)| (slot, global(&name)))
             .collect(),
+        nbt: layout
+            .nbt
+            .into_iter()
+            .filter_map(|(call, slot)| Some((nbt_test(&call)?, slot)))
+            .collect(),
         saved: Mutex::default(),
     })
 }
@@ -439,7 +461,12 @@ impl Animation {
         self.run_with(
             m.id,
             frame.frame_counter,
-            |slots| params(m, s, frame, rule_index, slots),
+            |slots| {
+                params(m, s, frame, rule_index, slots);
+                for (test, slot) in &self.nbt {
+                    slots[*slot as usize] = flag(test.holds(m));
+                }
+            },
             poses,
         );
     }
@@ -606,6 +633,8 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
     } else {
         (m.extra.main_hand_id(), m.extra.off_hand_id())
     };
+    // Pojarush: the world around the player at this device, which its model carries.
+    let own = m.extra.own.as_deref();
     for (i, (_, p)) in PARAMS.iter().enumerate() {
         use Param::*;
         slots[i] = match p {
@@ -657,6 +686,15 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             MoveStrafing => strafing,
             // How deep the entity is in its fluid, which is what `fluid_depth_down` measures
             // once it touches the bottom.
+            FluidDepth | FluidDepthDown | FluidDepthUp | HeightAboveGround if own.is_some() => {
+                own.map_or(0.0, |o| match p {
+                    FluidDepth if o.fluid_up == 0.0 => 0.0,
+                    FluidDepth => o.fluid_up + o.fluid_down - 1.0,
+                    FluidDepthDown => o.fluid_down,
+                    FluidDepthUp => o.fluid_up,
+                    _ => o.above_ground,
+                })
+            }
             FluidDepth | FluidDepthDown => m.fluids.water.max(m.fluids.lava) as f32,
             // Both need the blocks around the mob (the ground below, the fluid's surface
             // above), which the draw doesn't have: 0 for now.
@@ -698,6 +736,11 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             Swimming => flag(swim_pose),
             // DATA_LIVING_ENTITY_FLAGS' using bit (the client counts the ticks).
             UsingItem => flag(m.extra.using_item > 0),
+            // `isFallFlying`: with an elytra open.
+            Gliding => flag(m.extra.fall_flying),
+            SwingProgressRight if swing_right => s.swing,
+            SwingProgressLeft if !swing_right => s.swing,
+            SwingProgressRight | SwingProgressLeft => 0.0,
             SwingingRight => flag(swinging && swing_right),
             SwingingLeft => flag(swinging && !swing_right),
             HoldingRight => flag(right_hand.is_some()),
@@ -1328,5 +1371,68 @@ mod tests {
         let cow = mob_of(Species::Cow);
         assert_eq!(cow.sitting(), None);
         assert_eq!(eval(&cow), 0.0);
+    }
+    /// What Fresh Moves, Fresh Animations: Player Extension and Detailed Animations ask of a
+    /// player to hold a shield or a bow, glide, sleep or fly.
+    #[test]
+    fn nbt_and_gliding_answer_for_a_player() {
+        use horizon_items::equipment::{MAINHAND, OFFHAND};
+        let model = bone("root", vec![]);
+        let ids = HashMap::new();
+        let vanilla = |p: &str| p.to_owned();
+        let names = Names { model: &model, vanilla: &vanilla, ids: &ids };
+        let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+        kind.id = "minecraft:player".into();
+        let mut m = Mob::new(1, std::sync::Arc::new(kind), horizon_core::geometry::Vec3::ZERO, 0.0);
+        let eval = |m: &Mob, expression: &str| {
+            let pairs = pairs(&[("root.tx", expression)]);
+            let animation = compile_animation("t", &names, &[("root".into(), "root".into(), &pairs)], &[]).unwrap();
+            let mut poses = Poses::new(&model);
+            animation.run_in(&Frame::default(), m, &still(), &mut poses);
+            poses.get("root")[0]
+        };
+        let shield = "nbt(SelectedItem.id, raw:iregex:.*shield.*)";
+        assert_eq!(eval(&m, shield), 0.0);
+        m.extra.set_slot_id(MAINHAND, Some("minecraft:shield".into()));
+        m.extra.set_slot_id(OFFHAND, Some("minecraft:bow".into()));
+        for (expression, value) in [
+            (shield, 1.0),
+            ("if(nbt(SelectedItem.id, raw:minecraft:shield), 3, 4) + 1", 4.0),
+            ("nbt(SelectedItem.id,raw:iregex:.*(sword|katana))", 0.0),
+            ("nbt(equipment.offhand.id, minecraft:bow)", 1.0),
+            ("nbt(equipment.offhand, raw:iregex:.*bow.*)", 1.0),
+            ("nbt(equipment.head.id, exists:false)", 1.0),
+            ("nbt(SelectedItem.id, !minecraft:shield)", 0.0),
+            ("nbt( abilities.flying, 0 )", 1.0),
+            ("nbt(SelectedItemSlot,3)", 0.0),
+            ("nbt( sleeping_pos, exists:true )", 0.0),
+            ("nbt(NoSuchKey, exists:true)", 0.0),
+            ("is_gliding", 0.0),
+            ("height_above_ground", 0.0),
+        ] {
+            assert_eq!(eval(&m, expression), value, "{expression}");
+        }
+        m.extra.own = Some(std::sync::Arc::new(crate::mobs::cem_nbt::OwnFacts {
+            flying: true,
+            selected_slot: 3,
+            vehicle: Some("minecraft:oak_boat".into()),
+            above_ground: 1.0,
+            ..Default::default()
+        }));
+        m.extra.fall_flying = true;
+        m.extra.avatar_pose = crate::pose::Pose::Sleeping;
+        for expression in [
+            "nbt(abilities.flying,1)",
+            "nbt(SelectedItemSlot,3)",
+            "nbt(SelectedItemSlot, range:2-4)",
+            "nbt(SleepingX, exists:true)",
+            "nbt(RootVehicle.Entity.id,raw:iregex:.*\\_boat)",
+            "is_gliding",
+            "height_above_ground",
+        ] {
+            assert_eq!(eval(&m, expression), 1.0, "{expression}");
+        }
+        assert_eq!(eval(&m, "swing_progress_left + swing_progress_right"), 0.0);
+        assert_eq!(eval(&m, "easeinout(1, 2, 5) + cubiceasein(1, 0, 3)"), 8.0);
     }
 }

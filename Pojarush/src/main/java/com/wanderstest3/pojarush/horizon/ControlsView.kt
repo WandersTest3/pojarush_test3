@@ -98,8 +98,10 @@ class ControlsView(
         private set
     var physicalMouse = false
         private set
+    /** The game is being played with something else than touches: the touch controls are out. */
     var physicalInput = false
         private set
+    private var bothConnected = false
     private var pointerCaptured = false
     private val capturedButtonsDown = BooleanArray(3)
     private val inputManager = context.getSystemService(Context.INPUT_SERVICE) as InputManager
@@ -127,12 +129,34 @@ class ControlsView(
             ) keyboard = true
         }
         val both = mouse && keyboard
-        if (mouse == physicalMouse && both == physicalInput) return
+        val changed = mouse != physicalMouse || both != bothConnected
         physicalMouse = mouse
-        physicalInput = both
-        if (both) releaseAll()
+        bothConnected = both
+        // Automatic: a mouse and a keyboard take over when they are connected.
+        syncInputDevice(both && (changed || physicalInput))
+        if (!changed) return
         syncPointerCapture()
         invalidate()
+    }
+
+    /** Shows or hides the touch controls for the input device chosen, [physical] being what is in
+     * use when it is chosen automatically. */
+    private fun syncInputDevice(physical: Boolean = physicalInput) {
+        val next = when (settings.inputDevice) {
+            "touch" -> false
+            "keyboard", "controller" -> true
+            else -> physical
+        }
+        if (next == physicalInput) return
+        if (next) releaseAll()
+        physicalInput = next
+        invalidate()
+    }
+
+    /** A controller's button or stick, or a key or the mouse with both connected, was used. */
+    fun physicalUsed(controller: Boolean) {
+        if (editMode || settings.inputDevice != "auto" || physicalInput) return
+        if (controller || bothConnected) syncInputDevice(true)
     }
 
     fun syncPointerCapture() {
@@ -240,6 +264,7 @@ class ControlsView(
     }
 
     override fun onCapturedPointerEvent(e: MotionEvent): Boolean {
+        physicalUsed(controller = false)
         when (e.actionMasked) {
             MotionEvent.ACTION_MOVE -> if (captured) {
                 look(e.x * PHYSICAL_LOOK, e.y * PHYSICAL_LOOK)
@@ -285,6 +310,8 @@ class ControlsView(
         private set
     var onSelectionChanged: ((Selection?) -> Unit)? = null
     var onLayoutEdited: (() -> Unit)? = null
+    /** A left click outside the world, at this height of the screen, 0 to 1. */
+    var onMenuClick: ((Float) -> Unit)? = null
     private var mouseHudDrag = false
     private var cursorX = -1f
     private var cursorY = -1f
@@ -303,12 +330,6 @@ class ControlsView(
     private fun image(ref: String): Bitmap? {
         if (ref.isEmpty()) return null
         return images.getOrPut(ref) { runCatching { com.wanderstest3.pojarush.controls.HudImages.decode(ref) }.getOrNull() }
-    }
-
-    private fun borderOf(st: com.wanderstest3.pojarush.controls.Style): Int {
-        if (!settings.borderCustom) return st.stroke
-        val a = Color.alpha(st.stroke).takeIf { it > 0 } ?: 255
-        return (settings.borderColor and 0x00FFFFFF) or (a shl 24)
     }
 
     private fun drawImage(canvas: Canvas, bitmap: Bitmap, left: Float, top: Float, right: Float, bottom: Float, opacity: Float) {
@@ -458,6 +479,7 @@ class ControlsView(
         syncGyro()
         virtualMouse = settings.virtualMouse
         textActions = settings.textActions
+        syncInputDevice(physicalInput && settings.inputDevice == "auto" && bothConnected)
         relayout()
         loadCursor()
         loadMenuIcon()
@@ -723,6 +745,7 @@ class ControlsView(
         if (button !in 0..2) return
         if (down) {
             bridgeDown[button] = true
+            if (!captured && button == 0 && cursorX >= 0f) onMenuClick?.invoke(cursorY / height.coerceAtLeast(1))
             if (captured) HorizonBridge.command("mouse ${mouseName(button)} down") else HorizonBridge.button(button, true)
         } else {
             bridgeDown[button] = false
@@ -1073,8 +1096,12 @@ class ControlsView(
             return true
         }
         if (physicalInput && !editMode) {
-            roles[id] = Role.Ignore
-            return true
+            if (settings.inputDevice == "auto") syncInputDevice(false)
+            // Chosen for good, a touch still works the menus.
+            else if (captured) {
+                roles[id] = Role.Ignore
+                return true
+            }
         }
         if (editMode) {
             val hits = selectionsAt(x, y)
@@ -1106,13 +1133,13 @@ class ControlsView(
             roles[id] = Role.Drag(target, ox, oy, x, y, below, deselect)
             return true
         }
-        val b = buttonAt(x, y)
+        val b = if (physicalInput) -1 else buttonAt(x, y)
         if (b >= 0) {
             roles[id] = Role.Btn(b, x, y)
             pressButton(b)
             return true
         }
-        val s = stickAt(x, y)
+        val s = if (physicalInput) -1 else stickAt(x, y)
         if (s >= 0) {
             roles[id] = Role.Stick(s)
             stickDown(s, x, y, time)
@@ -1163,6 +1190,7 @@ class ControlsView(
             return true
         }
         if (!virtualMouse) {
+            onMenuClick?.invoke(y / height.coerceAtLeast(1))
             if (roles.isEmpty()) return false
             roles[id] = Role.Ignore
             return true
@@ -1374,6 +1402,8 @@ class ControlsView(
                 role.longPress?.let(uiHandler::removeCallbacks)
                 if (role.dragging) mouse(0, false)
                 else if (!cancel && !role.consumed && !role.moved && settings.tapToClick && time - role.downTime < 300) {
+                    // The finger on a text field asks for the keyboard, wherever the cursor is.
+                    onMenuClick?.invoke(role.lastY / height.coerceAtLeast(1))
                     mouse(0, true)
                     mouse(0, false)
                 }
@@ -1496,7 +1526,7 @@ class ControlsView(
             }
             fill.color = alpha(if (stickArmed[i] || stickLocked[i]) st.fillPressed else st.fill, opacity)
             canvas.drawCircle(c[0], c[1], c[2], fill)
-            stroke.color = alpha(borderOf(st), opacity)
+            stroke.color = alpha(st.stroke, opacity)
             stroke.strokeWidth = (st.strokeDp * density).coerceAtLeast(1f)
             canvas.drawCircle(c[0], c[1], c[2], stroke)
             fill.color = alpha(if (active) st.fillPressed else st.stroke, opacity)
@@ -1612,10 +1642,9 @@ class ControlsView(
         val rad = min(radius, min(r.width(), r.height()) / 2f)
         fill.color = alpha(if (active) st.fillPressed else st.fill, opacity)
         canvas.drawRoundRect(r, rad, rad, fill)
-        val borderDp = if (settings.borderCustom && st.strokeDp <= 0f) 1.5f else st.strokeDp
-        if (borderDp > 0f) {
-            stroke.color = alpha(borderOf(st), opacity)
-            stroke.strokeWidth = borderDp * density
+        if (st.strokeDp > 0f) {
+            stroke.color = alpha(st.stroke, opacity)
+            stroke.strokeWidth = st.strokeDp * density
             canvas.drawRoundRect(r, rad, rad, stroke)
         }
         if (tinted) {

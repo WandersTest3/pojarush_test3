@@ -223,6 +223,16 @@ pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nati
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nativeFieldTop<
+    'local,
+>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> jni::sys::jfloat {
+    f32::from_bits(FIELD_TOP.load(Ordering::Relaxed))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_wanderstest3_pojarush_horizon_HorizonBridge_nativeFieldBottom<
     'local,
 >(

@@ -414,8 +414,6 @@
     <string name="music_next">Następny utwór</string>
     <string name="music_now_playing">Teraz gra: %1$s</string>
     <string name="menu_music_failed">Nie udało się dodać muzyki: %s</string>
-    <string name="controls_border_custom">Własny kolor obramowania</string>
-    <string name="controls_border_custom_desc">Jeden kolor obramowania wszystkich kontrolek zamiast własnego każdej z nich.</string>
     <string name="account_add_title">Dodaj konto</string>
     <string name="account_add_which">Które konto chcesz dodać?</string>
     <string name="account_remove_confirm">Usunąć konto %1$s z launchera?</string>
@@ -509,4 +507,24 @@
     <string name="report_limit_body">Twoje zgłoszenia dotarły. Teraz czekaj na nową wersję: kolejne tylko przeszkadzają i opóźniają aktualizację. Ponownie zgłosisz problem %1$s.</string>
     <string name="report_sent_wait">Teraz czekaj na nową wersję. Nie zgłaszaj ponownie tego samego problemu: to przeszkadza i opóźnia następną aktualizację.</string>
     <string name="tut_welcome_ready">Ten krótki samouczek pokaże, gdzie co jest. Podążaj za podświetlonymi opcjami do końca.</string>
+    <string name="tut_tap_anywhere">Dotknij gdziekolwiek, aby przejść dalej</string>
+    <string name="messages_title">Wiadomości</string>
+    <string name="messages_none">Nie ma jeszcze wiadomości.</string>
+    <string name="messages_answer">Twoja odpowiedź</string>
+    <string name="messages_logs">Wyślij też moje logi</string>
+    <string name="messages_send">Wyślij</string>
+    <string name="messages_sending">Wysyłanie…</string>
+    <string name="messages_you">Ty</string>
+    <string name="messages_team">Zespół Pojarush</string>
+    <string name="controls_auto_keyboard">Otwieraj klawiaturę samoczynnie</string>
+    <string name="controls_auto_keyboard_desc">Gdy wyłączone, klawiatura telefonu otwiera się po dotknięciu pola tekstowego lub przycisku klawiatury.</string>
+    <string name="controls_input_device">Urządzenie wejściowe</string>
+    <string name="controls_input_device_desc">Automatycznie ukrywa przyciski na ekranie, gdy grasz kontrolerem albo myszą i klawiaturą, i pokazuje je znowu, gdy dotkniesz ekranu.</string>
+    <string name="input_auto">Automatycznie</string>
+    <string name="input_touch">Dotyk</string>
+    <string name="input_keyboard">Mysz i klawiatura</string>
+    <string name="input_controller">Kontroler</string>
+    <string name="editor_border">Kolor obramowania</string>
+    <string name="editor_border_width">Grubość obramowania</string>
+    <string name="compile_other_api">Kod tego moda napisano dla innej wersji Horizona, więc dla tej nie da się go jeszcze skompilować.</string>
 </resources>
