@@ -15,8 +15,9 @@ name: Nightly release
 #
 # Optional signing secrets, so a nightly installs over a release-signed build:
 # POJARUSH_KEYSTORE_B64 (pojarush.jks, base64), POJARUSH_STORE_PASSWORD,
-# POJARUSH_KEY_PASSWORD, POJARUSH_KEY_ALIAS. Without them a throwaway key is generated and
-# the run warns about it.
+# POJARUSH_KEY_PASSWORD, POJARUSH_KEY_ALIAS. Without them the committed throwaway
+# nightly.p12 signs (its password is in this file and in build.gradle.kts) — fine for
+# nightlies, which are not release-signed builds.
 
 on:
   push:
@@ -140,13 +141,13 @@ jobs:
           KEY_ALIAS: ${{ secrets.POJARUSH_KEY_ALIAS }}
         run: |
           set -o pipefail
+          # Real release key when the secret is there; otherwise the committed throwaway
+          # nightly.p12 (build.gradle falls back to it) so consecutive nightlies can update
+          # over each other.
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > pojarush.jks
           else
-            echo "::warning::POJARUSH_KEYSTORE_B64 is not set: signed with a throwaway key, so this nightly cannot install over a release-signed build."
-            export STORE_PASSWORD=nightly KEY_PASSWORD=nightly KEY_ALIAS=pojarush
-            keytool -genkeypair -keystore pojarush.jks -storepass nightly -keypass nightly -alias pojarush \
-              -keyalg RSA -keysize 2048 -validity 30 -dname CN=Peak-Nightly
+            echo "Signing with the committed throwaway nightly.p12 (add POJARUSH_KEYSTORE_B64 to sign with the real key)."
           fi
           export JAVA_HOME="$JAVA_HOME_21_X64"
           log="$RUNNER_TEMP/gradle.log"

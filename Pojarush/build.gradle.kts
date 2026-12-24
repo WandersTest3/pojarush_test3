@@ -35,12 +35,19 @@ android {
 
     signingConfigs {
         create("release") {
-            val store = rootProject.file("pojarush.jks")
-            if (store.isFile) {
+            // pojarush.jks (never in Git) signs real releases. Without it the committed
+            // nightly.p12 — a throwaway key whose password lives in nightly.yml, for the
+            // rolling prerelease only — signs instead, so consecutive nightlies install
+            // over each other.
+            val real = rootProject.file("pojarush.jks")
+            val store = if (real.isFile) real else rootProject.file("nightly.p12").takeIf { it.isFile }
+            if (store != null) {
                 storeFile = store
-                storePassword = secret("STORE_PASSWORD", ".store_password.txt")
+                if (!real.isFile) storeType = "PKCS12"
+                val nightly = !real.isFile
+                storePassword = secret("STORE_PASSWORD", ".store_password.txt").ifEmpty { if (nightly) "nightly" else "" }
                 keyAlias = secret("KEY_ALIAS", ".key_alias.txt").ifEmpty { "pojarush" }
-                keyPassword = secret("KEY_PASSWORD", ".key_password.txt")
+                keyPassword = secret("KEY_PASSWORD", ".key_password.txt").ifEmpty { if (nightly) "nightly" else "" }
             }
         }
     }

@@ -29,8 +29,9 @@ upstream's. After changing the engine here, run the two workflows once so the ni
 builds again.
 
 Signing reads the `POJARUSH_KEYSTORE_B64` (the `pojarush.jks` file, base64), `POJARUSH_STORE_PASSWORD`,
-`POJARUSH_KEY_PASSWORD` and `POJARUSH_KEY_ALIAS` repository secrets; without them the nightly is signed with a
-throwaway key, which is fine to try but cannot install over a release-signed build.
+`POJARUSH_KEY_PASSWORD` and `POJARUSH_KEY_ALIAS` repository secrets; without them a nightly is signed with the
+committed throwaway `nightly.p12` (password `nightly`, alias `pojarush`) — deliberately public, only for the rolling
+prerelease, so one nightly installs over the previous one. Real releases always use `pojarush.jks`.
 
 ## Layout
 
