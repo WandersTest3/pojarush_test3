@@ -77,9 +77,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -592,7 +589,7 @@ private fun SoundsDialog(onDismiss: () -> Unit, onChoose: (Boolean) -> Unit) {
 /** Play: starts the game, or downloads and prepares it first (asking about the sounds) and
  * starts it once that is done. Taps close together start it once. */
 @Composable
-private fun PlayButton(modifier: Modifier, hero: Boolean = false, round: Boolean = false, onNeedAccount: () -> Unit) {
+private fun PlayButton(modifier: Modifier, hero: Boolean = false, onNeedAccount: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by HorizonManager.state.collectAsStateWithLifecycle()
@@ -668,31 +665,7 @@ private fun PlayButton(modifier: Modifier, hero: Boolean = false, round: Boolean
         disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     val elevation = androidx.compose.material3.ButtonDefaults.buttonElevation(defaultElevation = 6.dp)
-    if (round) {
-        // The bento home's big round play button: cyan core with a soft halo.
-        val cyan = Color(0xFF17D6E8)
-        val coreColors = if (enabled) listOf(Color(0xFF3CE9FF), Color(0xFF00A8CC))
-            else listOf(Color(0xFFB0BEC5), Color(0xFF78909C))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(modifier = modifier.size(104.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(104.dp).background(cyan.copy(alpha = 0.16f), CircleShape))
-                Box(
-                    Modifier.size(88.dp).background(Brush.linearGradient(coreColors), CircleShape).clickable(onClick = press),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    androidx.compose.material3.Icon(
-                        painterResource(R.drawable.ic_px_play),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(38.dp).offset(x = 3.dp),
-                    )
-                }
-            }
-            if (busy || launching) {
-                Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1)
-            }
-        }
-    } else if (hero) {
+    if (hero) {
         // The launcher home's big play card: "PLAY" over the edition, as in the design mock.
         androidx.compose.material3.Button(
             modifier = modifier.fillMaxWidth().height(96.dp),
@@ -757,108 +730,47 @@ private fun HomePage(
             LogCard(modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 56.dp))
         }
         HomePage.Report -> com.wanderstest3.pojarush.ui.ReportPage(onClose = { onPage(HomePage.Main) })
-        HomePage.Main -> Box(Modifier.fillMaxSize()) {
-            // Landscape bento (design C): the aurora vista behind everything, a glass
-            // column on the left (logo, skin, round play button, account plate) and
-            // two glass menu cards on the right over the open vista.
-            Image(
-                painterResource(R.drawable.home_landscape_bg),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
+        HomePage.Main -> Row(Modifier.fillMaxSize()) {
+            // The skin panel: the player's skin over glass, with the account plate under it.
+            val skinShape = RoundedCornerShape(18.dp)
             Box(
-                Modifier.fillMaxSize().background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.52f),
-                            Color.Black.copy(alpha = 0.16f),
-                            Color.Black.copy(alpha = 0.30f),
-                        )
-                    )
-                )
-            )
-            Row(Modifier.fillMaxSize()) {
-                val skinShape = RoundedCornerShape(18.dp)
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().padding(bottom = 6.dp).clip(skinShape).liquidGlass(skinShape),
-                ) {
+                Modifier.weight(1f).fillMaxHeight().padding(bottom = 6.dp).clip(skinShape).liquidGlass(skinShape),
+            ) {
+                com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.fillMaxSize().padding(top = 10.dp, bottom = 52.dp))
+                val account = profile
+                if (account != null) {
                     Row(
-                        Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp),
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp))) {
-                            Image(painterResource(R.drawable.ic_peak_logo), contentDescription = null, modifier = Modifier.fillMaxSize())
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                "Peak",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                            Text(
-                                stringResource(R.string.home_tagline),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = com.wanderstest3.pojarush.ui.AccentText,
-                                letterSpacing = 1.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                    com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp))
-                    Box(Modifier.fillMaxWidth().padding(bottom = 2.dp), contentAlignment = Alignment.Center) {
-                        PlayButton(Modifier.tutorialSpot(Spot.Play), round = true, onNeedAccount = onAccounts)
-                    }
-                    val account = profile
-                    if (account != null) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            com.wanderstest3.pojarush.ui.PlayerBadge(account, Modifier.weight(1f))
-                            com.wanderstest3.pojarush.ui.IconAction(
-                                R.drawable.ic_px_swap,
-                                stringResource(R.string.nav_accounts),
-                                size = 26.dp,
-                                onClick = onAccounts,
-                            )
-                        }
+                        com.wanderstest3.pojarush.ui.PlayerBadge(account, Modifier.weight(1f))
+                        com.wanderstest3.pojarush.ui.IconAction(
+                            R.drawable.ic_px_swap,
+                            stringResource(R.string.nav_accounts),
+                            size = 26.dp,
+                            onClick = onAccounts,
+                        )
                     }
                 }
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 52.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    // As wide as the longest of them.
-                    Column(Modifier.widthIn(max = 300.dp).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
-                        if (!access) StorageCard()
-                        PrepareStatus()
-                        val cardShape = RoundedCornerShape(16.dp)
-                        Column(
-                            Modifier.fillMaxWidth().liquidGlass(cardShape).clip(cardShape).padding(vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), subtitle = stringResource(R.string.home_accounts_sub), flat = true, outer = Modifier.tutorialSpot(Spot.Accounts), onClick = onAccounts)
-                            HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs), subtitle = stringResource(R.string.home_logs_sub), flat = true) { onPage(HomePage.Logs) }
-                            if (donation.buttonVisible) DonationButton(flat = true) { donation.open() }
-                        }
-                        Column(
-                            Modifier.fillMaxWidth().liquidGlass(cardShape).clip(cardShape).padding(vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed, subtitle = stringResource(R.string.home_report_sub), flat = true, outer = Modifier.tutorialSpot(Spot.Report)) { onPage(HomePage.Report) }
-                            HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short), subtitle = stringResource(R.string.home_info_sub), flat = true) { donation.info = true }
-                            if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again), subtitle = stringResource(R.string.home_repair_sub), flat = true) { askSounds = true }
-                        }
-                    }
+            }
+            Column(
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 52.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.End,
+            ) {
+                // As wide as the longest of them.
+                Column(Modifier.widthIn(max = 300.dp).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PlayButton(Modifier.fillMaxWidth().tutorialSpot(Spot.Play), hero = true, onNeedAccount = onAccounts)
+                    val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
+                    if (!access) StorageCard()
+                    PrepareStatus()
+                    HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), subtitle = stringResource(R.string.home_accounts_sub), outer = Modifier.tutorialSpot(Spot.Accounts), onClick = onAccounts)
+                    HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs), subtitle = stringResource(R.string.home_logs_sub)) { onPage(HomePage.Logs) }
+                    if (donation.buttonVisible) DonationButton { donation.open() }
+                    HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed, subtitle = stringResource(R.string.home_report_sub), outer = Modifier.tutorialSpot(Spot.Report)) { onPage(HomePage.Report) }
+                    HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short), subtitle = stringResource(R.string.home_info_sub)) { donation.info = true }
+                    if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again), subtitle = stringResource(R.string.home_repair_sub)) { askSounds = true }
                 }
             }
         }
@@ -872,11 +784,11 @@ private val MoneyGold = Color(0xFFFFC83D)
 @Composable
 private fun HomeButton(
     icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = com.wanderstest3.pojarush.ui.AccentText,
-    subtitle: String? = null, outer: Modifier = Modifier, flat: Boolean = false, onClick: () -> Unit,
+    subtitle: String? = null, outer: Modifier = Modifier, onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier = (if (flat) outer.fillMaxWidth() else outer.fillMaxWidth().liquidGlass(shape).clip(shape)).clickable(onClick = onClick)
+        modifier = outer.fillMaxWidth().liquidGlass(shape).clip(shape).clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = if (subtitle != null) 8.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -907,7 +819,7 @@ private fun HomeButton(
 
 /** The donation button, whose coin hops now and then. */
 @Composable
-private fun DonationButton(flat: Boolean = false, onClick: () -> Unit) {
+private fun DonationButton(onClick: () -> Unit) {
     val hop = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -921,7 +833,6 @@ private fun DonationButton(flat: Boolean = false, onClick: () -> Unit) {
         stringResource(R.string.donation_button),
         Modifier.offset(y = hop.value.dp),
         tint = if (hop.value != 0f) MoneyGold else MoneyGreen,
-        flat = flat,
         onClick = onClick,
     )
 }
