@@ -1,0 +1,30 @@
+name: Read problem reports
+
+on:
+  push:
+    branches: [ci/reports]
+
+permissions:
+  contents: read
+
+jobs:
+  reports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the forum posts
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_REPORTS_WEBHOOK: ${{ secrets.DISCORD_REPORTS_WEBHOOK }}
+        run: python3 -I tools/ci/reports_fetch.py "$RUNNER_TEMP/reports"
+      - name: Encrypt
+        run: |
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/reports.tar.gz" reports
+          openssl cms -encrypt -binary -aes256 -in "$RUNNER_TEMP/reports.tar.gz" -outform DER -out "$RUNNER_TEMP/reports.cms" tools/ci/reports_cert.pem
+          rm -rf "$RUNNER_TEMP/reports" "$RUNNER_TEMP/reports.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reports-encrypted
+          path: ${{ runner.temp }}/reports.cms
+          retention-days: 1
