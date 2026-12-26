@@ -29,7 +29,7 @@ class PojarushApp : Application() {
         val inGame: Boolean by lazy {
             val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getProcessName()
             else runCatching { File("/proc/self/cmdline").readText().substringBefore('\u0000') }.getOrDefault("")
-            name.endsWith(":horizon")
+            name.endsWith(":horizon") || name.endsWith(":java")
         }
     }
 }
@@ -78,7 +78,7 @@ object Paths {
     }
 
     private fun migrate(from: File, to: File) {
-        for (name in listOf("horizon", "controls")) {
+        for (name in listOf("horizon", "java", "controls")) {
             val src = File(from, name)
             val dst = File(to, name)
             if (!src.isDirectory) continue

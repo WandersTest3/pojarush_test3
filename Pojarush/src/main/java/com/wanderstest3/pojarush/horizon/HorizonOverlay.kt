@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.controls.ControlLayouts
 import com.wanderstest3.pojarush.controls.ControlSettings
+import com.wanderstest3.pojarush.controls.GameHost
+import com.wanderstest3.pojarush.controls.Games
 import com.wanderstest3.pojarush.ui.Change
 import com.wanderstest3.pojarush.ui.ControlEditor
 import com.wanderstest3.pojarush.ui.ControlsSettings
@@ -68,7 +70,7 @@ import com.wanderstest3.pojarush.ui.PojarushTheme
 import com.wanderstest3.pojarush.ui.ResolutionSettings
 
 @SuppressLint("ViewConstructor")
-class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activity), ControlsHost {
+class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), ControlsHost where A : android.app.Activity, A : GameHost {
     private companion object {
         const val KEYBOARD_TRIES = 8
         const val KEYBOARD_RETRY_MS = 120L
@@ -110,7 +112,7 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
     /** Opens the keyboard for a click on the text field that has, or just got, the focus. */
     private fun keyboardForClick() {
         if (!controls.typing || SystemClock.uptimeMillis() - clickedAt > FIELD_CLICK_MS) return
-        if (clickedY < HorizonBridge.fieldTop() || clickedY > HorizonBridge.fieldBottom()) return
+        if (clickedY < Games.link.fieldTop() || clickedY > Games.link.fieldBottom()) return
         clickedAt = 0L
         if (!hasRealKeyboard() && !activity.keyboardOpen) showKeyboard()
     }
@@ -143,17 +145,26 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
 
     private val poll = object : Runnable {
         override fun run() {
-            if (panel != Panel.EDITOR) controls.setCaptured(HorizonBridge.isCaptured())
+            if (panel != Panel.EDITOR) controls.setCaptured(Games.link.isCaptured())
             controls.syncPointerCapture()
             controls.menuHold = panel != Panel.NONE
-            setTyping(HorizonBridge.isTyping())
-            activity.fieldBottom = if (controls.typing) HorizonBridge.fieldBottom() else 1f
+            setTyping(Games.link.isTyping())
+            activity.fieldBottom = if (controls.typing) Games.link.fieldBottom() else 1f
             controls.resumeIfPossible()
             uiHandler.postDelayed(this, 100)
         }
     }
 
     fun physicalUsed(controller: Boolean) = controls.physicalUsed(controller)
+
+    /** Whether a panel of the launcher's is over the game, which then gets no keys. */
+    val menuOpen: Boolean get() = panel != Panel.NONE || confirmClose
+
+    /** Android gives the captured mouse to whichever view has the focus, which before Android 12
+     * moves by itself when a real keyboard or mouse is used: from every one of them it gets here. */
+    fun takesMouseOf(view: android.view.View) {
+        view.setOnCapturedPointerListener { _, event -> !menuOpen && controls.onCapturedPointerEvent(event) }
+    }
 
     init {
         controls.onMenuClick = { y ->
@@ -167,8 +178,12 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
             controls.invalidate()
         }
         addView(textInput, LayoutParams(1, 1))
+        takesMouseOf(textInput)
+        takesMouseOf(this)
         addView(controls, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        addView(ComposeView(context).apply { setContent { PojarushTheme { OverlayUi() } } }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        val panels = ComposeView(context).apply { setContent { PojarushTheme { OverlayUi() } } }
+        takesMouseOf(panels)
+        addView(panels, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     override fun onAttachedToWindow() {
@@ -512,7 +527,7 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
 
     override fun sendText(text: String) {
         activity.tapKey(KeyEvent.KEYCODE_T)
-        uiHandler.postDelayed({ HorizonBridge.command("type $text") }, 200)
+        uiHandler.postDelayed({ Games.link.command("type $text") }, 200)
         uiHandler.postDelayed({ activity.tapKey(KeyEvent.KEYCODE_ENTER) }, 400)
     }
 
@@ -526,7 +541,7 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
             if (events != null) {
                 events.forEach { activity.dispatchKeyToGame(it) }
             } else {
-                HorizonBridge.command("type $ch")
+                Games.link.command("type $ch")
             }
         }
     }

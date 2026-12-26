@@ -7643,6 +7643,15 @@ impl Game<'_> {
             .clone()
             .ok_or("no window for graphics recovery")?;
         log::warn!("Horizon: rebuilding the renderer after graphics device loss");
+        // On a phone a shader pack is what loses the device: loaded again, it would lose the next one too.
+        let blamed = std::mem::take(&mut self.settings.horizon.shader_pack);
+        if !cfg!(target_os = "android") || blamed.starts_with("horizon:") {
+            self.settings.horizon.shader_pack.clone_from(&blamed);
+        } else if !blamed.is_empty() {
+            log::error!("shader pack {blamed}: turned off: the graphics device was lost");
+            self.pack_ids = None;
+            self.settings.save(&Self::options_path());
+        }
         // Drop the old surface and device before opening another on this window.
         let mut old = self
             .renderer
@@ -7698,6 +7707,10 @@ impl Game<'_> {
         self.adopt_renderer(renderer);
         self.safe_start_proof.recovered(Instant::now());
         log::info!("Horizon: graphics device recovered; rebuilding world meshes");
+        if !blamed.is_empty() && self.settings.horizon.shader_pack.is_empty() {
+            let said = format!("Shader pack {blamed} was turned off: it is more than this phone's graphics can do");
+            self.system_message(horizon_client::text::Text::colored(said, 0xFF5555));
+        }
         Ok(())
     }
     /// A translated message for the player the game acts for: `overlay` is
