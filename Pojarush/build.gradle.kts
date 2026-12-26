@@ -110,6 +110,7 @@ val stageLicenses = tasks.register<StageLicenses>("stageLicenses") {
     val engine = rootProject.file("horizon")
     texts.from(engine.resolve("LICENSE"), engine.resolve("THIRD_PARTY_NOTICES.md"), engine.resolve("LICENSES/MIT.txt"))
     texts.from(rootProject.fileTree("tools/mods/licenses"))
+    texts.from(rootProject.fileTree("java-engine/licenses"))
 }
 
 /** What a mod compiled on the phone is built against (tools/mods/sdk-files.txt): the mod API of this very engine. */

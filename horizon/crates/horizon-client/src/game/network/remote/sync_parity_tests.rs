@@ -311,6 +311,62 @@ fn restored_health_restarts_the_same_body_after_death_removal() {
     });
 }
 
+/// `MinecartItem.useOn` on a rail answers SUCCESS, or FAIL for an item whose entity data names
+/// no minecart. `Minecraft.startUseItem` ends the click for both, so the off hand's shield
+/// stays down and only the main hand's use is sent. A stick passes, and the shield goes up.
+#[test]
+#[ignore = "daily"]
+fn a_minecart_used_on_a_rail_ends_a_connected_players_click() {
+    with_client_game(|game| {
+        let (mut peer, _writer) = connect_menu_test(game);
+        spawn_menu_test(game);
+        ready(game);
+        game.set_mode_id(0);
+        let boat = Tag::compound([("id", Tag::String("minecraft:oak_boat".into()))]);
+        let removed = Tag::Compound(Default::default());
+        for (item, data, ends, swings) in [
+            ("minecraft:minecart", None, true, true),
+            (
+                "minecraft:minecart",
+                Some(("minecraft:entity_data", boat)),
+                true,
+                false,
+            ),
+            (
+                "minecraft:minecart",
+                Some(("!minecraft:entity_data", removed)),
+                true,
+                false,
+            ),
+            ("minecraft:stick", None, false, false),
+        ] {
+            let mut stack = ItemStack::new(item, 1);
+            let label = format!("{item} {data:?}");
+            if let Some((key, tag)) = data {
+                stack.data_mut().set_other(key, Some(tag));
+            }
+            game.inventory[game.selected] = Some(stack);
+            game.offhand = Some(ItemStack::new("minecraft:shield", 1));
+            game.using = None;
+            aim(game, 0, "minecraft:rail");
+            flush(game, &mut peer);
+            let swung = game.swings_started;
+            game.remote_use(mod_api::InteractionAttempt::Press);
+            let hands: Vec<i32> = flush(game, &mut peer)
+                .into_iter()
+                .filter_map(|p| match p {
+                    S::UseItemOn(u) => Some(u.hand),
+                    S::UseItem(u) => Some(u.hand),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(hands == [0], ends, "{label}: {hands:?}");
+            assert_eq!(game.using.is_none(), ends, "{label}");
+            assert_eq!(game.swings_started != swung, swings, "{label}");
+        }
+    });
+}
+
 #[test]
 #[ignore = "parity harness: tools/test_remote_sync_parity.py runs it"]
 fn connected_player_sync() {
@@ -397,5 +453,186 @@ fn connected_player_sync() {
         frost(game);
         let trace = json!({"closes": closes, "menus": menus, "mining": mining, "buckets": buckets, "sync": sync});
         std::fs::write(path, trace.to_string()).unwrap();
+    });
+}
+
+fn poll_until(game: &mut Game<'_>, done: impl Fn(&Game<'_>) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !done(game) {
+        assert!(Instant::now() < deadline, "timed out waiting for server");
+        game.poll_remote().unwrap();
+        assert!(game.remote.is_some());
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn empty_reconfiguration_then_login() {
+    use horizon_protocol::packets::configuration::{
+        self as cfg, RegistryTags, TagEntry, UpdateTags,
+    };
+
+    with_client_game(|game| {
+        let (mut peer, mut writer) = connect_menu_test(game);
+        poll_until(game, |g| g.remote.as_ref().unwrap().joined);
+        let spawn = spawn_menu_test(game);
+        ready(game);
+        flush(game, &mut peer);
+
+        game.handle_packet(C::UpdateTags(UpdateTags {
+            registries: vec![RegistryTags {
+                registry: "minecraft:item".into(),
+                tags: vec![TagEntry {
+                    name: "test:transfer".into(),
+                    ids: vec![1],
+                }],
+            }],
+        }))
+        .unwrap();
+        game.ui.chat.add_recent("/help");
+        game.ui.chat.add_recent("sent");
+        game.add_chat_line(
+            Text::literal("received"),
+            horizon_client::chat::ChatSource::Server,
+        );
+        game.titles.set_title(Text::literal("old world"));
+        game.stats
+            .set_received("minecraft:custom".into(), "minecraft:jump".into(), 12);
+        assert_eq!(game.stats.get("custom", "minecraft:jump"), 12);
+        game.cooldowns.add("minecraft:goat_horn".into(), 140);
+        game.handle_packet(C::SetHealth(play::SetHealth {
+            health: 20.0,
+            food: 20,
+            saturation: 5.0,
+        }))
+        .unwrap();
+        game.player.as_mut().unwrap().health.animate_hurt();
+        game.store_skin("skins/test".into(), vec![255; 64 * 64 * 4]);
+        let r = game.remote.as_mut().unwrap();
+        r.skin_textures.insert(
+            42,
+            StoredTextures {
+                textures: horizon_client::skins::Textures {
+                    skin: Some("skins/test".into()),
+                    ..Default::default()
+                },
+                property: None,
+                verified: true,
+            },
+        );
+        r.skins.insert(42, "skins/test".into());
+        r.is_destroying = true;
+        r.destroying = Some(([1, 64, 1], 1, 0.5));
+        game.mining = Some(Mining {
+            pos: [1, 64, 1],
+            progress: 0.5,
+            per_tick: 0.1,
+            ticks: 5,
+        });
+
+        writer.send(&C::StartConfiguration(Empty).encode()).unwrap();
+        let (id, body) = peer.recv().unwrap();
+        assert_eq!(
+            S::decode(id, &body).unwrap(),
+            S::ConfigurationAcknowledged(Empty)
+        );
+        poll_until(game, |g| !g.remote.as_ref().unwrap().has_level());
+        let time = game.world.game_time;
+        game.selected = 2;
+        game.remote_key(KeyCode::KeyQ).unwrap();
+        game.tick_remote().unwrap();
+        let during = game.world.game_time;
+
+        writer
+            .send(&cfg::Clientbound::FinishConfiguration(Empty).encode())
+            .unwrap();
+        let (id, body) = peer.recv().unwrap();
+        assert_eq!(
+            cfg::Serverbound::decode(id, &body).unwrap(),
+            cfg::Serverbound::FinishConfiguration(Empty)
+        );
+        poll_until(game, |g| g.titles.title.is_none());
+        assert!(!game.remote.as_ref().unwrap().has_level());
+        game.selected = 3;
+        game.tick_remote().unwrap();
+        let after = game.world.game_time;
+        // A distinct fence catches a leaked ClientTickEnd as well as input.
+        let fence = S::SetCarriedItem(play::SetCarriedItem { slot: 7 });
+        game.send(fence.clone());
+        let (id, body) = peer.recv().unwrap();
+        assert_eq!(S::decode(id, &body).unwrap(), fence);
+
+        writer
+            .send(
+                &C::Login(play::Login {
+                    player_id: 8,
+                    hardcore: false,
+                    levels: vec!["minecraft:overworld".into()],
+                    max_players: 20,
+                    chunk_radius: 8,
+                    simulation_distance: 8,
+                    reduced_debug_info: false,
+                    show_death_screen: true,
+                    limited_crafting: false,
+                    spawn,
+                    online_mode: false,
+                    enforces_secure_chat: false,
+                })
+                .encode(),
+            )
+            .unwrap();
+        poll_until(game, |g| g.remote.as_ref().unwrap().has_level());
+        ready(game);
+        game.handle_packet(C::SetHealth(play::SetHealth {
+            health: 12.0,
+            food: 20,
+            saturation: 5.0,
+        }))
+        .unwrap();
+        let r = game.remote.as_ref().unwrap();
+        assert_eq!((during, after), (time, time));
+        assert_eq!(r.entity_id, 8);
+        assert!(r.pending_keys.entries().is_empty());
+        assert_eq!(
+            r.registries.tag("minecraft:item", "test:transfer"),
+            Some(&[1][..])
+        );
+        assert!(game.mining.is_none() && !r.is_destroying && r.destroying.is_none());
+        assert_eq!(game.player.as_ref().unwrap().health.hurt.hurt_time, 0);
+        assert!(game.cooldowns.is_empty());
+        assert_eq!(game.stats.get("custom", "minecraft:jump"), 0);
+        assert!(!r.skin_textures.contains_key(&42) && !r.skins.contains_key(&42));
+        assert!(game.skin_downloads.borrow().image("skins/test").is_some());
+        assert!(
+            game.ui
+                .chat
+                .recent_lines(10)
+                .iter()
+                .any(|line| line == "received")
+        );
+        assert!(game.ui.chat.recent.iter().any(|line| line == "sent"));
+
+        flush(game, &mut peer);
+        writer.send(&C::StartConfiguration(Empty).encode()).unwrap();
+        let (id, body) = peer.recv().unwrap();
+        assert_eq!(
+            S::decode(id, &body).unwrap(),
+            S::ConfigurationAcknowledged(Empty)
+        );
+        writer
+            .send(&cfg::Clientbound::ResetChat(Empty).encode())
+            .unwrap();
+        writer
+            .send(&cfg::Clientbound::FinishConfiguration(Empty).encode())
+            .unwrap();
+        let (id, body) = peer.recv().unwrap();
+        assert_eq!(
+            cfg::Serverbound::decode(id, &body).unwrap(),
+            cfg::Serverbound::FinishConfiguration(Empty)
+        );
+        poll_until(game, |g| g.ui.chat.recent_lines(10).is_empty());
+        assert!(game.remote.as_ref().unwrap().chat.is_empty());
+        assert_eq!(game.ui.chat.recent.back().unwrap(), "/help");
     });
 }

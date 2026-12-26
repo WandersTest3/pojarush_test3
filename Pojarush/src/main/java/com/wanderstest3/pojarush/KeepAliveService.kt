@@ -59,6 +59,10 @@ abstract class KeepAliveService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+        if (arrived(javaClass)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (awake && wakeLock == null) {
             wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pojarush:${javaClass.simpleName}")
@@ -80,15 +84,37 @@ abstract class KeepAliveService : Service() {
         private const val CHANNEL = "pojarush_keep_alive"
         private const val WAKE_LIMIT_MS = 6 * 60 * 60 * 1000L
 
+        /** Those Android was asked for and hasn't started yet, and those of them nobody wants any more. */
+        private val awaited = HashSet<Class<*>>()
+        private val unwanted = HashSet<Class<*>>()
+
         fun start(context: Context, service: Class<out KeepAliveService>) {
+            synchronized(awaited) {
+                awaited += service
+                unwanted -= service
+            }
             runCatching {
                 val intent = Intent(context, service)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
-            }
+            }.onFailure { synchronized(awaited) { awaited -= service } }
         }
 
+        /** Android ends the whole app when a service is stopped between being asked for and showing its notification: what is
+         * over that soon stops by itself once it has shown it. */
         fun stop(context: Context, service: Class<out KeepAliveService>) {
+            synchronized(awaited) {
+                if (service in awaited) {
+                    unwanted += service
+                    return
+                }
+            }
             runCatching { context.stopService(Intent(context, service)) }
+        }
+
+        /** [service] shows its notification; true when it isn't wanted any more. */
+        private fun arrived(service: Class<*>): Boolean = synchronized(awaited) {
+            awaited -= service
+            unwanted.remove(service)
         }
     }
 }
@@ -98,7 +124,22 @@ class GameKeepAliveService : KeepAliveService() {
     override val title = R.string.keep_alive_game_title
     override val body = R.string.keep_alive_game_body
     override fun openIntent(): Intent =
-        Intent(this, com.wanderstest3.pojarush.horizon.HorizonActivity::class.java).addFlags(
+        Intent(
+            this,
+            if (com.wanderstest3.pojarush.horizon.HorizonManager.version.engineFile == null) com.wanderstest3.pojarush.horizon.HorizonActivity::class.java
+            else com.wanderstest3.pojarush.horizon.DownloadedEngineActivity::class.java,
+        ).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
+        )
+}
+
+class JavaKeepAliveService : KeepAliveService() {
+    override val notificationId = 3004
+    override val title = R.string.keep_alive_game_title
+    override val body = R.string.keep_alive_game_body
+    override fun openIntent(): Intent =
+        Intent(this, com.wanderstest3.pojarush.javaedition.JavaGameActivity::class.java).addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
         )
