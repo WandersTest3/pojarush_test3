@@ -430,6 +430,29 @@
      }
     ]
    }
+  },
+  {
+   "id": "rust-26.3",
+   "kind": "rust",
+   "name": "Minecraft 26.3 (Rust)",
+   "version": "1",
+   "needed": false,
+   "files": {
+    "arm64-v8a": [
+     {
+      "path": "rust-26.3/arm64-v8a.tar.xz",
+      "sha256": "9d953aa56964d2665f7a0860f52697a1a6b11a5d3d812a1a8082831b85e9ec50",
+      "size": 40199136
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "rust-26.3/armeabi-v7a.tar.xz",
+      "sha256": "32cc644fef70ec1e320bdf7ebd41f26aef6342f14b8b4d0c808b91b509ab8ec4",
+      "size": 40694684
+     }
+    ]
+   }
   }
  ]
 }
