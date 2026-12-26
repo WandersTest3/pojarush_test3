@@ -11,8 +11,8 @@
     "universal": [
      {
       "path": "natives/universal.tar.xz",
-      "sha256": "2ec734b680586a8599115caa260863b93d8b860e102e016498351ae93523207e",
-      "size": 1223644
+      "sha256": "72c27802dff4c7f23516a328ef4bb0f17d6c78637fd1510d4d3f045c8613ce2d",
+      "size": 1225644
      }
     ],
     "arm64-v8a": [
@@ -411,22 +411,22 @@
     "arm64-v8a": [
      {
       "path": "shaders/arm64-v8a.tar.xz",
-      "sha256": "78759a6a0617a7ca1c427140a44fdb1c89230f6b75b2a2425cbe484cc4e75758",
-      "size": 2646808
+      "sha256": "7ada0a8cddc2f4ee0f268ad1055f6a924f1c89556f10051c24bd4d8d841ad602",
+      "size": 2647116
      }
     ],
     "armeabi-v7a": [
      {
       "path": "shaders/armeabi-v7a.tar.xz",
-      "sha256": "1afb7acd77658be20e6ce43cf8fa532462e4bf2f3ce2e5a380c28963e186baad",
-      "size": 2698548
+      "sha256": "8381b0a95060763597b807f8f45513f06fe1999d7966485f9391aaff86e1e495",
+      "size": 2700048
      }
     ],
     "x86_64": [
      {
       "path": "shaders/x86_64.tar.xz",
-      "sha256": "03281e8d785652f5716f0a8fa33d1ad117c3f62ba5e1fc7db5904437b3f58310",
-      "size": 3091204
+      "sha256": "754c98804f388056ce967498140841328b71fe5c478a25b84b548e2393917940",
+      "size": 3090344
      }
     ]
    }
