@@ -23,6 +23,10 @@
         <package android:name="ru.zdevs.zarchiver.pro" />
         <package android:name="com.russoviller.cryogenic" />
         <package android:name="ca.dnamobile.javalauncher" />
+        <!-- Renderer plugins are apps of any name. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+        </intent>
     </queries>
 
     <application
@@ -87,10 +91,34 @@
             android:screenOrientation="sensorLandscape"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode" />
 
+        <!-- Where the browser comes back to after the player signs in with GitHub (GithubAccount). -->
+        <activity
+            android:name=".GithubLoginActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pojarush" android:host="github-login" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".GameKeepAliveService"
             android:exported="false"
             android:process=":horizon"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the running Minecraft session alive while the player briefly switches apps" />
+        </service>
+
+        <service
+            android:name=".JavaKeepAliveService"
+            android:exported="false"
+            android:process=":java"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -128,5 +156,31 @@
                 android:name="android.app.lib_name"
                 android:value="horizon_android" />
         </activity>
+
+        <!-- The same window for an engine downloaded apart (RustVersion), which it opens by itself:
+             the library named here is only one that is always there. -->
+        <activity
+            android:name=".horizon.DownloadedEngineActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|fontScale|fontWeightAdjustment|grammaticalGender|assetsPaths"
+            android:process=":horizon"
+            android:launchMode="standard"
+            android:exported="false"
+            android:theme="@style/Theme.Pojarush.Game"
+            android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:screenOrientation="sensorLandscape">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="c++_shared" />
+        </activity>
+
+        <activity
+            android:name=".javaedition.JavaGameActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|fontScale|fontWeightAdjustment|grammaticalGender|assetsPaths"
+            android:process=":java"
+            android:launchMode="standard"
+            android:exported="false"
+            android:theme="@style/Theme.Pojarush.Game"
+            android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:screenOrientation="sensorLandscape" />
     </application>
 </manifest>

@@ -70,6 +70,9 @@ fn android_main(app: AndroidApp) {
     }
     std::hint::black_box(&MOD_API_LEVEL);
     std::hint::black_box(&GAME_IDENTITY);
+    if horizon_platform::hooks::register(&horizon_friends::game::HOOKS).is_err() {
+        log::warn!("Horizon: invite codes can't be joined");
+    }
     horizon_game::run_main(|| horizon_game::main());
     horizon_client::android::finished(0);
 }
