@@ -23,6 +23,7 @@ import com.wanderstest3.pojarush.Donors
 import com.wanderstest3.pojarush.EditorBackgroundView
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.SkinData
+import com.wanderstest3.pojarush.controls.Games
 import com.wanderstest3.pojarush.ui.SkinPainter
 import com.wanderstest3.pojarush.ui.usd
 
@@ -106,11 +107,11 @@ class LoadingCover(context: Context) : FrameLayout(context) {
             override fun run() {
                 if (done) return
                 val now = SystemClock.uptimeMillis()
-                val mod = HorizonBridge.compilingMod()
+                val mod = Games.link.compilingMod()
                 if (mod != null) compiling += now - lastTick
                 lastTick = now
                 val elapsed = now - started - compiling
-                if (HorizonBridge.isReady() || elapsed > MAX_WAIT_MS) {
+                if (Games.link.isReady() || elapsed > MAX_WAIT_MS) {
                     done = true
                     (parent as? ViewGroup)?.removeView(this@LoadingCover)
                     onReady()
