@@ -11,9 +11,12 @@ pub use jar::{
     JarConflict, JarInputsError, JarRef, JarRequirement, MissingJar, collect_jar_requirements,
     jar_requirements_for, missing_jars,
 };
-pub use wasm::{MAX_WASM, Wasm, WasmError, sha512_of};
+pub use wasm::{
+    COMPATIBLE_CORES as WASM_COMPATIBLE_CORES, MAX_WASM, Wasm, WasmError, sha512_of,
+};
 
 use mod_surface::uses::USES_FILE;
+pub use mod_surface::uses::UsedCalls;
 use serde::{Deserialize, Serialize};
 use std::{
     fmt,
@@ -901,6 +904,32 @@ impl Package {
         read.map_err(|e| format!("{WASM}: {e}"))?;
         wasm.check(&bytes).map_err(|e| e.to_string())?;
         Ok(bytes)
+    }
+
+    /// The API's calls this package's `uses.json` lists, or `None` when it carries
+    /// no list this build reads.
+    pub fn used_calls(path: &Path) -> Option<UsedCalls> {
+        let mut bytes = Vec::new();
+        if path.is_dir() {
+            std::fs::File::open(path.join(USES_FILE))
+                .ok()?
+                .take(MAX_USES + 1)
+                .read_to_end(&mut bytes)
+                .ok()?;
+        } else {
+            #[cfg(target_arch = "wasm32")]
+            return None;
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let mut zip = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
+                zip.by_name(USES_FILE)
+                    .ok()?
+                    .take(MAX_USES + 1)
+                    .read_to_end(&mut bytes)
+                    .ok()?;
+            }
+        }
+        Some(mod_surface::uses::UsesTable::read(&bytes).ok()?.calls())
     }
 
     /// Read a flat `.hmod` or project folder, without executing native code.

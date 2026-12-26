@@ -4,6 +4,10 @@ use sha2::{Digest, Sha512};
 /// The most a `mod.wasm` may weigh.
 pub const MAX_WASM: u64 = 64 << 20;
 
+/// The published SDKs whose mods this build loads though its core hash is another
+/// (`horizon-mod-wasm` accepts the same list).
+pub use mod_surface::boundary::COMPATIBLE_CORES;
+
 /// A wasm mod's `[wasm]` section, written by `cargo horizon-mod build --wasm` (or a mod converter),
 /// never by hand: what its one `mod.wasm` is and what it was built and linked against.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]

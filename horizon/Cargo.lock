@@ -2375,9 +2375,11 @@ version = "0.1.0"
 dependencies = [
  "android-activity",
  "horizon-client",
+ "horizon-friends",
  "horizon-game",
  "horizon-mod-wasm",
  "horizon-mods",
+ "horizon-platform",
  "jni 0.21.1",
  "log",
 ]

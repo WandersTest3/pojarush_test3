@@ -639,14 +639,42 @@ pub(crate) fn parse_meta(bytes: &[u8]) -> Option<serde_json::Value> {
 /// Gson's `TypeAdapter.read` stops after the value, so text after it (packs leave `//` notes
 /// there) is never read, and a UTF-8 byte order mark is skipped.
 pub(crate) fn first_json<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    match serde_json::Deserializer::from_slice(bytes)
-        .into_iter()
-        .next()
-    {
-        Some(value) => value,
-        None => Err(serde::de::Error::custom("empty metadata")),
+    fn first<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
+        match serde_json::Deserializer::from_slice(bytes)
+            .into_iter()
+            .next()
+        {
+            Some(value) => value,
+            None => Err(serde::de::Error::custom("empty metadata")),
+        }
     }
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    first(bytes).or_else(|error| first(as_java_reads(bytes).as_bytes()).map_err(|_| error))
+}
+/// `bytes` as Java's reader and Gson see them, where serde_json is stricter: what isn't UTF-8 is a
+/// replacement character (packs have `\u{a7}` in their author's own encoding), and a string holds line
+/// breaks and tabs as they are.
+fn as_java_reads(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let text = String::from_utf8_lossy(bytes);
+    let mut out = String::with_capacity(text.len());
+    let (mut inside, mut escaped) = (false, false);
+    for c in text.chars() {
+        if inside && c < ' ' {
+            if escaped {
+                out.pop();
+            }
+            let _ = write!(out, "\\u{:04x}", c as u32);
+            escaped = false;
+            continue;
+        }
+        if c == '"' && !escaped {
+            inside = !inside;
+        }
+        escaped = inside && c == '\\' && !escaped;
+        out.push(c);
+    }
+    out
 }
 /// A pack's Polytone config entries (`assets/<namespace>/polytone/config_entries/<name>.json`,
 /// in the pack's base, not its overlays) at their default values.
@@ -3554,5 +3582,18 @@ mod tests {
                 .exists()
         );
         let _ = fs::remove_dir_all(base);
+    }
+    #[test]
+    fn metadata_is_read_as_java_reads_it() {
+        let read = |bytes: &[u8]| {
+            super::first_json::<serde_json::Value>(bytes)
+                .ok()
+                .map(|v| v["pack"]["description"].as_str().unwrap_or_default().to_owned())
+        };
+        // Another encoding's section sign, a line break inside the text, and one after a backslash.
+        assert_eq!(read(b"{\"pack\":{\"description\":\"\xa7aPack\"}}").as_deref(), Some("\u{fffd}aPack"));
+        assert_eq!(read(b"{\"pack\":{\"description\":\"a\n\tb\"}}").as_deref(), Some("a\n\tb"));
+        assert_eq!(read(b"{\"pack\":{\"description\":\"a\\\nb \\\"c\\\"\"}}").as_deref(), Some("a\nb \"c\""));
+        assert_eq!(read(b"{\"pack\":"), None);
     }
 }

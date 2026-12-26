@@ -103,6 +103,9 @@ fn load(
     glue: &Glue,
     output: Option<&FragmentGlue<'_>>,
 ) -> Option<CoreProgram> {
+    if crate::core_shader::packs_stay_out() {
+        return None;
+    }
     let base = root.underlay().unwrap_or(defaults);
     let vertex_path = format!("assets/minecraft/shaders/core/{name}.vsh");
     let fragment_path = format!("assets/minecraft/shaders/core/{name}.fsh");

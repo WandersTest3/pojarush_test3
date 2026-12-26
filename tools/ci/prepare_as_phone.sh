@@ -7,6 +7,7 @@
 # folder is TEMP/ABI.
 set -euo pipefail
 abi=$1 temp=$(realpath "$2")
+game=$(python3 -c 'import json; print(json.load(open("horizon/research-lock.json"))["minecraft"]["version"])')
 case "$abi" in
   arm64-v8a) part=bin-arm64 image=aarch64 platform=linux/arm64 heap= ;;
   # As on a phone of 32 bits (HorizonManager.prepare and weakDeviceJava).
@@ -48,7 +49,7 @@ export PATH=\$JAVA_HOME/bin:/system/bin HOME=\$horizon TMPDIR=$in/cache/horizon-
 export _JAVA_OPTIONS="-Djava.io.tmpdir=\$TMPDIR -Djava.awt.headless=true $heap"
 ${heap:+export HORIZON_PREPARE_HEAP=1024M}
 cd \$horizon/prepare
-exec $in/lib/libhorizon_prepare.so --prepare --root \$horizon/prepare --minecraft-dir \$horizon/minecraft --server-jar \$horizon/minecraft/server-26.3.jar
+exec $in/lib/libhorizon_prepare.so --prepare --root \$horizon/prepare --minecraft-dir \$horizon/minecraft --server-jar \$horizon/minecraft/server-$game.jar
 EOF
 sudo chown -R 1000:1000 "$phone"
 code=0
