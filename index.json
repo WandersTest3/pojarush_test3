@@ -18,22 +18,22 @@
     "arm64-v8a": [
      {
       "path": "natives/arm64-v8a.tar.xz",
-      "sha256": "f4d91bb224ec65347d183efd4e7981021ffc3f2a07d29384990e4dbab78fd2d7",
-      "size": 1931852
+      "sha256": "3e0ba5c5481c9c5a0ac21a37adfde5ccd9d465b0f6857ad6ddc3e70a54a0592e",
+      "size": 1983872
      }
     ],
     "armeabi-v7a": [
      {
       "path": "natives/armeabi-v7a.tar.xz",
-      "sha256": "5c482113bc7c223fca4038b59af6a744a1ea4233df9143d16840df2162b26d10",
-      "size": 1799392
+      "sha256": "842488913a6194d503379f92e41899e38c54c25e1c29f50517a2aee5e9154f87",
+      "size": 1845500
      }
     ],
     "x86_64": [
      {
       "path": "natives/x86_64.tar.xz",
-      "sha256": "27b9a1a80b5a29647a1438692af26baee1e96b7daa61905e15e1e94f3cca9783",
-      "size": 2284644
+      "sha256": "7079ed8b5e81af3a507bdf8685e4f28180b95c545a9f55a41d9d3f4088b3621a",
+      "size": 2341296
      }
     ]
    }

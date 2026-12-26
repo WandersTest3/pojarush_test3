@@ -15,6 +15,7 @@ Made by [`java-engine/`](https://github.com/WandersTest3/Pojarush_Test3/tree/mai
 | | LWJGL 2.9.4 with a display for Pojarush | [LWJGL/lwjgl](https://github.com/LWJGL/lwjgl) | BSD-3-Clause |
 | | libffi 3.4.6, 3.5.2 and 3.8.0 | [libffi/libffi](https://github.com/libffi/libffi) | MIT |
 | | FreeType 2.13.2 and 2.15.0 | [freetype/freetype](https://github.com/freetype/freetype) | FreeType License |
+| | JNA 5.19.1, 5.13.0, 4.4.0 | [java-native-access/jna](https://github.com/java-native-access/jna) | Apache-2.0 or LGPL-2.1 or later |
 | | Caciocavallo 1.10 | [CaciocavalloSilano/caciocavallo](https://github.com/CaciocavalloSilano/caciocavallo) | GPL-2.0 with the Classpath Exception |
 | | OpenAL Soft 1.24.3 | [kcat/openal-soft](https://github.com/kcat/openal-soft) | LGPL-2.0 or later |
 | `shaders` | shaderc v2026.3, with glslang and SPIRV-Tools | [google/shaderc](https://github.com/google/shaderc) | Apache-2.0 and others |
