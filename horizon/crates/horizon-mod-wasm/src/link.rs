@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 use wasmparser::{KnownCustom, Parser, Payload};
 use wasmtime::{
-    Engine, Extern, ExternType, Global, GlobalType, Instance, Memory, MemoryType, Module,
-    Mutability, RefType, Store, Table, TableType, Val, ValType,
+    Engine, Extern, ExternType, Func, FuncType, Global, GlobalType, Instance, Memory, MemoryType,
+    Module, Mutability, RefType, Store, Table, TableType, Val, ValType,
 };
 
 const PAGE: u64 = 65536;
@@ -25,6 +25,80 @@ const STACK: u64 = 256 * 1024;
 /// Memory a group may start with, however large its members say their data is.
 const MAX_STATIC: u64 = 1 << 30;
 const MAX_TABLE: u64 = 1 << 20;
+
+/// Whether `symbol` is one of core's or alloc's functions that only panic (`Option::unwrap`'s
+/// failure, a `Vec`'s too large capacity). Which of them the std member exports depends on the std
+/// build it was linked from, so a mod built against another may import one it lacks.
+fn panics(symbol: &str) -> bool {
+    const PANICS: [&str; 8] = [
+        "4core9panicking",
+        "4core6option13unwrap_failed",
+        "4core6option13expect_failed",
+        "4core6result13unwrap_failed",
+        "4core5slice5index",
+        "5alloc7raw_vec12handle_error",
+        "5alloc7raw_vec17capacity_overflow",
+        "5alloc5alloc18handle_alloc_error",
+    ];
+    // `_RNvNt…Cs<hash>_4core6option13unwrap_failed`: a plain path, so no closure or generic.
+    symbol.strip_prefix("_RN").is_some_and(|path| {
+        PANICS.iter().any(|known| {
+            path.split_once(known)
+                .is_some_and(|(crate_, _)| crate_.ends_with('_'))
+        })
+    })
+}
+
+/// Stands in for a panicking function the group has not: calling it stops the mod, as the panic
+/// would, without the panic's message.
+fn panic_stub<T: 'static>(store: &mut Store<T>, ty: FuncType, symbol: &str) -> Func {
+    let symbol: std::sync::Arc<str> = symbol.into();
+    Func::new(store, ty, move |_, _, _| {
+        Err(wasmtime::Error::msg(format!(
+            "it panicked (`{symbol}`; its message is lost, as this game's std lacks that function)"
+        )))
+    })
+}
+
+/// Pojarush: `symbol` as the group's own members call it. The crates of the standard library have
+/// another hash in their names where a mod was built against another build of the same compiler;
+/// the functions are the same, and wasm checks the types of each.
+fn known_as(symbols: &BTreeMap<String, (usize, Extern)>, symbol: &str) -> Option<String> {
+    /// The `Cs<hash>_<length><crate>` parts of a name: where each hash is, and the crate after it.
+    fn crates(symbol: &str) -> Vec<(std::ops::Range<usize>, &str)> {
+        let mut found = Vec::new();
+        for (at, _) in symbol.match_indices("Cs") {
+            let hash = &symbol[at + 2..];
+            let Some(end) = hash.find('_') else { continue };
+            if !hash[..end].bytes().all(|b| b.is_ascii_alphanumeric()) {
+                continue;
+            }
+            let rest = &hash[end + 1..];
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            let Some(name) = rest[..digits]
+                .parse::<usize>()
+                .ok()
+                .and_then(|length| rest.get(digits..digits.checked_add(length)?))
+            else {
+                continue;
+            };
+            found.push((at + 2..at + 2 + end, name));
+        }
+        found
+    }
+    const STD: [&str; 7] = ["core", "alloc", "std", "hashbrown", "dlmalloc", "libm", "compiler_builtins"];
+    let mut name = symbol.to_owned();
+    for (hash, library) in crates(symbol).into_iter().rev() {
+        if !STD.contains(&library) {
+            continue;
+        }
+        let own = symbols
+            .keys()
+            .find_map(|known| crates(known).into_iter().find(|(_, of)| *of == library).map(|(at, _)| known[at].to_owned()))?;
+        name.replace_range(hash, &own);
+    }
+    symbols.contains_key(&name).then_some(name)
+}
 
 /// One member of a group, in dependency order: what it depends on comes first.
 pub struct Member<'a> {
@@ -262,6 +336,13 @@ impl<T: 'static> Group<T> {
             let mut self_data = Vec::new();
             for import in layout.module.imports() {
                 let (module, name) = (import.module(), import.name());
+                let renamed = (!symbols.contains_key(name)
+                    && !own_exports.contains_key(name)
+                    && name.starts_with("_R")
+                    && !symbols.is_empty())
+                .then(|| known_as(&symbols, name))
+                .flatten();
+                let name = renamed.as_deref().unwrap_or(name);
                 let unresolved = || LinkError::Unresolved {
                     member: member.name.to_owned(),
                     symbol: format!("{module}.{name}"),
@@ -386,8 +467,11 @@ impl<T: 'static> Group<T> {
                                 .map_err(|e| load(e, member.name))?,
                             )
                         }
-                        ("env", symbol, ExternType::Func(_)) => match symbols.get(symbol) {
+                        ("env", symbol, ExternType::Func(ty)) => match symbols.get(symbol) {
                             Some((_, found @ Extern::Func(_))) => found.clone(),
+                            None if panics(symbol) && ty.results().len() == 0 => {
+                                Extern::Func(panic_stub(&mut store, ty, symbol))
+                            }
                             _ => return Err(unresolved()),
                         },
                         _ => return Err(unresolved()),

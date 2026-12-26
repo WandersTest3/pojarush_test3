@@ -30,7 +30,7 @@ import com.wanderstest3.pojarush.KeepAliveService
 import com.wanderstest3.pojarush.controls.ControlSettings
 import java.io.File
 
-class HorizonActivity : GameActivity() {
+open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.GameHost {
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(com.wanderstest3.pojarush.Locales.wrap(newBase))
     }
@@ -38,6 +38,7 @@ class HorizonActivity : GameActivity() {
     companion object {
         const val EXTRA_ARGS = "horizon_args"
         const val EXTRA_GAME_DIR = "horizon_game_dir"
+        const val EXTRA_ENGINE = "horizon_engine"
         const val EXTRA_HOME = "horizon_home"
         const val EXTRA_LOGS = "horizon_logs"
         const val EXTRA_CACHE = "horizon_cache"
@@ -52,6 +53,12 @@ class HorizonActivity : GameActivity() {
         private val CONTROLLER_AXES = intArrayOf(
             MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y,
             MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, MotionEvent.AXIS_BRAKE,
+        )
+
+        private val LEFT_TO_ANDROID = setOf(
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_BRIGHTNESS_UP, KeyEvent.KEYCODE_BRIGHTNESS_DOWN, KeyEvent.KEYCODE_APP_SWITCH,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
         )
 
         /** How long a closing game may take to save its world before its process is ended. */
@@ -75,10 +82,10 @@ class HorizonActivity : GameActivity() {
     }
 
     /** Whether the phone's keyboard is on screen. */
-    var keyboardOpen = false
-        private set
+    override var keyboardOpen = false
+        protected set
 
-    var fieldBottom = 1f
+    override var fieldBottom = 1f
         set(v) {
             if (field != v) {
                 field = v
@@ -144,7 +151,9 @@ class HorizonActivity : GameActivity() {
         (intent.getStringExtra(EXTRA_GRAPHICS_API) ?: settings.graphicsApi).let {
             if (it == "auto") Os.unsetenv("HORIZON_GRAPHICS_API") else Os.setenv("HORIZON_GRAPHICS_API", it, true)
         }
+        if (PackGuard.holdsShaders(this)) Os.setenv("POJARUSH_NO_PACK_SHADERS", "1", true)
         Os.setenv("HOME", home, true)
+        com.wanderstest3.pojarush.LinkOpener.start(this, File(home))
         Os.setenv("TMPDIR", cacheDir.absolutePath, true)
         runCatching {
             @Suppress("DEPRECATION")
@@ -196,6 +205,7 @@ class HorizonActivity : GameActivity() {
         }
         val view = HorizonOverlay(this)
         overlay = view
+        mSurfaceView?.let(view::takesMouseOf)
         addContentView(
             view,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -208,10 +218,10 @@ class HorizonActivity : GameActivity() {
         })
     }
 
-    private var overlay: HorizonOverlay? = null
+    private var overlay: HorizonOverlay<HorizonActivity>? = null
     private var backDown = false
 
-    val music by lazy { GameMusic(this) }
+    override val music by lazy { GameMusic(this) }
 
     override fun onResume() {
         super.onResume()
@@ -242,7 +252,7 @@ class HorizonActivity : GameActivity() {
         cover.start { window.setBackgroundDrawableResource(android.R.color.black) }
     }
 
-    fun applyResolution() {
+    override fun applyResolution() {
         val surface = mSurfaceView ?: return
         val vw = surface.width
         val vh = surface.height
@@ -293,6 +303,14 @@ class HorizonActivity : GameActivity() {
             if (KeyEvent.isGamepadButton(event.keyCode)) overlay?.physicalUsed(controller = true)
             else if (device.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC && !event.isSystem) overlay?.physicalUsed(controller = false)
         }
+        // A real keyboard's keys go straight to the game: on the way through the views, whichever
+        // has the focus could keep Tab, Enter or the arrows, and Escape could become Back.
+        if (device != null && !device.isVirtual && device.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC &&
+            overlay?.menuOpen == false && !KeyEvent.isGamepadButton(event.keyCode) && event.keyCode !in LEFT_TO_ANDROID
+        ) {
+            dispatchKeyToGame(event)
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -303,18 +321,18 @@ class HorizonActivity : GameActivity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
-    fun sendKey(keyCode: Int, down: Boolean, meta: Int = 0) {
+    override fun sendKey(keyCode: Int, down: Boolean, meta: Int) {
         val now = SystemClock.uptimeMillis()
         val event = KeyEvent(now, now, if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, keyCode, 0, meta)
         dispatchKeyToGame(event)
     }
 
-    fun tapKey(keyCode: Int) {
+    override fun tapKey(keyCode: Int) {
         sendKey(keyCode, true)
         sendKey(keyCode, false)
     }
 
-    fun dispatchKeyToGame(event: KeyEvent) {
+    override fun dispatchKeyToGame(event: KeyEvent) {
         if (event.action == KeyEvent.ACTION_DOWN) super.onKeyDown(event.keyCode, event)
         else super.onKeyUp(event.keyCode, event)
     }

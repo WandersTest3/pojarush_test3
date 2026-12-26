@@ -82,6 +82,7 @@ pub mod item_cooldowns;
 pub mod item_defaults;
 pub mod item_durability;
 pub mod item_particles;
+pub mod item_predicate;
 pub mod item_stack_storage;
 pub mod item_template;
 pub mod item_use;
@@ -155,7 +156,13 @@ pub mod world_ray;
 pub mod world_storage;
 pub mod worldgen;
 
+/// The game's DataVersion (26.4): what the prepared game data and the protocol carry.
 pub const DATA_VERSION: i32 = horizon_core::version::DATA_VERSION;
+
+/// The DataVersion Horizon saves worlds with and upgrades them to.
+pub const WORLD_DATA_VERSION: i32 = DATA_VERSION;
+/// The release [`WORLD_DATA_VERSION`] is, the name a save's `Version` gives it.
+pub const WORLD_VERSION_NAME: &str = horizon_core::version::VANILLA_VERSION;
 
 pub mod item_stack_refs;
 pub mod simple_container;
@@ -167,6 +174,7 @@ pub mod inventory_pickup;
 pub mod inventory_tick;
 
 pub mod player_equipment;
+pub mod potions;
 
 pub mod living_use_flags;
 pub mod status_effect;

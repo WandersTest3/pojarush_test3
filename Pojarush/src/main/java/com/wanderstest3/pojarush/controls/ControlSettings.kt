@@ -285,16 +285,28 @@ object ControlLayouts {
         return Entry("file:${file.name}", layout.name, true)
     }
 
+    /** Keeps the layout written in [text], from somewhere that knows its [name] and what [about] it
+     * the layout itself doesn't say. */
+    fun add(text: String, name: String, about: LayoutInfo): String {
+        val layout = ControlLayout.parse(text, name)
+        dir.mkdirs()
+        val file = freeFile(safeName(name))
+        val info = layout.info.copy(author = layout.info.author.ifBlank { about.author }, description = layout.info.description.ifBlank { about.description })
+        file.writeText(ControlLayout.write(layout.copy(name = file.nameWithoutExtension, info = info)))
+        return "file:${file.name}"
+    }
+
+    /** The layout [id] in Pojarush's format: one that is in it goes as it is, with whatever this
+     * version doesn't know of. */
+    fun text(context: Context, id: String, defaultName: String): String =
+        id.takeIf { it.startsWith("file:") }?.let { File(dir, it.removePrefix("file:")).readText() }?.takeIf { org.json.JSONObject(it).has("pojarush") }
+            ?: ControlLayout.write(load(context, id, defaultName))
+
     /** Writes the layout for [target]; with [withImages], a .zip of it and of the HUD icons it
      * uses, which are in a .zip of their own beside it. */
     fun export(context: Context, id: String, defaultName: String, uri: Uri, target: ExportTarget = ExportTarget.POJARUSH, withImages: Boolean = false) {
         val layout = load(context, id, defaultName)
-        val text = when {
-            // One that is in Pojarush's format goes as it is, with whatever this version doesn't know of.
-            target == ExportTarget.POJARUSH && id.startsWith("file:") ->
-                File(dir, id.removePrefix("file:")).readText().takeIf { org.json.JSONObject(it).has("pojarush") } ?: ControlLayout.write(layout)
-            else -> ControlExport.write(layout, target)
-        }
+        val text = if (target == ExportTarget.POJARUSH) text(context, id, defaultName) else ControlExport.write(layout, target)
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IllegalArgumentException("Cannot write")
         if (!withImages) {
             out.bufferedWriter().use { it.write(text) }

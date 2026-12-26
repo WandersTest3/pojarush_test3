@@ -188,6 +188,8 @@ object HudImages {
         return images.size
     }
 
+    fun zipped(images: List<File>): ByteArray = java.io.ByteArrayOutputStream().also { pack(it, images) }.toByteArray()
+
     /** A layout and, in a .zip of their own beside it, its icons. */
     fun exportWithLayout(out: java.io.OutputStream, layoutName: String, layout: String, images: List<File>) {
         java.util.zip.ZipOutputStream(out.buffered()).use { zip ->

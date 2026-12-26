@@ -72,7 +72,7 @@ player can answer from there, with their logs; the answer comes as a new message
 To write to a launcher that sent no report, make a post in the forum with its ID (`PJ-XXXX-XXXX-XXXX-XXXX`) in the
 title, and write the `!` messages in it.
 
-Only the server's owner reaches players this way; to let someone else, add their Discord user ID to `MESSAGE_AUTHORS`
+Only the server's owner and the bot itself reach players this way; to let someone else, add their Discord user ID to `MESSAGE_AUTHORS`
 in `wrangler.toml`. It needs a bot in your server that can see the forum channel, with *Message Content Intent* on, and
 its token in the repository secret `DISCORD_BOT_TOKEN`. The worker keeps which post belongs to which launcher by the
 SHA-256 of the ID (`Inbox`, a Durable Object). A launcher from before 3.0.3 shows no messages.

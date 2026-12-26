@@ -17,12 +17,15 @@ horizon-game = { path = "../horizon-game", default-features = false }
 horizon-client = { path = "../horizon-client", default-features = false }
 horizon-mod-wasm = { path = "../horizon-mod-wasm" }
 horizon-mods = { path = "../horizon-mods", default-features = false, features = ["index"] }
+# Play with Friends: a world shared behind an invite code, and joining one (docs/play-with-friends.md).
+horizon-friends = { path = "../horizon-friends", features = ["game"] }
+horizon-platform = { path = "../horizon-platform" }
 android-activity = { version = "0.6.1", features = ["game-activity"] }
 jni = "0.21"
 log = "0.4"
 
 [features]
-default = ["audio"]
+default = ["audio", "horizon-game/friends"]
 audio = ["horizon-game/audio"]
 controllers = ["horizon-game/controllers"]
 horizon-extras = ["horizon-game/horizon-extras"]

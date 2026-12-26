@@ -10,6 +10,8 @@ use crate::resource_source::stays_inside;
 use crate::text::Style;
 use crate::text::Text;
 pub use horizon_client_core::pattern;
+#[cfg(windows)]
+use horizon_threads::junction;
 pub use import::{DropOutcome, import_dropped};
 pub use leaf_overrides::packs_override_leaves;
 use pattern::Pattern;
@@ -19,7 +21,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// SharedConstants resource pack format of 26.3 (major, minor).
+/// SharedConstants resource pack format of 26.4 (major, minor).
 pub const RESOURCE_FORMAT: (i64, i64) = horizon_core::version::RESOURCE_PACK_FORMAT;
 
 #[derive(Clone, Debug)]
@@ -639,14 +641,42 @@ pub(crate) fn parse_meta(bytes: &[u8]) -> Option<serde_json::Value> {
 /// Gson's `TypeAdapter.read` stops after the value, so text after it (packs leave `//` notes
 /// there) is never read, and a UTF-8 byte order mark is skipped.
 pub(crate) fn first_json<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    match serde_json::Deserializer::from_slice(bytes)
-        .into_iter()
-        .next()
-    {
-        Some(value) => value,
-        None => Err(serde::de::Error::custom("empty metadata")),
+    fn first<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> serde_json::Result<T> {
+        match serde_json::Deserializer::from_slice(bytes)
+            .into_iter()
+            .next()
+        {
+            Some(value) => value,
+            None => Err(serde::de::Error::custom("empty metadata")),
+        }
     }
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    first(bytes).or_else(|error| first(as_java_reads(bytes).as_bytes()).map_err(|_| error))
+}
+/// `bytes` as Java's reader and Gson see them, where serde_json is stricter: what isn't UTF-8 is a
+/// replacement character (packs have `\u{a7}` in their author's own encoding), and a string holds line
+/// breaks and tabs as they are.
+fn as_java_reads(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let text = String::from_utf8_lossy(bytes);
+    let mut out = String::with_capacity(text.len());
+    let (mut inside, mut escaped) = (false, false);
+    for c in text.chars() {
+        if inside && c < ' ' {
+            if escaped {
+                out.pop();
+            }
+            let _ = write!(out, "\\u{:04x}", c as u32);
+            escaped = false;
+            continue;
+        }
+        if c == '"' && !escaped {
+            inside = !inside;
+        }
+        escaped = inside && c == '\\' && !escaped;
+        out.push(c);
+    }
+    out
 }
 /// A pack's Polytone config entries (`assets/<namespace>/polytone/config_entries/<name>.json`,
 /// in the pack's base, not its overlays) at their default values.
@@ -1104,12 +1134,6 @@ fn link(target: &Path, at: &Path) -> io::Result<()> {
         fs::hard_link(target, at).or_else(|_| fs::copy(target, at).map(|_| ()))
     }
 }
-/// A directory junction (`horizon_threads::junction`); the mirror falls back to copying the
-/// tree when it fails.
-#[cfg(windows)]
-fn junction(target: &Path, at: &Path) -> io::Result<()> {
-    horizon_threads::junction(target, at)
-}
 #[cfg(not(windows))]
 fn junction(_: &Path, _: &Path) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
@@ -1457,7 +1481,6 @@ fn build_overlay_uncached(
         .collect();
     /// A zip entry to write: its pack, its name in the zip and where it goes.
     type Extract<'a> = (&'a crate::resource_source::ResourceSource, &'a str, PathBuf);
-    #[allow(clippy::too_many_arguments)]
     fn mirror<'a>(
         rel: &str,
         vanilla: &Path,
@@ -2374,7 +2397,7 @@ mod tests {
         use std::os::unix::fs::symlink;
         let base = std::env::temp_dir().join(format!("horizon-pack-links-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
-        let meta = br#"{"pack":{"description":"d","pack_format":97}}"#;
+        let meta = br#"{"pack":{"description":"d","pack_format":104}}"#;
         let pack = |dir: &Path| {
             fs::create_dir_all(dir.join("assets/deep")).unwrap();
             fs::write(dir.join("pack.mcmeta"), meta).unwrap();
@@ -2514,7 +2537,7 @@ mod tests {
 
     #[test]
     fn a_comment_after_the_metadata_does_not_hide_a_pack() {
-        let meta = br#"{"pack":{"description":"d","pack_format":97}}
+        let meta = br#"{"pack":{"description":"d","pack_format":104}}
 // Signed by the pack's author"#;
         assert!(parse_meta(meta).is_some());
         assert!(parse_meta(b"not json").is_none());
@@ -2525,7 +2548,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("horizon-bom-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut meta = b"\xEF\xBB\xBF".to_vec();
-        meta.extend_from_slice(br#"{"pack":{"description":"d","pack_format":97}}"#);
+        meta.extend_from_slice(br#"{"pack":{"description":"d","pack_format":104}}"#);
         fs::write(dir.join("pack.mcmeta"), &meta).unwrap();
         assert!(read_meta(&Source::Dir(dir.clone())).is_some());
         // Without a BOM the same JSON still reads; other leading bytes still fail.
@@ -2547,54 +2570,54 @@ mod tests {
         let check = |s: &str| validate_pack_range(&v(s), 64);
         // validate: both min_format and max_format, or neither.
         assert!(
-            check(r#"{"min_format":97}"#)
+            check(r#"{"min_format":104}"#)
                 .unwrap_err()
                 .contains("both min_format and max_format")
         );
-        assert!(check(r#"{"max_format":97}"#).is_err());
+        assert!(check(r#"{"max_format":104}"#).is_err());
         assert!(check("{}").unwrap_err().contains("missing format version"));
         // A pack_format alone: fine up to 64, not above.
         assert_eq!(check(r#"{"pack_format":34}"#), Ok(((34, 0), (34, 0))));
         assert!(
-            check(r#"{"pack_format":97}"#)
+            check(r#"{"pack_format":104}"#)
                 .unwrap_err()
                 .contains("newer than 64")
         );
         // validateNewFormat: min above max, the deprecated key above 64.
         assert!(
-            check(r#"{"min_format":98,"max_format":97}"#)
+            check(r#"{"min_format":105,"max_format":104}"#)
                 .unwrap_err()
                 .contains("greater than max_format")
         );
-        assert!(check(r#"{"min_format":[97,2],"max_format":[97,1]}"#).is_err());
+        assert!(check(r#"{"min_format":[104,2],"max_format":[104,1]}"#).is_err());
         assert!(
-            check(r#"{"min_format":97,"max_format":98,"supported_formats":[97,98]}"#)
+            check(r#"{"min_format":104,"max_format":105,"supported_formats":[104,105]}"#)
                 .unwrap_err()
                 .contains("deprecated")
         );
-        // A decimal reads as its whole part, in a list or alone: `[97.1]` is format 97 (a pack
-        // that meant `[97, 1]` still loads and counts as compatible).
+        // A decimal reads as its whole part, in a list or alone: `[104.1]` is format 104 (a pack
+        // that meant `[104, 1]` still loads and counts as compatible).
         assert_eq!(
-            check(r#"{"min_format":[97.1],"max_format":[97.1]}"#),
-            Ok(((97, 0), (97, i64::from(i32::MAX))))
+            check(r#"{"min_format":[104.1],"max_format":[104.1]}"#),
+            Ok(((104, 0), (104, i64::from(i32::MAX))))
         );
         assert_eq!(
-            check(r#"{"min_format":97.9,"max_format":98.5}"#),
-            Ok(((97, 0), (98, i64::from(i32::MAX))))
+            check(r#"{"min_format":104.9,"max_format":105.5}"#),
+            Ok(((104, 0), (105, i64::from(i32::MAX))))
         );
         assert_eq!(
-            check(r#"{"min_format":97,"max_format":98}"#),
-            Ok(((97, 0), (98, i64::from(i32::MAX))))
+            check(r#"{"min_format":104,"max_format":105}"#),
+            Ok(((104, 0), (105, i64::from(i32::MAX))))
         );
         assert_eq!(
-            check(r#"{"min_format":[97,0],"max_format":[97,1]}"#),
-            Ok(((97, 0), (97, 1)))
+            check(r#"{"min_format":[104,0],"max_format":[104,1]}"#),
+            Ok(((104, 0), (104, 1)))
         );
 
         // The same decimal leniency for the main format and for `supported_formats` (#20494).
         assert_eq!(
-            check(r#"{"min_format":[97.1],"max_format":[97.1],"pack_format":97.1}"#),
-            Ok(((97, 0), (97, i64::from(i32::MAX))))
+            check(r#"{"min_format":[104.1],"max_format":[104.1],"pack_format":104.1}"#),
+            Ok(((104, 0), (104, i64::from(i32::MAX))))
         );
         assert_eq!(
             check(r#"{"supported_formats":[34.9,60.9],"pack_format":40.9}"#),
@@ -2602,11 +2625,11 @@ mod tests {
         );
         // validatePackFormatForRange: a pack_format outside the range.
         assert!(
-            check(r#"{"min_format":97,"max_format":98,"pack_format":99}"#)
+            check(r#"{"min_format":104,"max_format":105,"pack_format":106}"#)
                 .unwrap_err()
-                .contains("declared main format is 99")
+                .contains("declared main format is 106")
         );
-        assert!(check(r#"{"min_format":97,"max_format":98,"pack_format":98}"#).is_ok());
+        assert!(check(r#"{"min_format":104,"max_format":105,"pack_format":105}"#).is_ok());
         // Below 65 the old fields are required and must agree.
         assert!(
             check(r#"{"min_format":34,"max_format":70}"#)
@@ -2677,21 +2700,21 @@ mod tests {
         // A refused pack is of unknown format.
         use crate::pack_screen::Compat;
         assert_eq!(
-            compatibility(&v(r#"{"pack":{"pack_format":97}}"#)),
+            compatibility(&v(r#"{"pack":{"pack_format":104}}"#)),
             Compat::Unknown
         );
 
         // The pack.mcmeta of #20494: a decimal in every format field is compatible with
-        // 97.1, as it loads in the game, instead of parsing as an unknown format.
+        // 104.0, as it loads in the game, instead of parsing as an unknown format.
         assert_eq!(
             compatibility(&v(
-                r#"{"pack":{"pack_format":97.1,"min_format":[97.1],"max_format":[97.1]}}"#
+                r#"{"pack":{"pack_format":104.1,"min_format":[104.1],"max_format":[104.1]}}"#
             )),
             Compat::Compatible
         );
         assert_eq!(
             compatibility(&v(
-                r#"{"pack":{"min_format":97,"max_format":98,"pack_format":99}}"#
+                r#"{"pack":{"min_format":104,"max_format":105,"pack_format":106}}"#
             )),
             Compat::Unknown
         );
@@ -2700,13 +2723,13 @@ mod tests {
     fn compatibility_ranges() {
         let v = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
         assert!(compatible(&v(
-            r#"{"pack":{"min_format":97,"max_format":98}}"#
+            r#"{"pack":{"min_format":104,"max_format":105}}"#
         )));
         assert!(compatible(&v(
-            r#"{"pack":{"min_format":[97,0],"max_format":[97,1]}}"#
+            r#"{"pack":{"min_format":[104,0],"max_format":[104,1]}}"#
         )));
         assert!(!compatible(&v(
-            r#"{"pack":{"min_format":[97,2],"max_format":99}}"#
+            r#"{"pack":{"min_format":[104,2],"max_format":106}}"#
         )));
         assert!(!compatible(&v(r#"{"pack":{"pack_format":34}}"#)));
         assert_eq!(
@@ -2732,7 +2755,7 @@ mod tests {
         fs::write(configs.join("quiet.json"), r#"{"default_value": "OFF"}"#).unwrap();
         fs::write(
             dir.join("pack.mcmeta"),
-            r#"{"pack":{"description":"p","pack_format":97}}"#,
+            r#"{"pack":{"description":"p","pack_format":104}}"#,
         )
         .unwrap();
         fs::write(
@@ -3015,7 +3038,7 @@ mod tests {
             fs::create_dir_all(dir.join(relative)).unwrap();
             fs::write(
                 dir.join("pack.mcmeta"),
-                br#"{"pack":{"description":"fixture","pack_format":97}}"#,
+                br#"{"pack":{"description":"fixture","pack_format":104}}"#,
             )
             .unwrap();
             for name in files {
@@ -3085,7 +3108,7 @@ mod tests {
         fs::create_dir_all(pack_dir.join("assets/minecraft/textures/block")).unwrap();
         fs::write(
             pack_dir.join("pack.mcmeta"),
-            br#"{"pack":{"description":"mine","pack_format":97}}"#,
+            br#"{"pack":{"description":"mine","pack_format":104}}"#,
         )
         .unwrap();
         fs::write(
@@ -3147,7 +3170,7 @@ mod tests {
         write(textures.join("block/sea_lantern.png.mcmeta"), animation);
         write(textures.join("item/stick.png"), b"vanilla stick");
         write(textures.join("item/stick.png.mcmeta"), animation);
-        let meta = br#"{"pack":{"description":"d","pack_format":97}}"#;
+        let meta = br#"{"pack":{"description":"d","pack_format":104}}"#;
         let pack = base.join("packs/IA");
         write(pack.join("pack.mcmeta"), meta);
         write(pack.join("assets/iageneric/textures/item/box.png"), b"box");
@@ -3171,7 +3194,7 @@ mod tests {
         let higher = base.join("packs/Top");
         write(
             higher.join("pack.mcmeta"),
-            br#"{"pack":{"description":"d","pack_format":97},
+            br#"{"pack":{"description":"d","pack_format":104},
                 "filter":{"block":[{"path":"textures/item/stick\\.png\\.mcmeta"}]}}"#,
         );
         write(
@@ -3241,7 +3264,7 @@ mod tests {
             fs::write(&path, format!("vanilla {name}")).unwrap();
             expected.insert(name.clone(), format!("vanilla {name}").into_bytes());
         }
-        let meta = br#"{"pack":{"description":"d","pack_format":97}}"#;
+        let meta = br#"{"pack":{"description":"d","pack_format":104}}"#;
         // Packs a and b are zips, c a folder; each provides a different part of the names.
         fs::create_dir_all(base.join("packs/c")).unwrap();
         fs::write(base.join("packs/c/pack.mcmeta"), meta).unwrap();
@@ -3305,7 +3328,7 @@ mod tests {
             let deflated = zip::write::SimpleFileOptions::default()
                 .compression_method(zip::CompressionMethod::Deflated);
             zip.start_file("pack.mcmeta", deflated).unwrap();
-            zip.write_all(br#"{"pack":{"description":"d","pack_format":97}}"#)
+            zip.write_all(br#"{"pack":{"description":"d","pack_format":104}}"#)
                 .unwrap();
             let zeros = vec![0u8; 1 << 20];
             for (file, mib) in files {
@@ -3367,7 +3390,7 @@ mod tests {
         for (name, data) in [
             (
                 "pack.mcmeta",
-                &br#"{"pack":{"description":"d","pack_format":97}}"#[..],
+                &br#"{"pack":{"description":"d","pack_format":104}}"#[..],
             ),
             ("assets/minecraft/textures/block/stone.png", b"pack"),
             ("assets/../../escaped.txt", b"out"),
@@ -3405,7 +3428,7 @@ mod tests {
         use std::io::Write as _;
         let base = std::env::temp_dir().join(format!("horizon-pack-icons-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
-        let meta = br#"{"pack":{"description":"d","pack_format":97}}"#;
+        let meta = br#"{"pack":{"description":"d","pack_format":104}}"#;
         let built_in = base.join("vanilla/assets/minecraft/resourcepacks");
         fs::create_dir_all(&built_in).unwrap();
         let mut zip =
@@ -3454,7 +3477,7 @@ mod tests {
         .unwrap();
         fs::write(
             dir.join("pack.mcmeta"),
-            r#"{"pack":{"description":"p","pack_format":97},"overlays":{"entries":[
+            r#"{"pack":{"description":"p","pack_format":104},"overlays":{"entries":[
                 {"directory":"opt_fog","formats":[0,0],"polytone_condition":"config('mypack:fog') == 'ON'"},
                 {"directory":"opt_birds","formats":[0,0],"polytone_condition":"config('mypack:birds') > 0"},
                 {"directory":"opt_plain","formats":[0,0]}]}}"#,
@@ -3494,19 +3517,19 @@ mod tests {
     fn overlays_and_filters() {
         let v = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
         let meta = v(r#"{"overlays":{"entries":[
-            {"formats":[90,96],"directory":"old"},
-            {"formats":{"min_inclusive":97,"max_inclusive":97},"directory":"new"},
-            {"min_format":97,"max_format":[97,5],"directory":"also"},
+            {"formats":[90,103],"directory":"old"},
+            {"formats":{"min_inclusive":104,"max_inclusive":104},"directory":"new"},
+            {"min_format":104,"max_format":[104,5],"directory":"also"},
             {"formats":50,"directory":"no"}]}}"#);
         assert_eq!(overlays_of(&meta, &Default::default()), ["new", "also"]);
         // Only one plain folder of the pack, as vanilla's DIR_VALIDATOR has it.
         let meta = v(r#"{"overlays":{"entries":[
-            {"formats":97,"directory":".."},
-            {"formats":97,"directory":"../outside"},
-            {"formats":97,"directory":"/etc"},
-            {"formats":97,"directory":"a/b"},
-            {"formats":97,"directory":"C:"},
-            {"formats":97,"directory":"ok_1.21-x"}]}}"#);
+            {"formats":104,"directory":".."},
+            {"formats":104,"directory":"../outside"},
+            {"formats":104,"directory":"/etc"},
+            {"formats":104,"directory":"a/b"},
+            {"formats":104,"directory":"C:"},
+            {"formats":104,"directory":"ok_1.21-x"}]}}"#);
         assert_eq!(overlays_of(&meta, &Default::default()), ["ok_1.21-x"]);
         let base = std::env::temp_dir().join(format!("horizon-packs-ov-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
@@ -3527,8 +3550,8 @@ mod tests {
         fs::create_dir_all(dir.join("old/assets/minecraft/textures/block")).unwrap();
         fs::write(
             dir.join("pack.mcmeta"),
-            br#"{"pack":{"description":"p","pack_format":97},
-            "overlays":{"entries":[{"formats":97,"directory":"new"},{"formats":1,"directory":"old"}]},
+            br#"{"pack":{"description":"p","pack_format":104},
+            "overlays":{"entries":[{"formats":104,"directory":"new"},{"formats":1,"directory":"old"}]},
             "filter":{"block":[{"path":"textures/block/dirt\\.png"}]}}"#,
         )
         .unwrap();
@@ -3554,5 +3577,18 @@ mod tests {
                 .exists()
         );
         let _ = fs::remove_dir_all(base);
+    }
+    #[test]
+    fn metadata_is_read_as_java_reads_it() {
+        let read = |bytes: &[u8]| {
+            super::first_json::<serde_json::Value>(bytes)
+                .ok()
+                .map(|v| v["pack"]["description"].as_str().unwrap_or_default().to_owned())
+        };
+        // Another encoding's section sign, a line break inside the text, and one after a backslash.
+        assert_eq!(read(b"{\"pack\":{\"description\":\"\xa7aPack\"}}").as_deref(), Some("\u{fffd}aPack"));
+        assert_eq!(read(b"{\"pack\":{\"description\":\"a\n\tb\"}}").as_deref(), Some("a\n\tb"));
+        assert_eq!(read(b"{\"pack\":{\"description\":\"a\\\nb \\\"c\\\"\"}}").as_deref(), Some("a\nb \"c\""));
+        assert_eq!(read(b"{\"pack\":"), None);
     }
 }

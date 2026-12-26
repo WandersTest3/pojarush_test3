@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.system.Os
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.wanderstest3.pojarush.BuildConfig
 import com.wanderstest3.pojarush.Http
 import com.wanderstest3.pojarush.JavaRuntime
@@ -32,8 +35,11 @@ import java.util.concurrent.atomic.AtomicLong
 
 object HorizonManager {
     private const val TAG = "Horizon"
-    const val VERSION = "26.3"
-    private const val BUNDLE = "horizon"
+    /** The Minecraft the player chose among those there is an engine for. */
+    var version by mutableStateOf(RustVersion.newest)
+        private set
+    val VERSION: String get() = version.game
+    private val BUNDLE: String get() = version.bundle
     private const val LOG_LINES = 300
     private const val PREPARE_STALL_MS = 12 * 60_000L
 
@@ -53,7 +59,8 @@ object HorizonManager {
     val log = _log.asStateFlow()
 
     val privateRoot: File get() = File(Paths.privateRoot, "horizon")
-    val prepareRoot: File get() = File(privateRoot, "prepare")
+    val prepareRoot: File get() = rootOf(version)
+    private fun rootOf(version: RustVersion) = File(privateRoot, version.folder)
     val staging: File get() = File(privateRoot, "minecraft")
     private val javaShim: File get() = File(privateRoot, "java")
     val publicRoot: File get() = File(Paths.publicRoot, "horizon")
@@ -74,29 +81,64 @@ object HorizonManager {
             .forEach { runCatching { it.mkdirs() } }
     }
 
-    val resources: File get() = File(prepareRoot, ".local/horizon-client/$VERSION")
+    val resources: File get() = resourcesOf(version)
+    private fun resourcesOf(version: RustVersion) = File(rootOf(version), ".local/horizon-client/${version.game}")
     val logsDir: File get() = File(gameDir, "logs")
     val crashDir: File get() = File(gameDir, "crash-reports")
     val gameLog: File get() = File(logsDir, "latest.log")
 
     private val nativeDir: File get() = Paths.nativeDir
     private val gameLibrary: File get() = File(nativeDir, "libhorizon_android.so")
-    private val prepareBinary: File get() = File(nativeDir, "libhorizon_prepare.so")
+    private val prepareBinary: File get() = File(nativeDir, version.prepareLibrary)
     private val javaLauncher: File get() = File(nativeDir, "libpojajava.so")
 
     fun isSupported(): Boolean =
         gameLibrary.isFile && prepareBinary.isFile && javaLauncher.isFile
 
-    /** The format of the prepared files the game reads (`OUTPUT_VERSION`, horizon-prepare). */
-    private const val PREPARED_FORMAT = 5
-
     /** Whether the game files are there and in the format this version reads: older ones are
      * prepared again (from the Minecraft download kept on the phone) before the game opens. */
-    fun isPrepared(): Boolean =
-        File(resources, "horizon-resources.json").isFile && preparedFormat() == PREPARED_FORMAT
+    fun isPrepared(of: RustVersion = version): Boolean =
+        File(resourcesOf(of), "horizon-resources.json").isFile && preparedFormat(of) == of.format
 
-    private fun preparedFormat(): Int =
-        runCatching { JSONObject(File(resources, "horizon-prepare.json").readText()).getInt("output_version") }.getOrDefault(0)
+    private fun preparedFormat(of: RustVersion): Int =
+        runCatching { JSONObject(File(resourcesOf(of), "horizon-prepare.json").readText()).getInt("output_version") }.getOrDefault(0)
+
+    fun choose(context: Context, of: RustVersion) {
+        if (isBusy() || of == version) return
+        RustVersion.save(context, of)
+        version = of
+        _state.value = State.Idle
+    }
+
+    /** What preparing [of] took, given back. */
+    fun removePrepared(of: RustVersion) {
+        if (isBusy()) return
+        rootOf(of).deleteRecursively()
+        File(staging, "versions/${of.game}").deleteRecursively()
+        File(staging, "server-${of.game}.jar").delete()
+        com.wanderstest3.pojarush.javaedition.Components.find(of.engine)?.let(com.wanderstest3.pojarush.javaedition.Components::remove)
+    }
+
+    /** How much space [of] takes. */
+    fun sizeOf(of: RustVersion): Long = sizeOf(rootOf(of)) + (of.engineFile?.length() ?: 0L)
+
+    /** Downloads the chosen version's engine, for a player who has everything else of it. */
+    fun fetchEngine(context: Context) {
+        if (isBusy()) return
+        val app = context.applicationContext
+        com.wanderstest3.pojarush.KeepAliveService.start(app, com.wanderstest3.pojarush.PrepareKeepAliveService::class.java)
+        step("Minecraft $VERSION")
+        job = scope.launch {
+            runCatching { engine(app) }.onSuccess { _state.value = State.Done }.onFailure { e ->
+                if (e !is kotlinx.coroutines.CancellationException) _state.value = State.Failed(e.message ?: e.javaClass.simpleName)
+            }
+            com.wanderstest3.pojarush.KeepAliveService.stop(app, com.wanderstest3.pojarush.PrepareKeepAliveService::class.java)
+        }
+    }
+
+    private fun engine(context: Context) = version.fetchEngine(context) { done, total ->
+        step("Downloading Minecraft $VERSION's engine (${done / 1_048_576} / ${(total + 1_048_575) / 1_048_576} MB)", done.toFloat() / total.coerceAtLeast(1))
+    }
 
     fun isBusy(): Boolean = _state.value is State.Running
 
@@ -162,6 +204,7 @@ object HorizonManager {
     /** When the app starts, before anything here is asked for. */
     fun attach(context: Context) {
         appContext = context
+        version = RustVersion.load(context)
     }
 
     /** Whether the last Prepare took the sounds, for trying it again the same way. */
@@ -180,6 +223,7 @@ object HorizonManager {
         job = scope.launch {
             runCatching {
                 if (!isSupported()) throw IOException("This APK has no Horizon libraries for this device. Install the Pojarush APK that matches it (arm64-v8a or armeabi-v7a).")
+                engine(context)
                 installBundle(context)
                 val javaHome = findJava(context)
                 downloadGame(withSounds)
@@ -304,6 +348,7 @@ object HorizonManager {
                 out.closeEntry()
             }
             add("device.txt", deviceInfo(context).toByteArray())
+            add("version.txt", "Minecraft $VERSION\n".toByteArray())
             prepareRoot.walkTopDown().maxDepth(5)
                 .filter { it.isFile && it.name.endsWith(".log") }
                 .sortedByDescending { it.lastModified() }.take(8)
@@ -657,12 +702,14 @@ object HorizonManager {
     /** The mods whose work the game does itself since 3.0.0: they are neither offered nor kept. */
     val inTheGame = setOf("pojarush_fps", "pojarush_modmenu", "pojarush_shaders", "pojarush_zoom")
 
-    /** The SHA-256 of the catalog's files this game refuses, made with an older mod API (it only
-     * finds out after compiling them): they wait for the "Compile mods" workflow, as native mods
-     * do. */
-    val outdatedMods: Set<String> by lazy {
-        appContext?.assets?.open("outdated-mods.txt")?.bufferedReader()?.useLines { lines -> lines.map { it.substringBefore(' ') }.toSet() }.orEmpty()
+    /** The SHA-256 of the catalog's files this game refuses (`only=` names the one version that
+     * does), which it would only find out after compiling them. */
+    private val outdated: List<Pair<String, String>> by lazy {
+        appContext?.assets?.open("outdated-mods.txt")?.bufferedReader()?.useLines { lines ->
+            lines.map { it.substringBefore(' ') to it.substringAfter(" only=", "") }.toList()
+        }.orEmpty()
     }
+    val outdatedMods: Set<String> get() = outdated.filter { it.second.isEmpty() || it.second == version.game }.mapTo(HashSet()) { it.first }
 
     /** The standard library the game links WebAssembly mods with, out of the APK's assets: the
      * game reads it as a file. */
@@ -707,8 +754,10 @@ object HorizonManager {
             args += listOf("--session-file", session.absolutePath)
         }
         if (profile != null && !profile.microsoft) com.wanderstest3.pojarush.Skins.prepareForGame(profile)
-        return Intent(context, HorizonActivity::class.java)
+        val engine = version.engineFile
+        return Intent(context, if (engine == null) HorizonActivity::class.java else DownloadedEngineActivity::class.java)
             .putStringArrayListExtra(HorizonActivity.EXTRA_ARGS, args)
+            .putExtra(HorizonActivity.EXTRA_ENGINE, engine?.absolutePath)
             .putExtra(HorizonActivity.EXTRA_GAME_DIR, gameDir.absolutePath)
             .putExtra(HorizonActivity.EXTRA_HOME, homeDir.absolutePath)
             .putExtra(HorizonActivity.EXTRA_LOGS, gameDir.absolutePath)

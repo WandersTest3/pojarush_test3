@@ -45,7 +45,12 @@ fn the_keyboard_selects_the_mods_row_it_lands_on() {
             .collect();
         assert_eq!(rows.len(), 3, "the two mods and Horizon: {rows:?}");
         let shown = |game: &Game<'_>| {
-            let mods = game.ui.options.mods_screen.as_ref().expect("the Mods screen");
+            let mods = game
+                .ui
+                .options
+                .mods_screen
+                .as_ref()
+                .expect("the Mods screen");
             mods.shown_mod().map(str::to_owned)
         };
         assert_eq!(shown(game).as_deref(), Some("Actions"), "the first row is selected");

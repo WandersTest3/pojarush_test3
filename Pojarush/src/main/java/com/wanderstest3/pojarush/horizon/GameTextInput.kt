@@ -75,6 +75,15 @@ class GameTextInput(
             return true
         }
 
+        /** The keyboard takes back what it had written, as when a letter follows a number: it is
+         * being composed again, not typed a second time. */
+        override fun setComposingRegion(start: Int, end: Int): Boolean {
+            val from = minOf(start, end).coerceIn(0, before.length)
+            val to = maxOf(start, end).coerceIn(0, before.length)
+            composing = if (to == before.length) before.substring(from) else ""
+            return true
+        }
+
         override fun finishComposingText(): Boolean {
             composing = ""
             sync()

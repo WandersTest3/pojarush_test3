@@ -3,8 +3,6 @@ package com.wanderstest3.pojarush.ui
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,23 +91,19 @@ fun ModsPage() {
     var picked by remember { mutableStateOf<Uri?>(null) }
     LaunchedEffect(ModCompiles.finished) { version++ }
     var deleting by remember { mutableStateOf<PackEntry?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        scope.launch {
-            uris.forEach { uri ->
-                runCatching { withContext(Dispatchers.IO) { GameFiles.import(context, kind, uri) } }
-                    .onSuccess {
-                        version++
-                        Toast.makeText(context, imported.replace("%s", it.name), Toast.LENGTH_SHORT).show()
-                    }
-                    .onFailure { e ->
-                        if (e is NeedsCompiling) {
-                            native = e.info
-                            picked = uri
-                        }
-                        else Toast.makeText(context, failed.replace("%s", e.message.orEmpty()), Toast.LENGTH_LONG).show()
-                    }
+    val import: suspend (Uri) -> Unit = { uri ->
+        runCatching { withContext(Dispatchers.IO) { GameFiles.import(context, kind, uri) } }
+            .onSuccess {
+                version++
+                Toast.makeText(context, imported.replace("%s", it.name), Toast.LENGTH_SHORT).show()
             }
-        }
+            .onFailure { e ->
+                if (e is NeedsCompiling) {
+                    native = e.info
+                    picked = uri
+                }
+                else Toast.makeText(context, failed.replace("%s", e.message.orEmpty()), Toast.LENGTH_LONG).show()
+            }
     }
     native?.let { NativeModDialog(it, picked, onDismiss = { native = null }) { version++ } }
     CompilerQuestion()
@@ -171,7 +165,7 @@ fun ModsPage() {
                         )
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AreaButton(stringResource(R.string.mods_import)) { picker.launch(arrayOf("*/*")) }
+                        ImportAnything(kind, import) { version++ }
                         AreaButton(stringResource(R.string.open_folder)) { FolderOpener.open(context, GameFiles.dir(kind)) }
                         if (kind == PackKind.MOD && !ModCompiles.busy && ModCompiler.installed) AreaButton(stringResource(R.string.compile_remove)) {
                             scope.launch {

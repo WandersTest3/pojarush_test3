@@ -227,7 +227,7 @@ impl Game<'_> {
     }
     pub(super) fn mods_chat(&mut self, _line: &str) {}
     pub(super) fn draw_mod_panels(&self, _batch: &mut HudBatch, _corners: &mut Corners) {}
-    pub(super) fn open_mod_screen(&mut self, _owner: usize, _settings: bool) {}
+    pub(super) fn open_pr_screen(&mut self, _owner: usize, _settings: bool) {}
     pub(super) fn pr_close_mod_screen(&mut self, _tell: bool) {}
     pub(super) fn draw_mod_screen(&mut self, _batch: &mut HudBatch) {}
     pub(super) fn mod_page_see_through(&self) -> bool {
@@ -308,7 +308,7 @@ impl Game<'_> {
         if let Some(owner) = self.mod_entry_of_row(row) {
             self.pmods.settings_from = Some(self.ui.options.page());
             self.pmods.screen = None;
-            self.open_mod_screen(owner, true);
+            self.open_pr_screen(owner, true);
         }
     }
     /// A mod's screen or settings page is up.
@@ -904,7 +904,7 @@ impl Game<'_> {
                     });
                     if let Some(i) = found {
                         self.pmods.screen = None;
-                        self.open_mod_screen(i, true);
+                        self.open_pr_screen(i, true);
                     }
                 }
                 horizon_mods::UiRequest::ShaderPack(name) => {
@@ -1024,7 +1024,7 @@ impl Game<'_> {
                     continue;
                 }
                 Output::OpenScreen { owner } => {
-                    self.open_mod_screen(owner, false);
+                    self.open_pr_screen(owner, false);
                     continue;
                 }
                 Output::Shake { strength, seconds } => {
@@ -1408,7 +1408,7 @@ impl Game<'_> {
     }
     /// A mod pushes its screen (`ui.open-screen`), or Options > Mods opens
     /// its settings page (`settings`, the mod's `installed` index).
-    pub(super) fn open_mod_screen(&mut self, owner: usize, settings: bool) {
+    pub(super) fn open_pr_screen(&mut self, owner: usize, settings: bool) {
         // Only the settings page is drawn at the title (Options > Mods); a
         // mod's own screen waits for a world, unless it is one it draws itself.
         let canvas = self.pmods.mods.screen(owner).is_some_and(|s| s.canvas);

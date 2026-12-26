@@ -21,6 +21,11 @@ from pathlib import Path
 PKG = os.environ.get("POJARUSH_PACKAGE", "com.wanderstest3.pojarush")
 DATA = f"/data/data/{PKG}"
 GAME = f"{DATA}/files/pojarush/horizon"
+# The Minecraft of the engine in horizon/, and where the launcher keeps what it prepared of it (RustVersion.kt).
+LOCK = Path("horizon/research-lock.json")
+VERSION = json.loads(LOCK.read_text())["minecraft"]["version"] if LOCK.is_file() else "26.4.1"
+PREPARED = f"{GAME}/{'prepare' if VERSION == '26.3' else 'prepare-' + VERSION}/.local/horizon-client"
+FORMAT = 5 if VERSION == "26.3" else 6
 OUT = Path("shots")
 LANGUAGE = os.environ.get("POJARUSH_LANGUAGE", "pt-BR")
 failures = []
@@ -177,7 +182,10 @@ def finish():
         log = ""
         failures.append("the emulator stopped answering")
     (OUT / "logcat.txt").write_text(log)
-    crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "Fatal signal" in l or f"ANR in {PKG}" in l]
+    lines = log.splitlines()
+    # The launcher's and the game's; uiautomator, which reads the screen, has its own.
+    crashes = [l for n, l in enumerate(lines) if "Fatal signal" in l or f"ANR in {PKG}" in l
+               or "FATAL EXCEPTION" in l and any(f"Process: {PKG}" in near for near in lines[n + 1:n + 4])]
     print("\n".join(["-- crashes --", *crashes, "-- problems --", *failures, "-- broken --", *broken]), flush=True)
     return 1 if crashes or broken else 0
 
@@ -408,8 +416,8 @@ def launcher(apk):
     local = Path("/tmp/fake")
     local.mkdir(exist_ok=True)
     (local / "horizon-resources.json").write_text("{}")
-    (local / "horizon-prepare.json").write_text('{"output_version": 5}')
-    folder = f"{GAME}/prepare/.local/horizon-client/26.3"
+    (local / "horizon-prepare.json").write_text(json.dumps({"output_version": FORMAT}))
+    folder = f"{PREPARED}/{VERSION}"
     sh(f"mkdir -p {folder}")
     for f in local.iterdir():
         adb("push", str(f), f"{folder}/{f.name}")
@@ -1091,8 +1099,14 @@ def as_a_player():
 def game(apk, resources):
     install(apk)
     prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
-    root = f"{GAME}/prepare/.local/horizon-client"
+    root = PREPARED
     sh(f"mkdir -p {root}")
+    if VERSION == "26.3":
+        # An older Minecraft's engine isn't in the APK: here it is as the launcher downloads it.
+        part = f"{DATA}/files/pojarush/java/components/rust-{VERSION}"
+        sh(f"mkdir -p {part}")
+        adb("push", "engine/jni/libhorizon_android.so", f"{part}/libhorizon_android.so", timeout=600)
+        prefs("pojarush_prepare", version=VERSION)
     print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
     print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
     put_mods("POJARUSH_MODS")
@@ -1120,7 +1134,7 @@ def game(apk, resources):
     # A world, with the control socket.
     endpoint = f"{GAME}/control.json"
     sh(f"rm -f {endpoint}")
-    args = ",".join(["--resources", f"{GAME}/prepare/.local/horizon-client/26.3", "--game-dir", "/storage/emulated/0/Pojarush_Test3/horizon/game",
+    args = ",".join(["--resources", f"{PREPARED}/{VERSION}", "--game-dir", "/storage/emulated/0/Pojarush_Test3/horizon/game",
                      "--home", f"{GAME}/home", "--name", "Wanders_Test3", "--control-socket", endpoint])
     extras = {
         "horizon_game_dir": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_home": f"{GAME}/home",
@@ -1129,7 +1143,11 @@ def game(apk, resources):
         "horizon_skin_model": "slim", "horizon_date": "",
         "horizon_skin_path": f"/storage/emulated/0/Android/data/{PKG}/files/skins/offline_wanders_test3.png",
     }
-    command = f"am start -n {PKG}/com.wanderstest3.pojarush.horizon.HorizonActivity --esal horizon_args '{args}' "
+    activity = "HorizonActivity"
+    if VERSION == "26.3":
+        activity = "DownloadedEngineActivity"
+        extras["horizon_engine"] = f"{DATA}/files/pojarush/java/components/rust-{VERSION}/libhorizon_android.so"
+    command = f"am start -n {PKG}/com.wanderstest3.pojarush.horizon.{activity} --esal horizon_args '{args}' "
     command += " ".join(f"--es {k} '{v}'" for k, v in extras.items())
     print(sh(command), flush=True)
     try:

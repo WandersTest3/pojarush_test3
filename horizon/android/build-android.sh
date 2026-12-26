@@ -50,7 +50,7 @@ for ABI in ${ABIS:-arm64-v8a armeabi-v7a}; do
   mkdir -p "$JNI"
   cp "$TARGET_DIR/$TARGET/android/libhorizon_android.so" "$JNI/libhorizon_android.so"
   cp "$TARGET_DIR/$TARGET/android/horizon-prepare" "$JNI/libhorizon_prepare.so"
-  "$CC" -O2 -fPIE -pie -Wall -o "$JNI/libpojajava.so" "$HERE/pojajava.c" -ldl
+  "$CC" -O2 -fPIE -pie -Wall -Wl,-z,max-page-size=16384 -o "$JNI/libpojajava.so" "$HERE/pojajava.c" -ldl
   "$TC/llvm-strip" "$JNI/libpojajava.so"
   echo "Copied libhorizon_android.so, libhorizon_prepare.so and libpojajava.so to $JNI"
 done

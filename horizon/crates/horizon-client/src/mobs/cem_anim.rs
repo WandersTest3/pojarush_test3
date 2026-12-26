@@ -728,6 +728,7 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             Sitting => flag(m.sitting().unwrap_or(m.extra.sitting_pose)),
             Tamed => flag(m.extra.tame),
             Sprinting => flag(m.extra.sprinting),
+            Gliding => flag(m.extra.fall_flying),
             Sneaking => flag(m.extra.crouching),
             // A player's `isBlocking`: the item in use blocks attacks.
             Blocking => flag(m.extra.use_animation == UseAnimation::Block),
@@ -737,7 +738,6 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             // DATA_LIVING_ENTITY_FLAGS' using bit (the client counts the ticks).
             UsingItem => flag(m.extra.using_item > 0),
             // `isFallFlying`: with an elytra open.
-            Gliding => flag(m.extra.fall_flying),
             SwingProgressRight if swing_right => s.swing,
             SwingProgressLeft if !swing_right => s.swing,
             SwingProgressRight | SwingProgressLeft => 0.0,
@@ -1039,6 +1039,7 @@ mod tests {
         m.extra.sitting_pose = true;
         m.extra.tame = true;
         m.extra.sprinting = true;
+        m.extra.fall_flying = true;
         m.extra.crouching = true;
         // The player's main hand option set to left.
         m.extra.main_hand_left = true;
@@ -1061,14 +1062,14 @@ mod tests {
                  + is_crawling * 128 + is_swimming * 256 + is_using_item * 512 \
                  + is_holding_item_right * 1024 + is_holding_item_left * 2048 \
                  + is_swinging_right_arm * 4096 + is_swinging_left_arm * 8192 \
-                 + is_ridden * 16384",
+                 + is_ridden * 16384 + is_gliding * 32768",
             )],
         );
         let mut poses = Poses::new(&model);
         animation.run_in(&Frame::default(), &m, &still(), &mut poses);
         assert_eq!(
             poses.get("root")[0],
-            (31 + 64 + 128 + 256 + 512 + 2048 + 8192 + 16384) as f32
+            (31 + 64 + 128 + 256 + 512 + 2048 + 8192 + 16384 + 32768) as f32
         );
     }
 

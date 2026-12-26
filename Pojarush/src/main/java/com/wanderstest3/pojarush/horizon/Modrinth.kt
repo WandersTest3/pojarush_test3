@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 object Modrinth {
     private const val API = "https://api.modrinth.com/v2"
-    private const val GAME = HorizonManager.VERSION
+    private val GAME get() = HorizonManager.VERSION
     const val PAGE = 20
 
     private fun get(url: String): String {

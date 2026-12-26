@@ -2,7 +2,7 @@
 //! armour and chests, mounting, the rider's control and jump bar
 //! (`LocalPlayer.aiStep`'s riding jump), positioning, dismounting, and the
 //! mount's health and jump bar on the HUD.
-use super::Game;
+use super::{Game, minecarts::FallRiders};
 use horizon_client::actions::Action;
 use horizon_client::{
     blocks::Fluid,
@@ -489,11 +489,7 @@ impl Game<'_> {
             } else {
                 1.0
             };
-            let seed = if chest || silent {
-                None
-            } else {
-                Some(m.random.next_long())
-            };
+            let seed = (!chest && !silent).then(|| m.random.next_long());
             let feet = [m.position.x, m.position.y, m.position.z];
             if !silent {
                 match seed {
@@ -921,6 +917,64 @@ impl Game<'_> {
         )
     }
 
+    /// `getDismountLocationForPassenger` of a live `vehicle` for an armor stand:
+    /// a boat's, a minecart's or a mob's own search, standing only
+    /// (`LivingEntity.getDismountPoses`), else on top of the vehicle's box.
+    /// `cart` is the vehicle when a minecart tick has lent it out.
+    pub(super) fn stand_dismount_location(
+        &self,
+        stand: &horizon_client::entities::ArmorStand,
+        vehicle: u32,
+        cart: Option<&super::minecarts::Minecart>,
+    ) -> Option<Vec3> {
+        let [width, height, eye_height] = stand.dims();
+        if let Some(cart) = cart.or_else(|| self.cart_object(vehicle)) {
+            let (at, _) = horizon_gameplay::vehicle_teleport::cart_dismount(
+                cart,
+                self.minecart_improvements(),
+                f64::from(width),
+                f64::from(height),
+                |pos| self.block_collision_shape(pos),
+                |bounds| self.can_dismount_to(bounds),
+            );
+            return Some(at);
+        }
+        let rider = Rider {
+            yaw: stand.yaw,
+            width,
+            poses: vec![(
+                Pose::Standing,
+                Dimensions {
+                    width,
+                    height,
+                    eye_height,
+                },
+            )],
+            main_arm_left: false,
+        };
+        let world = GameDismountWorld(self);
+        if let Some(boat) = self.boat_object(vehicle) {
+            return Some(boat_dismount_location(boat.position, boat.bounds(), &rider, &world).0);
+        }
+        if let Some(mount) = self.mob_object(vehicle) {
+            if mount.species() == Species::HappyGhast {
+                return Some(on_top(mount));
+            }
+            return Some(dismount_location(&Mount::of(mount), &rider, &world).0);
+        }
+        // An interaction's box has its own height, not its type's.
+        if let Some(other) = self.others.iter().find(|other| other.id == vehicle)
+            && let Some(interaction) = &other.interaction
+        {
+            let up = Vec3::new(0.0, f64::from(interaction.height), 0.0);
+            return Some(other.position.add_vector(up));
+        }
+        let bounds = self.local_passenger_vehicle_bounds(vehicle)?;
+        let target = self.level_entity(vehicle as i32)?;
+        let [x, _, z] = self.target_position(target)?;
+        Some(Vec3::new(x, bounds.max_position().y, z))
+    }
+
     /// The same player search when the mount is lent out during a mob tick.
     pub(super) fn player_dismount_from_lent_mob(
         &self,
@@ -1098,27 +1152,47 @@ impl Game<'_> {
     /// player, the server players and the mob on its back each get it, with
     /// their own safe distance and armour.
     pub(super) fn fall_to_passengers(&mut self, mob: u32, distance: f64, modifier: f32) {
-        if self.riding == Some(mob) {
+        let riders = self.fall_riders(mob);
+        self.fall_to(&riders, distance, modifier);
+    }
+    /// `Entity.getPassengers` of `vehicle` now, for a fall that reaches them later in the tick.
+    pub(super) fn fall_riders(&self, vehicle: u32) -> FallRiders {
+        let seated = self.riding == Some(vehicle);
+        // In a guest's turn that guest stands in the host player's place.
+        let mut guests: Vec<u32> = self.lan_acting.filter(|_| seated).into_iter().collect();
+        if let Some(h) = self.lan.as_ref() {
+            guests.extend(
+                h.hub
+                    .guests
+                    .iter()
+                    .filter(|g| g.vehicle == Some(vehicle) && Some(g.conn) != self.lan_acting)
+                    .map(|g| g.conn),
+            );
+        }
+        FallRiders {
+            player: seated && self.lan_acting.is_none(),
+            guests,
+            mobs: self
+                .mobs
+                .iter()
+                .filter(|m| m.extra.mount == Some(vehicle))
+                .map(|m| m.id)
+                .collect(),
+        }
+    }
+    /// `causeFallDamage` on each of `riders`.
+    pub(super) fn fall_to(&mut self, riders: &FallRiders, distance: f64, modifier: f32) {
+        if riders.player {
             self.rider_fall_damage(distance, modifier);
         }
-        let guests: Vec<u32> = self.lan.as_ref().map_or_else(Vec::new, |h| {
-            h.hub
-                .guests
-                .iter()
-                .filter(|g| g.vehicle == Some(mob) && Some(g.conn) != self.lan_acting)
-                .map(|g| g.conn)
-                .collect()
-        });
-        for conn in guests {
-            self.guest_hit_by(conn, |g| g.rider_fall_damage(distance, modifier));
+        for &conn in &riders.guests {
+            if self.lan_acting == Some(conn) {
+                self.rider_fall_damage(distance, modifier);
+            } else {
+                self.guest_hit_by(conn, |g| g.rider_fall_damage(distance, modifier));
+            }
         }
-        let riders: Vec<u32> = self
-            .mobs
-            .iter()
-            .filter(|m| m.extra.mount == Some(mob))
-            .map(|m| m.id)
-            .collect();
-        for rider in riders {
+        for &rider in &riders.mobs {
             if let Some(r) = self.mobs.iter_mut().find(|m| m.id == rider) {
                 let mut events = Vec::new();
                 r.cause_fall_damage_from(
@@ -1898,6 +1972,7 @@ mod tests {
             &mut m,
             &crate::game::test_server_load()
                 .loop_context(horizon_world::native_load_context::LoopSide::Server, []),
+            None,
         );
         assert_eq!(m.rider.expect("the rider stays on").jump, 0.0);
         assert_eq!(m.extra.anim_ticks, 40, "the dash clock");

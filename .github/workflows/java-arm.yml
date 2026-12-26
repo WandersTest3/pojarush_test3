@@ -1,0 +1,36 @@
+name: Java on ARM
+
+# Runs Forge's installers with the Java 8, 17 and 21 the launcher downloads, on an ARM machine with
+# Android's C library (tools/ci/java_as_phone.py); Java 25 is what prepare.yml runs. What comes from Mojang stays
+# in the run.
+on:
+  push:
+    branches: [ci/java-arm]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Pojarush/src/main/assets/java
+            Pojarush/src/main/java/com/wanderstest3/pojarush/javaedition
+            Pojarush/src/main/jniLibs
+            tools/ci
+      - env:
+          ABI: ${{ matrix.abi }}
+        run: |
+          # Only some of these machines still run 32-bit programs.
+          [ "$ABI" = arm64-v8a ] || lscpu | grep -q "32-bit" || { echo "::notice::not tried on 32 bits: this machine has none"; exit 0; }
+          python3 tools/ci/java_as_phone.py "$ABI" "$RUNNER_TEMP/phone" 1.16.5 1.20.1 1.21.1
