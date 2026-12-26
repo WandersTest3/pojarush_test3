@@ -284,22 +284,22 @@
     "arm64-v8a": [
      {
       "path": "jre-8/arm64-v8a.tar.xz",
-      "sha256": "9ce97347a72d814536c116f03738b1521d15f8c1bce05ea193d77f3677d54d46",
-      "size": 4175340
+      "sha256": "f316af73530b32d91a5ffb4c9ec62314c5a87360195f13e9a41e481d6f9cfa36",
+      "size": 4176484
      }
     ],
     "armeabi-v7a": [
      {
       "path": "jre-8/armeabi-v7a.tar.xz",
-      "sha256": "8bb56d1990991d4e28ab17a851ed640c8e2ce3cceb56aebc5ff02140e7e97aa3",
-      "size": 3219420
+      "sha256": "6feed29501664b1bd26e9b38bc870a15f6775ad6f54c35a40c72dec47cdb3790",
+      "size": 3219536
      }
     ],
     "x86_64": [
      {
       "path": "jre-8/x86_64.tar.xz",
-      "sha256": "1dbba28ddb88da9a7c9767e0df0647e1cbca203109e1dfef203c60d7da3f725f",
-      "size": 5270148
+      "sha256": "b6a5164273f3a3b5881f9d4d16400a2eda4cdaf830926f61c9ef787c6d117950",
+      "size": 5269440
      }
     ]
    }
