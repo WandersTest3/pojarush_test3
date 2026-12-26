@@ -89,7 +89,7 @@ export class Inbox {
       console.error("inbox: " + e);
     }
     const forum = (await this.storage.get("forum")) || {};
-    return Response.json({ threads: (await this.storage.get("h:" + hash)) || [], owner: forum.owner || "" });
+    return Response.json({ threads: (await this.storage.get("h:" + hash)) || [], owner: forum.owner || "", bot: forum.bot || "" });
   }
 
   async link(thread, hash) {
@@ -118,6 +118,11 @@ export class Inbox {
       const hook = await (await fetch(this.env.DISCORD_REPORTS_WEBHOOK)).json();
       const guild = await discordGet(this.env, "/guilds/" + hook.guild_id);
       forum = { guild: String(hook.guild_id), channel: String(hook.channel_id), owner: String((guild && guild.owner_id) || "") };
+      await this.storage.put("forum", forum);
+    }
+    if (!forum.bot) {
+      const me = await discordGet(this.env, "/users/@me");
+      forum = { ...forum, bot: String((me && me.id) || "") };
       await this.storage.put("forum", forum);
     }
     const active = await discordGet(this.env, `/guilds/${forum.guild}/threads/active`);
@@ -410,7 +415,7 @@ function snowflake(value) {
 }
 
 /** What was written to a launcher: the messages that start with "!" in the posts about it, by the
- * server's owner or one of `MESSAGE_AUTHORS`. Nobody else's reach a player. */
+ * server's owner, one of `MESSAGE_AUTHORS` or the bot itself. Nobody else's reach a player. */
 async function readInbox(request, env) {
   if (!canTalk(env)) return json({ error: "messages are not set up yet" }, 503);
   if (limited(request, "inbox", 120, 3600 * 1000)) return json({ error: "too many tries, try again in an hour" }, 403);
@@ -423,8 +428,8 @@ async function readInbox(request, env) {
   const id = normalizeId(body.id);
   if (!/^PJ[0-9A-Z]{16}$/.test(id)) return json({ error: "bad id" }, 400);
   const after = snowflake(body.after);
-  const { threads, owner } = await inboxCall(env, { op: "threads", hash: await idHash(id) });
-  const authors = new Set([owner, ...String(env.MESSAGE_AUTHORS || "").split(/[\s,]+/)].filter(Boolean));
+  const { threads, owner, bot } = await inboxCall(env, { op: "threads", hash: await idHash(id) });
+  const authors = new Set([owner, bot, ...String(env.MESSAGE_AUTHORS || "").split(/[\s,]+/)].filter(Boolean));
   const messages = [];
   for (const thread of threads) {
     const found = await discordGet(env, `/channels/${thread}/messages?limit=100` + (after ? "&after=" + after : ""));
@@ -434,7 +439,8 @@ async function readInbox(request, env) {
     }
     for (const m of found) {
       const text = String(m.content || "").trim();
-      if (m.webhook_id || !m.author || m.author.bot || !authors.has(String(m.author.id)) || !text.startsWith("!")) continue;
+      if (m.webhook_id || !m.author || !authors.has(String(m.author.id)) || !text.startsWith("!")) continue;
+      if (m.author.bot && String(m.author.id) !== bot) continue;
       const said = block(text.slice(1), 2000);
       if (said) messages.push({ id: String(m.id), thread, text: said, time: Date.parse(m.timestamp) || 0 });
     }

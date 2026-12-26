@@ -77,7 +77,7 @@ jobs:
           chmod +x engine/horizon-prepare
           export JAVA_HOME="$JAVA_HOME_25_X64"
           engine/horizon-prepare --prepare --root "$root" --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server" 2>&1 | tail -20
-          tar cf "$RUNNER_TEMP/res.tar" -C "$root/.local/horizon-client" 26.3
+          tar cf "$RUNNER_TEMP/res.tar" -C "$root/.local/horizon-client" .
 
       - name: Build
         run: |
