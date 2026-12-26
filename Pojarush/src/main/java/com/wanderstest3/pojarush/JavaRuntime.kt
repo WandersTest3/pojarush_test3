@@ -38,22 +38,29 @@ object JavaRuntime {
     private val versionFile: File get() = File(home, ".pojarush-version")
     private val downloads: File get() = File(Paths.runtimes, "download")
 
-    fun ensure(context: Context, progress: (String) -> Unit): File {
-        val arm64 = android.os.Process.is64Bit()
-        val wanted = VERSION + "-" + if (arm64) "arm64" else "arm"
-        if (versionFile.isFile && versionFile.readText() == wanted && File(home, "lib/libjli.so").isFile) {
+    private val arm64: Boolean get() = android.os.Process.is64Bit()
+    private val wanted: String get() = VERSION + "-" + if (arm64) "arm64" else "arm"
+    private val parts: List<Part> get() = listOf(UNIVERSAL, if (arm64) ARM64 else ARM)
+    val size: Long get() = parts.sumOf { it.size }
+    val installed: Boolean get() = versionFile.isFile && versionFile.readText() == wanted && File(home, "lib/libjli.so").isFile
+
+    fun ensure(context: Context, progress: (String) -> Unit): File = ensure(
+        unpacking = { progress("Unpacking Java $MAJOR") },
+        progress = { read -> progress("Downloading Java $MAJOR (${read / 1_048_576} / ${size / 1_048_576} MB)") },
+    )
+
+    /** [progress] gets how much of [size] is here. */
+    fun ensure(unpacking: () -> Unit = {}, progress: (Long) -> Unit): File {
+        if (installed) {
             if (!arm64) fixMath(File(home, "lib/server/libjvm.so"))
             return home
         }
-        val parts = listOf(UNIVERSAL, if (arm64) ARM64 else ARM)
-        val total = parts.sumOf { it.size }
         var done = 0L
         val files = parts.map { part ->
             val before = done
-            fetch(part) { read -> progress("Downloading Java $MAJOR (${(before + read) / 1_048_576} / ${total / 1_048_576} MB)") }
-                .also { done += part.size }
+            fetch(part) { read -> progress(before + read) }.also { done += part.size }
         }
-        progress("Unpacking Java $MAJOR")
+        unpacking()
         home.deleteRecursively()
         home.mkdirs()
         try {

@@ -21,7 +21,17 @@ impl Game<'_> {
         let camera = glam::DVec3::new(m.position.x, m.position.y, m.position.z);
         let base = horizon_client::mobs::render::base_transform(&m, 1.0, camera);
         let mut verts = Vec::new();
-        horizon_client::mobs::render::cape(&m, 1.0, base, uv, 240 | 240 << 8, self.res.mob_data(), &mut verts);
+        let sprites = &self.gui.atlas.sprites;
+        horizon_client::mobs::render::cape(
+            &m,
+            1.0,
+            base,
+            uv,
+            240 | 240 << 8,
+            self.res.mob_data(),
+            &|name| sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]),
+            &mut verts,
+        );
         if verts.is_empty() {
             return;
         }
