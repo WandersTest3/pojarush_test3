@@ -177,6 +177,9 @@ pub(super) fn load_core_with(
     glue: &Glue,
     provided: &dyn Fn(&str) -> bool,
 ) -> Option<Arc<CoreProgram>> {
+    if crate::core_shader::packs_stay_out() {
+        return None;
+    }
     // The game passes the packs' resolved source as both: a shader is the pack's own when it
     // differs from the layer the packs were resolved over.
     let defaults = if defaults.same_generation(root) {
@@ -303,6 +306,9 @@ impl super::HudRenderer {
 /// the defaults to fall back to, so a pack that ships only the fragment stage — how fullbright
 /// packs work — still loads, over the game's own screenquad vertex shader.
 fn load_lightmap(root: &ResourceSource, defaults: &ResourceSource) -> Option<Arc<CoreProgram>> {
+    if crate::core_shader::packs_stay_out() {
+        return None;
+    }
     // The game passes the packs' resolved source as both: a shader is the pack's own when it
     // differs from the layer the packs were resolved over.
     let defaults = if defaults.same_generation(root) {

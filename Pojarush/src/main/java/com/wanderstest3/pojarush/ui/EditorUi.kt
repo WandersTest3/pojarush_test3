@@ -72,6 +72,21 @@ private enum class Mode { HOLD, TAP, TOGGLE }
 
 private fun isHoldable(a: Action) = a is Action.Key || a is Action.Mouse
 
+/** Tells a player who has been making controls of their own, once, that they can share them. */
+private object HudTip {
+    private const val PREFS = "pojarush_hud"
+    private const val AFTER = 10
+
+    /** Counts one more change; true for the one that brings the notice. */
+    fun changed(context: android.content.Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val changes = prefs.getInt("changes", 0)
+        if (changes > AFTER) return false
+        prefs.edit().putInt("changes", changes + 1).apply()
+        return changes == AFTER
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () -> Unit) {
@@ -95,6 +110,8 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
     var lastEditAt by remember { mutableStateOf(0L) }
     var undoing by remember { mutableStateOf(false) }
     var canUndo by remember { mutableStateOf(false) }
+    var tip by remember { mutableStateOf(false) }
+    var postAfterSave by remember { mutableStateOf(false) }
 
     DisposableEffect(controls) {
         controls.onSelectionChanged = { s ->
@@ -121,6 +138,7 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
                 val now = android.os.SystemClock.uptimeMillis()
                 // One step per change: a drag or slider sends many edits close together.
                 if (!undoing && now - lastEditAt > 600 && lastLayout != controls.layout) {
+                    if (HudTip.changed(context)) tip = true
                     history.add(lastLayout)
                     if (history.size > 100) history.removeAt(0)
                 }
@@ -182,12 +200,28 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
         NameDialog(stringResource(R.string.editor_save), suggestedName(), stringResource(R.string.editor_save), {
             naming = false
             exitAfterSave = false
+            postAfterSave = false
         }) { name ->
             naming = false
             save(name)
+            if (postAfterSave) com.wanderstest3.pojarush.controls.HudSite.toPost.value = settings.layout
             if (exitAfterSave) onExit()
         }
     }
+    if (tip) PojarushAlert(
+        onDismissRequest = { tip = false },
+        title = { Text(stringResource(R.string.hud_tip_title)) },
+        text = { Text(stringResource(R.string.hud_tip_body)) },
+        confirmButton = { TextButton(onClick = { tip = false }) { Text(stringResource(R.string.hud_tip_later)) } },
+        dismissButton = {
+            TextButton(onClick = {
+                tip = false
+                postAfterSave = true
+                exitAfterSave = true
+                naming = true
+            }) { Text(stringResource(R.string.hud_tip_now)) }
+        },
+    )
 
     fun finishImport(add: ControlButton?) {
         val base = savedLayout

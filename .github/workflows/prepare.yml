@@ -2,7 +2,8 @@ name: Preparation test
 
 # Prepares Minecraft with the phone's own programs, those of the APK (jniLibs) and the Java 25 it
 # downloads, on an ARM64 machine with Android's C library (Termux's Docker image), and compares the
-# result with a computer's. Minecraft is downloaded from Mojang and stays in the run.
+# result with a computer's. Minecraft is downloaded from Mojang and stays in the run. A push to
+# ci/prepare-bundle only makes the bundle (tools/prepare_bundle.py), which is kept as an artifact.
 on:
   push:
     branches: ['ci/prepare*']
@@ -62,12 +63,21 @@ jobs:
           time horizon/target/fast/horizon-prepare --prepare --root "$root" --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server" 2>&1 | tail -3
           python3 tools/prepare_bundle.py "$root"
 
+      # The exporters' classes and sources, Horizon's own: nothing of Mojang's is in it.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: Pojarush/src/main/assets/horizon
+          retention-days: 5
+
       - name: Prepare as the app does, 64 bits
+        if: ${{ github.ref_name != 'ci/prepare-bundle' }}
         run: |
           bash tools/ci/prepare_as_phone.sh arm64-v8a "$RUNNER_TEMP"
           python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root" "$RUNNER_TEMP/arm64-v8a/files/pojarush/horizon/prepare"
 
       - name: Prepare as the app does, 32 bits
+        if: ${{ github.ref_name != 'ci/prepare-bundle' }}
         timeout-minutes: 15
         run: |
           # Only some of these machines still run 32-bit programs.

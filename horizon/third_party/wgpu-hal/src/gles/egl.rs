@@ -582,6 +582,13 @@ impl Inner {
                     context_attributes.extend(&robustness_attributes);
 
                     match egl.create_context(display, config, None, &context_attributes) {
+                        #[cfg(target_os = "android")]
+                        Ok(context) if robustness.is_some() && is_adreno(&egl, display, config, context) => {
+                            log::debug!("\tEGL context: Adreno, again without robust access");
+                            let _ = egl.destroy_context(display, context);
+                            robustness = None;
+                            continue;
+                        }
                         Ok(context) => {
                             match robustness {
                                 Some(Robustness::Core) => {
@@ -681,6 +688,28 @@ impl Inner {
             swap_buffers_with_damage,
         })
     }
+}
+
+/// Whether `context` is of a Qualcomm GPU. Their shader compiler refuses some of Horizon's shaders in a context with robust
+/// access (Adreno 650, driver 502.0: "cannot compute gv size for oob (no global info)"), so there it is an ordinary one.
+#[cfg(target_os = "android")]
+fn is_adreno(egl: &EglInstance, display: khronos_egl::Display, config: khronos_egl::Config, context: khronos_egl::Context) -> bool {
+    const GL_RENDERER: u32 = 0x1F01;
+    let size = [khronos_egl::WIDTH, 1, khronos_egl::HEIGHT, 1, khronos_egl::NONE];
+    let surface = egl.create_pbuffer_surface(display, config, &size).ok();
+    let mut adreno = false;
+    if egl.make_current(display, surface, surface, Some(context)).is_ok() {
+        if let Some(get_string) = egl.get_proc_address("glGetString") {
+            let get_string: extern "system" fn(u32) -> *const ffi::c_char = unsafe { core::mem::transmute(get_string) };
+            let name = get_string(GL_RENDERER);
+            adreno = !name.is_null() && unsafe { ffi::CStr::from_ptr(name) }.to_string_lossy().contains("Adreno");
+        }
+        let _ = egl.make_current(display, None, None, None);
+    }
+    if let Some(surface) = surface {
+        let _ = egl.destroy_surface(display, surface);
+    }
+    adreno
 }
 
 impl Drop for Inner {

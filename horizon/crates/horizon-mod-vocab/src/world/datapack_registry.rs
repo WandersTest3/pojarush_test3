@@ -56,6 +56,7 @@ pub enum DatapackFieldKind {
         registry: String,
     },
     /// A JSON array of at most `max_len` values, each of the `element` kind.
+    #[wire(since = 1)]
     List {
         /// The kind every element must have.
         element: Box<DatapackFieldKind>,
@@ -63,6 +64,7 @@ pub enum DatapackFieldKind {
         max_len: u32,
     },
     /// A JSON object with the given field schema, of at most `max_len` bytes.
+    #[wire(since = 1)]
     Object {
         /// The fields the object accepts, each named once.
         fields: Vec<DatapackField>,
@@ -88,8 +90,10 @@ pub enum DatapackValue {
     /// [`DatapackFieldKind::Reference`].
     Text(String),
     /// A [`DatapackFieldKind::List`]: the elements in order.
+    #[wire(since = 1)]
     List(Vec<DatapackValue>),
     /// A [`DatapackFieldKind::Object`]: `(field name, value)` in schema order.
+    #[wire(since = 1)]
     Object(Vec<(String, DatapackValue)>),
 }
 

@@ -1324,6 +1324,7 @@ pub enum OpenMenuError {
     Title(crate::text::TextFormError),
     /// The menu type declares `player_equipment`, which is only supported on a
     /// block's menu.
+    #[wire(since = 3)]
     PlayerEquipmentWithoutBlock,
 }
 
@@ -1454,8 +1455,11 @@ pub enum EffectTickChange {
     Hurt(String, f32),
     AddExhaustion(f32),
     Eat(i32, f32),
+    #[wire(since = 3)]
     SetDeltaMovement([f64; 3]),
+    #[wire(since = 3)]
     StopNavigation,
+    #[wire(since = 3)]
     SetTarget(Option<LivingRef>),
 }
 

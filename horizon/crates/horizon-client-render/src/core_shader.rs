@@ -898,6 +898,15 @@ fn locations(module: &naga::Module, inputs: bool) -> Vec<u32> {
     out
 }
 
+
+/// Whether resource packs' own core shaders stay out (`POJARUSH_NO_PACK_SHADERS=1`): Pojarush's launcher asks for it after
+/// a phone's graphics driver crashed on them, until the player picks other packs.
+pub(crate) fn packs_stay_out() -> bool {
+    static OUT: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| std::env::var("POJARUSH_NO_PACK_SHADERS").is_ok_and(|v| v == "1"));
+    *OUT
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
