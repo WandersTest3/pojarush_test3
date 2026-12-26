@@ -11,8 +11,8 @@
     "universal": [
      {
       "path": "natives/universal.tar.xz",
-      "sha256": "090c1537431617546f4d2ba0c8e5813e45b495eb50302d34fc7d41f18fd9e62f",
-      "size": 1110836
+      "sha256": "2ec734b680586a8599115caa260863b93d8b860e102e016498351ae93523207e",
+      "size": 1223644
      }
     ],
     "arm64-v8a": [
