@@ -1,3 +1,8 @@
+Caciocavallo 1.10, https://github.com/CaciocavalloSilano/caciocavallo
+Its source is there, at the tag of that version. Changed for Pojarush on 26 December 2026 (java-engine/build.sh):
+cacio-shared and cacio-tta are one jar, without the JUnit runners, and CacioToolkit asks for the font manager
+sun.awt.X11FontManager instead of sun.awt.FcFontManager.
+
 The GNU General Public License (GPL)
 
 Version 2, June 1991
