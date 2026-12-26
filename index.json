@@ -18,22 +18,22 @@
     "arm64-v8a": [
      {
       "path": "natives/arm64-v8a.tar.xz",
-      "sha256": "3e0ba5c5481c9c5a0ac21a37adfde5ccd9d465b0f6857ad6ddc3e70a54a0592e",
-      "size": 1983872
+      "sha256": "7c53124edf4bc1b0f128a0cb8edcaf07fc6f1826d80a129f48251e496a754308",
+      "size": 1980564
      }
     ],
     "armeabi-v7a": [
      {
       "path": "natives/armeabi-v7a.tar.xz",
-      "sha256": "842488913a6194d503379f92e41899e38c54c25e1c29f50517a2aee5e9154f87",
-      "size": 1845500
+      "sha256": "51be54f319d714e7c4f1d33057f9d29eefffe84eb93fbbf70253231beaa658a2",
+      "size": 1846080
      }
     ],
     "x86_64": [
      {
       "path": "natives/x86_64.tar.xz",
-      "sha256": "7079ed8b5e81af3a507bdf8685e4f28180b95c545a9f55a41d9d3f4088b3621a",
-      "size": 2341296
+      "sha256": "bdcc0fc91a98bef7320277f5fd44dc33e2f24541dd35e2ca5502ba76f855b160",
+      "size": 2341040
      }
     ]
    }
@@ -109,7 +109,7 @@
     "LIBGL_NOERROR": "1",
     "POJAV_RENDERER": "opengles2"
    },
-   "max": "1.21.4",
+   "max": "1.16.5",
    "files": {
     "arm64-v8a": [
      {
@@ -185,7 +185,7 @@
    "needed": false,
    "gl": "libltw.so",
    "egl": "libltw.so",
-   "gles": "3",
+   "gles": "desktop",
    "env": {
     "LIBGL_ES": "3",
     "POJAV_RENDERER": "opengles3_ltw"
