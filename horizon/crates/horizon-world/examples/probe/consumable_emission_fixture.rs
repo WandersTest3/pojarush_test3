@@ -165,14 +165,13 @@ impl<R: RandomSource> EmissionWorld for World<'_, R> {
             ParticleError::Template(_) => "template",
         })
     }
-    fn consume_sound_override(&mut self, s: Stack) -> Result<Option<u8>, Self::Error> {
+    fn overrides_consume_sound(&self) -> bool {
+        self.f["override"].as_bool().unwrap()
+    }
+    fn consume_sound(&mut self, s: Stack) -> Result<u8, Self::Error> {
         assert!(s.same_reference(&self.stack));
-        if self.f["override"].as_bool().unwrap() {
-            self.event("override".into())?;
-            Ok(Some(n(self.config(), "sound") as u8))
-        } else {
-            Ok(None)
-        }
+        self.event("override".into())?;
+        Ok(n(self.config(), "sound") as u8)
     }
     fn play_sound(&mut self, s: u8, volume: f32, pitch: f32) -> Result<(), Self::Error> {
         self.event(format!(
@@ -215,7 +214,7 @@ fn run<R: RandomSource>(f: Value, out: &mut dyn Write, make: fn(i64) -> R) {
     let component = Consumable::<u8> {
         seconds: fl(&w.f, "seconds"),
         animation,
-        sound: Some(n(&w.f, "sound") as u8),
+        sound: n(&w.f, "sound") as u8,
         particles: w.f["has_particles"].as_bool().unwrap(),
         effects: vec![],
     };

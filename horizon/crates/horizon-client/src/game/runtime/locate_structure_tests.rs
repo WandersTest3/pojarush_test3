@@ -1,7 +1,6 @@
-//! `/locate structure` with an id or tag that is no structure: since 26.4 the argument is a
-//! `ResourceOrTagArgument` (like biome and poi, no longer the key-only variant), so the parse
-//! itself refuses it ("Can't find element/tag …") before any search runs. A structure the
-//! registry has, and no search can find, is the execution error instead.
+//! `/locate structure` with an id or tag that is no structure: vanilla's `LocateCommand.getHolders`
+//! throws `commands.locate.structure.invalid` before any search runs, so the player is not told that a
+//! search came up empty. A structure the registry has, and no search can find, is the other error.
 use super::*;
 
 fn game(resources: &mut Option<std::sync::Arc<Resources>>) -> Game<'_> {
@@ -56,16 +55,16 @@ fn failure(game: &mut Game<'_>, command: &str) -> String {
 
 #[test]
 #[ignore = "daily"]
-fn an_unknown_structure_or_tag_fails_the_parse_and_a_known_one_is_only_not_found() {
+fn an_unknown_structure_or_tag_is_invalid_and_a_known_one_is_only_not_found() {
     let mut game_resources = None;
     let mut game = game(&mut game_resources);
     assert_eq!(
         failure(&mut game, "locate structure nothing"),
-        "Can't find element 'minecraft:nothing' of type 'minecraft:worldgen/structure'"
+        "There is no structure with type \"minecraft:nothing\""
     );
     assert_eq!(
         failure(&mut game, "locate structure #nothing:nothing"),
-        "Can't find tag 'nothing:nothing' of type 'minecraft:worldgen/structure'"
+        "There is no structure with type \"#nothing:nothing\""
     );
     assert_eq!(
         failure(&mut game, "locate structure minecraft:village_plains"),

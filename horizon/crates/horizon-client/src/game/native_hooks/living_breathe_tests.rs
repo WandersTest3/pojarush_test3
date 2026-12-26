@@ -622,10 +622,7 @@ mod tests {
                         p.health.health() < initial_health,
                         "pre-hook fire damage must remain applied"
                     );
-                    assert_eq!(
-                        p.air, 120,
-                        "interrupted tick must leave guest air unchanged"
-                    );
+                    assert_eq!(p.air, 120, "interrupted tick must leave guest air unchanged");
                 })
                 .expect("guest inspection turn after panic");
                 // Next tick asks the listener again and applies its answer.

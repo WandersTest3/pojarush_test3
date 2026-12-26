@@ -200,10 +200,7 @@ fn run(case: &Value, b: &Behaviours, air: BlockStateId, out: &mut Vec<String>) {
             ))
         }
         None => {
-            let logical =
-                case["logical_height"]
-                    .as_i64()
-                    .unwrap_or(if from_nether { 384 } else { 128 }) as i32;
+            let logical = if from_nether { 384 } else { 128 };
             b.create_portal(
                 &mut target,
                 &mut ticks,

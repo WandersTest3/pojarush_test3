@@ -47,7 +47,6 @@ impl Game<'_> {
             && ![
                 HookId::ItemIconDraw,
                 HookId::ItemBar,
-                HookId::ItemCountText,
                 HookId::ItemDecorations,
             ]
             .into_iter()

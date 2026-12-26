@@ -587,7 +587,6 @@ mod tests {
             P::Transfer(Transfer {
                 host: "private.example".into(),
                 port: 25565,
-                properties: Vec::new(),
             }),
             P::Disconnect(cfg::Disconnect {
                 reason: Tag::String("PlayerName was disconnected".into()),

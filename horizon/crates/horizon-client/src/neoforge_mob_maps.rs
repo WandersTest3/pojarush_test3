@@ -158,8 +158,7 @@ pub fn decode_distance(value: &serde_json::value::RawValue) -> Result<f32, Strin
 /// Registry lookup is part of the sound codec, before file installation.
 pub fn decode_sound(value: &Value, known: impl Fn(&str) -> bool) -> Result<&'static str, String> {
     let id = resource(value, "sound")?;
-    // 26.4 removed the `intentionally_empty` registry entry; the sentinel still means no sound.
-    if id != EMPTY_SOUND && !known(&id) {
+    if !known(&id) {
         return Err(format!("unknown sound {id}"));
     }
     Ok(if id == EMPTY_SOUND {

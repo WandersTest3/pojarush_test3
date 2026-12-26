@@ -8,13 +8,12 @@ import json
 import re
 
 try:
-    from . import lab, parity_fuzz_commands, parity_fuzz_data, parity_fuzz_player
+    from . import lab, parity_fuzz_commands, parity_fuzz_data
     from .parity_fuzz import read_data
 except ImportError:
     import lab
     import parity_fuzz_commands
     import parity_fuzz_data
-    import parity_fuzz_player
     from parity_fuzz import read_data
 
 # Not summonable alone (a player, a bobber without its owner), gone at once (lightning), or whole fights that
@@ -331,7 +330,7 @@ def uuid_arg(n):
 
 FAMILIES = {'persist': persist, 'spawn': spawn, 'shulker': shulker, 'retype': retype,
             'items': parity_fuzz_data.items, 'blockdata': parity_fuzz_data.blockdata,
-            'commands': parity_fuzz_commands.commands, 'player': parity_fuzz_player.player}
+            'commands': parity_fuzz_commands.commands}
 
 
 def prepare(family, runner, work):

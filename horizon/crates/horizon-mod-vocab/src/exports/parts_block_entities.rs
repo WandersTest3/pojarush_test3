@@ -1,7 +1,6 @@
 //! Exports of `crate::parts` items defined in `parts/block_entities.rs`.
 pub use parts::{
-    BlockCapabilityDiscovery, BlockCapabilityProvider, BlockProvider, BlockProviders,
-    block_providers,
+    BlockCapabilityDiscovery, BlockCapabilityProvider, BlockProvider, BlockProviders, block_providers,
 };
 mod __private {
     pub use crate::parts::{

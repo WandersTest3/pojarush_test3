@@ -289,8 +289,4 @@ impl PayloadsRegistrar for PartRegistrar {
                 panicked: Arc::default(),
             });
     }
-
-    fn ask_player_exhaustion(&mut self) {
-        self.parts.asked_player_exhaustion = true;
-    }
 }

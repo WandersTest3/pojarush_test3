@@ -37,10 +37,7 @@ fn crossed_layout(
         // The Xbox-style layout has no C or Z, unless HID's numbered buttons name them unused.
         && (face_buttons == [true, true, true, true, false, false] || numbered_buttons)
         // These drivers send the same codes for what is really on the north and the west.
-        && !matches!(
-            style,
-            GlyphStyle::PlayStation | GlyphStyle::Nintendo | GlyphStyle::Steam
-        )
+        && !matches!(style, GlyphStyle::PlayStation | GlyphStyle::Nintendo)
 }
 
 /// What gilrs calls the button we know as `button`, on a pad that is `crossed` or not.

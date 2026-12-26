@@ -429,7 +429,7 @@ impl Goal for StayClose {
 pub fn listen(
     m: &mut Mob,
     now: i64,
-    vibration: sculk::VibrationEvent,
+    event: &'static str,
     pos: [f64; 3],
     ctx: &Context,
     dimension: &str,
@@ -448,8 +448,7 @@ pub fn listen(
     if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > LISTENER_RADIUS * LISTENER_RADIUS {
         return;
     }
-    let event = vibration.event;
-    if !vibration.valid(ctx)
+    if !sculk::valid_vibration(sculk::allay_can_listen(event), event, ctx)
         || !can_receive_vibration(m, dimension, block(pos).map(|v| v as i32))
         || occluded(pos, eye)
     {

@@ -74,7 +74,6 @@ fn undead(id: &str) -> bool {
             | "zombie_villager"
             | "husk"
             | "drowned"
-            | "frostbite"
             | "zombified_piglin"
             | "skeleton"
             | "stray"

@@ -32,8 +32,6 @@ const ROWS: usize = 1000;
 const RED: u32 = 0xFF5555;
 const GOLD: u32 = 0xFFAA00;
 const DIM: u32 = 0x808080;
-/// How many of a mod's left out data files its page names.
-const SKIPPED_SHOWN: usize = 5;
 
 /// What a click on the screen asks the game to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -205,7 +203,7 @@ impl ModsScreen {
                 None if !on => Some(tr("horizon.mods.screen.off").with_color(d::GRAY)),
                 None => None,
             };
-            let mut notes: Vec<_> = info
+            let notes = info
                 .warnings
                 .iter()
                 .map(|(key, args)| {
@@ -213,15 +211,6 @@ impl ModsScreen {
                     Text::translate(key, &args).with_color(GOLD)
                 })
                 .collect();
-            let skipped = horizon_mod_package::skipped_data::of(&installed.id);
-            for (file, reason) in skipped.iter().take(SKIPPED_SHOWN) {
-                let args = [file, reason].map(|arg| Text::literal(arg.clone()));
-                notes.push(Text::translate("horizon.mods.warning.skipped_data", &args).with_color(GOLD));
-            }
-            if let Some(more) = skipped.len().checked_sub(SKIPPED_SHOWN + 1) {
-                let more = [Text::literal((more + 1).to_string())];
-                notes.push(Text::translate("horizon.mods.warning.skipped_data_more", &more).with_color(GOLD));
-            }
             entries.push(Entry {
                 id: installed.id.clone(),
                 name: if info.name.is_empty() {

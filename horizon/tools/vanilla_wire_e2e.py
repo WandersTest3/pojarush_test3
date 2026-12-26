@@ -29,6 +29,7 @@ audio and no self-update. Needs .local (the vanilla jars and prepared resources)
 horizon-ctl (--bin DIR, default target/fast).
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil

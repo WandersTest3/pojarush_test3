@@ -1,11 +1,9 @@
 # Horizon in Pojarush
 
 This folder is [Horizon](https://github.com/horizon-rust/horizon) at the commit named in [`ENGINE`](ENGINE), a nightly of
-25 December 2026 for Minecraft 26.4.1, with the changes [Wanders_Test3](https://github.com/WandersTest3) made for Pojarush, an Android launcher.
-They were last changed on 26 December 2026. It is not Horizon's own release, and its problems are not Horizon's to answer.
-
-The engine of Minecraft 26.3, which the launcher downloads for who plays that version, is in the branch
-[`engine-26.3`](https://github.com/WandersTest3/Pojarush_Test3/tree/engine-26.3).
+20 December 2026 and the last for Minecraft 26.3, with the changes [Wanders_Test3](https://github.com/WandersTest3) made for Pojarush, an Android launcher.
+They were last changed on 26 December 2026. It is not Horizon's own release, and its problems are not Horizon's to answer. The engine of
+newer versions is in the branch `main`.
 
 It stays under Horizon's license, LGPL-3.0-or-later ([`LICENSE`](LICENSE)), and what came from
 [Starling](https://github.com/starling-client/starling) under the MIT license keeps it ([`LICENSE-starling`](LICENSE-starling)).
@@ -22,7 +20,9 @@ It stays under Horizon's license, LGPL-3.0-or-later ([`LICENSE`](LICENSE)), and 
 | `third_party/wgpu-hal/src/vulkan/pipeline_store.rs` | The pipelines the graphics driver compiled, kept from one start to the next |
 | `third_party/wgpu-hal/src/gles/egl.rs` | Adreno's OpenGL contexts without robust access, which some of its drivers fail with |
 | `crates/horizon-assets/src/zip.rs` | Zipped packs on 32-bit phones |
-| `crates/cargo-horizon-mod/` | The mod tool on a phone, with a rustc that links with its own lld |
+
+Two later fixes of Horizon are in it already: the chunks that a proxy's switch of server keeps
+(horizon-rust/horizon#24821) and the client behind a busy server (#27237).
 
 Elsewhere, a comment that starts with "Pojarush:" marks a change. Horizon's launcher and packages
 for computers, its servers for mods and telemetry, its Java tests and its own workflows are left out.

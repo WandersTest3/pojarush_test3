@@ -62,10 +62,9 @@ pub mod engine {
     }
 
     /// Writes the stores' own files in `dir`: every file of a store but `engine_files`, the ones
-    /// the engine writes with [`append`]. A line of the file that no store owns is kept. The engine
-    /// saves a file's text with `write(path, text)`, as it does its own.
-    pub fn save_own(dir: &Path, engine_files: &[&str], write: &mut dyn FnMut(&Path, &str)) {
-        save_files(all(), dir, engine_files, write);
+    /// the engine writes with [`append`]. A line of the file that no store owns is kept.
+    pub fn save_own(dir: &Path, engine_files: &[&str]) {
+        save_files(all(), dir, engine_files);
     }
 }
 
@@ -118,12 +117,7 @@ fn append_lines(stores: &[&dyn Store], file: &str, text: &mut String) -> bool {
     default
 }
 
-fn save_files(
-    stores: &[&dyn Store],
-    dir: &Path,
-    engine_files: &[&str],
-    write: &mut dyn FnMut(&Path, &str),
-) {
+fn save_files(stores: &[&dyn Store], dir: &Path, engine_files: &[&str]) {
     for file in files(stores) {
         if engine_files.contains(&file) {
             continue;
@@ -134,7 +128,7 @@ fn save_files(
         let default = append_lines(stores, file, &mut text);
         let Some(existing) = existing else {
             if !default {
-                write(&path, &text);
+                let _ = fs::write(&path, text);
             }
             continue;
         };
@@ -145,7 +139,7 @@ fn save_files(
                 text.push('\n');
             }
         }
-        write(&path, &text);
+        let _ = fs::write(&path, text);
     }
 }
 
@@ -269,12 +263,7 @@ mod tests {
         let pad = Switch::new("horizon-pad.txt", "rumble");
         let zoom = Switch::new("horizon-extras.txt", "zoom");
         let stores: [&dyn Store; 2] = [&pad, &zoom];
-        let save = || {
-            save_files(&stores, &dir, &["horizon-extras.txt"], &mut |path, text| {
-                fs::write(path, text).unwrap()
-            })
-        };
-        save();
+        save_files(&stores, &dir, &["horizon-extras.txt"]);
         assert!(
             !dir.join("horizon-pad.txt").exists(),
             "defaults make no file"
@@ -284,7 +273,7 @@ mod tests {
             "the engine writes that one"
         );
         pad.set(true);
-        save();
+        save_files(&stores, &dir, &["horizon-extras.txt"]);
         assert_eq!(
             fs::read_to_string(dir.join("horizon-pad.txt")).unwrap(),
             "rumble:true\n"
@@ -292,7 +281,7 @@ mod tests {
         // Another build's line stays; the store's own line is rewritten, not repeated.
         fs::write(dir.join("horizon-pad.txt"), "rumble:true\ndeadzone:0.2\n").unwrap();
         pad.set(false);
-        save();
+        save_files(&stores, &dir, &["horizon-extras.txt"]);
         assert_eq!(
             fs::read_to_string(dir.join("horizon-pad.txt")).unwrap(),
             "rumble:false\ndeadzone:0.2\n"

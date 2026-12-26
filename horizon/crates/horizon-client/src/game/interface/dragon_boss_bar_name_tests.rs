@@ -6,10 +6,7 @@ use horizon_client::chunk::Chunk;
 use horizon_core::geometry::Vec3;
 use horizon_core::nbt::Tag;
 
-fn end_game<'a>(
-    resources: &'a mut Option<std::sync::Arc<crate::game::Resources>>,
-    world: &std::path::Path,
-) -> Game<'a> {
+fn end_game<'a>(resources: &'a mut Option<std::sync::Arc<crate::game::Resources>>) -> Game<'a> {
     let root = std::path::PathBuf::from(
         std::env::var_os("HORIZON_TEST_RESOURCES")
             .expect("set HORIZON_TEST_RESOURCES to prepared resources"),
@@ -19,8 +16,6 @@ fn end_game<'a>(
         root.clone(),
         crate::game::execution_role::ExecutionRole::IntegratedServer,
     );
-    // A world of its own: the fight reads what another test saved.
-    game.world_root = world.to_path_buf();
     game.build_registries();
     game.set_allow_commands(true);
     assert_eq!(game.enter_command_level(Dim::End), Some(Dim::Overworld));
@@ -32,8 +27,7 @@ fn end_game<'a>(
 #[ignore = "daily"]
 fn the_dragon_boss_bar_takes_the_dragons_custom_name() {
     let mut resources = None;
-    let world = tempfile::tempdir().unwrap();
-    let mut game = end_game(&mut resources, world.path());
+    let mut game = end_game(&mut resources);
     game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 128.0, 0.5)).unwrap());
     // The chunks `EnderDragonFight.isArenaLoaded` waits for, lit as received
     // chunks are, so the fight's next player scan adopts or makes its dragon.
@@ -100,8 +94,7 @@ fn the_dragon_boss_bar_takes_the_dragons_custom_name() {
 #[ignore = "daily"]
 fn the_dragon_boss_bar_divides_by_the_live_max_health() {
     let mut resources = None;
-    let world = tempfile::tempdir().unwrap();
-    let mut game = end_game(&mut resources, world.path());
+    let mut game = end_game(&mut resources);
     game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 128.0, 0.5)).unwrap());
     {
         let streaming = &mut game.streaming;

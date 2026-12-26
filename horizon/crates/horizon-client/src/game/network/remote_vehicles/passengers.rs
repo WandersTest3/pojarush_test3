@@ -180,8 +180,6 @@ impl Game<'_> {
             r.passenger_index = accepted.iter().position(|&p| p == me).unwrap_or(0);
         }
         if aboard {
-            // The seat places the player now: an unsent move of a client mod's is gone.
-            self.drop_local_position_base();
             if let Some((mount_yaw, mount_pitch)) = equine_view {
                 snap_entity_rotation(
                     &mut self.yaw,
@@ -267,6 +265,7 @@ impl Game<'_> {
             }
         }
     }
+
 }
 
 #[cfg(test)]

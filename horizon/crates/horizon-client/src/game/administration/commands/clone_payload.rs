@@ -7,8 +7,6 @@ pub(super) struct CloneBlockPayload {
     entity: Option<BlockEntity>,
     name: Option<Tag>,
     pending: Option<PendingContainerLoot>,
-    /// Its lock and components (`saveCustomOnly` and `components()`), kept beside its model.
-    kept: Tag,
     self_id: horizon_core::provenance::StackId,
     before: Vec<horizon_core::provenance::Held>,
 }
@@ -120,16 +118,10 @@ impl Game<'_> {
                 _ => None,
             })
             .unwrap_or_default();
-        let extras = self.world.block_entity_extras(key);
         CloneBlockPayload {
             entity: self.world.block_entities.get(&key).cloned(),
             name: self.world.block_name(key).cloned(),
-            pending: extras.pending_loot,
-            kept: Tag::compound(
-                ["lock", "components"]
-                    .into_iter()
-                    .filter_map(|field| Some((field, extras.source.as_ref()?.get(field)?.clone()))),
-            ),
+            pending: self.world.block_entity_extras(key).pending_loot,
             self_id,
             before,
         }
@@ -144,12 +136,10 @@ impl Game<'_> {
         payload: CloneBlockPayload,
         moving: bool,
     ) {
-        // Kept at the stored position, as the block entity is.
         let key = self.world.block_entities.stored((pos[0], pos[1], pos[2]));
         if let Some(entity) = payload.entity {
             self.world.block_entities.insert(key, entity);
             self.world.set_block_name(key, payload.name);
-            self.world.set_block_entity_metadata(key, &payload.kept);
             self.world.with_chunk_extras(key, |extras| {
                 extras.pending_loot.remove(&key);
                 extras

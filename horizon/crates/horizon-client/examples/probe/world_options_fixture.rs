@@ -172,16 +172,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
                         locked: fields[1].parse()?,
                     })
                     .encode(),
-                    "set" => Serverbound::SetGameRule(SetGameRule {
-                        entries: entries
-                            .into_iter()
-                            .map(|e| SetGameRuleEntry {
-                                name: e.name,
-                                value: e.value,
-                            })
-                            .collect(),
-                    })
-                    .encode(),
+                    "set" => Serverbound::SetGameRule(SetGameRule { entries }).encode(),
                     _ => Clientbound::GameRuleValues(GameRuleValues { entries }).encode(),
                 };
                 let mut reader = Reader::new(&bytes);

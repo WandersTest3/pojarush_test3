@@ -21,8 +21,7 @@ pub struct BlockInfo {
 }
 #[derive(Clone, Debug)]
 pub struct JigsawInfo {
-    pub pos: [i32; 3],
-    pub state: BlockStateId,
+    pub info: BlockInfo,
     pub rollable: bool,
     pub name: String,
     pub pool: String,
@@ -32,90 +31,12 @@ pub struct JigsawInfo {
 }
 #[derive(Debug)]
 pub struct Palette {
-    blocks: Blocks,
+    blocks: Vec<BlockInfo>,
     jigsaws: OnceLock<Vec<JigsawInfo>>,
 }
 impl Palette {
-    /// The palette's blocks, in vanilla's order.
-    pub fn blocks(&self) -> impl ExactSizeIterator<Item = BlockRef<'_>> + Clone {
-        (0..self.blocks.len()).map(|i| self.blocks.get(i))
-    }
-}
-
-/// A palette's block, borrowed from its template.
-#[derive(Clone, Copy, Debug)]
-pub struct BlockRef<'a> {
-    pub pos: [i32; 3],
-    pub state: BlockStateId,
-    pub nbt: Option<&'a Compound>,
-}
-impl BlockRef<'_> {
-    pub fn to_info(self) -> BlockInfo {
-        BlockInfo {
-            pos: self.pos,
-            state: self.state,
-            nbt: self.nbt.cloned().map(Box::new),
-        }
-    }
-}
-
-/// A template's blocks are kept for the session, tens of thousands for a village's houses: 8 bytes
-/// each where the position fits ten bits an axis, as every vanilla template's does (48 at most).
-#[derive(Clone, Debug)]
-enum Blocks {
-    Packed {
-        blocks: Box<[PackedBlock]>,
-        /// The data of the last `nbt.len()` blocks: block entities sort last.
-        nbt: Box<[Box<Compound>]>,
-    },
-    Wide(Vec<BlockInfo>),
-}
-#[derive(Clone, Copy, Debug)]
-struct PackedBlock {
-    pos: u32,
-    state: BlockStateId,
-}
-impl Blocks {
-    /// Packs `list`, whose blocks with data are all at the end.
-    fn new(list: Vec<BlockInfo>) -> Self {
-        let fits = |b: &BlockInfo| b.pos.iter().all(|&v| (0..1024).contains(&v));
-        if !list.iter().all(fits) {
-            return Self::Wide(list);
-        }
-        let blocks = list
-            .iter()
-            .map(|b| PackedBlock {
-                pos: (b.pos[0] | b.pos[1] << 10 | b.pos[2] << 20) as u32,
-                state: b.state,
-            })
-            .collect();
-        let nbt = list.into_iter().filter_map(|b| b.nbt).collect();
-        Self::Packed { blocks, nbt }
-    }
-    fn len(&self) -> usize {
-        match self {
-            Self::Packed { blocks, .. } => blocks.len(),
-            Self::Wide(list) => list.len(),
-        }
-    }
-    fn get(&self, index: usize) -> BlockRef<'_> {
-        match self {
-            Self::Packed { blocks, nbt } => {
-                let PackedBlock { pos, state } = blocks[index];
-                BlockRef {
-                    pos: [0, 10, 20].map(|shift| (pos >> shift & 1023) as i32),
-                    state,
-                    nbt: (index + nbt.len())
-                        .checked_sub(blocks.len())
-                        .map(|i| &*nbt[i]),
-                }
-            }
-            Self::Wide(list) => BlockRef {
-                pos: list[index].pos,
-                state: list[index].state,
-                nbt: list[index].nbt.as_deref(),
-            },
-        }
+    pub fn blocks(&self) -> &[BlockInfo] {
+        &self.blocks
     }
 }
 /// StructureTemplate.StructureEntityInfo: an entity saved with the template.
@@ -229,7 +150,7 @@ fn load_palette(
         result.extend(list);
     }
     Palette {
-        blocks: Blocks::new(result),
+        blocks: result,
         jigsaws: OnceLock::new(),
     }
 }
@@ -416,18 +337,6 @@ impl StructureTemplate {
     /// full collision blocks, then other blocks, then block entities, each
     /// sorted by Y, X, Z.
     pub fn from_nbt(tag: &Tag, registry: &BlockRegistry, transforms: &StateTransforms) -> Self {
-        let mut template = Self::from_nbt_without_entities(tag, registry, transforms);
-        if let Some(Tag::List(list)) = tag.get("entities") {
-            template.entities = entities_of(list);
-        }
-        template
-    }
-    /// [`from_nbt`](Self::from_nbt) with the template's entities left out.
-    pub fn from_nbt_without_entities(
-        tag: &Tag,
-        registry: &BlockRegistry,
-        transforms: &StateTransforms,
-    ) -> Self {
         let empty = Compound::new();
         let root = match tag {
             Tag::Compound(c) => c,
@@ -457,11 +366,15 @@ impl StructureTemplate {
                 palettes.push(load_palette(states, &blocks, registry, transforms));
             }
         }
+        let entities = match get(root, "entities") {
+            Some(Tag::List(list)) => entities_of(list),
+            _ => Vec::new(),
+        };
         Self {
             location: "".into(),
             size,
             palettes,
-            entities: Vec::new(),
+            entities,
         }
     }
     /// `StructureTemplate.load` without the `Tag` tree: the decompressed
@@ -672,16 +585,16 @@ impl StructureTemplate {
         };
         palette.jigsaws.get_or_init(|| {
             palette
-                .blocks()
+                .blocks
+                .iter()
                 .filter_map(|info| {
                     let horizontal = jigsaw_states(info.state)?;
-                    let none = Compound::new();
-                    let nbt = info.nbt.unwrap_or(&none);
-                    let joint = string(get(nbt, "joint"));
+                    let nbt = info.nbt.clone().unwrap_or_default();
+                    let joint = string(get(&nbt, "joint"));
                     let text = |key: &str, default: &str| {
-                        string(get(nbt, key)).unwrap_or_else(|| default.to_owned())
+                        string(get(&nbt, key)).unwrap_or_else(|| default.to_owned())
                     };
-                    let int = |key: &str| match get(nbt, key) {
+                    let int = |key: &str| match get(&nbt, key) {
                         Some(Tag::Int(v)) => *v,
                         _ => 0,
                     };
@@ -696,8 +609,7 @@ impl StructureTemplate {
                         target: text("target", "minecraft:empty"),
                         placement_priority: int("placement_priority"),
                         selection_priority: int("selection_priority"),
-                        pos: info.pos,
-                        state: info.state,
+                        info: info.clone(),
                     })
                 })
                 .collect()
@@ -905,7 +817,7 @@ mod save_tests {
         );
         let read = StructureTemplate::from_nbt(&tag, &registry, &transforms);
         assert_eq!(read.size, [2, 2, 2]);
-        let blocks: Vec<_> = read.palettes()[0].blocks().collect();
+        let blocks = read.palettes()[0].blocks();
         let order: Vec<_> = blocks.iter().map(|b| b.pos).collect();
         // Full blocks by y, x, z; then other blocks; block entities last.
         assert_eq!(order, [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]);
@@ -1052,12 +964,9 @@ mod save_tests {
         assert_eq!(streamed.palettes()[1].blocks().len(), 6);
         assert_eq!(streamed.entities.len(), 1);
         // Full blocks (those without a state too) first, the block entity last.
-        assert_eq!(tree.palettes()[0].blocks().nth(5).unwrap().pos, [2, 1, 3]);
-        assert!(tree.palettes()[0].blocks().nth(5).unwrap().nbt.is_some());
-        assert_eq!(
-            streamed.palettes()[0].blocks().nth(5).unwrap().pos,
-            [2, 1, 3]
-        );
+        assert_eq!(tree.palettes()[0].blocks()[5].pos, [2, 1, 3]);
+        assert!(tree.palettes()[0].blocks()[5].nbt.is_some());
+        assert_eq!(streamed.palettes()[0].blocks()[5].pos, [2, 1, 3]);
     }
 
     #[test]
@@ -1085,10 +994,7 @@ mod save_tests {
         ]);
         let (_, streamed) = both_ways(&single);
         assert_eq!(streamed.size, [2, 1, 1]);
-        assert_eq!(
-            streamed.palettes()[0].blocks().next().unwrap().state,
-            BlockStateId(1)
-        );
+        assert_eq!(streamed.palettes()[0].blocks()[0].state, BlockStateId(1));
         // No palettes and no size: one palette of air, size zero; a root that
         // is not a compound is the empty root compound, so the same.
         let bare = Tag::compound([("blocks", Tag::List(vec![block]))]);
@@ -1255,7 +1161,7 @@ mod save_tests {
         )
         .unwrap();
         assert_eq!(
-            loaded.palettes()[0].blocks().next().unwrap().state,
+            loaded.palettes()[0].blocks()[0].state,
             registry.default_state("minecraft:short_grass").unwrap()
         );
         assert_eq!(

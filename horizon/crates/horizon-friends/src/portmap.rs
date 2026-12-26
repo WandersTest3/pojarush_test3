@@ -6,7 +6,6 @@
 use std::{
     io::{self, Read, Write},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket},
-    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -34,10 +33,7 @@ impl Method {
 #[derive(Clone, Debug)]
 enum Handle {
     Pmp {
-        /// The socket the mapping was asked for on, kept for its renewals and its removal: a
-        /// FRITZ!Box answers every request for a mapping to the port the first one came from,
-        /// and ignores a removal that comes from another.
-        socket: Arc<UdpSocket>,
+        gateway: SocketAddr,
         client: Ipv4Addr,
         nonce: [u8; 12],
     },
@@ -94,45 +90,19 @@ impl Targets {
 }
 
 /// Open `internal` on the router for `client` (this machine's LAN address),
-/// trying each method in turn. The error lists why each failed. A UPnP router that only takes
-/// mappings without a lease gets one, which stays until [`Mapping::remove`].
+/// trying each method in turn. The error lists why each failed.
 pub fn map(
     targets: &Targets,
     client: Ipv4Addr,
     internal: u16,
     lease: Duration,
 ) -> Result<Mapping, String> {
-    map_with(targets, client, internal, lease, true)
-}
-
-/// [`map`], but never without a lease: whatever happens to this process, the router ends the
-/// mapping by itself. A router that only takes permanent ones is refused.
-pub fn map_leased(
-    targets: &Targets,
-    client: Ipv4Addr,
-    internal: u16,
-    lease: Duration,
-) -> Result<Mapping, String> {
-    map_with(targets, client, internal, lease, false)
-}
-
-fn map_with(
-    targets: &Targets,
-    client: Ipv4Addr,
-    internal: u16,
-    lease: Duration,
-    or_permanent: bool,
-) -> Result<Mapping, String> {
     let mut why = Vec::new();
     for &gw in &targets.pmp {
         let mut nonce = [0u8; 12];
         let _ = crate::fill_random(&mut nonce);
-        let pcp = gateway_socket(gw).and_then(|socket| {
-            let granted = pcp_map(&socket, client, internal, internal, lease, &nonce)?;
-            Ok((socket, granted))
-        });
-        match pcp {
-            Ok((socket, (external, life))) => {
+        match pcp_map(gw, client, internal, internal, lease, &nonce) {
+            Ok((external, life)) => {
                 return Ok(Mapping {
                     method: Method::Pcp,
                     internal,
@@ -140,7 +110,7 @@ fn map_with(
                     lifetime: life,
                     renewed: Instant::now(),
                     handle: Handle::Pmp {
-                        socket: Arc::new(socket),
+                        gateway: gw,
                         client,
                         nonce,
                     },
@@ -164,9 +134,7 @@ fn map_with(
         }
     }
     for location in &targets.upnp {
-        match Igd::from_location(location)
-            .and_then(|igd| upnp_map(igd, client, internal, lease, or_permanent))
-        {
+        match Igd::from_location(location).and_then(|igd| upnp_map(igd, client, internal, lease)) {
             Ok(m) => return Ok(m),
             Err(e) => why.push(format!("UPnP: {e}")),
         }
@@ -177,13 +145,7 @@ fn map_with(
     Err(why.join("; "))
 }
 
-fn upnp_map(
-    igd: Igd,
-    client: Ipv4Addr,
-    internal: u16,
-    lease: Duration,
-    or_permanent: bool,
-) -> io::Result<Mapping> {
+fn upnp_map(igd: Igd, client: Ipv4Addr, internal: u16, lease: Duration) -> io::Result<Mapping> {
     let mut permanent = false;
     let mut last = io::Error::other("no port");
     // The same port outside first (easy to forward by hand later), then others.
@@ -212,11 +174,6 @@ fn upnp_map(
                         permanent,
                     },
                 });
-            }
-            Err(UpnpError::Code(725)) if !or_permanent => {
-                return Err(io::Error::other(
-                    "the router only opens ports without a time limit",
-                ));
             }
             // OnlyPermanentLeasesSupported: ask without a lease (deleted on stop).
             Err(UpnpError::Code(725)) if !permanent => {
@@ -278,12 +235,12 @@ impl Mapping {
         let lease = LEASE;
         match &self.handle {
             Handle::Pmp {
-                socket,
+                gateway,
                 client,
                 nonce,
             } => {
                 let (external, life) = pcp_map(
-                    socket,
+                    *gateway,
                     *client,
                     internal,
                     self.external.port(),
@@ -318,11 +275,11 @@ impl Mapping {
     pub fn remove(&self) {
         match &self.handle {
             Handle::Pmp {
-                socket,
+                gateway,
                 client,
                 nonce,
             } => {
-                let _ = pcp_map(socket, *client, self.internal, 0, Duration::ZERO, nonce);
+                let _ = pcp_map(*gateway, *client, self.internal, 0, Duration::ZERO, nonce);
             }
             Handle::NatPmp { gateway } => {
                 let _ = natpmp_map(*gateway, self.internal, 0, Duration::ZERO);
@@ -336,48 +293,21 @@ impl Mapping {
 
 // ----- PCP and NAT-PMP --------------------------------------------------------------------------
 
-/// A socket that talks to `gateway` only.
-fn gateway_socket(gateway: SocketAddr) -> io::Result<UdpSocket> {
+/// Send `req` and wait for a datagram from the gateway, with RFC 6886's
+/// retransmissions (250 ms, doubling), three tries.
+fn exchange(gateway: SocketAddr, req: &[u8]) -> io::Result<Vec<u8>> {
     let socket = UdpSocket::bind("0.0.0.0:0")?;
     socket.connect(gateway)?;
-    Ok(socket)
-}
-
-/// Send `req` and wait for a datagram from the gateway, with RFC 6886's
-/// retransmissions (250 ms, doubling), three tries. A datagram `answers` refuses is skipped: it
-/// neither ends a try nor makes it longer.
-fn exchange(
-    socket: &UdpSocket,
-    req: &[u8],
-    answers: impl Fn(&[u8]) -> bool,
-) -> io::Result<Vec<u8>> {
     let mut wait = Duration::from_millis(250);
     let mut buf = [0u8; 1100];
-    // A kept socket may still hold late answers to an earlier request, or its error.
-    socket.set_nonblocking(true)?;
-    for _ in 0..64 {
-        if matches!(socket.recv(&mut buf), Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
-            break;
-        }
-    }
-    socket.set_nonblocking(false)?;
     for _ in 0..3 {
         socket.send(req)?;
-        let end = Instant::now() + wait;
-        loop {
-            let left = end.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                break;
-            }
-            socket.set_read_timeout(Some(left))?;
-            match socket.recv(&mut buf) {
-                Ok(n) if answers(&buf[..n]) => return Ok(buf[..n].to_vec()),
-                Ok(_) => {}
-                Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => return Err(e),
-                Err(_) => break,
-            }
+        socket.set_read_timeout(Some(wait))?;
+        match socket.recv(&mut buf) {
+            Ok(n) => return Ok(buf[..n].to_vec()),
+            Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => return Err(e),
+            Err(_) => wait *= 2,
         }
-        wait *= 2;
     }
     Err(io::Error::new(io::ErrorKind::TimedOut, "no answer"))
 }
@@ -388,8 +318,8 @@ fn mapped_v6(ip: Ipv4Addr) -> [u8; 16] {
 
 /// PCP MAP for TCP: the external address and the granted lifetime. A
 /// zero lifetime deletes.
-fn pcp_map(
-    socket: &UdpSocket,
+pub fn pcp_map(
+    gateway: SocketAddr,
     client: Ipv4Addr,
     internal: u16,
     external: u16,
@@ -406,15 +336,7 @@ fn pcp_map(
     req[40..42].copy_from_slice(&internal.to_be_bytes());
     req[42..44].copy_from_slice(&external.to_be_bytes());
     req[44..60].copy_from_slice(&mapped_v6(Ipv4Addr::UNSPECIFIED));
-    // The socket is kept for the mapping's life, so a late answer to a renewal can arrive after
-    // the removal was sent: it grants a lifetime, which the answer to a removal never does.
-    let r = exchange(socket, &req, |r| {
-        r.len() < 60
-            || r[0] != 2
-            || (r[1] == 0x81
-                && &r[24..36] == nonce
-                && (r[3] != 0 || !lease.is_zero() || r[4..8] == [0; 4]))
-    })?;
+    let r = exchange(gateway, &req)?;
     if r.len() < 2 || r[0] != 2 {
         return Err(io::Error::other("not a PCP router"));
     }
@@ -435,7 +357,7 @@ fn pcp_map(
 
 /// NAT-PMP's external address request.
 pub fn natpmp_external(gateway: SocketAddr) -> io::Result<Ipv4Addr> {
-    let r = exchange(&gateway_socket(gateway)?, &[0, 0], |_| true)?;
+    let r = exchange(gateway, &[0, 0])?;
     if r.len() < 12 || r[0] != 0 || r[1] != 128 {
         return Err(io::Error::other("bad answer"));
     }
@@ -460,7 +382,7 @@ pub fn natpmp_map(
     req[4..6].copy_from_slice(&internal.to_be_bytes());
     req[6..8].copy_from_slice(&external.to_be_bytes());
     req[8..12].copy_from_slice(&(lease.as_secs() as u32).to_be_bytes());
-    let r = exchange(&gateway_socket(gateway)?, &req, |_| true)?;
+    let r = exchange(gateway, &req)?;
     if r.len() < 16 || r[0] != 0 || r[1] != 130 {
         return Err(io::Error::other("not a NAT-PMP router"));
     }
@@ -1029,66 +951,6 @@ mod tests {
         assert!(table.lock().unwrap().is_empty());
     }
 
-    /// What a FRITZ!Box 7590 AX does: every answer for a mapping goes to the port its first request
-    /// came from, and a removal from another port is ignored.
-    #[test]
-    fn a_pcp_mapping_is_renewed_and_removed_from_the_port_it_was_asked_from() {
-        let s = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let gw = s.local_addr().unwrap();
-        let held: Arc<Mutex<Option<SocketAddr>>> = Arc::default();
-        let h = held.clone();
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 1100];
-            while let Ok((n, from)) = s.recv_from(&mut buf) {
-                let mut out = buf[..n].to_vec();
-                let mut held = h.lock().unwrap();
-                let first = *held.get_or_insert(from);
-                if out[4..8] == [0; 4] && from == first {
-                    *held = None;
-                }
-                drop(held);
-                out[1] = 0x81;
-                // Twice: the second answer is still waiting when the next request is sent.
-                let _ = s.send_to(&out, first);
-                let _ = s.send_to(&out, first);
-            }
-        });
-        let targets = Targets {
-            pmp: vec![gw],
-            upnp: vec![],
-        };
-        let mut m = map(&targets, Ipv4Addr::new(192, 168, 1, 20), 25580, LEASE).unwrap();
-        assert_eq!(m.method, Method::Pcp);
-        m.renew().unwrap();
-        m.clone().renew().unwrap();
-        m.remove();
-        // The renewal's second answer does not pass for the removal's.
-        assert_eq!(*held.lock().unwrap(), None, "the router still holds it");
-    }
-
-    /// The removal is lost and a late answer to a renewal comes instead: it is sent again.
-    #[test]
-    fn a_late_answer_to_a_renewal_is_not_the_answer_to_a_removal() {
-        let s = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let socket = gateway_socket(s.local_addr().unwrap()).unwrap();
-        let router = std::thread::spawn(move || {
-            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-            let mut buf = [0u8; 1100];
-            for lifetime in [600u32, 0] {
-                let (n, from) = s.recv_from(&mut buf).expect("a removal");
-                assert_eq!(buf[4..8], [0; 4]);
-                let mut out = buf[..n].to_vec();
-                out[1] = 0x81;
-                out[4..8].copy_from_slice(&lifetime.to_be_bytes());
-                s.send_to(&out, from).unwrap();
-            }
-        });
-        let client = Ipv4Addr::new(192, 168, 1, 20);
-        let (_, life) = pcp_map(&socket, client, 25580, 25580, Duration::ZERO, &[7; 12]).unwrap();
-        assert_eq!(life, Duration::ZERO);
-        router.join().unwrap();
-    }
-
     #[test]
     #[ignore = "daily"]
     fn a_router_that_grants_no_lifetime_maps_nothing() {
@@ -1262,29 +1124,6 @@ mod tests {
         assert_eq!(entry, (25580, "10.0.0.2".into(), 0));
         m.remove();
         assert!(table.lock().unwrap().is_empty());
-    }
-
-    /// Nobody would remove a permanent mapping after a crash, so none is asked for.
-    #[test]
-    fn a_leased_mapping_is_never_asked_for_without_a_lease() {
-        let client = Ipv4Addr::new(10, 0, 0, 2);
-        let on = |permanent_only| {
-            let (location, table) = mock_igd(permanent_only, 0);
-            let targets = Targets {
-                pmp: vec![],
-                upnp: vec![location],
-            };
-            let mapped = map_leased(&targets, client, 25580, LEASE);
-            let entries: Vec<_> = table.lock().unwrap().values().cloned().collect();
-            (mapped, entries)
-        };
-        let (mapped, entries) = on(true);
-        let why = mapped.unwrap_err();
-        assert!(why.contains("without a time limit"), "{why}");
-        assert!(entries.is_empty(), "{entries:?}");
-        let (mapped, entries) = on(false);
-        mapped.unwrap();
-        assert_eq!(entries, [(25580, "10.0.0.2".into(), 3600)]);
     }
 
     #[test]

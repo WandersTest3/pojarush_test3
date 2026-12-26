@@ -562,6 +562,7 @@ impl TrunkPlacer {
         Ok(attachments)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn upwards_branch<W: FeatureWorld + PlacementContext, R: RandomSource>(
         &self,
         run: &mut Run<'_, W, R>,

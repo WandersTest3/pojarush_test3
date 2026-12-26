@@ -118,7 +118,7 @@ pub fn update_entity_fluids_with_budget(
     context: &LoopContext,
     budget: usize,
 ) -> (f64, f64, bool) {
-    let mut interaction = EntityFluidInteraction::default();
+    let mut interaction = EntityFluidInteraction::new([WATER, LAVA]);
     let mut scene = EntityFluidWorld {
         bounds,
         position,
@@ -136,12 +136,22 @@ pub fn update_entity_fluids_with_budget(
     // `updateFluidOnEyes`'s answer, kept by the interaction's trackers:
     // whether the entity's eye is inside the water it scanned.
     let eye_in_water = interaction.is_eye_in_fluid(&FluidTags, WATER);
-    let _ = interaction.apply_currents_to(&mut scene);
+    let _ = interaction.apply_current(&mut scene, WATER, 0.014);
+    let _ = interaction.apply_current(
+        &mut scene,
+        LAVA,
+        if world.fast_lava {
+            0.007
+        } else {
+            0.0023333333333333335
+        },
+    );
     (water_height, lava_height, eye_in_water)
 }
 /// [`update_entity_fluids`] for water alone (`updateInWaterStateAndDoWaterCurrentPushing`):
-/// the water height, and the water's current added to `velocity`. The shared scan reads
-/// every fluid's state, height and flow, but only water's current pushes.
+/// the water height, and the water's current added to `velocity`. The shared scan still
+/// reads every fluid's state and height, but only water's current is asked for (and so only
+/// water reaches the `fluid_flow` hook) or pushes.
 pub fn update_entity_water(
     bounds: Aabb,
     position: Vec3,
@@ -151,7 +161,7 @@ pub fn update_entity_water(
     fluids: &FluidResources,
     context: &LoopContext,
 ) -> f64 {
-    let mut interaction = EntityFluidInteraction::default();
+    let mut interaction = EntityFluidInteraction::new([WATER]);
     let mut scene = EntityFluidWorld {
         bounds,
         position,
@@ -165,25 +175,7 @@ pub fn update_entity_water(
         return 0.0;
     }
     let water_height = interaction.fluid_height(&scene, WATER);
-    // The water tracker's impulse alone, with `applyCurrentsTo`'s minimum
-    // lift: this look-again asks for water's current only.
-    if let Some(tracker) = interaction
-        .trackers()
-        .iter()
-        .find(|t| matches!(t.fluid, FluidKind::Water | FluidKind::FlowingWater))
-        && let Some(current) = &tracker.current
-    {
-        let mut total = current.impulse(false, 0.014);
-        let velocity = scene.velocity().unwrap_or(Vec3::ZERO);
-        let summed = (velocity.x + total.x, velocity.z + total.z);
-        if summed.0 * summed.0 + summed.1 * summed.1 < 9.0e-6
-            && total.length() > f64::from(1.0e-5f32)
-            && total.length() < 0.0045000000000000005
-        {
-            total = total.normalize().scale(0.0045000000000000005);
-        }
-        let _ = scene.add_delta_movement(total);
-    }
+    let _ = interaction.apply_current(&mut scene, WATER, 0.014);
     water_height
 }
 impl ItemEntity {
@@ -335,19 +327,6 @@ impl FluidInteractionWorld for EntityFluidWorld<'_> {
             f,
             p,
         )
-    }
-    fn flow_scale(&mut self, fluid: FluidKind) -> Result<f64, Error> {
-        Ok(match fluid {
-            FluidKind::Water | FluidKind::FlowingWater => 0.014,
-            FluidKind::Lava | FluidKind::FlowingLava => {
-                if self.world.fast_lava {
-                    0.007
-                } else {
-                    0.0023333333333333335
-                }
-            }
-            _ => 0.0,
-        })
     }
 }
 impl FluidHeightWorld for EntityFluidWorld<'_> {

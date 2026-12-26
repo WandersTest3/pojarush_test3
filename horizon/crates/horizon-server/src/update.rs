@@ -934,7 +934,7 @@ fn switch_stopped(dir: &Path, install: &Install, tag: &str) -> Result<(), String
         .ok_or("the installer's `current` points at no release")?;
     let server = dir.join(config::FILE).is_file();
     let _lock = if server {
-        Some(supervisor::lock_world(dir)?)
+        Some(supervisor::lock(dir)?)
     } else {
         None
     };
@@ -946,10 +946,7 @@ fn switch_stopped(dir: &Path, install: &Install, tag: &str) -> Result<(), String
     let backed_up = if server {
         let file = backup::file_name(std::time::SystemTime::now(), Some(&backup_name(tag)))?;
         backup::create(dir, &config, &file)?;
-        format!(
-            " The world is backed up in {}.",
-            backup::display_path(&config, &file)
-        )
+        format!(" The world is backed up in {}/{file}.", backup::DIR)
     } else {
         String::new()
     };
@@ -1356,7 +1353,6 @@ mod tests {
             releases: Some(Record::Current(list)),
             registry: None,
             refused: Vec::new(),
-            failed: Vec::new(),
         }
     }
 

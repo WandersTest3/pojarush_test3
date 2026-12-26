@@ -30,9 +30,8 @@ impl Renderer {
         let lights_changed = if mesh.lights.is_empty() {
             self.light_blocks.remove(&key).is_some()
         } else {
-            let new = block_light::SectionSources::from(mesh.lights);
-            let old = self.light_blocks.insert(key, new.clone());
-            old != Some(new)
+            let old = self.light_blocks.insert(key, mesh.lights.into());
+            old.as_deref() != Some(mesh.lights)
         };
         if lights_changed {
             self.light_revision += 1;

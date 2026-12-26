@@ -57,8 +57,6 @@ struct MeshCullParams {
 
 const MESHLET_MARGIN: f32 = 1.0 / 16.0;
 const PACKED_BASE: u32 = 0x10000000u;
-// Narrow records, two a slot (terrain.wgsl's NARROW_BASE).
-const NARROW_BASE: u32 = 0x40000000u;
 const ARENA_GRAIN_SHIFT: u32 = 6u;
 const SLICE_QUADS: u32 = $SLICE_QUADS;
 const RETEST_BIT: u32 = 0x80000000u;
@@ -207,11 +205,7 @@ fn cs_cull_meshlets_phase1(
             flags = (desc.y >> 16u) & 0xffu;
             let arena_slot = select(
                 vertex_base,
-                select(
-                    (vertex_base - PACKED_BASE) >> 2u,
-                    (vertex_base - NARROW_BASE) >> 3u,
-                    vertex_base >= NARROW_BASE,
-                ),
+                (vertex_base - PACKED_BASE) >> 2u,
                 vertex_base >= PACKED_BASE,
             );
             let block_idx = arena_slot >> ARENA_GRAIN_SHIFT;
@@ -662,11 +656,7 @@ fn cs_hiz_test_meshlets(
             flags = (desc.y >> 16u) & 0xffu;
             let arena_slot = select(
                 vertex_base,
-                select(
-                    (vertex_base - PACKED_BASE) >> 2u,
-                    (vertex_base - NARROW_BASE) >> 3u,
-                    vertex_base >= NARROW_BASE,
-                ),
+                (vertex_base - PACKED_BASE) >> 2u,
                 vertex_base >= PACKED_BASE,
             );
             let block_idx = arena_slot >> ARENA_GRAIN_SHIFT;

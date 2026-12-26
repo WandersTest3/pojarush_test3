@@ -25,12 +25,6 @@ pub trait HasAttachmentLifetime {
     fn attachment_lifetime(&mut self) -> &mut AttachmentLifetime;
 }
 
-impl<T: HasAttachmentLifetime + ?Sized> HasAttachmentLifetime for Box<T> {
-    fn attachment_lifetime(&mut self) -> &mut AttachmentLifetime {
-        (**self).attachment_lifetime()
-    }
-}
-
 /// Implement the internal lifecycle accessor for entities with an owning slot.
 #[doc(hidden)]
 #[macro_export]

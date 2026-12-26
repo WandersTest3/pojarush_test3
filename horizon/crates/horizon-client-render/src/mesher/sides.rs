@@ -334,22 +334,15 @@ fn sort(solid: &mut [TerrainVertex]) -> Sides {
 /// `sort`, moving each quad's tint in `tints` (one per quad, or none) with it.
 #[cfg(test)]
 pub fn sort_tinted(solid: &mut [TerrainVertex], tints: &mut [u32]) -> Sides {
-    sort_sourced(
-        solid,
-        tints,
-        &mut Vec::new(),
-        &mut Vec::new(),
-        &mut Vec::new(),
-    )
+    sort_sourced(solid, tints, &mut Vec::new(), &mut Vec::new())
 }
 
-/// `sort`, moving each quad's tint, source, look and greedy dimensions with it.
+/// `sort`, moving each quad's tint, source and look with it.
 pub(super) fn sort_sourced(
     solid: &mut [TerrainVertex],
     tints: &mut [u32],
     sources: &mut Vec<TerrainSource>,
     looks: &mut Vec<QuadLook>,
-    greedy: &mut Vec<[u8; 2]>,
 ) -> Sides {
     if !sources.is_empty() {
         sources.resize(solid.len() / 4, TerrainSource::default());
@@ -357,22 +350,9 @@ pub(super) fn sort_sourced(
     if !looks.is_empty() {
         looks.resize(solid.len() / 4, QuadLook::default());
     }
-    if !greedy.is_empty() {
-        greedy.resize(solid.len() / 4, [1, 1]);
-    }
     let grouped = GROUPED.load(Ordering::Relaxed);
-    SORT_SCRATCH.with_borrow_mut(|scratch| {
-        sort_with_compact_limit(
-            solid,
-            tints,
-            sources,
-            looks,
-            greedy,
-            grouped,
-            scratch,
-            MAX_COMPACT_QUADS,
-        )
-    })
+    SORT_SCRATCH
+        .with_borrow_mut(|scratch| sort_with(solid, tints, sources, looks, grouped, scratch))
 }
 
 /// `sort`, with all the opaque parts first when `grouped`.
@@ -906,7 +886,6 @@ fn sort_order_full_width(
     }
 }
 
-#[cfg(test)]
 fn sort_with(
     solid: &mut [TerrainVertex],
     tints: &mut [u32],
@@ -920,7 +899,6 @@ fn sort_with(
         tints,
         sources,
         looks,
-        &mut [],
         grouped,
         scratch,
         MAX_COMPACT_QUADS,
@@ -932,7 +910,6 @@ fn sort_with_compact_limit(
     tints: &mut [u32],
     sources: &mut [TerrainSource],
     looks: &mut [QuadLook],
-    greedy: &mut [[u8; 2]],
     grouped: bool,
     scratch: &mut SortScratch,
     compact_limit: usize,
@@ -1221,7 +1198,6 @@ fn sort_with_compact_limit(
         let tints_on = tints.len() == quads_len;
         let sources_on = sources.len() == quads_len;
         let looks_on = looks.len() == quads_len;
-        let greedy_on = greedy.len() == quads_len;
         let solid_quads = solid.as_chunks_mut::<4>().0;
         for i in 0..quads_len {
             if order[i] as usize == i {
@@ -1231,7 +1207,6 @@ fn sort_with_compact_limit(
             let tint_tmp = tints_on.then(|| tints[i]);
             let source_tmp = sources_on.then(|| sources[i]);
             let look_tmp = looks_on.then(|| looks[i]);
-            let greedy_tmp = greedy_on.then(|| greedy[i]);
             let mut slot = i;
             loop {
                 let src = order[slot] as usize;
@@ -1247,9 +1222,6 @@ fn sort_with_compact_limit(
                     if let Some(v) = look_tmp {
                         looks[slot] = v;
                     }
-                    if let Some(v) = greedy_tmp {
-                        greedy[slot] = v;
-                    }
                     break;
                 }
                 solid_quads[slot] = solid_quads[src];
@@ -1261,9 +1233,6 @@ fn sort_with_compact_limit(
                 }
                 if looks_on {
                     looks[slot] = looks[src];
-                }
-                if greedy_on {
-                    greedy[slot] = greedy[src];
                 }
                 slot = src;
             }
@@ -2358,7 +2327,6 @@ mod tests {
                         &mut tints,
                         &mut sources,
                         &mut looks,
-                        &mut [],
                         grouped,
                         scratch,
                         limit,
@@ -2408,7 +2376,6 @@ mod tests {
                     &mut already_tints,
                     &mut already_sources,
                     &mut already_looks,
-                    &mut [],
                     grouped,
                     scratch,
                     quads_len - 1,

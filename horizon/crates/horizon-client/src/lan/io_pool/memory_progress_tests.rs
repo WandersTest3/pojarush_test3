@@ -53,7 +53,6 @@ fn queue(outbox: &Outbox, body: Vec<u8>) {
     let body = Body::from(body);
     outbox
         .pending
-        .total
         .fetch_add(charge(body.retained()), Ordering::Relaxed);
     // Keep the connection in Coming: no unrelated serve notification is posted.
     outbox.push(vec![body], None);

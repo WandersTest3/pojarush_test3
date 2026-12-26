@@ -2,15 +2,13 @@
 //! compositor puts each frame in its place on a window's surface: a texture copy where the
 //! surface takes one, a draw elsewhere (`Draw`). A window holds views but never owns them, so
 //! a view can later move to another window (another monitor, detached).
-use super::{Renderer, gpu_wait};
+use super::Renderer;
 use crate::Result;
 use std::sync::Arc;
 use winit::window::Window;
 
 pub struct Compositor {
-    /// Before `surface`: fields drop in order.
-    _finish: gpu_wait::FinishOnDrop,
-    surface: Option<wgpu::Surface<'static>>,
+    surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
@@ -57,7 +55,7 @@ impl Renderer {
         *self
             .spare_surface
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = compositor.surface;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(compositor.surface);
     }
 }
 
@@ -125,36 +123,16 @@ impl Compositor {
             view_formats: vec![],
             color_space: wgpu::SurfaceColorSpace::default(),
         };
-        let suspended = !super::drawable_size(size[0], size[1], max);
-        if !cfg!(target_os = "android") || !suspended {
-            gpu_wait::before_surface_change(device);
-            surface.configure(device, &config);
-        }
+        surface.configure(device, &config);
         Ok(Compositor {
-            _finish: gpu_wait::FinishOnDrop(Some(device.clone())),
-            surface: Some(surface),
+            surface,
             device: device.clone(),
             queue: queue.clone(),
             config,
             present_modes: caps.present_modes,
-            suspended,
+            suspended: !super::drawable_size(size[0], size[1], max),
             draw: (!copies).then(|| Draw::new(device, format)),
         })
-    }
-
-    fn configure(&self) {
-        if let Some(surface) = &self.surface {
-            gpu_wait::before_surface_change(&self.device);
-            surface.configure(&self.device, &self.config);
-        }
-    }
-
-    #[cfg(target_os = "android")]
-    pub fn suspend_android_surface(&mut self) {
-        if let Some(surface) = self.surface.take() {
-            gpu_wait::before_surface_change(&self.device);
-            drop(surface);
-        }
     }
 
     /// Whether presenting here waits for the display: the effective mode
@@ -192,9 +170,7 @@ impl Compositor {
         };
         if mode != self.config.present_mode {
             self.config.present_mode = mode;
-            if !cfg!(target_os = "android") || !self.suspended {
-                self.configure();
-            }
+            self.surface.configure(&self.device, &self.config);
         }
     }
 
@@ -204,7 +180,7 @@ impl Compositor {
         if !self.suspended {
             self.config.width = width;
             self.config.height = height;
-            self.configure();
+            self.surface.configure(&self.device, &self.config);
         }
     }
 
@@ -216,14 +192,11 @@ impl Compositor {
         if self.suspended {
             return false;
         }
-        let Some(surface) = &self.surface else {
-            return false;
-        };
-        let frame = match surface.get_current_texture() {
+        let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.configure();
+                self.surface.configure(&self.device, &self.config);
                 return false;
             }
             _ => return false,

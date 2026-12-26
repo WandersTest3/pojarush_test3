@@ -126,10 +126,6 @@ fn definitions(
                 result: Some(result),
                 ..
             }
-            | St::ImageAtomic {
-                result: Some(result),
-                ..
-            }
             | St::Call {
                 result: Some(result),
                 ..
@@ -169,7 +165,7 @@ fn definitions(
             | St::MemoryBarrier(_)
             | St::Store { .. }
             | St::ImageStore { .. }
-            | St::ImageAtomic { result: None, .. }
+            | St::ImageAtomic { .. }
             | St::RayPipelineFunction(_)
             | St::HitObject { .. }
             | St::CooperativeStore { .. }

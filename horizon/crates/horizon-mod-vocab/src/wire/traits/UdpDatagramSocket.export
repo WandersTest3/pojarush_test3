@@ -1,2 +1,0 @@
-An open client mod UDP datagram socket held by id across the wire boundary: the mod reads
-its local address, sends datagrams, polls received datagrams, and checks or closes it.

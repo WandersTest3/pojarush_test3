@@ -44,7 +44,7 @@ impl Game<'_> {
                 at: [to.x, to.y, to.z],
                 rotation: None,
                 vehicle: None,
-                hurt: (damage >= 0.0).then_some(("minecraft:ender_pearl", damage)),
+                hurt: (damage > 0.0).then_some(("minecraft:ender_pearl", damage)),
             });
         } else {
             // ServerPlayer.teleport: removeVehicle before the placement.
@@ -56,8 +56,7 @@ impl Game<'_> {
             if let Some(origin) = origin {
                 self.acting_teleport_cause(origin, "ender_pearl");
             }
-            // Mods may leave 0: `hurtServer` still asks `isInvulnerableTo`.
-            if damage >= 0.0 {
+            if damage > 0.0 {
                 self.hurt_player_by("minecraft:ender_pearl", damage);
             }
         }

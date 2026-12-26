@@ -289,7 +289,6 @@ mod tests {
     #[test]
     #[ignore = "daily"]
     fn config_permissions_and_once_per_side_survive_two_worlds() {
-        use mod_api::__private::contain_phase_refusals;
         use mod_api::{Hooks, Host, HostSide, HostTransaction, ModEntry};
         use std::sync::{Arc, Mutex};
         struct Probe(Arc<Mutex<Vec<(bool, mod_api::ConfigKind)>>>);
@@ -320,14 +319,16 @@ mod tests {
                     HostSide::Client(host) => &**host,
                 };
                 let _ = read.setting("phase_probe", "unused");
-                let refused = contain_phase_refusals(|| read.entity(1)).unwrap_err();
-                assert_eq!(refused.phase, mod_api::__private::ModPhase::Config);
+                let refused =
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read.entity(1)))
+                        .unwrap_err();
+                assert!(refused.downcast_ref::<String>().unwrap().contains("Config"));
                 if let HostSide::Server(host) = &mut host {
-                    let refused = contain_phase_refusals(|| {
+                    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         let _: Result<(), ()> = host.transaction(|_, _| Ok(()));
-                    })
+                    }))
                     .unwrap_err();
-                    assert_eq!(refused.phase, mod_api::__private::ModPhase::Config);
+                    assert!(refused.downcast_ref::<String>().unwrap().contains("Config"));
                 }
                 self.0.lock().unwrap().push((true, event.config.kind));
             }

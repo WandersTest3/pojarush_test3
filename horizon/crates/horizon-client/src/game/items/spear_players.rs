@@ -109,9 +109,9 @@ const SPEAR_SOURCE: HurtSource<'static> = HurtSource {
 
 impl Game<'_> {
     /// The players the guest `actor` could stab now: in their level, placed,
-    /// alive and no spectators (`canBeHitByProjectile`), not invulnerable to
-    /// a piercing weapon, allowed by `canHarmPlayer` (the `pvp` game rule and
-    /// the victim's team), and not sharing the attacker's root vehicle
+    /// alive and no spectators (`canBeHitByProjectile`), allowed by
+    /// `canHarmPlayer` (the `pvp` game rule and the victim's team), and not
+    /// sharing the attacker's root vehicle
     /// (`PiercingWeapon.canHitEntity`'s `isPassengerOfSameVehicle`).
     pub(super) fn stab_players_for(&self, actor: u32) -> Vec<StabPlayer> {
         let Some(host) = self.lan.as_ref() else {
@@ -137,10 +137,6 @@ impl Game<'_> {
                     && g.loaded
                     && !g.dead
                     && !g.spectator()
-                    && host.hub.guests_can_melee(attacker, g)
-                    && g.motion.as_ref().is_none_or(|m| {
-                        !m.health.permanently_invulnerable && m.health.invulnerable_time <= 0
-                    })
                     && !super::spear::shares_root_vehicle(
                         &self.mobs,
                         own,
@@ -174,17 +170,7 @@ impl Game<'_> {
         dismounts: bool,
         hand: Hand,
     ) -> Option<PlayerStab> {
-        let candidate = *self.stab_players.get(target)?;
-        let victim = candidate.conn;
-        let at = self.lan.as_ref()?.hub.guest(victim)?.position;
-        if !self.secondary_attack_allowed(
-            self.lan_acting,
-            candidate.entity_id,
-            "minecraft:player",
-            at,
-        ) {
-            return None;
-        }
+        let victim = self.stab_players.get(target)?.conn;
         let from = self
             .player
             .as_ref()
@@ -299,12 +285,10 @@ impl Game<'_> {
         let host = self.lan.as_ref()?;
         let g = host.hub.guest(s.victim).filter(|g| !g.dead)?;
         let id = g.entity_id;
-        // Either side may have vanished since the jab queued this stab.
-        let a = host
+        let (attacker_id, attacker_name) = host
             .hub
             .guest(attacker)
-            .filter(|a| host.hub.guests_can_melee(a, g))?;
-        let (attacker_id, attacker_name) = (a.entity_id, self.player_text(&a.name, a.uuid));
+            .map(|a| (a.entity_id, self.player_text(&a.name, a.uuid)))?;
         let attack = self.attack_of(attacker_id);
         let land = |g: &mut Self| {
             g.with_attack(attack.clone(), |g| {

@@ -33,7 +33,11 @@ impl Game<'_> {
             } else {
                 self.lod_source_in(dim)
             };
-            let save = if protected { None } else { self.save_in(dim) };
+            let save = if protected {
+                None
+            } else {
+                self.save_in(dim)
+            };
             seat.settle(position, dim.id(), source, save);
         }
     }

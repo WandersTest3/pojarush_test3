@@ -202,8 +202,7 @@ fn apply_keybind_change(
         return false;
     }
     if owner.is_empty() {
-        if id == horizon_client::extras::SHADER_PACK_KEY
-            || id == horizon_client::pvp::HUD_EDITOR_KEY
+        if id == horizon_client::extras::SHADER_PACK_KEY || id == horizon_client::pvp::HUD_EDITOR_KEY
         {
             return settings.extras.set_key(id, key.to_owned());
         }

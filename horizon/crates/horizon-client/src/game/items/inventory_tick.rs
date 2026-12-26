@@ -41,10 +41,8 @@ pub(super) fn equipment_inventory_tick(
     }
 }
 
-/// `LodestoneTracker.tick`'s test: a tracked target in `dim` that is out of
-/// the world (`Level.isInWorldBounds`), or whose block, in a loaded chunk, is
-/// no longer a lodestone. An out-of-bounds target goes even from an unloaded
-/// chunk; an in-bounds one in an unloaded chunk waits.
+/// `LodestoneTracker.tick`'s test: a tracked target in `dim` whose block,
+/// in a loaded chunk, is no longer a lodestone.
 fn lodestone_target_gone(world: &World, facts: &BlockFacts, dim: &str, stack: &ItemStack) -> bool {
     let Some(tracker) = stack
         .data()
@@ -66,15 +64,6 @@ fn lodestone_target_gone(world: &World, facts: &BlockFacts, dim: &str, stack: &I
         return false;
     };
     matches!(target.get("dimension"), Some(Tag::String(name)) if name.0.iter().copied().eq(dim.encode_utf16()))
-        && (!in_world_bounds(world, x, y, z)
-            || (world.chunks.contains_key(&(x >> 4, z >> 4))
-                && facts.get(world.block(x, y, z)).name.as_ref() != "minecraft:lodestone"))
-}
-
-/// `Level.isInWorldBounds`: within 30,000,000 blocks on x and z, and inside
-/// the level's build height (`LevelHeightAccessor`).
-fn in_world_bounds(world: &World, x: i32, y: i32, z: i32) -> bool {
-    (-30_000_000..30_000_000).contains(&x)
-        && (-30_000_000..30_000_000).contains(&z)
-        && world.shape.contains_y(y)
+        && world.chunks.contains_key(&(x >> 4, z >> 4))
+        && facts.get(world.block(x, y, z)).name.as_ref() != "minecraft:lodestone"
 }

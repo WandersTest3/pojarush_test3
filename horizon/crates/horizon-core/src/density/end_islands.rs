@@ -136,7 +136,7 @@ impl DensitySampler for EndIslandSampler {
                     Some(islands) => Self::density_from_islands(block_x, block_z, islands),
                     None => self.density(block_x, block_z),
                 };
-                let start = (z + x * sz) * sy;
+                let start = (x + z * sx) * sy;
                 buffer[start..start + sy].fill(value);
             }
         }

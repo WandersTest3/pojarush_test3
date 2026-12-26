@@ -165,7 +165,7 @@ impl Game<'_> {
             &self.bossbar_path(),
             Tag::compound([
                 ("data", self.bosses.bars.pack()),
-                ("DataVersion", Tag::Int(horizon_world::WORLD_DATA_VERSION)),
+                ("DataVersion", Tag::Int(horizon_world::DATA_VERSION)),
             ]),
         ) {
             log::warn!("boss bars were not written: {e}");
@@ -476,14 +476,14 @@ impl Game<'_> {
             }
         }
     }
-    /// A component argument as JSON, resolved against the source.
+    /// A component argument as JSON with its selectors resolved.
     fn component_json(&mut self, ctx: &Context, name: &str) -> R<Comp> {
         let Some(Arg::Str(json)) = ctx.get(name) else {
             return Ok(sb::literal(""));
         };
         let value: Comp =
             serde_json::from_str(json).map_err(|e| err("argument.component.invalid", &[&e]))?;
-        self.resolve_component(value)
+        Ok(self.resolve_component(value))
     }
 
     /// Names of the online players in a boss bar's set, in join order.
@@ -638,19 +638,13 @@ impl Game<'_> {
     fn update_dragon_bar_name(&mut self) {
         // `EnderDragon.aiStep` calls `updateDragon` only while it has AI (and
         // is alive); `kill`/`tickDeath` call it too, so a dead dragon updates.
-        let Some(fight_id) = self.fight_dragon_id() else {
-            return;
-        };
-        let ticks = self
-            .dragon
-            .get(fight_id)
-            .is_some_and(|d| !d.alive() || !d.no_ai);
-        if !ticks {
+        let ticks = self.dragon.as_ref().is_some_and(|d| !d.alive() || !d.no_ai);
+        if !ticks || !self.is_fight_dragon() {
             return;
         }
         let custom = self
             .dragon
-            .get(fight_id)
+            .as_ref()
             .filter(|d| d.id != 0)
             .and_then(|d| self.persist_raw(d.id))
             .and_then(|raw| raw.get("CustomName"))

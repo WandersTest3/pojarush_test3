@@ -70,7 +70,7 @@ impl Game<'_> {
                 SceneCollisions {
                     world: &self.world,
                     binding: self.collision,
-                    subject: tnt.map(|t| t.powder_snow_subject(&self.loop_context)),
+                    subject: tnt.map(|t| t.powder_snow_subject()),
                 },
                 self.border.geometry(),
                 [position.x, position.z],

@@ -44,12 +44,7 @@ impl Game<'_> {
             self.enter_remote_dimension(&p.spawn, true, reason);
             return;
         };
-        let seed = self
-            .remote
-            .as_ref()
-            .and_then(|r| r.session.biome_seed())
-            .unwrap_or(0);
-        self.keep_as_viewed(travel.slot, travel.entered.columns, seed);
+        self.keep_as_viewed(travel.slot, travel.entered.columns, p.spawn.seed);
         self.enter_remote_dimension(&p.spawn, true, reason);
         self.adopt_viewed_world(travel.entered);
     }

@@ -52,10 +52,7 @@ fn an_own_rockets_spark_is_live_the_tick_it_spawns_at_the_moved_hand() {
     .unwrap();
     let (client, _server) = horizon_protocol::connection::Pipe::pair();
     game.connect_local(client, "SparkTest").unwrap();
-    let remote = game.remote.as_mut().unwrap();
-    remote.entity_id = ME;
-    // `hasClientLoaded`, which LocalPlayer.tick waits for.
-    remote.loaded_sent = true;
+    game.remote.as_mut().unwrap().entity_id = ME;
     // Lit, empty columns around the player: LocalPlayer.tick runs, in the air.
     for x in -1..=1 {
         for z in -1..=1 {

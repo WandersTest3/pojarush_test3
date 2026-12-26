@@ -4,98 +4,26 @@
 use super::codec::{get, no_key, not_list, not_map};
 use horizon_core::nbt::{Compound, Tag};
 
-/// The longest error text [`decode`] writes, in bytes: what an NBT string can hold, so nothing
-/// a player could be sent is cut. The errors of nested lists each quote all that is inside
-/// them, so without a limit the text of one long command grows with its length times its depth.
-const MESSAGE_LIMIT: usize = 65_535;
-
-/// A DataResult error's message, written only when it is shown (DataResult keeps a
-/// `Supplier<String>`): most are dropped by an `either` whose other side decodes.
-enum Msg<'t> {
-    Text(String),
-    NotMap(&'t Tag),
-    NotList(&'t Tag),
-    Either(Box<(Msg<'t>, Msg<'t>)>),
-    /// A list's element errors (newest first); `empty` when nothing in it decoded.
-    List {
-        errors: Vec<Msg<'t>>,
-        empty: bool,
-    },
-}
-impl From<&str> for Msg<'_> {
-    fn from(text: &str) -> Self {
-        Self::Text(text.to_owned())
-    }
-}
-impl From<String> for Msg<'_> {
-    fn from(text: String) -> Self {
-        Self::Text(text)
-    }
-}
-impl Msg<'_> {
-    /// Adds the message to `out`, stopping once that is past [`MESSAGE_LIMIT`].
-    fn write(&self, out: &mut String) {
-        if out.len() > MESSAGE_LIMIT {
-            return;
-        }
-        match self {
-            Self::Text(text) => out.push_str(text),
-            Self::NotMap(t) => out.push_str(&not_map(t)),
-            Self::NotList(t) => out.push_str(&not_list(t)),
-            Self::Either(sides) => {
-                out.push_str("Failed to parse either. First: ");
-                sides.0.write(out);
-                out.push_str("; Second: ");
-                sides.1.write(out);
-            }
-            Self::List { errors, empty } => {
-                for (i, error) in errors.iter().enumerate() {
-                    if out.len() > MESSAGE_LIMIT {
-                        return;
-                    }
-                    if i > 0 {
-                        out.push_str("; ");
-                    }
-                    error.write(out);
-                }
-                if *empty {
-                    out.push_str("; List must have contents");
-                }
-            }
-        }
-    }
-    fn text(&self) -> String {
-        const CUT: &str = "...";
-        let mut out = String::new();
-        self.write(&mut out);
-        if out.len() > MESSAGE_LIMIT {
-            out.truncate(out.floor_char_boundary(MESSAGE_LIMIT - CUT.len()));
-            out.push_str(CUT);
-        }
-        out
-    }
-}
-
 /// A DataResult error: its message and whether it carries a partial result.
-struct E<'t> {
-    msg: Msg<'t>,
+struct E {
+    msg: String,
     partial: bool,
 }
-type R<'t> = Result<(), E<'t>>;
-fn err<'t>(msg: impl Into<Msg<'t>>) -> R<'t> {
+type R = Result<(), E>;
+fn err(msg: impl Into<String>) -> R {
     Err(E {
         msg: msg.into(),
         partial: false,
     })
 }
-fn partial<'t>(msg: impl Into<Msg<'t>>) -> R<'t> {
+fn partial(msg: impl Into<String>) -> R {
     Err(E {
         msg: msg.into(),
         partial: true,
     })
 }
 /// The DataFixerUpper either codec.
-fn either<'t>(first: R<'t>, second: impl FnOnce() -> R<'t>) -> R<'t> {
+fn either(first: R, second: impl FnOnce() -> R) -> R {
     let a = match first {
         Ok(()) => return Ok(()),
         Err(e) => e,
@@ -110,12 +38,15 @@ fn either<'t>(first: R<'t>, second: impl FnOnce() -> R<'t>) -> R<'t> {
     if b.partial {
         return Err(b);
     }
-    err(Msg::Either(Box::new((a.msg, b.msg))))
+    err(format!(
+        "Failed to parse either. First: {}; Second: {}",
+        a.msg, b.msg
+    ))
 }
 fn is_string(t: &Tag) -> bool {
     matches!(t, Tag::String(_))
 }
-fn string(t: &Tag) -> R<'static> {
+fn string(t: &Tag) -> R {
     if is_string(t) {
         Ok(())
     } else {
@@ -128,37 +59,57 @@ fn string_of(t: &Tag) -> Option<String> {
         _ => None,
     }
 }
-/// `ExtraCodecs.nonEmptyList(listOf(element))`: element errors (newest first), with the
-/// decoded rest as partial. Each element is decoded once: a component's elements are
-/// components, so a second pass here would double the work at every nesting level.
-fn non_empty_list<'t>(t: &'t Tag, element: &dyn Fn(&'t Tag) -> R<'t>) -> R<'t> {
+/// ListCodec: element errors (newest first) with the decoded rest as partial.
+fn list(t: &Tag, element: &dyn Fn(&Tag) -> R) -> Result<usize, E> {
     let Tag::List(items) = t else {
-        return err(Msg::NotList(t));
+        return Err(E {
+            msg: not_list(t),
+            partial: false,
+        });
     };
-    let mut errors = Vec::new();
-    let mut decoded = 0;
+    let mut errors: Vec<String> = Vec::new();
+    let mut ok = 0;
     for i in items {
         match element(i) {
-            Ok(()) => decoded += 1,
-            Err(e) => errors.push(e.msg),
+            Ok(()) => ok += 1,
+            Err(e) => {
+                if e.partial {
+                    ok += 1;
+                }
+                errors.push(e.msg);
+            }
         }
     }
     if errors.is_empty() {
-        return if decoded == 0 {
-            err("List must have contents")
-        } else {
-            Ok(())
-        };
+        return Ok(ok);
     }
     errors.reverse();
-    // The partial result is validated too.
-    let empty = decoded == 0;
     Err(E {
-        msg: Msg::List { errors, empty },
-        partial: !empty,
+        msg: errors.join("; "),
+        partial: true,
     })
 }
-fn bool_value(t: &Tag) -> R<'static> {
+/// ExtraCodecs.nonEmptyList(listOf(element)).
+fn non_empty_list(t: &Tag, element: &dyn Fn(&Tag) -> R) -> R {
+    match list(t, element) {
+        Ok(0) => err("List must have contents"),
+        Ok(_) => Ok(()),
+        Err(e) if !e.partial => Err(e),
+        Err(e) => {
+            // The partial result is validated too.
+            let decoded = match t {
+                Tag::List(items) => items.iter().filter(|i| element(i).is_ok()).count(),
+                _ => 0,
+            };
+            if decoded == 0 {
+                err(format!("{}; List must have contents", e.msg))
+            } else {
+                Err(e)
+            }
+        }
+    }
+}
+fn bool_value(t: &Tag) -> R {
     if super::codec::is_number(t) {
         Ok(())
     } else {
@@ -195,7 +146,7 @@ pub fn identifier(t: &Tag) -> Result<(), String> {
     Ok(())
 }
 /// TextColor.CODEC.
-fn color(t: &Tag) -> R<'static> {
+fn color(t: &Tag) -> R {
     let Some(s) = string_of(t) else {
         return partial("Not a string");
     };
@@ -221,11 +172,7 @@ fn color(t: &Tag) -> R<'static> {
 }
 /// A KeyDispatch over an action enum (`Unknown element name:`), with
 /// required fields per action and the action's own payload codec.
-fn action_event(
-    t: &Tag,
-    actions: &[(&str, &[&str])],
-    payload: &dyn Fn(&str, &Compound) -> R<'static>,
-) -> R<'static> {
+fn action_event(t: &Tag, actions: &[(&str, &[&str])], payload: &dyn Fn(&str, &Compound) -> R) -> R {
     let Tag::Compound(map) = t else {
         return partial(not_map(t));
     };
@@ -236,7 +183,7 @@ fn action_event(
         return partial("Not a string");
     };
     let Some((_, fields)) = actions.iter().find(|(a, _)| *a == name) else {
-        return partial(format!("Unknown element name: {name}"));
+        return partial(format!("Unknown element name:{name}"));
     };
     // The action is decoded (and filtered) before its value codec runs.
     payload(&name, map)?;
@@ -248,7 +195,7 @@ fn action_event(
     Ok(())
 }
 /// `Codec.INT` then `ExtraCodecs.POSITIVE_INT`'s range check.
-fn positive_int(t: &Tag) -> R<'static> {
+fn positive_int(t: &Tag) -> R {
     let n = match t {
         Tag::Byte(v) => i64::from(*v),
         Tag::Short(v) => i64::from(*v),
@@ -265,7 +212,7 @@ fn positive_int(t: &Tag) -> R<'static> {
 }
 /// `ExtraCodecs.UNTRUSTED_URI`: `Util.parseAndValidateUntrustedUri`, the
 /// `URISyntaxException`'s message as the error.
-fn untrusted_uri(t: &Tag) -> R<'static> {
+fn untrusted_uri(t: &Tag) -> R {
     let Some(uri) = string_of(t) else {
         return partial("Not a string");
     };
@@ -273,7 +220,7 @@ fn untrusted_uri(t: &Tag) -> R<'static> {
 }
 /// `ClickEvent.Action.CODEC` (`filterForSerialization`) and each action's
 /// value codec, before the field-presence check.
-fn click_payload(action: &str, map: &Compound) -> R<'static> {
+fn click_payload(action: &str, map: &Compound) -> R {
     match action {
         // `OPEN_FILE` is not allowed from a server: the action's own codec
         // is never reached.
@@ -305,7 +252,7 @@ const HOVER_ACTIONS: &[(&str, &[&str])] = &[
     ("show_entity", &["id", "uuid"]),
 ];
 /// Style.Serializer.MAP_CODEC (every field optional; errors keep a partial style).
-fn style_fields(map: &Compound) -> R<'static> {
+fn style_fields(map: &Compound) -> R {
     if let Some(c) = get(map, "color") {
         color(c)?;
     }
@@ -353,8 +300,7 @@ fn optional_component(map: &Compound, key: &str) -> bool {
     get(map, key).is_none_or(|v| component(v).is_ok())
 }
 /// The content codecs (PlainText, Translatable, Keybind, Score, Selector, Nbt, Object).
-/// `separator_ok` is asked by two of them, and a separator is a component itself.
-fn content(kind: &str, map: &Compound, separator_ok: &dyn Fn() -> bool) -> bool {
+fn content(kind: &str, map: &Compound) -> bool {
     match kind {
         "text" => get(map, "text").is_some_and(is_string),
         "translatable" => {
@@ -369,7 +315,10 @@ fn content(kind: &str, map: &Compound, separator_ok: &dyn Fn() -> bool) -> bool 
             }
             _ => false,
         },
-        "selector" => get(map, "selector").is_some_and(selector_string) && separator_ok(),
+        "selector" => {
+            get(map, "selector").is_some_and(selector_string)
+                && optional_component(map, "separator")
+        }
         "nbt" => {
             let path_ok = get(map, "nbt")
                 .and_then(string_of)
@@ -387,7 +336,7 @@ fn content(kind: &str, map: &Compound, separator_ok: &dyn Fn() -> bool) -> bool 
             } else {
                 false
             };
-            path_ok && source && separator_ok()
+            path_ok && source && optional_component(map, "separator")
         }
         "object" => {
             let kind = get(map, "object").and_then(string_of);
@@ -415,14 +364,10 @@ const CONTENT_TYPES: [&str; 7] = [
     "nbt",
     "object",
 ];
-fn full(t: &Tag) -> R<'_> {
+fn full(t: &Tag) -> R {
     let Tag::Compound(map) = t else {
-        return err(Msg::NotMap(t));
+        return err(not_map(t));
     };
-    // Decoded once, whichever content kinds ask: a nested separator would
-    // otherwise double the work at every level.
-    let separator = std::cell::OnceCell::new();
-    let separator_ok = || *separator.get_or_init(|| optional_component(map, "separator"));
     let contents_ok = if let Some(ty) = get(map, "type") {
         let Some(name) = string_of(ty) else {
             return err("Not a string");
@@ -430,9 +375,9 @@ fn full(t: &Tag) -> R<'_> {
         if !CONTENT_TYPES.contains(&name.as_str()) {
             return err(format!("Unknown element id: {name}"));
         }
-        content(&name, map, &separator_ok)
+        content(&name, map)
     } else {
-        CONTENT_TYPES.iter().any(|k| content(k, map, &separator_ok))
+        CONTENT_TYPES.iter().any(|k| content(k, map))
     };
     if !contents_ok {
         return err("No matching codec found");
@@ -445,14 +390,14 @@ fn full(t: &Tag) -> R<'_> {
     }
     style_fields(map)
 }
-fn component(t: &Tag) -> R<'_> {
+fn component(t: &Tag) -> R {
     either(either(string(t), || non_empty_list(t, &component)), || {
         full(t)
     })
 }
 /// `ComponentSerialization.CODEC` on failure: the error message.
 pub fn decode(t: &Tag) -> Result<(), String> {
-    component(t).map_err(|e| e.msg.text())
+    component(t).map_err(|e| e.msg)
 }
 
 /// Content kinds in the order vanilla's codec tries them without a `type`.
@@ -833,7 +778,7 @@ pub fn decode_json(value: &serde_json::Value) -> Result<(), String> {
 /// `Style.Serializer.CODEC`.
 pub fn decode_style(t: &Tag) -> Result<(), String> {
     match t {
-        Tag::Compound(map) => style_fields(map).map_err(|e| e.msg.text()),
+        Tag::Compound(map) => style_fields(map).map_err(|e| e.msg),
         _ => Err(not_map(t)),
     }
 }
@@ -975,111 +920,5 @@ mod tests {
             let value: serde_json::Value = serde_json::from_str(json).unwrap();
             assert!(super::decode_json(&value).is_err(), "{json}");
         }
-    }
-}
-
-#[cfg(test)]
-mod nesting_tests {
-    use super::*;
-    use std::cell::Cell;
-
-    fn text(s: &str) -> Tag {
-        Tag::String(s.into())
-    }
-    fn map<const N: usize>(fields: [(&str, Tag); N]) -> Tag {
-        let mut map = Compound::default();
-        for (key, value) in fields {
-            map.insert(key.into(), value);
-        }
-        Tag::Compound(map)
-    }
-
-    /// Decodes `value` on its own thread, so a hang is a failure and not a stuck test run.
-    fn decode_in_time(value: Tag) -> Result<(), String> {
-        let (send, receive) = std::sync::mpsc::channel();
-        std::thread::Builder::new()
-            .stack_size(16 << 20)
-            .spawn(move || send.send(decode(&value)))
-            .unwrap();
-        receive
-            .recv_timeout(std::time::Duration::from_secs(20))
-            .expect("a short nested component did not decode in 20 s")
-    }
-
-    #[test]
-    fn each_list_element_is_decoded_once() {
-        let calls = Cell::new(0);
-        let list = Tag::List(vec![text("a"), Tag::Int(1), text("b")]);
-        let result = non_empty_list(&list, &|t| {
-            calls.set(calls.get() + 1);
-            string(t)
-        });
-        assert_eq!(calls.get(), 3);
-        let error = result.unwrap_err();
-        assert!(error.partial);
-        assert_eq!(error.msg.text(), "Not a string");
-    }
-
-    #[test]
-    fn a_list_with_no_decoded_element_has_no_contents() {
-        let list = Tag::List(vec![Tag::Int(1)]);
-        let error = non_empty_list(&list, &|t| string(t)).unwrap_err();
-        assert!(!error.partial);
-        assert_eq!(error.msg.text(), "Not a string; List must have contents");
-        let none = Tag::List(Vec::new());
-        let error = non_empty_list(&none, &|t| string(t)).unwrap_err();
-        assert_eq!(error.msg.text(), "List must have contents");
-    }
-
-    #[test]
-    fn nested_failing_lists_decode_in_time() {
-        let mut value = Tag::List(Vec::new());
-        for _ in 0..60 {
-            value = Tag::List(vec![value]);
-        }
-        assert!(decode_in_time(value).is_err());
-    }
-
-    #[test]
-    fn a_nested_error_quotes_every_level() {
-        let value = Tag::List(vec![Tag::List(vec![Tag::Int(1)])]);
-        let of_one = "Failed to parse either. First: Failed to parse either. First: Not a string; \
-                      Second: Not a list: 1; Second: Not a map: 1";
-        let of_inner = format!(
-            "Failed to parse either. First: Failed to parse either. First: Not a string; \
-             Second: {of_one}; List must have contents; Second: Not a map: [1]"
-        );
-        assert_eq!(
-            decode(&value).unwrap_err(),
-            format!(
-                "Failed to parse either. First: Failed to parse either. First: Not a string; \
-                 Second: {of_inner}; List must have contents; Second: Not a map: [[1]]"
-            )
-        );
-    }
-
-    #[test]
-    fn a_long_nested_error_is_cut() {
-        let mut value = map([("a", text(&"\u{e9}".repeat(500_000)))]);
-        for _ in 0..400 {
-            value = Tag::List(vec![value]);
-        }
-        let message = decode_in_time(value).unwrap_err();
-        assert!(message.len() <= MESSAGE_LIMIT, "{} bytes", message.len());
-        assert!(message.ends_with("..."));
-    }
-
-    #[test]
-    fn nested_failing_separators_decode_in_time() {
-        let mut value = Tag::Int(1);
-        for _ in 0..60 {
-            value = map([
-                ("selector", text("@s")),
-                ("nbt", text("a")),
-                ("storage", text("a:b")),
-                ("separator", value),
-            ]);
-        }
-        assert!(decode_in_time(value).is_err());
     }
 }

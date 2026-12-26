@@ -150,7 +150,7 @@ fn game_rules_are_refused_past_the_budget() {
     let clientbound = ids::play::clientbound::GAME_RULE_VALUES;
     let mut one = Writer::new();
     one.varint(1);
-    one.varint(18);
+    one.string("minecraft:keep_inventory");
     one.string("true");
     match play::Serverbound::decode(serverbound, &one.data).unwrap() {
         play::Serverbound::SetGameRule(p) => {
@@ -161,8 +161,7 @@ fn game_rules_are_refused_past_the_budget() {
     }
 
     let cap = play::MAX_SET_GAME_RULE_ENTRIES;
-    assert_eq!(cap, 256);
-    let entry = || play::SetGameRuleEntry {
+    let entry = || play::GameRuleEntry {
         name: "minecraft:keep_inventory".into(),
         value: "true".into(),
     };

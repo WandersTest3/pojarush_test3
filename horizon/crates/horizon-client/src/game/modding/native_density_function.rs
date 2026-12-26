@@ -267,7 +267,6 @@ mod tests {
         struct Guest;
         impl mod_api::DimensionsRegistrar for Guest {
             fn add_dimension(&mut self, _: &str, _: mod_api::DimensionSettings) {}
-            fn dimension_fixed_time(&mut self, _: &str, _: i64) {}
         }
         mod_api::DimensionsRegistrar::add_density_function_type(
             &mut Guest,

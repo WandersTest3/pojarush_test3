@@ -206,19 +206,11 @@ pub fn choose(
             .cem
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        // Equipment models on a humanoid wearer (`elytra#main`) are not in its type's
-        // layers map; include them so `elytra.properties` can pick their variants.
-        let mut keys: Vec<&str> = m.kind.layers.keys().map(String::as_str).collect();
-        for key in ["elytra#main", "elytra_baby#main"] {
-            if !keys.contains(&key) {
-                keys.push(key);
-            }
-        }
-        for key in keys {
+        for key in m.kind.layers.keys() {
             if let Some(rules) = cem.model_rules(key) {
                 choice
                     .models
-                    .push((key.to_owned(), rules.select(&facts, seed)));
+                    .push((key.clone(), rules.select(&facts, seed)));
             }
         }
     }

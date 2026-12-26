@@ -58,8 +58,6 @@ impl TerrainInput {
                 &post.terrain_cutout,
                 &post.water,
                 &post.shadow,
-                &post.shadow_plain,
-                &post.shadow_cutout,
                 &post.shadow_water,
                 &post.shadow_water_plain,
             ]

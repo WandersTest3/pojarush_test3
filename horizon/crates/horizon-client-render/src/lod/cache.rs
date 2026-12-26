@@ -7,24 +7,24 @@ use crate::fast_hash::FxHashMap;
 use horizon_world::registry::BlockStateId;
 use std::{
     fs::{File, OpenOptions},
-    io::{BufReader, Read, Seek, SeekFrom, Write},
+    io::{Read, Seek, SeekFrom, Write},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
 
 const MAGIC: &[u8; 4] = b"HLOD";
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 1;
 const HEADER: u64 = 16;
-/// A record: chunk x and z, then the compressed columns' length.
+/// A record: chunk x and z, then the deflated columns' length.
 const RECORD: u64 = 12;
-/// Columns of a chunk are a few kilobytes compressed; anything larger is damage.
+/// Columns of a chunk are a few kilobytes deflated; anything larger is damage.
 const MAX_RECORD: u32 = 1 << 22;
 
 type Columns = Arc<[Column; 256]>;
 
 struct Region {
     file: File,
-    /// Each chunk's latest record: the offset of its compressed columns, and
+    /// Each chunk's latest record: the offset of its deflated columns, and
     /// their length.
     index: FxHashMap<(i32, i32), (u64, u32)>,
 }
@@ -32,7 +32,9 @@ struct Region {
 pub struct DiskCache {
     dir: PathBuf,
     key: u64,
-    regions: Mutex<FxHashMap<(i32, i32), Arc<Mutex<Option<Option<Region>>>>>>,
+    // ponytail: one lock for every region, with file reads under it; per-region
+    // locks if the sampling threads ever wait on it.
+    regions: Mutex<FxHashMap<(i32, i32), Option<Region>>>,
 }
 
 impl DiskCache {
@@ -46,45 +48,22 @@ impl DiskCache {
         }
     }
 
-    fn region_lock(&self, x: i32, z: i32) -> Option<Arc<Mutex<Option<Option<Region>>>>> {
-        let at = (x >> 5, z >> 5);
-        let mut regions = self.regions.lock().ok()?;
-        Some(
-            regions
-                .entry(at)
-                .or_insert_with(|| Arc::new(Mutex::new(None)))
-                .clone(),
-        )
-    }
-
     pub fn get(&self, x: i32, z: i32) -> Option<Columns> {
-        let lock = self.region_lock(x, z)?;
-        let mut guard = lock.lock().ok()?;
-        if guard.is_none() {
-            *guard = Some(self.open((x >> 5, z >> 5), false));
-        }
-        let region = guard.as_mut()?.as_mut()?;
+        let mut regions = self.regions.lock().ok()?;
+        let region = self.region(&mut regions, x, z, false)?;
         let &(offset, len) = region.index.get(&(x, z))?;
         let mut bytes = vec![0; len as usize];
         region.file.seek(SeekFrom::Start(offset)).ok()?;
         region.file.read_exact(&mut bytes).ok()?;
-        drop(guard);
+        drop(regions);
         decode(&bytes).map(Arc::new)
     }
 
     fn contains(&self, x: i32, z: i32) -> bool {
-        let Some(lock) = self.region_lock(x, z) else {
+        let Ok(mut regions) = self.regions.lock() else {
             return false;
         };
-        let Ok(mut guard) = lock.lock() else {
-            return false;
-        };
-        if guard.is_none() {
-            *guard = Some(self.open((x >> 5, z >> 5), false));
-        }
-        guard
-            .as_ref()
-            .and_then(Option::as_ref)
+        self.region(&mut regions, x, z, false)
             .is_some_and(|region| region.index.contains_key(&(x, z)))
     }
 
@@ -97,16 +76,10 @@ impl DiskCache {
             return;
         }
         let bytes = encode(columns);
-        let Some(lock) = self.region_lock(x, z) else {
+        let Ok(mut regions) = self.regions.lock() else {
             return;
         };
-        let Ok(mut guard) = lock.lock() else {
-            return;
-        };
-        if matches!(*guard, None | Some(None)) {
-            *guard = Some(self.open((x >> 5, z >> 5), true));
-        }
-        let Some(region) = guard.as_mut().and_then(Option::as_mut) else {
+        let Some(region) = self.region(&mut regions, x, z, true) else {
             return;
         };
         // Another sampler's thread may have written it while this one encoded.
@@ -128,6 +101,23 @@ impl DiskCache {
                 .index
                 .insert((x, z), (end + RECORD, bytes.len() as u32));
         }
+    }
+
+    fn region<'a>(
+        &self,
+        regions: &'a mut FxHashMap<(i32, i32), Option<Region>>,
+        x: i32,
+        z: i32,
+        create: bool,
+    ) -> Option<&'a mut Region> {
+        let at = (x >> 5, z >> 5);
+        if create && matches!(regions.get(&at), Some(None)) {
+            regions.remove(&at);
+        }
+        regions
+            .entry(at)
+            .or_insert_with(|| self.open(at, create))
+            .as_mut()
     }
 
     fn open(&self, (rx, rz): (i32, i32), create: bool) -> Option<Region> {
@@ -153,22 +143,17 @@ impl DiskCache {
         let mut index = FxHashMap::default();
         if current {
             let size = file.metadata().ok()?.len();
-            let mut reader = BufReader::with_capacity(64 * 1024, &file);
             let mut at = HEADER;
             let mut record = [0; RECORD as usize];
             while at + RECORD <= size {
-                if reader.read_exact(&mut record).is_err() {
-                    return None;
-                }
+                file.seek(SeekFrom::Start(at)).ok()?;
+                file.read_exact(&mut record).ok()?;
                 let field = |i: usize| u32::from_le_bytes(record[i..i + 4].try_into().unwrap());
                 let len = field(8);
                 if len > MAX_RECORD || at + RECORD + u64::from(len) > size {
                     break;
                 }
                 index.insert((field(0) as i32, field(4) as i32), (at + RECORD, len));
-                if reader.seek_relative(i64::from(len)).is_err() {
-                    return None;
-                }
                 at += RECORD + u64::from(len);
             }
             if at < size {
@@ -187,31 +172,17 @@ impl DiskCache {
     }
 }
 
-/// The variable that names a build, in place of its executable's change time: the caches of a
-/// pack baked on one machine are read by the same build installed on another.
-pub const BUILD_VARIABLE: &str = "HORIZON_LOD_BUILD";
-
-/// What cached columns depend on: this build (its commit, or what `BUILD_VARIABLE` names, or for
-/// a local build the executable's own time, so a rebuilt generator starts afresh), the block
-/// states and the biomes.
+/// What cached columns depend on: this build (its commit, or for a local
+/// build the executable's own time, so a rebuilt generator starts afresh),
+/// the block states and the biomes.
 pub fn build_key(states: usize, biomes: usize) -> u64 {
-    key_of(
-        option_env!("HORIZON_COMMIT"),
-        std::env::var(BUILD_VARIABLE).ok().as_deref(),
-        states,
-        biomes,
-    )
-}
-
-fn key_of(commit: Option<&str>, named: Option<&str>, states: usize, biomes: usize) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::hash::DefaultHasher::new();
     FORMAT.hash(&mut hasher);
     env!("CARGO_PKG_VERSION").hash(&mut hasher);
-    match (commit, named.filter(|n| !n.is_empty())) {
-        (Some(commit), _) => commit.hash(&mut hasher),
-        (None, Some(named)) => named.hash(&mut hasher),
-        (None, None) => std::env::current_exe()
+    match option_env!("HORIZON_COMMIT") {
+        Some(commit) => commit.hash(&mut hasher),
+        None => std::env::current_exe()
             .and_then(|exe| exe.metadata()?.modified())
             .ok()
             .hash(&mut hasher),
@@ -246,15 +217,19 @@ fn encode(columns: &[Column; 256]) -> Vec<u8> {
             out.extend_from_slice(&span.light.to_le_bytes());
         }
     }
-    lz4_flex::compress_prepend_size(&out)
+    let mut deflate =
+        flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+    // Writing to a Vec cannot fail.
+    deflate.write_all(&out).unwrap();
+    deflate.finish().unwrap()
 }
 
 fn decode(bytes: &[u8]) -> Option<[Column; 256]> {
-    let (size, payload) = lz4_flex::block::uncompressed_size(bytes).ok()?;
-    if size > (MAX_RECORD as usize) * 8 {
-        return None;
-    }
-    let raw = lz4_flex::block::decompress(payload, size).ok()?;
+    let mut raw = Vec::new();
+    flate2::read::DeflateDecoder::new(bytes)
+        .take(u64::from(MAX_RECORD) * 8)
+        .read_to_end(&mut raw)
+        .ok()?;
     let mut at = 0;
     let mut take = |n: usize| {
         let field = raw.get(at..at + n)?;
@@ -369,21 +344,6 @@ mod tests {
         assert!(cache.get(4, -40).is_none());
         assert_eq!(*cache.get(5, -40).unwrap(), columns(3));
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_named_build_keys_the_same_wherever_the_executable_is() {
-        let a = key_of(None, Some("pack-1"), 10, 3);
-        assert_eq!(a, key_of(None, Some("pack-1"), 10, 3));
-        assert_ne!(a, key_of(None, Some("pack-2"), 10, 3));
-        assert_ne!(a, key_of(None, Some("pack-1"), 11, 3));
-        assert_ne!(a, key_of(None, Some("pack-1"), 10, 4));
-        // A commit wins over the name; an empty name is none.
-        assert_eq!(
-            key_of(Some("c"), Some("x"), 1, 1),
-            key_of(Some("c"), None, 1, 1)
-        );
-        assert_eq!(key_of(None, Some(""), 1, 1), key_of(None, None, 1, 1));
     }
 
     #[test]

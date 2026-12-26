@@ -2,17 +2,14 @@
 //!
 //! [`uses_contained`] scans a mod's Rust source ([`crate::scan`]) and lists the surface records it names,
 //! then every record their signatures reference, transitively ([`Surface::closure`]). A record
-//! counts when its name occurs as an identifier in the source or the manifest names it, with three
+//! counts when its name occurs as an identifier in the source or the manifest names it, with two
 //! narrowings:
 //! - a member (a trait method, an inherent item, an associated item, a field, a variant, a hook's
 //!   argument) counts only when its owner trait, type or hook is reached from what counts,
 //!   through the supertraits of called traits too ([`Surface::reach`]): a sub-host trait's method
 //!   called on `&mut dyn ServerHost` counts once `ServerHost` does;
 //! - a name written after `X::`, where `X` owns a member of that name, is that member only
-//!   (`TextHover::Item` is the variant, not a type `Item`);
-//! - a name written after a `.` is a method or a field, not the hook of that name
-//!   (`stack.use_animation(host)` does not implement `use_animation`), except inside a macro body
-//!   and in a file with an expansion the scan cannot follow, which may write a hook with it.
+//!   (`TextHover::Item` is the variant, not a type `Item`).
 //!
 //! For each struct the source names it also records how the mod builds it, read with a Rust
 //! parser ([`crate::syntax`]): [`Built::Full`] where a struct literal or call lists its fields
@@ -242,12 +239,6 @@ fn punct(tokens: &Tokens<'_>, at: usize, byte: u8) -> bool {
     tokens
         .get(at)
         .is_some_and(|(t, _)| *t == Token::Punct(byte))
-}
-
-/// Whether the name at `at` follows a single `.`, as a method or a field does: after `..` it is the
-/// end of a range or a base.
-fn after_dot(tokens: &Tokens<'_>, at: usize) -> bool {
-    at >= 1 && punct(tokens, at - 1, b'.') && !(at >= 2 && punct(tokens, at - 2, b'.'))
 }
 
 fn ident<'t>(tokens: &Tokens<'t>, at: usize) -> Option<&'t str> {
@@ -623,6 +614,7 @@ fn file_facts<'t>(file: &str, text: &'t str) -> Result<FileFacts<'t>, ScanError>
 
 /// Every `use` statement's imports, which tokens lie in one, and whether one holds a
 /// metavariable; a `use` nested deeper than [`MAX_USE_NESTING`] cannot be judged.
+#[allow(clippy::type_complexity)]
 fn use_statements<'t>(file: &str, tokens: &Tokens<'t>) -> Result<UseStatements<'t>, ScanError> {
     let mut in_use = vec![false; tokens.len()];
     let mut imports = Vec::new();
@@ -714,6 +706,7 @@ fn impl_order(syntax: &Syntax<'_>) -> Vec<(usize, Option<usize>)> {
 
 /// What macro bodies write, which the parser leaves as tokens: paths, the structs, enums and
 /// unions they define, and `type` aliases.
+#[allow(clippy::type_complexity)]
 fn macro_bodies<'t>(
     tokens: &Tokens<'t>,
     in_macro: &[bool],
@@ -803,6 +796,7 @@ fn macro_bodies<'t>(
 
 /// Every macro call (its path, or `["$"]` for one named by a metavariable), every attribute's
 /// token range, and every `macro_rules!` name.
+#[allow(clippy::type_complexity)]
 fn calls<'t>(
     tokens: &Tokens<'t>,
     path_starts: &[usize],
@@ -1817,12 +1811,7 @@ impl<'s, 't> Walk<'_, '_, 's, 't> {
                 qualifier.is_some_and(|q| api.owners.get(id).is_some_and(|o| leaf(o) == q))
             };
             let members = resolved.ids.iter().any(member);
-            // A mod implements a hook with a function of its name, never through a value.
-            let not_a_hook = after_dot(tokens, at) && !file.in_macro[at] && !resolver.opaque[index];
             for &id in resolved.ids.iter().filter(|id| !members || member(id)) {
-                if not_a_hook && id.starts_with("hook:") && !api.owners.contains_key(id) {
-                    continue;
-                }
                 found.name(id, place);
                 if !api.struct_like(id) || own {
                     continue;
@@ -2649,12 +2638,13 @@ pub fn fits_with_game<'a>(
     for m in &target.macros {
         public_paths.insert(&m.id, &m.paths);
     }
+    let entries: Vec<&Entry> = entries.into_iter().collect();
     // What each trait a member is reached from leads to in the target, along references built
     // once: a table's `reached_from` strings are many and its own, the surface's size is not.
     let refs = target.refs(true);
     let mut leads: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     let mut misfits = Vec::new();
-    for entry in entries {
+    for entry in &entries {
         let id = entry.id.as_str();
         let mut misfit = |change| {
             misfits.push(Misfit {

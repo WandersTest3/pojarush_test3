@@ -209,12 +209,11 @@ impl Game<'_> {
 
     pub(in crate::game) fn load_fireball_transferred(
         &mut self,
-        mut tag: Tag,
+        tag: Tag,
         uuid: Option<[i32; 4]>,
         player_uuid: Option<[i32; 4]>,
         transferred: Option<crate::game::entity_initialization::TransferredEntityState>,
     ) {
-        self.clean_saved_stack(&mut tag, "Item");
         if let Some(mut p) = entity_nbt::fireball_from_nbt(&tag, player_uuid) {
             self.claim_owner(&mut p);
             // A projectile that came through a portal keeps its cooldown.
@@ -234,12 +233,11 @@ impl Game<'_> {
 
     pub(in crate::game) fn load_throwable_transferred(
         &mut self,
-        mut tag: Tag,
+        tag: Tag,
         uuid: Option<[i32; 4]>,
         player_uuid: Option<[i32; 4]>,
         transferred: Option<crate::game::entity_initialization::TransferredEntityState>,
     ) {
-        self.clean_saved_stack(&mut tag, "Item");
         if let Some(mut p) = entity_nbt::throwable_from_nbt(&tag, player_uuid) {
             self.claim_owner(&mut p);
             // A projectile that came through a portal keeps its cooldown.
@@ -279,7 +277,7 @@ impl Game<'_> {
             }
             self.remember_uuid(self.next_entity, uuid, &tag);
             let uuid = self.uuid_for(self.next_entity);
-            self.falling.push(Box::new(FallingBlock {
+            self.falling.push(FallingBlock {
                 attachment_lifetime: Default::default(),
                 // Entity.load: the saved Rotation, as the save writes it back.
                 rotation: entity_nbt::loaded_rotation(&tag),
@@ -303,24 +301,22 @@ impl Game<'_> {
                 on_ground: entity_nbt::flag(&tag, "OnGround"),
                 support: Default::default(),
                 stuck: Vec3::ZERO,
-                touched_water: false,
                 damage: horizon_client::falling_block::Damage::from_nbt(
                     &tag,
-                    self.res.behaviours().is_anvil_tag(state),
+                    self.res.facts().get(state).name.ends_with("anvil"),
                 ),
                 saved: Some(Box::new((uuid, tag.clone()))),
                 size_answer: None,
-            }));
+            });
         }
     }
 
     pub(in crate::game) fn load_trident_transferred(
         &mut self,
-        mut tag: Tag,
+        tag: Tag,
         uuid: Option<[i32; 4]>,
         transferred: Option<crate::game::entity_initialization::TransferredEntityState>,
     ) {
-        self.clean_saved_stack(&mut tag, "item");
         if let Some(n) = entity_nbt::trident_from_nbt(&tag) {
             let mut t =
                 crate::game::trident::ThrownTrident::from_nbt(n, &tag, self.pack.assets.registry);
@@ -338,12 +334,11 @@ impl Game<'_> {
 
     pub(in crate::game) fn load_rocket_transferred(
         &mut self,
-        mut tag: Tag,
+        tag: Tag,
         uuid: Option<[i32; 4]>,
         player_uuid: Option<[i32; 4]>,
         transferred: Option<crate::game::entity_initialization::TransferredEntityState>,
     ) {
-        self.clean_saved_stack(&mut tag, "FireworksItem");
         if let Some(r) = entity_nbt::firework_rocket_from_nbt(&tag, player_uuid) {
             let id = self.take_entity_id();
             let mut rocket = crate::game::fireworks::Rocket::from_nbt(r);
@@ -411,7 +406,7 @@ impl Game<'_> {
                 id,
                 position,
                 previous: position,
-                velocity: entity_nbt::loaded_motion(&tag),
+                velocity: entity_nbt::motion(&tag),
                 fuse,
                 on_ground: entity_nbt::flag(&tag, "OnGround"),
                 support: Default::default(),
@@ -595,9 +590,6 @@ impl Game<'_> {
             own,
             &self.items().component_defaults,
         )?;
-        if let Tag::Compound(c) = &mut tag {
-            c.remove(&entity_nbt::EFFECTS_WITHOUT_MODIFIERS.into());
-        }
         self.resolve_loaded_profession(&mut m);
         if horizon_client::mobs::camel::is_camel(m.species()) {
             horizon_client::mobs::camel::finish_load(&mut m, self.world.game_time);
@@ -742,7 +734,13 @@ impl Game<'_> {
         let (kind, mut tag) = if let Some(object) = self.mob_object_slot(root) {
             (VehicleTreeKind::Mob, self.mob_object_nbt(object))
         } else if self.boat_object(root).is_some() {
-            let mut tag = self.boat_object_nbt(root)?;
+            let uuid = self.uuid_for(root);
+            let mut tag = self
+                .boat_object(root)?
+                .to_nbt(uuid, self.persist.raw.get(&root));
+            if let Some(index) = self.boats.iter().position(|boat| boat.id == root) {
+                self.write_boat_leash(&mut tag, index);
+            }
             self.save_portal_cooldown(root, &mut tag);
             (VehicleTreeKind::Boat, tag)
         } else if self.cart_object(root).is_some() {
@@ -758,40 +756,23 @@ impl Game<'_> {
         };
         let name = entity_nbt::kind(&tag)?;
         passenger_graph::take_passengers(&mut tag);
-        // The load of a mod's entity refuses the whole tree over a mob among its `Passengers`. One without a row is
-        // kept as its saved record: whoever rides it there is not in the level, and stays in both lists.
-        let mobs_apart = self.general_row(root).is_some();
-        let record = (!mobs_apart && crate::game::general::quarantined_kind(&name))
-            .then(|| self.persist.raw.get(&root)?.get("Passengers"))
-            .flatten();
-        let kept = match record {
-            Some(Tag::List(riders)) => riders.clone(),
-            _ => Vec::new(),
-        };
-        if mobs_apart {
-            passenger_graph::take_riders(&mut tag, entity_nbt::MOB_PASSENGERS);
-        }
         write_attachments(&mut tag, root, &self.entity_attachments);
-        let (mut riders, mut mobs) = (Vec::new(), Vec::new());
+        let mut tags = Vec::new();
         let mut passengers = Vec::new();
         for slot in self.ordered_passenger_slots(root) {
-            let (rider, tree) = match slot {
+            match slot {
                 PassengerSlot::Live(id) => {
-                    let (tag, tree) = self.take_vehicle_tree_transfer(id)?;
-                    (tag, Some(tree))
+                    let (tag, state) = self.take_vehicle_tree_transfer(id)?;
+                    tags.push(tag);
+                    passengers.push(Some(state));
                 }
-                PassengerSlot::Saved(tag) => (tag, None),
-            };
-            let kind = entity_nbt::kind(&rider);
-            let mob =
-                mobs_apart && kind.is_some_and(|kind| self.res.mob_types().contains_key(&kind));
-            if mob { &mut mobs } else { &mut riders }.push(rider);
-            passengers.push(TransferredPassenger { mob, tree });
+                PassengerSlot::Saved(tag) => {
+                    tags.push(tag);
+                    passengers.push(None);
+                }
+            }
         }
-        let own = kept.len();
-        add_passengers(&mut tag, kept);
-        add_passengers(&mut tag, riders);
-        add_riders(&mut tag, entity_nbt::MOB_PASSENGERS, mobs);
+        add_passengers(&mut tag, tags);
         Some((
             tag,
             TransferredVehicleTree {
@@ -799,7 +780,6 @@ impl Game<'_> {
                 kind,
                 name,
                 state: self.take_transferred_entity_state(root),
-                kept: own,
                 passengers,
             },
         ))
@@ -816,36 +796,24 @@ impl Game<'_> {
             );
             return None;
         }
-        let mob_count = tree.passengers.iter().filter(|p| p.mob).count();
-        let mut take = |key| match passenger_graph::take_riders(&mut tag, key) {
+        let tags = match passenger_graph::take_passengers(&mut tag) {
             Some(Tag::List(tags)) => tags,
             _ => Vec::new(),
         };
-        let mut riders = take("Passengers");
-        // Without one, whatever stands there stays in the tag.
-        let mobs = match mob_count {
-            0 => Vec::new(),
-            _ => take(entity_nbt::MOB_PASSENGERS),
-        };
-        if (riders.len() + mob_count, mobs.len())
-            != (tree.kept + tree.passengers.len(), mob_count)
-        {
+        if tags.len() != tree.passengers.len() {
             log::warn!(
                 "Horizon: transferred vehicle topology does not match its captured object state"
             );
             return None;
         }
-        add_passengers(&mut tag, riders.drain(..tree.kept).collect());
-        let (mut riders, mut mobs) = (riders.into_iter(), mobs.into_iter());
-        let passengers = (tree.passengers.into_iter())
-            .map(|TransferredPassenger { mob, tree }| {
-                let tag = if mob { &mut mobs } else { &mut riders }.next()?;
-                match tree {
-                    Some(tree) => self
-                        .prepare_vehicle_transfer(tag, tree)
-                        .map(PreparedVehiclePassenger::Object),
-                    None => Some(PreparedVehiclePassenger::Saved(tag)),
-                }
+        let passengers = tags
+            .into_iter()
+            .zip(tree.passengers)
+            .map(|(tag, child)| match child {
+                Some(child) => self
+                    .prepare_vehicle_transfer(tag, child)
+                    .map(PreparedVehiclePassenger::Object),
+                None => Some(PreparedVehiclePassenger::Saved(tag)),
             })
             .collect::<Option<Vec<_>>>()?;
         Some(PreparedVehicleTransfer {
@@ -963,11 +931,12 @@ impl Game<'_> {
     /// Resident and off-level mobs, and riders saved through their mount, all come here.
     fn put_riding(&mut self, tag: &mut Tag, object: MobObject, id: u32) {
         use crate::game::commands::Target;
-        if let Some([x, z]) = self.saved_passenger_horizontal_position(Target::Mob(id))
-            && let Tag::Compound(compound) = tag
+        let vehicle = self.passenger_vehicle_target(Target::Mob(id));
+        if let (Some(at), Tag::Compound(c)) =
+            (vehicle.and_then(|v| self.target_position(v)), &mut *tag)
         {
-            let pos = [x, self.mob_at(object).position.y, z];
-            compound.insert(
+            let pos = [at[0], self.mob_at(object).position.y, at[2]];
+            c.insert(
                 "Pos".into(),
                 Tag::List(pos.map(|v| Tag::Double(v.to_bits())).into()),
             );
@@ -975,51 +944,9 @@ impl Game<'_> {
         self.put_mob_passengers(tag, id);
     }
 
-    /// Turn references that depend on the other mob still being here into
-    /// the same UUIDs the save would write before the regions separate.
-    pub(in crate::game) fn keep_terminal_mob_references(&mut self) {
-        use horizon_client::mobs::{Who, warden::AngerManagement};
-        for object in self.mob_object_slots().collect::<Vec<_>>() {
-            self.prepare_mob_references(object);
-            let mob = self.mob_at(object);
-            let angry = mob.extra.angry_at.and_then(|who| match who {
-                Who::Mob(id) if id != 0 => self.persist.uuid_of(id),
-                Who::Player => self.angry_guest_uuid(mob.id),
-                _ => None,
-            });
-            let attacker = match mob.ai.last_hurt_by {
-                Some(Who::Mob(id)) if mob.ai.last_hurt_by_ref.is_none() => {
-                    self.saved_attacker(id, (mob.age as i32).wrapping_sub(mob.ai.last_hurt_by_time))
-                }
-                _ => None,
-            };
-            let suspects = mob.extra.warden.as_ref().map(|warden| {
-                let anger = &warden.anger;
-                let pairs = anger.suspects().iter().filter_map(|&who| {
-                    let uuid = match who {
-                        Who::Player => anger.player().or_else(|| self.save_who_uuid(who))?,
-                        Who::Mob(id) => self.persist.uuid_of(id)?,
-                    };
-                    Some((uuid, anger.anger_of(who)))
-                });
-                AngerManagement::from_saved(anger.unloaded().chain(pairs))
-            });
-            let mob = self.mob_at_mut(object);
-            if let Some(uuid) = angry {
-                mob.extra.angry_at_ref = Some(uuid);
-                mob.extra.angry_at = None;
-                mob.ai.target = None;
-            }
-            if let Some(uuid) = attacker {
-                mob.ai.last_hurt_by_ref = Some(uuid);
-            }
-            if let (Some(warden), Some(saved)) = (&mut mob.extra.warden, suspects) {
-                warden.anger = saved;
-            }
-        }
-    }
-
-    fn prepare_mob_references(&mut self, object: MobObject) {
+    pub(super) fn mob_object_nbt(&mut self, object: MobObject) -> Tag {
+        let id = self.mob_at(object).id;
+        let uuid = self.uuid_for(id);
         // A warden's anger names each suspect by UUID. A mob that has never been
         // loaded or saved has no UUID yet, so give it one, or the save would
         // drop the anger at it (`who_uuid` writes nothing for a mob the map does
@@ -1095,12 +1022,6 @@ impl Game<'_> {
         {
             self.uuid_for(attacker);
         }
-    }
-
-    pub(super) fn mob_object_nbt(&mut self, object: MobObject) -> Tag {
-        let id = self.mob_at(object).id;
-        let uuid = self.uuid_for(id);
-        self.prepare_mob_references(object);
         let mut tag = entity_nbt::mob_to_nbt(
             self.mob_at(object),
             uuid,
@@ -1289,47 +1210,5 @@ mod provenance_tests {
                 if active { id.raw() } else { 0 }
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod saved_stack_tests {
-    use crate::game::native_entity_refs::tests::with_game;
-
-    /// `ItemStack.CODEC` drops a component equal to the item's prototype. Vanilla
-    /// 26.4.1 `/data get entity` after a `/summon` with `max_stack_size` 64 on a
-    /// stone answers `{components: {"minecraft:custom_data": {keep: 881}}, count: 1,
-    /// id: "minecraft:stone"}` for each of these.
-    #[test]
-    #[ignore = "daily"]
-    fn a_loaded_projectile_drops_the_components_its_items_prototype_has() {
-        with_game(|game| {
-            for (kind, key) in [
-                ("snowball", "Item"),
-                ("ender_pearl", "Item"),
-                ("splash_potion", "Item"),
-                ("fireball", "Item"),
-                ("small_fireball", "Item"),
-                ("eye_of_ender", "Item"),
-                ("trident", "item"),
-                ("firework_rocket", "FireworksItem"),
-            ] {
-                let snbt = format!(
-                    r#"{{id:"minecraft:{kind}",Pos:[0.5d,64d,0.5d],{key}:{{id:"minecraft:stone",count:1,components:{{"minecraft:max_stack_size":64,"minecraft:custom_data":{{keep:881}}}}}}}}"#
-                );
-                let tag = horizon_core::nbt::parse_snbt(&snbt).unwrap().0;
-                let target = game.spawn_entity_from_nbt(tag).expect(kind);
-                let saved = game.command_target_nbt(target).unwrap();
-                let expected =
-                    horizon_core::nbt::parse_snbt(r#"{"minecraft:custom_data":{keep:881}}"#)
-                        .unwrap()
-                        .0;
-                assert_eq!(
-                    saved.get(key).and_then(|item| item.get("components")),
-                    Some(&expected),
-                    "{kind}"
-                );
-            }
-        });
     }
 }

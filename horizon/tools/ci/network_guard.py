@@ -10,10 +10,10 @@ class ListingFailed(Exception):
 
 
 def invocations(binaries, env, test_args, list_tests):
-    """List selections without preloading; omit ignored tests unless the caller asked to run them."""
+    """List selections without preloading; remove ignored tests before isolating each invocation."""
     # Listing uses the caller's filters; execution must use only the scheduled name.
     # Preserve values belonging to options rather than treating them as filters.
-    options, takes_value, explicit_ignored = [], False, False
+    options, takes_value = [], False
     for arg in test_args:
         if takes_value:
             options.append(arg)
@@ -24,8 +24,6 @@ def invocations(binaries, env, test_args, list_tests):
             continue  # Each invocation supplies this once, after selection.
         elif arg.startswith("-"):
             options.append(arg)
-            if arg in ("--ignored", "--include-ignored"):
-                explicit_ignored = True
             takes_value = arg in {
                 "-Z", "--skip", "--test-threads", "--format", "--color", "--logfile", "--shuffle-seed",
             }
@@ -35,9 +33,7 @@ def invocations(binaries, env, test_args, list_tests):
             continue
         local_env = {**os.environ, **env, **binary["env"]}
         names = list_tests(binary, local_env, test_args)
-        # With either explicit selection, libtest already lists exactly what it runs. Appending
-        # --ignored would repeat that option or conflict with --include-ignored.
-        ignored = [] if explicit_ignored else list_tests(binary, local_env, [*test_args, "--ignored"])
+        ignored = list_tests(binary, local_env, [*test_args, "--ignored"])
         if names is None or ignored is None:
             raise ListingFailed(f"{binary['label']}: cannot list tests for network guard")
         for name in names:
@@ -73,9 +69,6 @@ def run_binary(binary, env, test_args, timed, shim, run_one, list_tests):
     if not result["network_operations"] or not binary.get("libtest", True):
         return result
     result["network_tests"] = []
-    # Diagnostics omit timing, but caller options such as --shuffle still need unstable options.
-    if timed:
-        test_args = ["-Z", "unstable-options", *test_args]
     try:
         for invocation in invocations([binary], env, test_args, list_tests):
             isolated = run(invocation, env, False, shim, run_one)

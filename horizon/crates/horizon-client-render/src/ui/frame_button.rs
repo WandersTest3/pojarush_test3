@@ -10,6 +10,7 @@ pub const WIDTH: f32 = 60.0;
 pub const HEIGHT: f32 = 69.0;
 
 /// `image` is the preview's HUD atlas key. The label sits above the 60 × 69 control.
+#[allow(clippy::too_many_arguments)]
 pub fn draw(
     batch: &mut HudBatch,
     atlas: &HudAtlas,

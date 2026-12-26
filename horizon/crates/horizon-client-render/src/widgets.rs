@@ -270,15 +270,13 @@ pub fn target(rect: [f32; 4]) {
     target_as(rect, Kind::Button);
 }
 
-const MAX_FOCUS_TARGETS: usize = 1024;
-
 /// An interactive rectangle of a given kind.
 pub fn target_as(rect: [f32; 4], kind: Kind) {
     if !rect.iter().all(|v| v.is_finite()) || rect[2] <= 0.0 || rect[3] <= 0.0 {
         return;
     }
     TARGETS.with_borrow_mut(|(current, _, _)| {
-        if current.len() < MAX_FOCUS_TARGETS {
+        if current.len() < 1024 {
             current.push(Target { rect, kind });
         }
     });
@@ -347,24 +345,13 @@ pub fn cover_frame() {
 /// of `max`: a focus step goes through its hidden rows before it leaves
 /// (`gamepad::list_step`).
 pub fn scroll_area(rect: [f32; 4], amount: f32, max: f32) {
-    let _ = try_scroll_area(rect, amount, max);
-}
-
-/// Register a list within the same per-frame limit as focus targets.
-pub fn try_scroll_area(rect: [f32; 4], amount: f32, max: f32) -> bool {
     let area = ScrollArea {
         rect,
         amount,
         up: amount > 0.5,
         down: amount < max - 0.5,
     };
-    SCROLL_AREAS.with_borrow_mut(|(current, _)| {
-        if current.len() >= MAX_FOCUS_TARGETS {
-            return false;
-        }
-        current.push(area);
-        true
-    })
+    SCROLL_AREAS.with_borrow_mut(|(current, _)| current.push(area));
 }
 
 /// The lists the last drawn frame could scroll.
@@ -749,12 +736,7 @@ pub enum What {
         hovered_row: Option<usize>,
     },
     /// `RecipeButton`: "Recipe for <item>".
-    Recipe {
-        item: String,
-        more: bool,
-        /// Its column and row (1-based) in the grid, when narrated.
-        grid: Option<(usize, usize)>,
-    },
+    Recipe { item: String, more: bool },
     /// `RecipeBookComponent`: one narratable, HOVERED whenever `visible`
     /// (whatever the mouse and the focus), that narrates the widget
     /// `findNarratableWidget` picks among its own one level in, with no
@@ -911,17 +893,9 @@ impl Narratable {
             What::Recipe {
                 item: item.into(),
                 more,
-                grid: None,
             },
             rect,
         )
-    }
-    /// The recipe's column and row (1-based) in its grid, for its narration.
-    pub fn recipe_grid(mut self, column: usize, row: usize) -> Self {
-        if let What::Recipe { grid, .. } = &mut self.what {
-            *grid = Some((column, row));
-        }
-        self
     }
     pub fn key(mut self, key: u64) -> Self {
         self.key = key;
@@ -1425,8 +1399,12 @@ pub fn tree(widgets: &[Widget], targets: &[Target], screen: Option<[f32; 2]>) ->
 /// button whose label contains it. The top-most wins among equals.
 pub fn find(widgets: &[Widget], label: &str) -> Result<Widget, String> {
     let want = label.trim().to_lowercase();
-    if let Some(w) = widgets.iter().rfind(|w| w.label.to_lowercase() == want) {
-        return Ok(w.clone());
+    let exact: Vec<&Widget> = widgets
+        .iter()
+        .filter(|w| w.label.to_lowercase() == want)
+        .collect();
+    if let Some(w) = exact.last() {
+        return Ok((*w).clone());
     }
     let partial: Vec<&Widget> = widgets
         .iter()

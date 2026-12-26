@@ -12,10 +12,7 @@ use super::{
     witch::RangedAttack,
 };
 use crate::projectiles::{Projectile, ProjectileKind};
-use horizon_core::{
-    geometry::{Vec3, trig::Mth},
-    random::RandomSource,
-};
+use horizon_core::{geometry::Vec3, random::RandomSource};
 
 pub const VARIANTS: [&str; 4] = ["creamy", "white", "brown", "gray"];
 /// `Llama.getMaxTemper`.
@@ -168,9 +165,9 @@ fn spit(m: &mut Mob, who: Who, _power: f32, cx: &mut Cx) {
     let body = m.body_yaw.to_radians();
     let reach = (f64::from(m.width()) + 1.0) * 0.5;
     let start = Vec3::new(
-        m.position.x - reach * f64::from(body.msin()),
+        m.position.x - reach * f64::from(body.sin()),
         m.eye_y() - f64::from(0.1_f32),
-        m.position.z + reach * f64::from(body.mcos()),
+        m.position.z + reach * f64::from(body.cos()),
     );
     let top = t.bounds.max_position();
     let low = t.bounds.min_position();

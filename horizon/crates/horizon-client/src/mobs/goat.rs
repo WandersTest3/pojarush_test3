@@ -99,8 +99,6 @@ pub struct State {
     time: i32,
     /// `LivingEntity.discardFriction`, set through the long jump.
     pub discard_friction: bool,
-    /// Mob age when `frog::sample_cooldown` last set `LONG_JUMP_COOLDOWN_TICKS`.
-    pub(super) cooldown_sampled_age: Option<u32>,
 }
 
 pub fn register(m: &mut Mob) {
@@ -613,7 +611,6 @@ fn ram_tick(m: &mut Mob, cx: &mut Cx) {
             Target::Living(Who::Mob(id)) => cx.events.push(MobEvent::AttackMob {
                 target: id,
                 amount,
-                motion: None,
                 // The same `noAggroMobAttack`: a ram angers no mob.
                 source: Damage {
                     kind: DamageKind::MobAttackNoAggro,

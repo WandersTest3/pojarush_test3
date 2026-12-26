@@ -2,7 +2,6 @@
 //! first-discovery order. A wire retains the orientation with which it was found.
 use super::*;
 use crate::level::orientation::{Orientation, SideBias};
-use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 
 #[derive(Default)]
@@ -11,49 +10,8 @@ struct Evaluator {
     on: VecDeque<BlockPos>,
     indices: HashMap<BlockPos, usize>,
     wires: Vec<(BlockPos, i32, Orientation)>,
-    changed: Vec<(BlockPos, Orientation)>,
 }
-
-thread_local! {
-    static EVALUATORS: RefCell<Vec<Evaluator>> = const { RefCell::new(Vec::new()) };
-}
-
-struct EvaluatorLease(Option<Evaluator>);
-
-impl EvaluatorLease {
-    fn take() -> Self {
-        let mut ev = EVALUATORS
-            .try_with(|pool| pool.borrow_mut().pop())
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        ev.clear();
-        Self(Some(ev))
-    }
-}
-
-impl Drop for EvaluatorLease {
-    fn drop(&mut self) {
-        if let Some(mut ev) = self.0.take() {
-            ev.clear();
-            let _ = EVALUATORS.try_with(|pool| {
-                let mut pool = pool.borrow_mut();
-                if pool.len() < 8 {
-                    pool.push(ev);
-                }
-            });
-        }
-    }
-}
-
 impl Evaluator {
-    fn clear(&mut self) {
-        self.off.clear();
-        self.on.clear();
-        self.indices.clear();
-        self.wires.clear();
-        self.changed.clear();
-    }
     fn set_power(&mut self, pos: BlockPos, power: i32, orientation: Orientation) {
         if let Some(&index) = self.indices.get(&pos) {
             self.wires[index].1 = power;
@@ -196,11 +154,10 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             .unwrap_or_else(|| Orientation::random(self.random()))
             .with_up(Direction::Up)
             .with_side_bias(SideBias::Left);
-        let mut lease = EvaluatorLease::take();
-        let evaluator = lease.0.as_mut().expect("leased evaluator");
+        let mut evaluator = Evaluator::default();
         evaluator.calculate(self, pos, orientation);
-        for index in 0..evaluator.wires.len() {
-            let (pos, power, orientation) = evaluator.wires[index];
+        let mut changed = Vec::new();
+        for (index, (pos, power, orientation)) in evaluator.wires.into_iter().enumerate() {
             let state = self.state(pos);
             if self.b.is_block(state, self.b.named.redstone_wire)
                 && self.wire_power_of(state) != power
@@ -215,12 +172,11 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                     self.b.table.set_int(state, self.b.props.power, power),
                     flags,
                 );
-                evaluator.changed.push((pos, orientation));
+                changed.push((pos, orientation));
             }
         }
         let wire = self.b.named.redstone_wire;
-        for index in 0..evaluator.changed.len() {
-            let (pos, orientation) = evaluator.changed[index];
+        for (pos, orientation) in changed {
             let state = self.state(pos);
             for direction in orientation.directions() {
                 let connected = if axis_of(direction) == Axis::Y {

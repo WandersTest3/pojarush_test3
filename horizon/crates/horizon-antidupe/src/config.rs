@@ -112,9 +112,6 @@ impl Config {
         if self.velocity.window_s < 10 {
             return Err("antidupe.velocity.window_s must be at least 10".into());
         }
-        if self.velocity.max_windows == 0 {
-            return Err("antidupe.velocity.max_windows must be above zero".into());
-        }
         if Path::new(&self.log).has_root()
             || self.log.contains(':')
             || self.log.split(['/', '\\']).any(|part| part == "..")
@@ -142,7 +139,6 @@ pub fn parse_section(server_toml: &str) -> Result<Config, String> {
 pub struct VelocityConfig {
     pub enabled: bool,
     pub window_s: u64,
-    pub max_windows: usize,
     pub rule: Vec<VelocityRule>,
 }
 
@@ -151,7 +147,6 @@ impl Default for VelocityConfig {
         Self {
             enabled: true,
             window_s: 600,
-            max_windows: 16_384,
             rule: vec![
                 VelocityRule {
                     items: [

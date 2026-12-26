@@ -148,7 +148,7 @@ impl Game<'_> {
         let mut y = f64::from(yt) + if rail.shape.is_slope() { 1.0 } else { 0.0 };
         let (e0, e1) = rail.shape.exits();
         let (mut xd, mut zd) = (f64::from(e1[0] - e0[0]), f64::from(e1[2] - e0[2]));
-        let dd = (xd * xd + zd * zd).sqrt();
+        let dd = xd.hypot(zd);
         xd /= dd;
         zd /= dd;
         x += xd * offs;
@@ -223,32 +223,6 @@ impl Game<'_> {
                     .map(|g| g.bounds())
                     .filter(close),
             );
-        }
-        if !self.resident_entities.general.rows.is_empty() {
-            use super::entity::Entity as _;
-            let mut cart_root = None;
-            for row in self.resident_entities.general.rows.iter() {
-                if row.id == 0
-                    || !row.is_collidable()
-                    || self
-                        .persist
-                        .removals
-                        .contains(&super::commands::Target::General(row.id))
-                {
-                    continue;
-                }
-                let b = row.bounds();
-                if !close(&b) {
-                    continue;
-                }
-                if row.mount.is_some() {
-                    let root = *cart_root.get_or_insert_with(|| self.pick_root_vehicle(c.id));
-                    if self.pick_root_vehicle(row.id) == root {
-                        continue;
-                    }
-                }
-                boxes.push(b);
-            }
         }
         boxes
     }
@@ -1135,9 +1109,6 @@ impl Game<'_> {
                         self.dismount_cart_mob_at(rider, c);
                     }
                 }
-                for stand in self.stands_riding(c.id) {
-                    self.dismount_stand(stand, Some(c), None);
-                }
                 if c.hurt_time == 0 {
                     c.hurt_dir = -c.hurt_dir;
                     c.hurt_time = 10;
@@ -1803,7 +1774,6 @@ impl Game<'_> {
                     let first_tick = self.carts[i].first_tick_now;
                     self.cart_fire_tick(id, i);
                     self.cart_cactus_tick(id, i);
-                    self.cart_rider_falls(id, i);
                     self.cart_lava_tick(id, i, first_tick);
                 }
             }
@@ -1920,7 +1890,17 @@ impl Game<'_> {
             return true;
         }
         // ServerPlayer.getLastClientMoveIntent: getInputVector((left, 0, forward), 1, yRot).
-        let intent = cart_rider_intent(keys, self.yaw);
+        let left = f64::from(i8::from(keys.left) - i8::from(keys.right));
+        let forward = f64::from(i8::from(keys.forward) - i8::from(keys.backward));
+        let len = left.hypot(forward);
+        let (left, forward) = if len > 1.0 {
+            (left / len, forward / len)
+        } else {
+            (left, forward)
+        };
+        let r = self.yaw.to_radians();
+        let (s, co) = (f64::from(r.sin()), f64::from(r.cos()));
+        let intent = [left * co - forward * s, forward * co + left * s];
         let id = self.carts[i].id;
         let result =
             self.with_entity_held_out(id, |game| section_steps::tick_riding(game, id, i, intent));
@@ -2047,25 +2027,13 @@ impl Game<'_> {
         });
         (Vec3::new(c.position.x, top, c.position.z), fit)
     }
-    /// The cart type `AbstractMinecart.createMinecart` makes from a minecart item: the one
-    /// its entity data names (`TypedEntityData.getType`), None for no type or one that is
-    /// no `AbstractMinecart`.
-    pub(super) fn cart_item_kind(&self, stack: &ItemStack) -> Option<CartKind> {
-        CartKind::from_id(&stack.item)?;
-        CartKind::from_id(&self.vehicle_item_type(stack)?)
-    }
-    /// `MinecartItem.useOn`: a cart on the clicked rail. An item that makes no cart is its
-    /// FAIL there, which ends the click, so the off hand gets no turn.
+    /// `MinecartItem.useOn`: a cart on the clicked rail.
     pub(super) fn place_minecart(&mut self, hit: &Hit, stack: &ItemStack) -> bool {
-        if CartKind::from_id(&stack.item).is_none() {
-            return false;
-        }
-        let Some(rail) = self.rail(None, hit.pos[0], hit.pos[1], hit.pos[2]) else {
+        let Some(kind) = CartKind::from_id(&stack.item) else {
             return false;
         };
-        let Some(kind) = self.cart_item_kind(stack) else {
-            self.use_failed = true;
-            return true;
+        let Some(rail) = self.rail(None, hit.pos[0], hit.pos[1], hit.pos[2]) else {
+            return false;
         };
         let offset = if rail.shape.is_slope() { 0.5 } else { 0.0 };
         let at = Vec3::new(
@@ -2108,9 +2076,8 @@ impl Game<'_> {
         let (eye, dir) = self.aim()?;
         let reach: f64 = self.entity_interaction_range();
         let mut best: Option<(usize, f64)> = None;
-        let in_chain = self.camera_chain();
         for (i, c) in self.carts.iter().enumerate() {
-            if in_chain(c.id) {
+            if self.same_camera_vehicle_chain(c.id) {
                 continue;
             }
             let bb = self.client_cart_bounds(c);
@@ -2147,14 +2114,12 @@ impl Game<'_> {
     ) -> Option<R> {
         let i = self.carts.iter().position(|c| c.id == id)?;
         self.unpack_loot(super::container_loot::LootTarget::Cart(id), None);
-        let key = (i32::MAX - 15, CART_KEY_Y, id as i32);
-        match self.world.block_entities.get_mut(&key) {
-            // The menu's copy: the cart takes it at once, so a save has it.
-            Some(BlockEntity::Chest(open)) => {
-                let result = edit(open);
-                self.store_cart_items(key);
-                Some(result)
-            }
+        match self
+            .world
+            .block_entities
+            .get_mut(&(i32::MAX - 15, CART_KEY_Y, id as i32))
+        {
+            Some(BlockEntity::Chest(open)) => Some(edit(open)),
             _ => Some(self.carts.update(i, |c| edit(&mut c.items))),
         }
     }
@@ -2372,15 +2337,6 @@ impl Game<'_> {
         at: [f64; 3],
         items: &[Option<ItemStack>],
     ) {
-        // ContainerEntity.chestVehicleRemoved (26.4): the contents spill on a
-        // destroying removal only with the entity_drops gamerule on.
-        if !self
-            .ui
-            .rules
-            .bool_at(horizon_client::gamerules::vanilla::ENTITY_DROPS)
-        {
-            return;
-        }
         for stack in items {
             let count = stack.as_ref().map_or(0, |s| s.count);
             let pieces = horizon_world::level::removal::drop_item_stack_at(
@@ -2421,6 +2377,7 @@ impl Game<'_> {
     /// `block_model_vertices` with each face multiplied by `tint` of its
     /// tint index (RGB, `None` for untinted faces) and lit by `light` of
     /// each quad.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn tinted_block_model_vertices(
         &self,
         state: BlockStateId,
@@ -2601,31 +2558,9 @@ impl Game<'_> {
             if culling.hides_entity() {
                 return;
             }
-            let l = self.world.light(
-                c.position.x.floor() as i32,
-                (c.position.y + 0.35).floor() as i32,
-                c.position.z.floor() as i32,
-            );
-            let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
-            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(c.id));
-            if !self.mod_entity_pre(camera, out, || {
-                super::native_thing_draw::Thing::new(
-                    c.id,
-                    c.kind.id(),
-                    a,
-                    super::entity_culling::at(c.previous),
-                    super::entity_culling::at(c.position),
-                )
-                .drawn_at(glam::DVec3::new(x, y, z) + offset)
-                .turned(None, [yaw, pitch])
-                .aged(c.tick_count as f32)
-                .lit(packed)
-                .culled(culling)
-            }) {
-                return;
-            }
             let entity_start = out.len();
             self.mark_entity(out.len(), c.kind.id());
+            self.mark_motion(entity_start, Self::MOTION_OBJECT | u64::from(c.id));
             // The per-entity jitter (offsetSeed) that keeps stacked carts from z-fighting.
             let seed = i64::from(c.id).wrapping_mul(493_286_711);
             let seed = seed
@@ -2654,6 +2589,12 @@ impl Game<'_> {
                     (hurt.sin() * hurt * damage / 10.0 * c.hurt_dir as f32).to_radians(),
                 );
             }
+            let l = self.world.light(
+                c.position.x.floor() as i32,
+                (c.position.y + 0.35).floor() as i32,
+                c.position.z.floor() as i32,
+            );
+            let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
             if let Some(state) = shown.unwrap_or_else(|| self.display_state(c)) {
                 let display = base
                     * glam::Mat4::from_scale(glam::Vec3::splat(0.75))
@@ -2730,10 +2671,9 @@ impl Game<'_> {
             banner: &|_, _| {},
             skull: &|_| None,
             glyph: &|c| self.gui.atlas.glyph_cell(c),
-            glyphs: (self.gui.atlas.font.epoch(), horizon_client::lang::generation()),
+            glyphs: self.gui.atlas.font.epoch(),
             font: Some(&self.gui.atlas.font),
             dynamic_visible: None,
-            simple_from: 0,
         };
         self.res
             .block_entity_render()
@@ -2858,16 +2798,14 @@ pub(super) fn emit_model_faces(
             color =
                 horizon_client::hud_layout::multiply(color, horizon_client::mobs::render::abgr(t));
         }
-        // Block models use culling block render types: shade the front face by the
-        // normal and drop back faces (`cull_back`), or keep the baked colour and cull.
         let normal = if diffuse {
             let n = normals
                 .face(quad.facing)
                 .to_array()
                 .map(|v| (v.clamp(-1.0, 1.0) * 127.0) as i8);
-            crate::mesher::cull_back([n[0], n[1], n[2], 127])
+            [n[0], n[1], n[2], 127]
         } else {
-            crate::mesher::CULL_BACK
+            [0; 4]
         };
         let light = if diffuse {
             let emission = u32::from(quad.light_emission) * 16;
@@ -3003,11 +2941,7 @@ mod tnt_impact_tests {
         );
         let push = game.redstone_direction([5, 64, 8], super::Shape::EastWest);
         assert_eq!(push.x, 0.0, "an opening shulker box pushes nothing");
-        game.be_anims
-            .shulkers
-            .get_mut(&[4, 64, 8])
-            .unwrap()
-            .progress = 0.0;
+        game.be_anims.shulkers.get_mut(&[4, 64, 8]).unwrap().progress = 0.0;
         let push = game.redstone_direction([5, 64, 8], super::Shape::EastWest);
         assert_eq!(push.x, 1.0, "a closed shulker box conducts");
     }
@@ -3993,26 +3927,6 @@ mod default_on_rails_tests {
             );
         });
     }
-
-    #[test]
-    fn cart_rider_intent_uses_vanilla_sine_table() {
-        let keys = Keys {
-            left: true,
-            forward: true,
-            ..Keys::default()
-        };
-        let intent = cart_rider_intent(keys, 37.42);
-        // Vanilla's 65536-entry Mth table at 37.42°, worked out from its formula.
-        assert_eq!(intent, [0.13192018374812897, 0.9912603702316614]);
-    }
-}
-
-/// `ServerPlayer.getLastClientMoveIntent`: `Entity.getInputVector((left, 0, forward), 1, yaw)`.
-fn cart_rider_intent(keys: Keys, yaw: f32) -> [f64; 2] {
-    let left = f64::from(i8::from(keys.left) - i8::from(keys.right));
-    let forward = f64::from(i8::from(keys.forward) - i8::from(keys.backward));
-    let v = horizon_world::living_air::input_vector(Vec3::new(left, 0.0, forward), 1.0, yaw);
-    [v.x, v.z]
 }
 
 #[cfg(test)]
@@ -4022,7 +3936,3 @@ mod cart_cost_bench;
 #[cfg(test)]
 #[path = "minecarts/minecart_riders_tests.rs"]
 mod minecart_riders_tests;
-
-#[cfg(test)]
-#[path = "minecarts/rider_fall_tests.rs"]
-mod rider_fall_tests;

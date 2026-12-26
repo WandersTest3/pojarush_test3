@@ -196,7 +196,6 @@ fn real_packs_read() {
                     }),
                     ..terrain.clone()
                 }),
-                split_terrain_parts: false,
                 terrain_geometry: Some(horizon_shaders::GeometryInputs {
                     inputs: horizon_shaders::GbuffersInputs {
                         declarations: format!(
@@ -223,7 +222,6 @@ fn real_packs_read() {
                         .into(),
                     index: "uint(@)".into(),
                 }),
-                mod_programs: Vec::new(),
             };
                 let mut macros = macros.clone();
                 if std::env::var_os("SUBGROUPS").is_some() {
@@ -334,8 +332,6 @@ fn backends(post: &horizon_shaders::Post) {
         &post.weather,
         &post.hand,
         &post.shadow,
-        &post.shadow_plain,
-        &post.shadow_cutout,
         &post.shadow_water,
         &post.shadow_entities,
         &post.shadow_block,

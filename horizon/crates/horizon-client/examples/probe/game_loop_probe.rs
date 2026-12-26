@@ -299,7 +299,6 @@ fn reload(c: &Value, out: &mut impl Write) -> Result<()> {
     let start = Instant::now();
     let mut overlay = horizon_client::level_loading::ReloadOverlay::default();
     let mut callbacks = 0;
-    let mut last = c["ops"][0][0].as_u64().unwrap();
     for op in c["ops"].as_array().unwrap() {
         let ms = op[0].as_u64().unwrap();
         let now = start + Duration::from_millis(ms);
@@ -307,10 +306,7 @@ fn reload(c: &Value, out: &mut impl Write) -> Result<()> {
             callbacks += 1;
             overlay.finish(now);
         }
-        // `DeltaTracker.Timer.advanceRealTime`: milliseconds since the last frame over 50.
-        let delta_ticks = (ms - last) as f32 / 50.0;
-        last = ms;
-        let frame = overlay.frame(now, fl(&op[1]), delta_ticks);
+        let frame = overlay.frame(now, fl(&op[1]));
         writeln!(
             out,
             "reload {ms} {callbacks} {} {} {} {} {}",

@@ -240,7 +240,6 @@ mod tests {
                     copy_on_death: false,
                     sync: false,
                 },
-                owner_sync: false,
             }),
         })
     }

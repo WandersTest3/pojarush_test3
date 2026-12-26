@@ -18,7 +18,6 @@ use horizon_core::{
     nbt::Tag,
     random::{LegacyRandom, RandomSource},
 };
-use horizon_world::item_predicate::{ItemLookup, int_of};
 use horizon_world::loot::{LootDamage, LootData, LootEntity, LootStack, PackOverlay};
 use std::{collections::BTreeMap, fmt::Write as _, fs, path::Path, sync::Arc};
 
@@ -96,7 +95,7 @@ fn stack_line(s: &horizon_client::items::ItemStack) -> String {
     out
 }
 
-fn line(loot: &LootData, s: &LootStack) -> String {
+fn line(s: &LootStack) -> String {
     let mut out = format!("drop {} {}", s.item, s.count);
     if s.damage != 0 {
         let _ = write!(out, " damage={}", s.damage);
@@ -107,9 +106,7 @@ fn line(loot: &LootData, s: &LootStack) -> String {
     if let Some(p) = &s.potion {
         let _ = write!(out, " potion={p}");
     }
-    // `ItemStack.get`, which also reads the item's default.
-    let amplifier = loot.component(s, "minecraft:ominous_bottle_amplifier");
-    if let Some(a) = amplifier.and_then(|tag| int_of(&tag)) {
+    if let Some(a) = s.ominous_amplifier {
         let _ = write!(out, " ominous={a}");
     }
     out
@@ -384,14 +381,13 @@ pub fn main() -> horizon_client::Result<()> {
                 mob_drops: true,
                 world_seed,
                 raid_at: false,
-                custom_data: None,
             };
             // Vanilla's entity tables all name a random sequence: no level random.
             let mut level = horizon_core::random::LevelRandom::for_level(LegacyRandom::new(0));
             let (items, _) = drops::die(&mut m, &death, &mut sequences, &mut level);
             for d in items {
                 let _ = match d {
-                    drops::Drop::Item(s) => writeln!(out, "{}", line(&loot, &s)),
+                    drops::Drop::Item(s) => writeln!(out, "{}", line(&s)),
                     drops::Drop::Stack(s) => writeln!(out, "{}", stack_line(&s)),
                     drops::Drop::CarriedBlock(state) => {
                         // The oracle uses NORMAL at day zero with no inhabited time.
@@ -421,7 +417,7 @@ pub fn main() -> horizon_client::Result<()> {
                         }
                         Ok(())
                     }
-                    drops::Drop::Aged(s, _) => writeln!(out, "{}", line(&loot, &s)),
+                    drops::Drop::Aged(s, _) => writeln!(out, "{}", line(&s)),
                     drops::Drop::Experience(amount) => {
                         let mut left = amount.max(0) as u32;
                         while left > 0 {

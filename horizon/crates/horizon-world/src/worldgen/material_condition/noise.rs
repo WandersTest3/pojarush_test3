@@ -62,19 +62,12 @@ impl<P: PositionalRandom, S: MaterialSurfaceQueries> MaterialSurfaceQueries
         &mut self,
         sampler: Arc<dyn horizon_core::density::DensitySampler>,
         eager: bool,
-        two_d: bool,
-        revision: i64,
+        rows: [i32; 2],
     ) -> Result<usize, DecodeError> {
-        self.surface
-            .bind_density_rows(sampler, eager, two_d, revision)
+        self.surface.bind_density_rows(sampler, eager, rows)
     }
-    fn density(
-        &mut self,
-        index: usize,
-        position: BlockPos,
-        revision: i64,
-    ) -> Result<f32, MaterialRuleError> {
-        self.surface.density(index, position, revision)
+    fn density(&mut self, index: usize, position: BlockPos) -> Result<f32, MaterialRuleError> {
+        self.surface.density(index, position)
     }
     fn preliminary_surface(&mut self, position: BlockPos) -> Result<f32, MaterialRuleError> {
         self.surface.preliminary_surface(position)

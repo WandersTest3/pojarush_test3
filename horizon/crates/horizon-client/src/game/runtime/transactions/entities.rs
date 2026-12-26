@@ -51,11 +51,11 @@ pub(super) struct EntityJournal {
 /// A removal waiting for the root commit.
 enum Removal {
     /// The mob is marked already; a killed one's effects that act on removal wait.
-    Mob { id: u32, killed: bool },
-    Other {
-        entity: EntityRef,
-        reason: mod_api::LeaveReason,
+    Mob {
+        id: u32,
+        killed: bool,
     },
+    Other(EntityRef),
 }
 
 /// What mods are told of entities joining and leaving, held while a transaction is open.
@@ -262,7 +262,7 @@ impl Game<'_> {
         let open = self.transactions.iter().any(|level| {
             level.dimension == Some(dimension)
                 && (level.lifetimes.removals.iter())
-                    .any(|removal| matches!(removal, Removal::Other { entity, .. } if Some(entity.id()) == id))
+                    .any(|removal| matches!(removal, Removal::Other(e) if Some(e.id()) == id))
         });
         // A commit's removals wait for its joins to be told: its entities read as gone until then.
         open || (self.transactions.committing.iter()).any(|commit| {
@@ -290,14 +290,7 @@ impl Game<'_> {
                 }
                 level.lifetimes.removals.push(Removal::Mob { id, killed });
             }
-            _ => level.lifetimes.removals.push(Removal::Other {
-                entity,
-                reason: if killed {
-                    mod_api::LeaveReason::Killed
-                } else {
-                    mod_api::LeaveReason::Discarded
-                },
-            }),
+            _ => level.lifetimes.removals.push(Removal::Other(entity)),
         }
         true
     }
@@ -316,7 +309,7 @@ impl Game<'_> {
         let removed: Vec<u32> = (journal.removals.iter())
             .map(|removal| match removal {
                 Removal::Mob { id, .. } => *id,
-                Removal::Other { entity, .. } => entity.id(),
+                Removal::Other(entity) => entity.id(),
             })
             .collect();
         let dimension = self.dim;
@@ -402,14 +395,9 @@ impl Game<'_> {
                     }
                     // As `remove_mob_now` does outside a transaction: the leave is told at
                     // the removal, here the root commit's.
-                    let reason = if killed {
-                        mod_api::LeaveReason::Killed
-                    } else {
-                        mod_api::LeaveReason::Discarded
-                    };
-                    self.native_entity_left(id, reason);
+                    self.native_entity_left(id);
                 }
-                Removal::Other { entity, reason } => {
+                Removal::Other(entity) => {
                     // The commit lists the entity as removed until now, so the handle resolves
                     // only while it is marked as being removed. `remove_target_now` records the
                     // removal (`persist.removals`) before any callback runs: what a callback
@@ -418,7 +406,7 @@ impl Game<'_> {
                     // this one set is put back as it was.
                     let outer = self.set_removing(Some(entity.id()));
                     if let Some(target) = self.native_entity_target(entity) {
-                        self.remove_target_now(entity, target, reason);
+                        self.remove_target_now(entity, target);
                     }
                     self.set_removing(outer);
                 }
@@ -480,14 +468,11 @@ impl Game<'_> {
             self.ominous_spawners,
             self.resident_entities.knots,
         );
-        let dragon_ids: Vec<_> = self
-            .dragon
-            .iter()
+        if let Some(id) = (self.dragon.as_ref())
             .filter(|dragon| added(dragon.id, dragon.join_seq()))
             .map(|dragon| dragon.id)
-            .collect();
-        for id in dragon_ids {
-            self.remove_resident_dragon(id);
+        {
+            self.discard_resident_dragon();
             gone.push(id);
         }
         if let Some(id) = (self.hook.as_ref())

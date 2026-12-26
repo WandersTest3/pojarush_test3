@@ -137,7 +137,7 @@ mod tests {
             game.res.facts(),
             game.collision,
             None,
-            true,
+            false,
             &mut || 0.0,
             None,
             &game.motion.fluids,

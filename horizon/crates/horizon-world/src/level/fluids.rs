@@ -652,10 +652,9 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         kind: FluidKind,
         pos: BlockPos,
         state: BlockStateId,
-    ) -> ([Option<(Direction, FluidState)>; 4], usize) {
+    ) -> Vec<(Direction, FluidState)> {
         let mut lowest = 1000;
-        let mut result: [Option<(Direction, FluidState)>; 4] = [None; 4];
-        let mut len = 0usize;
+        let mut result: Vec<(Direction, FluidState)> = Vec::new();
         let mut context: Option<SpreadContext> = None;
         let memoize = kind.mod_fluid().is_none();
         for direction in HORIZONTAL {
@@ -688,18 +687,17 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 )
             };
             if distance < lowest {
-                len = 0;
+                result.clear();
             }
             if distance <= lowest {
                 if self.can_be_replaced_with(test_fluid, test_pos, new_fluid.kind(), direction) {
-                    result[len] = Some((direction, new_fluid));
-                    len += 1;
+                    result.push((direction, new_fluid));
                 }
                 lowest = distance;
             }
         }
-        result[..len].sort_by_key(|entry| entry.unwrap().0 as u8);
-        (result, len)
+        result.sort_by_key(|(direction, _)| *direction as u8);
+        result
     }
     fn source_neighbour_count(&self, kind: FluidKind, pos: BlockPos) -> i32 {
         HORIZONTAL
@@ -737,13 +735,12 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             self.place_liquid(pos, state, target, false);
         } else {
             if !b.is_air(state) {
-                // `FlowingFluid.spreadTo`: `beforeDestroyingBlock` (lava hisses),
-                // then `Level.destroyBlock(pos, true)` — destroy particles, drops
-                // and the block_destroy game event — before the legacy block.
+                // Only `LavaFluid.beforeDestroyingBlock` hisses instead of dropping.
                 if lava {
                     self.level_event(1501, pos, 0);
+                } else {
+                    self.drop_resources(state, pos);
                 }
-                self.destroy_block(pos, true, 512);
             }
             let legacy = b.legacy_block(target);
             self.set_block_and_update(pos, legacy);
@@ -761,8 +758,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             neighbour = 7;
         }
         if neighbour > 0 {
-            let (targets, count) = self.spread_targets(kind, pos, state);
-            for &(direction, new_fluid) in targets[..count].iter().flatten() {
+            for (direction, new_fluid) in self.spread_targets(kind, pos, state) {
                 let neighbour_pos = rel(pos, direction);
                 let neighbour_state = self.state(neighbour_pos);
                 self.spread_to(kind, neighbour_pos, neighbour_state, direction, new_fluid);
@@ -871,9 +867,6 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
     /// `LiquidBlock.shouldSpreadLiquid`, including lava's conversions.
     pub(crate) fn should_spread_liquid(&mut self, pos: BlockPos, state: BlockStateId) -> bool {
         let b = self.b;
-        if b.is_water_fluid(b.fluid(state).kind()) {
-            return self.water_beside_blue_ice(pos);
-        }
         if !b.is_lava_fluid(b.fluid(state).kind()) {
             return true;
         }
@@ -900,24 +893,6 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                     self.set_block_and_update(pos, state);
                 }
                 self.level_event(1501, pos, 0);
-                return false;
-            }
-        }
-        true
-    }
-    /// The water half of `LiquidBlock.shouldSpreadLiquid` (26.4): water with
-    /// blue ice on a horizontal side turns into brittle ice.
-    fn water_beside_blue_ice(&mut self, pos: BlockPos) -> bool {
-        let b = self.b;
-        for direction in Direction::ALL
-            .into_iter()
-            .filter(|d| !matches!(d, Direction::Up | Direction::Down))
-        {
-            if b.is_block(self.state(rel(pos, direction)), b.named.blue_ice) {
-                let ice = b.default_of(b.named.brittle_ice);
-                if let Some(state) = self.level.fluid_place_block(pos, pos, ice) {
-                    self.set_block_and_update(pos, state);
-                }
                 return false;
             }
         }

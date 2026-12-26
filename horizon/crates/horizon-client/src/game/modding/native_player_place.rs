@@ -119,7 +119,7 @@ impl Game<'_> {
         if !context.hit.iter().all(|v| v.is_finite()) {
             return Ok(None);
         }
-        let source = match context.placer() {
+        let source = match context.source {
             mod_api::PlacementSource::Player {
                 yaw,
                 pitch,

@@ -51,7 +51,10 @@ fn compiled_guest_reads_predicted_like_native() {
                     block: &|id| {
                         matches!(
                             id,
-                            "minecraft:stone" | "minecraft:air" | "minecraft:water_cauldron"
+                            "minecraft:stone"
+                                | "minecraft:air"
+                                | "minecraft:water_cauldron"
+                                | "wasm_fixture:part_state"
                         )
                     },
                     item: &|id| matches!(id, "minecraft:paper" | "minecraft:snowball"),

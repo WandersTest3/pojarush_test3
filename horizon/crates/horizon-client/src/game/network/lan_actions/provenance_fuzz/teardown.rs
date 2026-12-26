@@ -137,14 +137,12 @@ fn crash(game: &mut Game<'_>) {
 fn world(game: &mut Game<'_>) {
     game.build_registries();
     game.set_allow_commands(true);
-    // A join waits for the 7x7 chunks around its spawn (`PrepareSpawnTask`).
-    for (cx, cz) in (-4..=4).flat_map(|cx| (-4..=4).map(move |cz| (cx, cz))) {
-        let chunk = horizon_client::chunk::Chunk::empty(cx, cz);
-        game.world.chunks.insert((cx, cz), Arc::new(chunk));
-        game.block_ticks
-            .add_empty_chunk(horizon_core::position::ChunkPos::new(cx, cz))
-            .unwrap();
-    }
+    game.world
+        .chunks
+        .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+    game.block_ticks
+        .add_empty_chunk(horizon_core::position::BlockPos::new(0, 0, 0).chunk())
+        .unwrap();
     assert!(game.run_command("fill 0 63 0 15 63 15 stone"));
     let (x, y, z) = CHESTS[0];
     assert!(game.run_command(&format!("setblock {x} {y} {z} chest")));

@@ -185,7 +185,7 @@ fn exercise(
         assert_eq!(level.block_state(start), block, "refused block stays");
     }
     if popped {
-        assert_ne!(level.block_state(start), block, "popped");
+        assert_ne!(level.block_state(start), block, "bed pops");
     }
     if moved {
         if client {
@@ -303,13 +303,12 @@ fn piston_push_reaction_parts_cache_reload_and_replay() {
                         registry,
                         chest,
                         client,
-                        true,
+                        false,
                         false,
                         false,
                     );
                     let bedrock = registry.default_state("minecraft:bedrock").unwrap();
-                    // Every reaction loses to the hardness refusal but popped, which
-                    // `PistonStructureResolver.resolve` asks for after it.
+                    // Every reaction loses to the hardness refusal, including popped.
                     for reaction in 0..5 {
                         unbreakable.store(reaction, Ordering::Relaxed);
                         game.resolve_parts().unwrap();
@@ -319,7 +318,7 @@ fn piston_push_reaction_parts_cache_reload_and_replay() {
                             bedrock,
                             client,
                             false,
-                            reaction == 2,
+                            false,
                             false,
                         );
                     }
@@ -445,11 +444,10 @@ fn piston_push_reaction_real_block_entity_payload_lifecycle() {
         NAME,
         FLAG,
         &[
-            "push-no-answer",
+            "push-refused",
             "push-carry",
-            "push-veto-ignored",
+            "push-false",
             "push-pull-refused",
-            "push-pull-false",
             "push-pull-carry",
             "ignore-refused",
             "ignore-carry",
@@ -462,6 +460,7 @@ fn piston_push_reaction_real_block_entity_payload_lifecycle() {
     let case = std::env::var(FLAG).unwrap();
     let popped = case == "popped";
     let carry = case.ends_with("-carry");
+    let moves = carry && case != "immovable-carry";
     let reaction = if case == "immovable-carry" {
         PushReaction::Immoveable
     } else if popped {
@@ -473,9 +472,6 @@ fn piston_push_reaction_real_block_entity_payload_lifecycle() {
     } else {
         PushReaction::Push
     };
-    // In-line Push carries this live chest without consulting the carry hook.
-    let push_only = reaction == PushReaction::Push;
-    let moves = push_only || (carry && case != "immovable-carry");
     let asks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let mods: Mods = vec![ModEntry::new(
         "payload",
@@ -483,7 +479,7 @@ fn piston_push_reaction_real_block_entity_payload_lifecycle() {
             reaction,
             carry: if carry {
                 Some(true)
-            } else if matches!(case.as_str(), "push-veto-ignored" | "push-pull-false") {
+            } else if case == "push-false" {
                 Some(false)
             } else {
                 None
@@ -569,7 +565,7 @@ fn piston_push_reaction_real_block_entity_payload_lifecycle() {
                 );
                 assert!(game.world.block_entities.get(&(3, 64, 2)).is_none());
             } else {
-                if push_only || case == "immovable-carry" {
+                if case == "immovable-carry" {
                     assert_eq!(asks.load(Ordering::Relaxed), 0);
                 } else {
                     assert!(asks.load(Ordering::Relaxed) > 0);
@@ -1019,29 +1015,21 @@ fn piston_push_reaction_position_state_opens_ticks_and_saves() {
                 let tag = game.block_entity_nbt([4, 64, 2]).unwrap();
                 assert_eq!(tag.get("x"), Some(&Tag::Int(4)));
                 assert!(game.block_entity_nbt([3, 64, 2]).is_none());
-                let diamonds = |slots: &[Option<ItemStack>]| {
-                    let found = slots.iter().flatten();
-                    let found = found.filter(|s| &*s.item == "minecraft:diamond");
-                    found.map(|s| s.count).sum::<u32>()
-                };
                 if case == "mixed-loot" {
-                    let waiting = tag.get("horizon:waiting_loot").unwrap();
                     assert_eq!(
-                        waiting.get("LootTable"),
+                        tag.get("LootTable"),
                         Some(&Tag::String("test:carry".into()))
                     );
-                    assert_eq!(waiting.get("LootTableSeed"), Some(&Tag::Long(37)));
+                    assert_eq!(tag.get("LootTableSeed"), Some(&Tag::Long(37)));
                     game.build_registries();
                     assert!(game.as_console(|g| g.run_command(
                         "execute if items block 4 64 2 container.* minecraft:diamond run say mixed"
                     )));
                     assert!(game.world.block_entity_extras(to).pending_loot.is_none());
-                    // The roll takes a free slot and leaves what is there (`LootTable.fill`).
-                    let rolled = game.world.block_entities.get(&to).unwrap().slots();
-                    let kept = |(was, is): (&Option<ItemStack>, _)| was.is_none() || was == is;
-                    assert!(slots.iter().zip(rolled).all(kept));
-                    assert_eq!(diamonds(rolled), 8);
-                    slots = rolled.to_vec();
+                    assert_eq!(
+                        game.world.block_entities.get(&to).unwrap().slots(),
+                        slots.as_slice()
+                    );
                 }
                 let mut batch = horizon_client::save::chunks_with_block_entities(
                     game.world.chunks.values(),
@@ -1121,13 +1109,18 @@ fn piston_push_reaction_position_state_opens_ticks_and_saves() {
                     for _ in 0..2 {
                         assert!(game.as_console(|g|g.run_command("execute if items block 4 64 2 container.* minecraft:diamond run say carried")));
                         assert!(game.world.block_entity_extras(to).pending_loot.is_none());
-                        let expected = match case.as_str() {
-                            "loot" => 1,
-                            "mixed-loot" => 8,
-                            _ => 7,
-                        };
-                        let slots = game.world.block_entities.get(&to).unwrap().slots();
-                        assert_eq!(diamonds(slots), expected);
+                        let count: u32 = game
+                            .world
+                            .block_entities
+                            .get(&to)
+                            .unwrap()
+                            .slots()
+                            .iter()
+                            .flatten()
+                            .filter(|s| &*s.item == "minecraft:diamond")
+                            .map(|s| s.count)
+                            .sum();
+                        assert_eq!(count, if case == "loot" { 1 } else { 7 });
                     }
                 }
             },

@@ -47,8 +47,7 @@ fn fixture_modules_refuse_unsupported_layout_by_name() {
     }
 }
 
-// macOS refuses such a file name itself.
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(unix)]
 #[test]
 fn fixture_modules_refuse_non_utf8_ancestor_by_name() {
     use std::os::unix::ffi::OsStringExt;

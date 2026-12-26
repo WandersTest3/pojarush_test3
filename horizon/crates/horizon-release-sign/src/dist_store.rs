@@ -183,8 +183,6 @@ pub struct Snapshot {
     /// The copies of each list the refresh that read this fetched and refused, and why: empty when
     /// read without a refresh.
     pub refused: Vec<(Kind, String)>,
-    /// Why the bases that refresh asked had no copy of each list to give, one entry a base.
-    pub failed: Vec<(Kind, String)>,
 }
 
 impl Snapshot {
@@ -289,7 +287,6 @@ fn load(state: &Path, anchor: &Anchor) -> Result<Snapshot, String> {
         registry: read_record(state, Kind::Registry, &roles)?,
         roles,
         refused: Vec::new(),
-        failed: Vec::new(),
     })
 }
 
@@ -322,7 +319,6 @@ pub fn with_snapshot<T>(
                 releases: None,
                 registry: None,
                 refused: Vec::new(),
-                failed: Vec::new(),
             }));
         }
         Err(e) => return then(Err(format!("{}: {e}", path.display()))),
@@ -455,16 +451,12 @@ pub fn refresh(
         }
         refused.into_iter().collect()
     });
-    let (mut refused, mut failed) = (Vec::new(), Vec::new());
+    let mut refused = Vec::new();
     let lists = [Kind::Releases, Kind::Registry].map(|kind| {
         let mut best: Option<List> = None;
         for base in &bases {
-            let bytes = match get(&record_file(kind), dist::MAX_ENVELOPE, base) {
-                Ok(bytes) => bytes,
-                Err(why) => {
-                    failed.push((kind, why));
-                    continue;
-                }
+            let Ok(bytes) = get(&record_file(kind), dist::MAX_ENVELOPE, base) else {
+                continue;
             };
             match dist::check_list(kind, &bytes, &fetched.roles) {
                 Ok(list)
@@ -532,7 +524,6 @@ pub fn refresh(
     let mut snapshot = load(&state, anchor)?;
     drop(lock);
     snapshot.refused = refused;
-    snapshot.failed = failed;
     Ok(Refreshed {
         snapshot,
         roles: end,

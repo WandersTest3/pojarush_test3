@@ -1,6 +1,5 @@
 //! A mob's fluid heights and the fluid at its eyes (`Entity.updateFluidHeightAndDoFluidPushing`,
 //! `updateFluidOnEyes`), as its tick reads them over the scene.
-mod fluid_summary;
 use super::super::MobWorld;
 use super::{FlowScene, Fluids};
 use crate::blocks::Fluid;
@@ -75,7 +74,10 @@ impl MobWorld<'_> {
                 (hi.z.ceil_i32() - 1).max(ez),
             ],
         );
-        if !fluid_summary::may_hold_fluid(self.world, self.facts, cells.0, cells.1) {
+        if !self
+            .world
+            .may_hold(cells.0, cells.1, |s| self.facts.get(s).fluid != Fluid::None)
+        {
             return (
                 out,
                 (CurrentAccumulator::default(), CurrentAccumulator::default()),
@@ -105,11 +107,11 @@ impl MobWorld<'_> {
                             match fluid {
                                 Fluid::Water => {
                                     out.water = out.water.max(depth);
-                                    out.in_water |= depth > 0.0;
+                                    out.in_water = true;
                                 }
                                 Fluid::Lava => {
                                     out.lava = out.lava.max(depth);
-                                    out.in_lava |= depth > 0.0;
+                                    out.in_lava = true;
                                 }
                                 // A mod's fluid is in neither tag: no entity swims in it.
                                 Fluid::None | Fluid::Modded => {}

@@ -211,17 +211,14 @@ impl Game<'_> {
                     });
                 }
                 if let Some(waiting) = waiting {
-                    self.profile.remote_started(
-                        waiting,
-                        Started {
-                            ok: true,
-                            sides: vec![ProfileSide::Server],
-                            path,
-                            seconds,
-                            samples,
-                            gpu: GpuSwitch::Off,
-                        },
-                    );
+                    let _ = waiting.send(reply_text(&Started {
+                        ok: true,
+                        sides: vec![ProfileSide::Server],
+                        path,
+                        seconds,
+                        samples,
+                        gpu: GpuSwitch::Off,
+                    }));
                 }
             }
             Outcome::Finished { path, bytes, .. } => {
@@ -376,7 +373,6 @@ impl Game<'_> {
                     ok: true,
                     sides: vec![ProfileSide::Server],
                     path: shown(&path),
-                    summary_saved: None,
                     open_at: horizon_client::client_perf::request::viewer(),
                     removed: deleted.iter().map(|p| shown(p)).collect(),
                 })

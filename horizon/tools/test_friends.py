@@ -29,6 +29,7 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -39,6 +40,8 @@ try:
 except ImportError:
     import lab
     from integration_env import game_environment, require_server_reports
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def command(endpoint, line, check=True):

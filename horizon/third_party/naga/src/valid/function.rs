@@ -574,17 +574,7 @@ impl super::Validator {
             _ => {}
         }
 
-        self.validate_atomic_result(fun, value_inner, result, span, context)
-    }
-
-    fn validate_atomic_result(
-        &mut self,
-        fun: &crate::AtomicFunction,
-        value_inner: &crate::TypeInner,
-        result: Option<Handle<crate::Expression>>,
-        span: crate::Span,
-        context: &BlockContext,
-    ) -> Result<(), WithSpan<FunctionError>> {
+        // The result expression must be appropriate to the operation.
         match result {
             Some(result) => {
                 // The `result` handle must refer to an `AtomicResult` expression.
@@ -637,7 +627,7 @@ impl super::Validator {
                     if !super::validate_atomic_compare_exchange_struct(
                         context.types,
                         members,
-                        |ty: &crate::TypeInner| ty == value_inner,
+                        |ty: &crate::TypeInner| *ty == crate::TypeInner::Scalar(pointer_scalar),
                     ) {
                         return Err(AtomicError::ResultTypeMismatch(result)
                             .with_span_handle(result, context.expressions)
@@ -1371,7 +1361,6 @@ impl super::Validator {
                     array_index,
                     fun,
                     value,
-                    result,
                 } => {
                     let var = match *context.get_expression(image) {
                         crate::Expression::GlobalVariable(var_handle) => {
@@ -1550,7 +1539,6 @@ impl super::Validator {
                         return Err(FunctionError::InvalidImageAtomicValue(value)
                             .with_span_handle(value, context.expressions));
                     }
-                    self.validate_atomic_result(&fun, &value_ty, result, span, context)?;
                 }
                 S::WorkGroupUniformLoad { pointer, result } => {
                     stages &= super::ShaderStages::COMPUTE_LIKE;

@@ -76,7 +76,6 @@ pub(in crate::game) enum Target {
         options: StartOptions,
         trigger: Trigger,
         dir: PathBuf,
-        on_finish: Option<Sender<String>>,
     },
 }
 
@@ -191,8 +190,7 @@ impl Game<'_> {
                     .join_capture(t, origin, join.sender, join.path, capture);
                 (began.map(|()| path), window)
             }
-            Target::Own { dir, on_finish, .. } => {
-                side.reply = on_finish;
+            Target::Own { dir, .. } => {
                 let window = match options.seconds {
                     Some(s) => (t + f64::from(s), StopReason::Normal),
                     None => (t + MAX_WINDOW_S, StopReason::WindowCap),
@@ -207,7 +205,6 @@ impl Game<'_> {
                 return Err(e.to_string());
             }
         };
-        side.perf.record_regions(&self.regions.tasks.profile);
         side.owner = owner;
         side.spans_were_on = was_on;
         side.recording = Some(Recording::here(options.seconds.unwrap_or(0)));
@@ -405,7 +402,6 @@ fn server_saved(side: &mut ServerSide, saved: io::Result<server_perf::Saved>) ->
                     ok: true,
                     sides: vec![ProfileSide::Server],
                     path: shown(&saved.path),
-                    summary_saved: saved.summary_saved,
                     open_at: horizon_client::client_perf::request::viewer(),
                     removed: removed.clone(),
                 }));

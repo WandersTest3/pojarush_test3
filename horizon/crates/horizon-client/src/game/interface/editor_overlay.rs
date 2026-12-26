@@ -69,7 +69,7 @@ impl Game<'_> {
             title: None,
             rect,
             slots: 0,
-            mouse: self.screen_mouse(),
+            mouse: self.cursor(),
             partial_tick: self.clock.fraction() as f32,
         }))
     }

@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import time
 import datetime
+import hashlib
 import struct
 import uuid
 import re

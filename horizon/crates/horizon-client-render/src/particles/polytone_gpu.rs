@@ -218,6 +218,7 @@ impl Store {
     }
 
     /// The quads of every live record at `now + partial` ticks.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn render(
         &self,
         atlas: &HashMap<String, (Rect, bool)>,

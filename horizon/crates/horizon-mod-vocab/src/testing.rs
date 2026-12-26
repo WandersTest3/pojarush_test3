@@ -859,7 +859,6 @@ impl crate::prelude::ItemsBackendMut for FakeHost {
         *held = updated;
         Ok(true)
     }
-    fn notice_place_write(&mut self, _: &ItemPlace, _: &Transaction) {}
 }
 impl crate::prelude::FluidsEnergyBackendMut for FakeHost {
     fn fluid_tank_insert(

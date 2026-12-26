@@ -17,11 +17,11 @@
 use super::Dim;
 use super::Game;
 use super::region_map::RegionId;
-use super::region_tasks::{SERVER, let_go};
+use super::region_tasks::SERVER;
 use horizon_client::gamerules::{GameRules, Value};
 use horizon_core::fast_hash::FxHashMap;
 use horizon_core::random::RandomSource;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 /// Server ticks a grant waits for its region before it is given to another: the region merged, or came home.
@@ -199,8 +199,6 @@ pub(super) struct GlobalTick {
     pub(super) scores: super::global_scores::GlobalScores,
     /// Counts the changes to the ops, bans and whitelist (region_players.rs).
     pub(super) lists: AtomicU64,
-    /// `player-idle-timeout` in minutes, which every region reads at each tick without a lock.
-    pub(super) idle_minutes: std::sync::atomic::AtomicI32,
     /// The raids, the dragon fight and the raid ids the level's games hand each other
     /// (game/runtime/region_level_data.rs).
     pub(super) data: super::region_level_data::SharedLevelData,
@@ -227,12 +225,8 @@ impl GlobalTick {
     }
 
     /// A region's message for the global tick. Never blocks on it: the inbox is a list the sender appends to.
-    /// A region the watchdog let go (`abandoned`) sends nothing.
-    pub(super) fn send(&self, message: Message, abandoned: Option<&AtomicBool>) {
-        let mut inbox = lock(&self.inbox);
-        if !let_go(abandoned) {
-            inbox.push(message);
-        }
+    pub(super) fn send(&self, message: Message) {
+        lock(&self.inbox).push(message);
     }
 
     /// Everything sent since the last time, oldest first.
@@ -256,13 +250,8 @@ impl GlobalTick {
     }
 
     /// The region takes its grant: exactly one caller gets it, and none once it was given to another region.
-    pub(super) fn claim(&self, ticket: u64, abandoned: Option<&AtomicBool>) -> Option<Ticket> {
-        let t = {
-            let mut tickets = lock(&self.tickets);
-            (!let_go(abandoned))
-                .then(|| tickets.remove(&ticket))
-                .flatten()
-        };
+    pub(super) fn claim(&self, ticket: u64) -> Option<Ticket> {
+        let t = lock(&self.tickets).remove(&ticket);
         #[cfg(test)]
         if let Some(t) = t {
             lock(&self.claimed).push((t.kind, t.region));
@@ -310,16 +299,8 @@ impl GlobalTick {
     }
 
     /// A region sets the night up: true for the first, and for that region again.
-    pub(super) fn claim_night(
-        &self,
-        dim: Dim,
-        region: RegionId,
-        abandoned: Option<&AtomicBool>,
-    ) -> bool {
+    pub(super) fn claim_night(&self, dim: Dim, region: RegionId) -> bool {
         let mut nights = lock(&self.nights);
-        if let_go(abandoned) {
-            return false;
-        }
         let night = nights.entry(dim).or_default();
         if night.open_to(region) {
             night.claimed_by = Some(region);
@@ -329,11 +310,8 @@ impl GlobalTick {
     }
 
     /// The claimant has no zombies left.
-    pub(super) fn finish_night(&self, dim: Dim, abandoned: Option<&AtomicBool>) {
-        let mut nights = lock(&self.nights);
-        if !let_go(abandoned)
-            && let Some(n) = nights.get_mut(&dim)
-        {
+    pub(super) fn finish_night(&self, dim: Dim) {
+        if let Some(n) = lock(&self.nights).get_mut(&dim) {
             n.finished = true;
         }
     }
@@ -629,8 +607,6 @@ impl Game<'_> {
     /// border, the rules and the level data. What it changed itself and the global tick has not applied yet is
     /// applied again on top, so its own players never see the old value come back.
     pub(super) fn read_global(&mut self) {
-        // A region's tick begins here, so what a game latches per tick is latched before its players' packets.
-        self.begin_game_tick();
         let Some(id) = self.region_id() else {
             return;
         };
@@ -725,15 +701,12 @@ impl Game<'_> {
         };
         self.regions.change_seq += 1;
         let seq = self.regions.change_seq;
-        self.regions.global.send(
-            Message::Change {
-                dim: self.dim,
-                region,
-                seq,
-                change: change.clone(),
-            },
-            self.regions.abandoned.as_deref(),
-        );
+        self.regions.global.send(Message::Change {
+            dim: self.dim,
+            region,
+            seq,
+            change: change.clone(),
+        });
         self.regions.unacked.push((seq, change));
     }
 
@@ -747,18 +720,15 @@ impl Game<'_> {
             .filter(|p| p.alive && !p.spectator)
             .count() as u32;
         let (chunks, counts) = self.regions.last_caps.take().unwrap_or_default();
-        self.regions.global.send(
-            Message::Census {
-                dim: self.dim,
-                region,
-                census: Census {
-                    alive,
-                    chunks,
-                    counts,
-                },
+        self.regions.global.send(Message::Census {
+            dim: self.dim,
+            region,
+            census: Census {
+                alive,
+                chunks,
+                counts,
             },
-            self.regions.abandoned.as_deref(),
-        );
+        });
     }
 
     /// The mob caps' sums over the level without this game's own chunks, for vanilla's `spawnable chunks × limit ÷
@@ -829,24 +799,14 @@ impl Game<'_> {
         let now = self.regions.tasks.now();
         let dim = self.dim;
         let ticket = global.grant(kind, dim, region, now);
-        self.regions.tasks.region(
-            region,
-            move |g| {
-                if global
-                    .claim(ticket, g.regions.abandoned.as_deref())
-                    .is_some()
-                {
-                    let spawned = g.run_spawn_attempt(kind);
-                    if spawned && kind == SpawnerKind::Trader {
-                        global.send(
-                            Message::Spawned { dim, kind },
-                            g.regions.abandoned.as_deref(),
-                        );
-                    }
+        self.regions.tasks.region(region, move |g| {
+            if global.claim(ticket).is_some() {
+                let spawned = g.run_spawn_attempt(kind);
+                if spawned && kind == SpawnerKind::Trader {
+                    global.send(Message::Spawned { dim, kind });
                 }
-            },
-            self.regions.abandoned.as_deref(),
-        );
+            }
+        });
     }
 
     /// The phantoms' countdown ran out: every region with a living player makes its pass over them.
@@ -966,7 +926,7 @@ mod tests {
             // Every region ticks and claims what is for it, twice over: only one claim of a ticket counts.
             for (ticket, region) in sent.drain(..) {
                 for _ in 0..2 {
-                    match global.claim(ticket, None) {
+                    match global.claim(ticket) {
                         Some(t) => {
                             assert_eq!(t.region, region);
                             *run.ran.entry(region).or_default() += 1;
@@ -1071,10 +1031,10 @@ mod tests {
         let global = GlobalTick::default();
         let dim = Dim::Overworld;
         global.set_night(dim, true);
-        assert!(global.claim_night(dim, 3, None));
-        assert!(!global.claim_night(dim, 4, None));
-        assert!(global.claim_night(dim, 3, None));
-        global.finish_night(dim, None);
+        assert!(global.claim_night(dim, 3));
+        assert!(!global.claim_night(dim, 4));
+        assert!(global.claim_night(dim, 3));
+        global.finish_night(dim);
         assert!(!global.night(dim).open_to(3));
         global.set_night(dim, false);
         assert!(!global.night(dim).tonight);

@@ -51,7 +51,8 @@ pub fn decode_block_entity_for_block(
         && mod_container_slots(block).is_some()
     {
         // Only the table moves to pending_loot. Mod containers fill around saved stacks.
-        super::PendingContainerLoot::clear_tags(&mut m.nbt);
+        m.nbt.remove(&"LootTable".into());
+        m.nbt.remove(&"LootTableSeed".into());
     }
     Some(decoded)
 }

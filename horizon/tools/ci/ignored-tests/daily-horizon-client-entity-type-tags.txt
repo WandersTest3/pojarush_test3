@@ -1,3 +1,0 @@
-# World data pack entity type tags in the tag checks (#26516).
-# PACKAGE TEST TARGET daily REASON; exact logical libtest identities.
-horizon-client game::world_entry::tests::entity_type_tag_checks_read_the_worlds_packs lib daily resources

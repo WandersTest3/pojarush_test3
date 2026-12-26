@@ -80,6 +80,7 @@ pub(super) fn tooltip(page: usize, r: usize) -> Option<Text> {
 pub(super) fn horizon_page_tooltip(page: Page) -> Option<&'static str> {
     Some(match page {
         Page::Horizon => "horizon.pages.settings.tooltip",
+        Page::Studio => "horizon.pages.studio.tooltip",
         Page::Graphics => "horizon.pages.graphics.tooltip",
         Page::GraphicsAdvanced => "horizon.pages.graphics_advanced.tooltip",
         Page::Controller => "horizon.pages.controller.tooltip",
@@ -135,9 +136,10 @@ impl OptionsUi {
                         Page::SplitSetup
                     },
                 ),
-                Some(open("horizon.mods.browse", Page::ModBrowser)),
+                Some(open("horizon.pages.open.studio", Page::Studio)),
             ),
             Row::Buttons(agent, Some(self.extra_button(s, crate::extras::Item::NoAi))),
+            Row::Buttons(open("horizon.mods.browse", Page::ModBrowser), None),
         ];
         self.added_entries(&mut rows);
         rows

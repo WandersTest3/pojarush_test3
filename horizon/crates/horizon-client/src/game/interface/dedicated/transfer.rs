@@ -75,7 +75,6 @@ impl Game<'_> {
             Some(Box::new(move |_| {
                 let _ = gone.send(json!({ "error": "the player is not here" }).to_string());
             })),
-            self.regions.abandoned.as_deref(),
         );
         true
     }
@@ -390,15 +389,17 @@ impl Game<'_> {
                         &g,
                     )
                 });
+        let name = g.name.clone();
         let host = self.lan.as_mut().expect("server host is present");
-        let (name, announced) = finish_arrival(&mut host.hub, i, g, id, written)?;
+        host.hub.guests.insert(i, g);
+        written?;
+        let announced = host.hub.confirm_arrival(uuid, id)?;
         if let Some(conn) = self
             .lan
             .as_ref()
             .and_then(|host| host.hub.guests.iter().find(|g| g.uuid == uuid))
             .map(|g| g.conn)
         {
-            self.keep_player_spawn_loaded(conn);
             self.send_held_initial_tree(conn);
         }
         let directory = horizon_client::lan::playerdata::directory(&self.world_root);
@@ -410,7 +411,7 @@ impl Game<'_> {
     /// What the game does once a held player is placed: the log's lines, and the mods' "logged
     /// in" (`native_player_logged_in`), which a held login did not send, so a placed arrival
     /// is heard of as any login and its leaving later is not the mods' first word of it.
-    pub(super) fn arrival_placed(&mut self, uuid: u128, name: &str, announced: bool) {
+    fn arrival_placed(&mut self, uuid: u128, name: &str, announced: bool) {
         super::log("INFO", &arrivals::placed_line(name));
         if announced {
             super::log("INFO", &format!("System chat: {name} joined the game"));
@@ -469,7 +470,7 @@ impl Game<'_> {
         } else {
             host.hub.guests[i]
                 .advancements
-                .to_json(&self.adv.tree, horizon_world::WORLD_DATA_VERSION)
+                .to_json(&self.adv.tree, horizon_world::DATA_VERSION)
         };
         let stats = host
             .play
@@ -485,22 +486,3 @@ impl Game<'_> {
         }
     }
 }
-
-/// Restore the held guest even on a failed write so the proxy can retry.
-fn finish_arrival(
-    hub: &mut horizon_client::lan::hub::Hub,
-    index: usize,
-    guest: horizon_client::lan::guest::Guest,
-    id: u128,
-    written: Result<(), String>,
-) -> Result<(String, bool), String> {
-    let uuid = guest.uuid;
-    let name = guest.name.clone();
-    hub.guests.insert(index, guest);
-    written?;
-    let announced = hub.confirm_arrival(uuid, id)?;
-    Ok((name, announced))
-}
-
-#[cfg(test)]
-mod crash_save_tests;

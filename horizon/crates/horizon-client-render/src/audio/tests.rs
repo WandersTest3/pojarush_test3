@@ -1933,14 +1933,8 @@ fn bounded_stream_workers_are_shared_and_cancelled_jobs_keep_their_slot_until_ex
 
     let refused = guest.backend.create(true).unwrap();
     let sound = Sound {
-        location: "minecraft:empty".to_owned(),
-        volume: crate::sound_events::Sampled::Constant(1.0),
-        pitch: crate::sound_events::Sampled::Constant(1.0),
-        weight: 1,
-        event: false,
         stream: true,
-        preload: false,
-        attenuation_distance: 16,
+        ..Sound::empty()
     };
     guest.backend.start(refused, &sound, true);
     let mut stopped = Vec::new();
@@ -1962,8 +1956,9 @@ fn stream_pcm_growth_waits_for_other_stream_slack_to_trim() {
     assert_eq!(first.grow(4, 12, &|| false), Some(12));
     assert!(!first.record_len(4));
 
+    let budget_b = budget.clone();
     let second = std::thread::spawn(move || {
-        let mut pcm = StreamPcm::new(budget);
+        let mut pcm = StreamPcm::new(budget_b);
         pcm.grow(8, 8, &|| false)
     });
 
@@ -2227,26 +2222,4 @@ fn a_failed_device_change_keeps_the_previous_recording() {
     let last = await_capture_stop(&mut audio).unwrap();
     assert!(!last.failed);
     assert_eq!(last.frames_written, 1);
-}
-
-#[cfg(feature = "audio")]
-#[test]
-fn invalid_device_buffer_limits_use_the_backend_default() {
-    assert_eq!(target_buffer_size((4096, 64), 0, |_| None), None);
-    assert_eq!(target_buffer_size((0, 0), 0, |_| Some("256".into())), None);
-}
-
-#[cfg(feature = "audio")]
-#[test]
-fn same_named_system_default_can_play_after_preferred_output_fails() {
-    let mut tried = Vec::new();
-    let mut errors = Vec::new();
-    let mut attempt = |source, result| {
-        try_open_device(source, "Speakers".into(), &mut tried, &mut errors, || {
-            result
-        })
-    };
-    let stream = attempt(OutputAttempt::Preferred, Err("offline".into()))
-        .or_else(|| attempt(OutputAttempt::SystemDefault, Ok("default stream")));
-    assert_eq!(stream, Some("default stream"));
 }

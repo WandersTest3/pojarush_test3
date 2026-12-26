@@ -702,7 +702,6 @@ mod tests {
             assert!(game.audio.engine.all_paused());
 
             // Game pause and resume never end a mod's pause-all.
-            game.screen = super::super::Screen::Paused;
             game.pause = true;
             game.tick_sound_engine();
             assert!(game.audio.engine.game_paused());

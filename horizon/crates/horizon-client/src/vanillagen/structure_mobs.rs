@@ -42,9 +42,7 @@ struct Data {
     camel_husk: (f32, f32),
 }
 fn load(root: &std::path::Path, defaults: &ItemDefaults) -> Option<Data> {
-    let catalog = MobTypes::root_catalog(root).ok()?;
-    // Nothing here draws: without the render models.
-    let types = MobTypes::load_for_server(root, &catalog).ok()?.types;
+    let types = MobTypes::load(root).ok()?.types;
     let camel = types.get("minecraft:camel_husk")?;
     let camel_husk = (camel.width as f32, camel.height as f32);
     Some(Data {
@@ -361,6 +359,7 @@ impl StructureMobFinalizer {
         let reason = Reason::ChunkGeneration;
         self.finish(data, m, None, biome, &[], random, reason, group)
     }
+    #[allow(clippy::too_many_arguments)]
     fn finish(
         &self,
         data: &Data,

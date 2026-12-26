@@ -6,8 +6,6 @@ impl Game<'_> {
         &self,
         items: &Items,
         stations: &mut horizon_client::stations::StationData,
-        root: &std::path::Path,
-        overlay: &horizon_world::loot::PackOverlay,
     ) -> Result<()> {
         let declarations = self.mods.profession_declarations.get_or_init(|| {
             let mut registrar = mod_api::ProfessionDeclarations::default();
@@ -104,7 +102,6 @@ impl Game<'_> {
                 .collect();
         }
         candidate.pois = pois;
-        candidate.bind_poi_tags(root, overlay)?;
         stations.professions = Arc::new(candidate);
         stations.trades.professions = stations.professions.clone();
         Ok(())

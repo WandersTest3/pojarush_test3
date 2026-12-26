@@ -47,25 +47,6 @@ pub(crate) const DEFAULT_GROUP_MEMORY_MIB: u32 = 1024;
 /// rest is dropped, so a guest cannot make the host copy and log its whole memory.
 const MAX_LOG_INPUT: usize = 5 + 4096;
 
-/// The guest's reason for a refusal, from its reply at the start of `reply` (a length and the
-/// text). Cut like a log line: the length is the guest's, so it could name its whole memory. A
-/// cut reason ends at a whole character and says so with `…`.
-fn refusal_reason(reply: &[u8]) -> String {
-    const MOST: usize = MAX_LOG_INPUT - 5;
-    let Some((length, text)) = reply.split_first_chunk::<4>() else {
-        return "refused".into();
-    };
-    let length = u32::from_le_bytes(*length) as usize;
-    let length = length.min(text.len());
-    // Malformed bytes grow into longer replacement characters: the limit is on the text they make.
-    let mut said = String::from_utf8_lossy(&text[..length.min(MOST + 1)]).into_owned();
-    if said.len() > MOST {
-        said.truncate(said.floor_char_boundary(MOST - '…'.len_utf8()));
-        said.push('…');
-    }
-    said
-}
-
 /// Decodes a `HOST_LOG` payload into its level and text: a leading level byte (1..=5) marks
 /// this game's guests'; a bare string is what they sent before it, logged at error. A length
 /// field matching the payload confirms the level byte, so a legacy string whose length low
@@ -194,8 +175,6 @@ pub(crate) struct State {
     /// The revision of the wire form (`mod_api::wire::REVISION`) the group was built with.
     revision: u32,
     epoch_budget: u64,
-    call_cpu_start: Option<std::time::Duration>,
-    call_wall_start: Option<std::time::Instant>,
     group: usize,
     lending: Arc<AtomicUsize>,
 }
@@ -219,8 +198,6 @@ impl State {
             refusals: Default::default(),
             revision: mod_api::wire::REVISION,
             epoch_budget: 0,
-            call_cpu_start: None,
-            call_wall_start: None,
             group: 0,
             lending: Arc::default(),
         }
@@ -521,44 +498,6 @@ thread_local! {
 /// A test's budget for non-load calls in this process, in epoch ticks (about 1 ms each); 0 keeps
 /// a hook's 100. Process-wide: the calls it covers run on the game's own threads.
 pub(crate) static CALL_BUDGET: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-const WALL_BACKSTOP: std::time::Duration = std::time::Duration::from_secs(5);
-fn thread_cpu() -> Option<std::time::Duration> {
-    #[cfg(unix)]
-    {
-        let ts = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
-        Some(std::time::Duration::new(
-            ts.tv_sec.max(0) as u64,
-            ts.tv_nsec.max(0) as u32,
-        ))
-    }
-    #[cfg(windows)]
-    {
-        horizon_threads::thread_cpu()
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        None
-    }
-}
-/// Whether a call past its epoch deadline may continue: hook budgets count
-/// thread CPU time, so a descheduled thread does not spend its budget, with a
-/// wall-clock backstop that interrupts at the next guest epoch check after a
-/// host call returns; it cannot end a synchronous host call while it is blocked.
-/// Load budgets and platforms without a thread CPU clock keep wall-time semantics.
-fn deadline_continue(
-    budget: u64,
-    cpu: Option<std::time::Duration>,
-    wall: std::time::Duration,
-) -> bool {
-    let budget_ms = std::time::Duration::from_millis(budget);
-    if budget == horizon_mod_runtime::MAX_GUEST_CALL_BUDGET_MILLIS {
-        return wall < budget_ms;
-    }
-    match cpu {
-        Some(cpu) => cpu < budget_ms && wall < budget_ms.max(WALL_BACKSTOP),
-        None => wall < budget_ms,
-    }
-}
 fn note(reason: String) {
     LAST_REFUSAL.with(|last| *last.borrow_mut() = Some(reason));
 }
@@ -572,15 +511,9 @@ pub(crate) fn take_refusal() -> String {
 fn fault_reason(error: &wasmtime::Error, budget: u64, limits: &mut Limits) -> String {
     let reason = match error.downcast_ref::<wasmtime::Trap>() {
         Some(wasmtime::Trap::Interrupt) => {
-            if budget == horizon_mod_runtime::MAX_GUEST_CALL_BUDGET_MILLIS {
-                format!(
-                    "epoch deadline: the call ran past its load budget of {budget} ms of wall time"
-                )
-            } else {
-                format!(
-                    "epoch deadline: the call ran past its budget of {budget} ms of thread CPU time or the wall-clock backstop"
-                )
-            }
+            format!(
+                "epoch deadline: the call ran past its budget of {budget} ticks (about {budget} ms)"
+            )
         }
         Some(trap) => format!("{trap}"),
         None => format!("fault: {error:#}"),
@@ -1055,9 +988,8 @@ fn calls_of(
     let len = answer as u32;
     let data = memory.data(&*store);
     if len == mod_api::wire::REFUSED {
-        return Err(wasmtime::Error::msg(refusal_reason(
-            data.get(ptr..).unwrap_or_default(),
-        )));
+        let reason: String = Reader::new(data.get(ptr..).unwrap_or_default()).take()?;
+        return Err(wasmtime::Error::msg(reason));
     }
     let bytes = ptr
         .checked_add(len as usize)
@@ -1134,10 +1066,6 @@ fn host(
         log::log!(level, "wasm mod {module}: {message}");
         Ok(())
     } else {
-        let _serving = horizon_mod_runtime::guest_wire::serve(
-            mod_api::content::crash::current_native_mod(),
-            reply.revision(),
-        );
         // SAFETY: Cx is boxed and stable; serve must release its frame borrows before
         // invoking native code that can synchronously reenter the guest.
         unsafe { serve(id, cx, &input, &mut reply) }
@@ -1320,39 +1248,16 @@ impl WasmMod {
         let mut store = Store::new(engine, State::new(limits));
         store.limiter(|state| &mut state.limits);
         store.set_epoch_deadline(horizon_mod_runtime::MAX_GUEST_CALL_BUDGET_MILLIS);
-        store.data_mut().epoch_budget = horizon_mod_runtime::MAX_GUEST_CALL_BUDGET_MILLIS;
-        store.data_mut().call_cpu_start = thread_cpu();
-        store.data_mut().call_wall_start = Some(std::time::Instant::now());
-        store.epoch_deadline_callback(|state| {
-            let budget = state.data().epoch_budget;
-            let Some(wall_start) = state.data().call_wall_start else {
-                return Ok(wasmtime::UpdateDeadline::Interrupt);
-            };
-            let cpu = match (state.data().call_cpu_start, thread_cpu()) {
-                (Some(start), Some(now)) => Some(now.saturating_sub(start)),
-                _ => None,
-            };
-            let in_budget = deadline_continue(budget, cpu, wall_start.elapsed());
-            Ok(if in_budget {
-                wasmtime::UpdateDeadline::Continue(1)
-            } else {
-                wasmtime::UpdateDeadline::Interrupt
-            })
-        });
         let mut epoch_guard = None;
         // Each API call is its own import, linked by name: what the group imports, the imports
         // this game changed or doesn't have, and the first one wasm mods may not make. Each
         // import has a switch, set below once the mod's table shows that its layout changed.
         let mut imported = std::collections::BTreeMap::<String, Arc<AtomicBool>>::new();
         let mut unlinked = std::collections::BTreeMap::new();
-        let mut denied = None;
         let compiled = |store: &mut Store<State>| {
             // Compilation is not guest execution. Arm before instantiation so even
             // an import-less group's constructors run under the load deadline.
             store.set_epoch_deadline(horizon_mod_runtime::MAX_GUEST_CALL_BUDGET_MILLIS);
-            store.data_mut().epoch_budget = horizon_mod_runtime::MAX_GUEST_CALL_BUDGET_MILLIS;
-            store.data_mut().call_cpu_start = thread_cpu();
-            store.data_mut().call_wall_start = Some(std::time::Instant::now());
             epoch_guard = Some(EPOCH_TICKER.enter());
         };
         let resolve = |store: &mut Store<State>, module: &str, name: &str| {
@@ -1393,7 +1298,7 @@ impl WasmMod {
             }
         };
         let mut group = Group::link_cached_with(store, members, cache, compiled, resolve)
-            .map_err(|error| denied.take().unwrap_or_else(|| Refusal::from_link(error)))?;
+            .map_err(Refusal::from_link)?;
         let _epoch_guard = epoch_guard;
         group.store.data_mut().memory = Some(group.memory);
         let mut exports = Vec::new();
@@ -1652,10 +1557,6 @@ impl WasmMod {
                 };
                 store.set_epoch_deadline(budget);
                 store.data_mut().epoch_budget = budget;
-                if top {
-                    store.data_mut().call_cpu_start = thread_cpu();
-                    store.data_mut().call_wall_start = Some(Instant::now());
-                }
                 store.as_context_mut()
             }
         };
@@ -1732,7 +1633,6 @@ impl WasmMod {
                 }
             }
             // Deferred releases have the same empty frame as a direct release.
-            let frame = frame.for_revision(store.data().revision);
             *store.data_mut().cx.frames.last_mut().unwrap() = frame;
             let released = self.released.take();
             if !released.is_empty() {
@@ -1878,9 +1778,8 @@ impl WasmMod {
             let bytes = memory.data(&*store).get(ptr..).ok_or_else(|| {
                 CallError::Refused(wasmtime::Error::msg("error reply outside memory"))
             })?;
-            return Err(CallError::Refused(wasmtime::Error::msg(refusal_reason(
-                bytes,
-            ))));
+            let message: String = Reader::new(bytes).take()?;
+            return Err(CallError::Refused(wasmtime::Error::msg(message)));
         }
         let end = ptr
             .checked_add(len as usize)
@@ -1895,27 +1794,5 @@ impl WasmMod {
         #[cfg(feature = "test-copy-probe")]
         crate::copy_probe::record(false, output.len());
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod refusal_tests {
-    use super::*;
-
-    fn reply(text: &str) -> Vec<u8> {
-        [&(text.len() as u32).to_le_bytes()[..], text.as_bytes()].concat()
-    }
-
-    #[test]
-    fn a_long_refusal_is_cut_at_a_whole_character() {
-        assert_eq!(refusal_reason(&reply("no room")), "no room");
-        let most = "a".repeat(4096);
-        assert_eq!(refusal_reason(&reply(&most)), most);
-        // Three-byte characters across the limit.
-        let long = "€".repeat(1400);
-        assert_eq!(
-            refusal_reason(&reply(&long)),
-            format!("{}…", "€".repeat(1364))
-        );
     }
 }

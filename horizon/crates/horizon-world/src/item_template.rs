@@ -16,18 +16,6 @@ pub trait ValidationRules<I, K, V> {
     /// Validate container sizes, then bundle sizes and weight, then charged
     /// projectile sizes. Only the immediate contained sizes are checked.
     fn validate_contents(&self, stack: &ItemStackData<I, K, V>) -> Result<(), Self::ContentsError>;
-    /// `ItemStack.isBroken` as strict validation reads it, after the stack-size
-    /// check. A negative maximum makes vanilla's clamped damage read throw
-    /// instead of returning a validation error.
-    fn broken_state(&self, _stack: &ItemStackData<I, K, V>) -> BrokenState {
-        BrokenState::NotBroken
-    }
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BrokenState {
-    NotBroken,
-    Broken,
-    NegativeMaxDamage,
 }
 pub type Creation<I, K, V, E> = (StackRef<I, K, V>, Option<ValidationError<E>>);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,8 +23,6 @@ pub enum ValidationError<E> {
     StackableDamageable,
     Contents(E),
     TooManyItems { count: i32, maximum: i32 },
-    Broken,
-    NegativeMaxDamage,
 }
 /// `ItemStack.validateComponents`: durability and stackability are exclusive.
 pub fn durability_allows_stack_size(has_max_damage: bool, max_stack_size: i64) -> bool {
@@ -66,11 +52,7 @@ pub fn validate_strict<
     if count > maximum {
         return Err(ValidationError::TooManyItems { count, maximum });
     }
-    match rules.broken_state(stack) {
-        BrokenState::Broken => Err(ValidationError::Broken),
-        BrokenState::NegativeMaxDamage => Err(ValidationError::NegativeMaxDamage),
-        BrokenState::NotBroken => Ok(()),
-    }
+    Ok(())
 }
 /// A rejected patch restores the original raw patch, including redundant entries.
 /// The error is returned for the caller's diagnostic logger.
@@ -87,7 +69,7 @@ pub fn apply_validated<
     let previous = stack.components.as_patch();
     stack.components.apply_patch(patch);
     let result = validate_strict(stack, rules);
-    if result.is_err() && !matches!(&result, Err(ValidationError::NegativeMaxDamage)) {
+    if result.is_err() {
         stack.components.restore_patch(&previous);
     }
     result

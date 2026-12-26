@@ -32,9 +32,9 @@ impl Blend {
     pub fn pipeline(self) -> &'static str {
         match self {
             Blend::Textured => "pipeline/gui_textured",
-            Blend::Vignette => "pipeline/gui_vignette",
+            Blend::Vignette => "pipeline/vignette",
             Blend::Nausea => "pipeline/gui_nausea_overlay",
-            Blend::Crosshair => "pipeline/gui_crosshair",
+            Blend::Crosshair => "pipeline/crosshair",
         }
     }
 }
@@ -242,6 +242,7 @@ pub struct HudStatusFacts {
 }
 impl HudStatusFacts {
     /// Build the frame facts at the game boundary.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         can_hurt_player: bool,
         riding: bool,

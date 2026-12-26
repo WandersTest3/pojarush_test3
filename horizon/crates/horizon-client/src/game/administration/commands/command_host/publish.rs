@@ -14,12 +14,7 @@ impl PublishHost for Game<'_> {
         let settings = LanSettings {
             port,
             guest_commands,
-            // `PublishCommand.publishServer` only opens the LAN: the world's
-            // force-game-mode setting stays what it was.
-            force_game_mode: self
-                .lan
-                .as_ref()
-                .is_none_or(|host| host.settings.force_game_mode),
+            force_game_mode: false,
         };
         self.serving() && self.publish(settings).is_ok()
     }

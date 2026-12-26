@@ -124,24 +124,16 @@ mod tests {
         ] {
             c.send(&packet).unwrap();
         }
-        let mut threshold = None;
-        let options = loop {
+        loop {
             let (id, body) = c.recv().unwrap();
             match login::Clientbound::decode(id, &body).unwrap() {
-                login::Clientbound::SetupCompression(t) => threshold = Some(t.threshold),
-                login::Clientbound::LoginFinished(done) => break done.options,
+                login::Clientbound::Compression(p) => c.set_compression(p.threshold),
+                login::Clientbound::LoginFinished(_) => break,
                 other => panic!("unexpected login packet {other:?}"),
             }
-        };
-        // LoginFinished's options turn compression on around the acknowledgement.
-        horizon_protocol::login_client::apply_connection_options(
-            &mut c,
-            options,
-            threshold,
-            None,
-            &login::Serverbound::LoginAcknowledged(Empty).encode(),
-        )
-        .unwrap();
+        }
+        c.send(&login::Serverbound::LoginAcknowledged(Empty).encode())
+            .unwrap();
         let mut name = Writer::new();
         name.string(brand);
         c.send(&payload("minecraft:brand", name.data)).unwrap();

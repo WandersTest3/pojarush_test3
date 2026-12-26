@@ -202,8 +202,6 @@ fn guest_suggestions_select_players_by_the_execution_role() {
     with_guests(|game| {
         game.build_registries();
         let rx = listen(game, 12);
-        // This fixture skips the tick that publishes the guests.
-        game.lan.as_ref().unwrap().hub.publish_roster();
         for (role, dedicated, local) in [
             (ExecutionRole::IntegratedServer, false, false),
             (ExecutionRole::DedicatedServer, false, false),
@@ -248,7 +246,7 @@ fn set_game_rule_local_feedback_follows_the_execution_role() {
             game.lan_guest_packet(
                 12,
                 S::SetGameRule(play::SetGameRule {
-                    entries: vec![play::SetGameRuleEntry {
+                    entries: vec![play::GameRuleEntry {
                         name: "minecraft:advance_time".into(),
                         value: value.to_string(),
                     }],
@@ -350,9 +348,6 @@ fn dedicated_tick_samples_reach_subscribers_only_on_a_dedicated_server() {
         );
         let sent = samples(&rx);
         assert_eq!(sent.len(), 1, "one sample packet: {sent:?}");
-        assert_eq!(
-            sent[0].0[0], 50_000_000,
-            "full tick since the unsubscribed tick"
-        );
+        assert_eq!(sent[0].0[0], 50_000_000, "full tick since the unsubscribed tick");
     });
 }

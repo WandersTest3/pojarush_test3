@@ -878,7 +878,6 @@ fn adjust_stmt(new_pos: &HandleVec<Expression, Handle<Expression>>, stmt: &mut S
             ref mut array_index,
             fun: _,
             ref mut value,
-            ref mut result,
         } => {
             adjust(image);
             adjust(coordinate);
@@ -886,9 +885,6 @@ fn adjust_stmt(new_pos: &HandleVec<Expression, Handle<Expression>>, stmt: &mut S
                 adjust(array_index);
             }
             adjust(value);
-            if let Some(result) = result {
-                adjust(result);
-            }
         }
         Statement::WorkGroupUniformLoad {
             ref mut pointer,
@@ -1134,7 +1130,6 @@ fn collect_live_exprs_in_block(
                 coordinate,
                 array_index,
                 value,
-                result,
                 ..
             } => {
                 live.insert(image);
@@ -1143,9 +1138,6 @@ fn collect_live_exprs_in_block(
                     live.insert(h);
                 }
                 live.insert(value);
-                if let Some(result) = result {
-                    live.insert(result);
-                }
             }
             Statement::WorkGroupUniformLoad { pointer, result } => {
                 live.insert(pointer);

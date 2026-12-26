@@ -323,6 +323,7 @@ fn pack_with(
     post
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render(
     device: &wgpu::Device,
     queue: &wgpu::Queue,

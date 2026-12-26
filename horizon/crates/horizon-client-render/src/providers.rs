@@ -3,11 +3,11 @@
 use crate::items::{ItemStack, Items};
 use horizon_world::loot::PackOverlay;
 use serde_json::Value;
-use std::{collections::HashMap, fs, path::Path, sync::Arc};
+use std::{collections::HashMap, fs, path::Path};
 
 /// Evaluator for `context_int_provider` / `context_float_provider` values.
 pub struct Providers {
-    ints: Arc<HashMap<String, Value>>,
+    ints: HashMap<String, Value>,
     floats: HashMap<String, Value>,
 }
 fn load_dir(
@@ -80,14 +80,7 @@ impl Providers {
         }
         apply_overlay("context_int_provider", overlay, &mut ints);
         apply_overlay("context_float_provider", overlay, &mut floats);
-        Self {
-            ints: Arc::new(ints),
-            floats,
-        }
-    }
-    /// The int providers by id, shared with a loot roll's `time_check`.
-    pub fn shared_ints(&self) -> Arc<HashMap<String, Value>> {
-        self.ints.clone()
+        Self { ints, floats }
     }
     /// The accepted definitions used by provider evaluation, never a resource-file inventory.
     pub fn registry(&self, registry: &str) -> Option<&HashMap<String, Value>> {
@@ -226,7 +219,7 @@ impl Providers {
     #[cfg(test)]
     pub fn empty() -> Self {
         Self {
-            ints: Arc::default(),
+            ints: HashMap::new(),
             floats: HashMap::new(),
         }
     }
@@ -330,8 +323,7 @@ mod tests {
             ints: HashMap::from([
                 ("test:layers/one".to_owned(), constant),
                 ("test:layers/add_one".to_owned(), add_one),
-            ])
-            .into(),
+            ]),
             floats: HashMap::new(),
         };
         assert_eq!(named.layer_chance(&json!("test:layers/one")), 1.0);
@@ -585,7 +577,7 @@ mod tests {
             },
         );
         let providers = Providers {
-            ints: HashMap::from([("test:burn".to_owned(), json!(42))]).into(),
+            ints: HashMap::from([("test:burn".to_owned(), json!(42))]),
             floats: HashMap::from([("test:speed".to_owned(), json!(2.5))]),
         };
         let patched = |id: &str, burn: Tag, speed: Tag| {

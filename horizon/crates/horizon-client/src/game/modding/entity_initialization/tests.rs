@@ -264,8 +264,10 @@ fn spawn_info() -> horizon_protocol::packets::play::SpawnInfo {
     horizon_protocol::packets::play::SpawnInfo {
         dimension_type: 0,
         dimension: "minecraft:overworld".into(),
+        seed: 1,
         game_type: 0,
         previous_game_type: None,
+        debug: false,
         flat: false,
         last_death: None,
         portal_cooldown: 0,
@@ -409,7 +411,9 @@ fn client_construction_callbacks_resolve_the_packet_kind() {
                 && let Holder::Entity(id) = event.holder
             {
                 let handle = host.entity(id);
-                let kind = handle.and_then(|e| e.kind(host)).map(|k| k.id(host));
+                let kind = handle
+                    .and_then(|e| e.kind(host))
+                    .map(|k| k.id(host));
                 self.0
                     .lock()
                     .unwrap()
@@ -470,8 +474,16 @@ fn client_construction_callbacks_resolve_the_packet_kind() {
             assert_eq!(
                 seen.lock().unwrap().as_slice(),
                 &[
-                    (Holder::Entity(20), true, Some("minecraft:pig".to_string()),),
-                    (Holder::Entity(20), true, Some("minecraft:cow".to_string()),),
+                    (
+                        Holder::Entity(20),
+                        true,
+                        Some("minecraft:pig".to_string()),
+                    ),
+                    (
+                        Holder::Entity(20),
+                        true,
+                        Some("minecraft:cow".to_string()),
+                    ),
                 ]
             );
             // The pending type is not retained after dispatch/removal.
@@ -489,11 +501,6 @@ fn server_players_initialize_on_join_and_new_respawn_but_not_rebind() {
         crate::game::native_guest_turn_tests::with_guests(|game| {
             game.options.dedicated = Some(Vec::new());
             game.world_root = game.save.root.clone();
-            // A new player is placed once the chunks around their spawn are lit.
-            for (x, z) in (-4..=4).flat_map(|x| (-4..=4).map(move |z| (x, z))) {
-                let chunk = horizon_client::chunk::Chunk::empty(x, z);
-                game.streaming.insert_remote(&mut game.world, chunk);
-            }
             game.lan
                 .as_mut()
                 .unwrap()
