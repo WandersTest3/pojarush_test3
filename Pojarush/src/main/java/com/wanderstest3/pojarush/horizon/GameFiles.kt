@@ -81,6 +81,15 @@ object GameFiles {
 
     private fun readPackSelection(): List<String> = readList("resourcePacks")
 
+    /** The resource packs in use, as one text. */
+    fun chosenPacks(): String = readPackSelection().joinToString("\n")
+
+    /** The Iris shader pack in use is no longer: the game keeps its name in a file of its own. */
+    fun turnOffShaderPack() {
+        val file = File(HorizonManager.gameDir, "horizon-graphics.txt")
+        if (file.isFile) file.writeText(file.readLines().joinToString("\n", postfix = "\n") { if (it.startsWith("pickedShaderPack:")) "pickedShaderPack:" else it })
+    }
+
     fun setPackEnabled(file: File, on: Boolean) {
         val id = packId(file)
         val selected = readPackSelection().filter { it != id }.toMutableList()

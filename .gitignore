@@ -30,6 +30,7 @@ horizon/target/
 # Private game/profiling artifacts (tools/check_public_tree.py): Mojang-derived
 # Java sources, compiled classes and recovered game jars must stay out of Git.
 Pojarush/src/main/assets/horizon/
+Pojarush/src/main/assets/horizon-26.3/
 horizon/mods/horizon/src/bench/java/
 horizon/mods/horizon/src/neoforge-bench/java/
 horizon/mods/horizon/src/neoforge-oracle/java/
