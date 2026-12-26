@@ -1,0 +1,25 @@
+name: Write to players
+
+on:
+  push:
+    branches: [ci/messages]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: messages
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Send
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: python3 -I tools/ci/send_messages.py tools/ci/messages.json
