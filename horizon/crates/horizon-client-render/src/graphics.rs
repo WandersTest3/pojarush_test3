@@ -439,8 +439,10 @@ pub enum LeafCullingMode {
     /// Like `Solid`, but a leaf with one open side draws opaque too: the
     /// exposed shell thins by a layer and the canopy looks chunkier.
     SolidAggressive,
-    /// Drops the faces two leaves share. Faces toward air, cavities, partial
-    /// models, unknown neighbours and section boundaries stay.
+    /// The shared-face mode: drops every face two leaves share, including the
+    /// backed cases removed by `Hidden`. Faces toward air, cavities, partial
+    /// models, unknown neighbours and section boundaries stay. Terrain's
+    /// existing back-face culling remains enabled.
     Hollow,
 }
 impl LeafCullingMode {

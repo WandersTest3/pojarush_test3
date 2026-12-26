@@ -89,6 +89,23 @@ android {
     }
 }
 
+// AGP 9 does not expose a supported output-name API here. Rename the finished artifacts so
+// releases and CI use the launcher's Peak name without changing the application ID.
+afterEvaluate {
+    val releaseApks = layout.buildDirectory.dir("outputs/apk/release")
+    tasks.matching { it.name == "assembleRelease" }.configureEach {
+        doLast {
+            releaseApks.get().asFile.listFiles()?.forEach { apk ->
+                if (apk.isFile && apk.name.startsWith("Pojarush-")) {
+                    val target = File(apk.parentFile, "Peak-" + apk.name.removePrefix("Pojarush-"))
+                    if (target.isFile) target.delete()
+                    apk.renameTo(target)
+                }
+            }
+        }
+    }
+}
+
 /** The licenses of the engine and of the code in it, which the Others page shows. */
 abstract class StageLicenses : DefaultTask() {
     @get:InputFiles

@@ -25,6 +25,28 @@ const X_STEP: isize = 1;
 const P_STEP: isize = super::P as isize;
 const UP: isize = super::step_index([0, 1, 0]);
 
+/// Whether all six orthogonal neighbours belong to the same fluid family as the cell at
+/// `cell` (a padded index). Source and flowing states are different block states, but
+/// `tesselate` treats both as the same family and therefore emits no face for this cell.
+/// Keeping this check beside the mesher's fast path avoids running the full tessellator for
+/// water, lava and mod fluids alike, without changing their visible geometry.
+pub(super) fn fully_submerged(
+    tables: &MeshTables,
+    pad: &Padded,
+    cell: usize,
+    kind: FluidKind,
+) -> bool {
+    let cell = cell as isize;
+    [UP, -UP, P_STEP, -P_STEP, X_STEP, -X_STEP]
+        .into_iter()
+        .all(|step| {
+            tables
+                .info
+                .get(pad.blocks[(cell + step) as usize] as usize)
+                .is_some_and(|state| state.fluid.kind().same_family(kind))
+        })
+}
+
 /// For the occlusion face toward `direction`: the height from the bottom over
 /// which its slice flush with the `direction` side covers the whole width
 /// (vertical faces: 1 when the whole square is covered, else 0). This is what
@@ -811,6 +833,95 @@ mod tests {
                 faces.dedup();
                 assert_eq!(faces, [0, 1, 2, 3, 4, 5], "{kind:?}");
             }
+        }
+    }
+
+    #[test]
+    fn fully_submerged_accepts_source_and_flowing_family_variants() {
+        let mut tables = super::super::part_tables_tests::tables(false);
+        let air = super::super::part_tables_tests::air;
+        tables.info = vec![
+            air(),
+            Info {
+                fluid: FluidState::new(FluidKind::Water, 8, false),
+                ..air()
+            },
+            Info {
+                fluid: FluidState::new(FluidKind::FlowingWater, 3, true),
+                ..air()
+            },
+            Info {
+                fluid: FluidState::new(FluidKind::Lava, 8, false),
+                ..air()
+            },
+            Info {
+                fluid: FluidState::new(FluidKind::FlowingLava, 3, true),
+                ..air()
+            },
+        ];
+        let mut pad = Padded {
+            blocks: vec![0; super::super::P.pow(3)],
+            light: vec![0xF0; super::super::P.pow(3)],
+        };
+        let center = pi(8, 8, 8);
+        for (own, neighbour, kind) in [
+            (1, 2, FluidKind::Water),
+            (2, 1, FluidKind::FlowingWater),
+            (3, 4, FluidKind::Lava),
+            (4, 3, FluidKind::FlowingLava),
+        ] {
+            pad.blocks.fill(0);
+            pad.blocks[center] = own;
+            for step in [UP, -UP, P_STEP, -P_STEP, X_STEP, -X_STEP] {
+                pad.blocks[(center as isize + step) as usize] = neighbour;
+            }
+            assert!(fully_submerged(&tables, &pad, center, kind), "{kind:?}");
+            let mut mesh = SectionMesh::default();
+            tesselate(
+                &tables,
+                &PartTables::NONE,
+                (false, false, true, false, false),
+                &pad,
+                || 0x3F76E4,
+                &mut mesh,
+                [8, 8, 8],
+            );
+            assert!(
+                mesh.solid.is_empty() && mesh.translucent.is_empty(),
+                "a submerged {kind:?} cell emitted geometry"
+            );
+            // One open neighbour makes the fast path ineligible again. The ordinary
+            // tessellator still draws the surface, including its reverse-facing quad:
+            // that quad is visible from the other side and in mirrored world views.
+            pad.blocks[(center as isize + UP) as usize] = 0;
+            assert!(!fully_submerged(&tables, &pad, center, kind), "{kind:?}");
+            let mut exposed = SectionMesh::default();
+            tesselate(
+                &tables,
+                &PartTables::NONE,
+                (false, false, true, false, false),
+                &pad,
+                || 0x3F76E4,
+                &mut exposed,
+                [8, 8, 8],
+            );
+            assert!(
+                exposed.solid.len() + exposed.translucent.len() >= 8,
+                "opening a {kind:?} cell must preserve its surface and reverse face"
+            );
+            // A different fluid family is not a hidden neighbour either.
+            pad.blocks.fill(0);
+            pad.blocks[center] = own;
+            for step in [UP, -UP, P_STEP, -P_STEP, X_STEP, -X_STEP] {
+                pad.blocks[(center as isize + step) as usize] = if kind == FluidKind::Lava
+                    || kind == FluidKind::FlowingLava
+                {
+                    1
+                } else {
+                    3
+                };
+            }
+            assert!(!fully_submerged(&tables, &pad, center, kind), "{kind:?}");
         }
     }
 

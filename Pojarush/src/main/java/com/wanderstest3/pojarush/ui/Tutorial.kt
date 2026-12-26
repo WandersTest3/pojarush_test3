@@ -65,7 +65,7 @@ import kotlin.math.roundToInt
 /** What the tutorial can point at. */
 enum class Spot {
     Accounts, NavControls, Layouts, NavMouse, NavPacks, PackKinds, PackShaders, PackDownload, PackCatalog,
-    NavGraphics, Graphics, NavNbt, NavMusic, NavInterface, Interface, NavOthers, NavHome, Report, Play,
+    NavGraphics, Graphics, NavNbt, NavMusic, NavInterface, Interface, NavOthers, NavHome, Report, Play, NavPerformance,
 }
 
 private val pages = setOf(Spot.NavControls, Spot.NavPacks, Spot.NavGraphics, Spot.NavInterface, Spot.NavHome)

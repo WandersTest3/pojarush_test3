@@ -237,7 +237,7 @@
     <string name="controls_info_by">oleh %1$s</string>
     <string name="report_video_too_big_title">Video terlalu besar</string>
     <string name="report_video_limit">Hingga 5 video, masing-masing paling besar %1$s (batas Discord). Sebaiknya video 20 detik atau kurang.</string>
-    <string name="app_name">Pojarush_Test3</string>
+    <string name="app_name">Peak</string>
     <string name="account_type_microsoft">Microsoft</string>
     <string name="account_type_ely">Ely.by</string>
     <string name="memory_value">%1$d MB</string>

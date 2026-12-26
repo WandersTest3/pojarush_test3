@@ -237,7 +237,7 @@
     <string name="controls_info_by">por %1$s</string>
     <string name="report_video_too_big_title">Vídeo demasiado pesado</string>
     <string name="report_video_limit">Hasta 5 vídeos de como máximo %1$s cada uno (límite de Discord). Mejor vídeos de 20 segundos o menos.</string>
-    <string name="app_name">Pojarush_Test3</string>
+    <string name="app_name">Peak</string>
     <string name="account_type_microsoft">Microsoft</string>
     <string name="account_type_ely">Ely.by</string>
     <string name="memory_value">%1$d MB</string>

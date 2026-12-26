@@ -99,6 +99,7 @@ import com.wanderstest3.pojarush.horizon.ModChecks
 import com.wanderstest3.pojarush.ui.AccountsCard
 import com.wanderstest3.pojarush.ui.GraphicsApiSettings
 import com.wanderstest3.pojarush.ui.ModsPage
+import com.wanderstest3.pojarush.ui.PerformancePresetsPage
 import com.wanderstest3.pojarush.ui.CardTitle
 import com.wanderstest3.pojarush.ui.ControlsSettings
 import com.wanderstest3.pojarush.ui.Hint
@@ -126,6 +127,7 @@ private enum class Section(val label: Int, val icon: Int, val spot: Spot, val la
     Mouse(R.string.nav_mouse, R.drawable.ic_px_mouse, Spot.NavMouse),
     Mods(R.string.nav_mods, R.drawable.ic_px_packs, Spot.NavPacks),
     Graphics(R.string.nav_graphics, R.drawable.ic_px_graphics, Spot.NavGraphics),
+    Performance(R.string.nav_performance, R.drawable.ic_px_performance, Spot.NavPerformance),
     Nbt(R.string.nav_nbt, R.drawable.ic_px_nbt, Spot.NavNbt),
     Music(R.string.nav_music, R.drawable.ic_px_music, Spot.NavMusic, true),
     Interface(R.string.interface_title, R.drawable.ic_px_interface, Spot.NavInterface, true),
@@ -331,6 +333,7 @@ private fun PojarushScreen() {
                                 }
                                 MemorySettings(settings)
                             }
+                            Section.Performance -> PerformancePresetsPage()
                             Section.Interface -> {
                                 val settings = remember { ControlSettings(context) }
                                 Column(Modifier.tutorialSpot(Spot.Interface), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -383,11 +386,11 @@ private fun Header() {
                 .clip(RoundedCornerShape(8.dp))
                 .background(com.wanderstest3.pojarush.ui.Purple.copy(alpha = 0.35f))
         ) {
-            Image(painterResource(R.drawable.ic_launcher_art), contentDescription = null, modifier = Modifier.fillMaxSize())
+            Image(painterResource(R.drawable.ic_peak_logo), contentDescription = null, modifier = Modifier.fillMaxSize())
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            "Pojarush",
+            "Peak",
             modifier = Modifier.liquidGlass(RoundedCornerShape(11.dp))
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             style = MaterialTheme.typography.titleSmall,
@@ -453,7 +456,7 @@ private fun OnboardingFlow(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Box(modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))) {
-                Image(painterResource(R.drawable.ic_launcher_art), contentDescription = null, modifier = Modifier.fillMaxSize())
+                Image(painterResource(R.drawable.ic_peak_logo), contentDescription = null, modifier = Modifier.fillMaxSize())
             }
             Text(
                 stringResource(R.string.app_name),

@@ -202,6 +202,16 @@ class ControlSettings(context: Context) {
         get() = prefs.getBoolean("wallpaper_onboarding_done", false)
         set(v) = prefs.edit().putBoolean("wallpaper_onboarding_done", v).apply()
 
+    /** Which Performance preset is active: "balanced", "fps", "pvp", "survival" or "custom". */
+    var performancePreset: String
+        get() = prefs.getString("performance_preset", "balanced").orEmpty().ifBlank { "balanced" }
+        set(v) = prefs.edit().putString("performance_preset", v).apply()
+    /** The active per-key graphics overrides (a JSON map of the Sodium-style keys the launcher
+     * manages) — written by the Performance presets screen and read by GameDefaults at launch. */
+    var performanceValues: String
+        get() = prefs.getString("performance_values", "") ?: ""
+        set(v) = prefs.edit().putString("performance_values", v).apply()
+
     fun renderSize(viewWidth: Int, viewHeight: Int): Pair<Int, Int> =
         if (fixedResolution) fixedWidth.coerceIn(64, 7680) to fixedHeight.coerceIn(64, 4320)
         else {

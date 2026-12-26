@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Pojarush_Test3</string>
+    <string name="app_name" translatable="false">Peak</string>
     <string name="nav_home">Play</string>
     <string name="nav_accounts">Accounts</string>
     <string name="nav_controls">Controls</string>
@@ -529,4 +529,34 @@
     <string name="report_limit_body">Your reports arrived. Now wait for a new version to come out: sending more only gets in the way and delays the next update. You can report again on %1$s.</string>
     <string name="report_sent_wait">Now wait for a new version to come out. Do not report the same problem again: it gets in the way and delays the next update.</string>
     <string name="tut_welcome_ready">This quick tutorial shows where everything is. Follow the highlighted options until the end.</string>
+
+    <!-- Performance presets -->
+    <string name="nav_performance">Performance</string>
+    <string name="perf_title">Performance Presets</string>
+    <string name="perf_desc">Pick a mode, or tune the culling and FPS boost yourself. Changes apply the next time you launch the game.</string>
+    <string name="perf_in_game_desc">Switch presets without restarting; the selection is saved for the next launch.</string>
+    <string name="perf_custom_note">Custom — your own mix of the options below.</string>
+    <string name="perf_preset_balanced">Balanced</string>
+    <string name="perf_preset_balanced_desc">Smooth visuals with good framerate for everyday play.</string>
+    <string name="perf_preset_fps">FPS</string>
+    <string name="perf_preset_fps_desc">Maximum frames: every boost on, quality lowered.</string>
+    <string name="perf_preset_pvp">PvP</string>
+    <string name="perf_preset_pvp_desc">High FPS and no visual clutter, players always visible.</string>
+    <string name="perf_preset_survival">Survival</string>
+    <string name="perf_preset_survival_desc">Long sessions: battery saver on, pretty enough.</string>
+    <string name="perf_culling_title">Culling &amp; FPS Boost</string>
+    <string name="perf_culling_desc">Sodium-style options that skip work the game does not need to show.</string>
+    <string name="perf_entity_culling">Entity culling</string>
+    <string name="perf_cave_culling">Cave culling</string>
+    <string name="perf_leaf_culling">Shared leaf culling</string>
+    <string name="perf_gpu_culling">GPU culling</string>
+    <string name="perf_particle_culling">Particle culling</string>
+    <string name="perf_opaque_ice">Opaque ice</string>
+    <string name="perf_fps_title">Framerate</string>
+    <string name="perf_fps_desc">How the game spends its frame budget.</string>
+    <string name="perf_dynamic_resolution">Dynamic resolution</string>
+    <string name="perf_battery">Battery saver</string>
+    <string name="perf_target_fps">Target FPS</string>
+    <string name="perf_upscaling">Upscaling</string>
+    <string name="perf_applies">These settings are written when the game launches, so start a game to see them take effect.</string>
 </resources>

@@ -2843,16 +2843,23 @@ impl Mesher<'_> {
                     let state = &info[id as usize];
                     if state.fluid.kind() != FluidKind::Empty {
                         let blocks = &pad.blocks;
-                        // Fast path: a fluid cell surrounded on all 6 sides by the exact
-                        // same block state shares its fluid family with every neighbour,
-                        // so `fluid::tesselate` would cull every face and emit nothing.
+                        // Keep the exact-state check cheap for the common submerged case. If
+                        // states differ, the family check also covers source/flowing variants:
+                        // `fluid::tesselate` culls every face and emits nothing in either case.
                         let submerged_same = blocks[cell + P * P] == id
                             && blocks[cell - P * P] == id
                             && blocks[cell - P] == id
                             && blocks[cell + P] == id
                             && blocks[cell - 1] == id
                             && blocks[cell + 1] == id;
-                        if !submerged_same {
+                        let submerged = submerged_same
+                            || fluid::fully_submerged(
+                                self.tables,
+                                pad,
+                                cell,
+                                state.fluid.kind(),
+                            );
+                        if !submerged {
                             let start = [out.solid.len(), out.translucent.len()];
                             let shade = (
                                 self.nether_shading,

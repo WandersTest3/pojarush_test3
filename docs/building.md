@@ -5,7 +5,7 @@ ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653 ./horizon/android/build-android.
 ./gradlew :Pojarush:assembleRelease
 ```
 
-Gradle makes `Pojarush-arm64-v8a-release.apk` and `Pojarush-armeabi-v7a-release.apk` in
+Gradle makes `Peak-arm64-v8a-release.apk` and `Peak-armeabi-v7a-release.apk` in
 `Pojarush/build/outputs/apk/release/`. Each APK's `versionCode` is `pojarush_version_code` × 10, plus 2 for the 64-bit
 one and 1 for the 32-bit one; raise `pojarush_version_code` in `Pojarush/gradle.properties` for every version.
 

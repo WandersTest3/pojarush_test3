@@ -237,7 +237,7 @@
     <string name="controls_info_by">yazan: %1$s</string>
     <string name="report_video_too_big_title">Video çok büyük</string>
     <string name="report_video_limit">Her biri en fazla %1$s olan en fazla 5 video (Discord sınırı). 20 saniye veya daha kısa videolar tercih edin.</string>
-    <string name="app_name">Pojarush_Test3</string>
+    <string name="app_name">Peak</string>
     <string name="account_type_microsoft">Microsoft</string>
     <string name="account_type_ely">Ely.by</string>
     <string name="memory_value">%1$d MB</string>

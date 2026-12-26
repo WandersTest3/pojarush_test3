@@ -17,23 +17,48 @@ object GameDefaults {
         context.assets.list("game-defaults").orEmpty().forEach { name -> runCatching { write(context, name) } }
     }
 
-    /** Where the game reads them from, for the options that go back to them. */
+    /** Where the game reads them from, for the options that go back to them. Also applies the
+     * Performance preset to the graphics file the game actually loads. */
     fun folder(context: Context): File {
+        val overrides = com.wanderstest3.pojarush.ui.PerformancePresets.effectiveOverrides(context)
         val folder = File(context.filesDir, "game-defaults").apply { mkdirs() }
         context.assets.list("game-defaults").orEmpty().forEach { name ->
             runCatching {
-                val text = lines(context, name).joinToString("\n", postfix = "\n")
+                val text = lines(context, name, overrides).joinToString("\n", postfix = "\n")
                 val file = File(folder, name)
                 if (!file.isFile || file.readText() != text) file.writeText(text)
             }
         }
+        applyPerformance(context, overrides)
         return folder
     }
 
-    private fun lines(context: Context, name: String): List<String> =
-        context.assets.open("game-defaults/$name").bufferedReader().useLines { it.toList() }
+    private fun lines(
+        context: Context,
+        name: String,
+        overrides: Map<String, String> = emptyMap(),
+    ): List<String> {
+        val base = context.assets.open("game-defaults/$name").bufferedReader().useLines { it.toList() }
             // Six chunk threads are for eight cores; on fewer the game counts them itself.
             .filterNot { it.startsWith("workers:") && Runtime.getRuntime().availableProcessors() < 8 }
+        if (name != "horizon-graphics.txt" || overrides.isEmpty()) return base
+        val keys = overrides.keys
+        val kept = base.filterNot { it.substringBefore(':').trim() in keys }
+        return kept + overrides.map { (k, v) -> "$k:$v" }
+    }
+
+    /** The launcher owns these Performance keys: replace just them in the game's saved graphics
+     * file, leaving resolution, controls, shader pack and every other personal setting alone. */
+    private fun applyPerformance(context: Context, overrides: Map<String, String>) {
+        if (overrides.isEmpty()) return
+        HorizonManager.gameDir.mkdirs()
+        val file = File(HorizonManager.gameDir, "horizon-graphics.txt")
+        val current = if (file.isFile) file.readLines() else lines(context, "horizon-graphics.txt")
+        val keys = overrides.keys
+        val kept = current.filterNot { it.substringBefore(':').trim() in keys }
+        val wanted = kept + overrides.map { (key, value) -> "$key:$value" }
+        file.writeText(wanted.joinToString("\n", postfix = "\n"))
+    }
 
     private fun write(context: Context, name: String) {
         val wanted = lines(context, name)

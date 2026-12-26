@@ -62,6 +62,8 @@ import com.wanderstest3.pojarush.ui.ControlEditor
 import com.wanderstest3.pojarush.ui.ControlsSettings
 import com.wanderstest3.pojarush.ui.LayoutSettings
 import com.wanderstest3.pojarush.ui.MouseSettings
+import com.wanderstest3.pojarush.ui.PerformancePresetSelector
+import com.wanderstest3.pojarush.ui.PerformancePresets
 import com.wanderstest3.pojarush.ui.PojarushTheme
 import com.wanderstest3.pojarush.ui.ResolutionSettings
 
@@ -84,6 +86,7 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
     private var confirmClose by mutableStateOf(false)
     private var mouseOn by mutableStateOf(controls.virtualMouse)
     private var hiddenOn by mutableStateOf(settings.controlsHidden)
+    private var performancePreset by mutableStateOf(PerformancePresets.currentPreset(activity))
 
     private val textInput = GameTextInput(
         context,
@@ -168,6 +171,19 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
         mouseOn = controls.virtualMouse
         hiddenOn = settings.controlsHidden
         panel = if (panel == Panel.NONE) Panel.SETTINGS else Panel.NONE
+    }
+
+    /** Apply a launcher preset to the running engine as well as saving it for the next launch.
+     * options-set is the engine's live graphics path: it saves horizon-graphics.txt and runs
+     * the same remesh/settings side effects as the in-game Graphics screen. */
+    private fun selectPerformancePreset(id: String) {
+        val values = PerformancePresets.presetValues(id)
+        if (values.isEmpty()) return
+        PerformancePresets.applyPreset(activity, id)
+        performancePreset = id
+        values.forEach { (key, value) ->
+            HorizonBridge.command("options-set $key $value")
+        }
     }
 
     private fun apply(change: Change) {
@@ -335,7 +351,10 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
                                 com.wanderstest3.pojarush.ui.PojarushCard { MusicSettings() }
                                 com.wanderstest3.pojarush.ui.MusicPage { activity.music.refresh() }
                             }
-                            Tab.Graphics -> ResolutionSettings(settings, ::apply)
+                            Tab.Graphics -> {
+                                PerformancePresetSelector(performancePreset, ::selectPerformancePreset)
+                                ResolutionSettings(settings, ::apply)
+                            }
                         }
                     }
                 }

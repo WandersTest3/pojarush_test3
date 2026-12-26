@@ -1,0 +1,241 @@
+name: Nightly release
+
+# Build both phone APKs on every push and update the rolling `nightly` prerelease.
+# The game binaries are taken from this repository's Engine/Emulator runs when they are
+# available. On a fresh fork (or after those short-lived artifacts expire), the same files
+# are read from the upstream release APK instead, so a nightly never needs a manual bootstrap.
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            25
+            21
+
+      - name: Game files
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          last() {
+            gh run list -R "$GITHUB_REPOSITORY" --workflow "$1" --status success -L 1 \
+              --json databaseId -q '.[0].databaseId // empty'
+          }
+          libs="$(last engine.yml)"
+          engine="$(last emulator.yml)"
+          source=upstream
+          rm -rf phones engine
+          if [ -n "$libs" ] && [ -n "$engine" ]; then
+            # A run can contain only the emulator's screenshots; require the actual engine
+            # artifact and both phone libraries before choosing this source.
+            if gh run download "$libs" -R "$GITHUB_REPOSITORY" -D phones >/dev/null 2>&1 \
+              && gh run download "$engine" -R "$GITHUB_REPOSITORY" -n engine -D engine >/dev/null 2>&1 \
+              && [ -f phones/arm64-v8a/libhorizon_android.so ] \
+              && [ -f phones/armeabi-v7a/libhorizon_android.so ] \
+              && [ -f engine/horizon-wasm-std.wasm ] \
+              && [ -f engine/horizon-prepare ]; then
+              cp phones/arm64-v8a/libhorizon_android.so Pojarush/src/main/jniLibs/arm64-v8a/
+              cp phones/armeabi-v7a/libhorizon_android.so Pojarush/src/main/jniLibs/armeabi-v7a/
+              cp engine/horizon-wasm-std.wasm Pojarush/src/main/assets/
+              source=repo
+            fi
+          fi
+          if [ "$source" = upstream ]; then
+            echo "No usable repository engine run; reading game files from the upstream release"
+            rel="$(gh api repos/WandersTest3/Pojarush_Test3/releases --jq \
+              '[.[] | select(.draft == false) | select(.assets | map(.name) | (any(contains("arm64")) and any(contains("armeabi"))))][0]')"
+            if [ -z "$rel" ] || [ "$rel" = "null" ]; then
+              echo "::error::No upstream release with both ABIs' APKs is available."
+              exit 1
+            fi
+            tag="$(jq -r .tag_name <<<"$rel")"
+            arm64="$(jq -r '.assets[] | select(.name | contains("arm64")) | .browser_download_url' <<<"$rel")"
+            v7a="$(jq -r '.assets[] | select(.name | contains("armeabi")) | .browser_download_url' <<<"$rel")"
+            echo "Game files: upstream release $tag"
+            mkdir -p "$RUNNER_TEMP/up"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/up/arm64.apk" "$arm64"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/up/v7a.apk" "$v7a"
+            unzip -q -o "$RUNNER_TEMP/up/arm64.apk" \
+              'lib/arm64-v8a/*' 'assets/horizon/*' 'assets/horizon-wasm-std.wasm' -d "$RUNNER_TEMP/up/x64"
+            unzip -q -o "$RUNNER_TEMP/up/v7a.apk" 'lib/armeabi-v7a/*' -d "$RUNNER_TEMP/up/x32"
+            cp "$RUNNER_TEMP/up/x64/lib/arm64-v8a/"*.so Pojarush/src/main/jniLibs/arm64-v8a/
+            cp "$RUNNER_TEMP/up/x32/lib/armeabi-v7a/"*.so Pojarush/src/main/jniLibs/armeabi-v7a/
+            cp "$RUNNER_TEMP/up/x64/assets/horizon-wasm-std.wasm" Pojarush/src/main/assets/
+            rm -rf Pojarush/src/main/assets/horizon
+            cp -r "$RUNNER_TEMP/up/x64/assets/horizon" Pojarush/src/main/assets/horizon
+          fi
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          test -f Pojarush/src/main/jniLibs/arm64-v8a/libhorizon_android.so
+          test -f Pojarush/src/main/jniLibs/armeabi-v7a/libhorizon_android.so
+          test -f Pojarush/src/main/assets/horizon/exporters/manifest.json
+
+      # Only needed when the files came from this repository's own engine run. The upstream
+      # APK already contains a complete, verified preparation bundle.
+      - name: Preparation bundle
+        if: steps.files.outputs.source == 'repo'
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/root"
+          mkdir -p "$root/crates/horizon-prepare/src" "$RUNNER_TEMP/upstream"
+          cp horizon/research-lock.json "$root/"
+          cp horizon/crates/horizon-prepare/src/exporters.rs "$root/crates/horizon-prepare/src/"
+          cd "$RUNNER_TEMP/upstream"
+          git init -q .
+          git remote add origin https://github.com/horizon-rust/horizon
+          git sparse-checkout set mods/horizon/src/test/java
+          git fetch -q --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/horizon/ENGINE")"
+          git checkout -q FETCH_HEAD
+          cp -r mods "$root/"
+          cd "$GITHUB_WORKSPACE"
+          server="$(python3 tools/ci/fetch_minecraft.py horizon/research-lock.json "$RUNNER_TEMP/minecraft")"
+          chmod +x engine/horizon-prepare
+          export JAVA_HOME="$JAVA_HOME_25_X64"
+          engine/horizon-prepare --prepare --root "$root" \
+            --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server"
+          python3 tools/prepare_bundle.py "$root"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle.kts <<'E'
+          beforeSettings {
+              val mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+              pluginManagement.repositories { maven(mirror) }
+              dependencyResolutionManagement.repositories { maven(mirror) }
+          }
+          E
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.POJARUSH_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.POJARUSH_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.POJARUSH_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.POJARUSH_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_B64" ]; then
+            # Optional real release key. Never print or commit the keystore or its passwords.
+            echo "$KEYSTORE_B64" | base64 -d > pojarush.jks
+            : "${STORE_PASSWORD:?POJARUSH_STORE_PASSWORD is required with POJARUSH_KEYSTORE_B64}"
+            : "${KEY_PASSWORD:?POJARUSH_KEY_PASSWORD is required with POJARUSH_KEYSTORE_B64}"
+            {
+              echo "STORE_PASSWORD=$STORE_PASSWORD"
+              echo "KEY_PASSWORD=$KEY_PASSWORD"
+              echo "KEY_ALIAS=${KEY_ALIAS:-pojarush}"
+            } >> "$GITHUB_ENV"
+          else
+            # A throwaway key keeps the nightly build self-contained. Add the four secrets
+            # above to sign nightlies with the same key as real releases and install updates.
+            keytool -genkeypair -keystore pojarush.jks -storepass nightly -keypass nightly \
+              -alias pojarush -keyalg RSA -keysize 2048 -validity 365 -dname CN=Nightly
+            {
+              echo "STORE_PASSWORD=nightly"
+              echo "KEY_PASSWORD=nightly"
+              echo "KEY_ALIAS=pojarush"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        run: |
+          set -o pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          log="$RUNNER_TEMP/gradle.log"
+          ok=""
+          for i in 1 2 3; do
+            if ./gradlew :Pojarush:assembleRelease --console=plain 2>&1 | tee "$log"; then
+              ./gradlew --stop -q || true
+              ok=1
+              break
+            fi
+            echo "Gradle attempt $i of 3 failed"
+            sleep 40
+          done
+          if [ -z "$ok" ]; then
+            grep -E "(^e: |error:|FAILURE:|What went wrong|Caused by:|Execution failed for task|Preparation bundle incomplete|Could not |Unresolved reference)" "$log" \
+              | head -25 | sed 's/^/::error::/' || true
+            tail -40 "$log"
+            exit 1
+          fi
+
+      - name: Check APKs
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p nightly
+          apks=()
+          for abi in arm64-v8a armeabi-v7a; do
+            apk="Pojarush/build/outputs/apk/release/Peak-${abi}-release.apk"
+            if [ ! -f "$apk" ]; then
+              echo "::error::Missing renamed APK: $apk"
+              exit 1
+            fi
+            apks+=("$apk")
+            unzip -tqq "$apk"
+            listing="$(unzip -Z1 "$apk")"
+            grep -E "^lib/${abi}/libhorizon_android\\.so$" <<<"$listing" >/dev/null
+            cp "$apk" nightly/
+          done
+          if compgen -G 'Pojarush/build/outputs/apk/release/Pojarush-*-release.apk' >/dev/null; then
+            echo "::error::Gradle left an APK with the old Pojarush filename"
+            exit 1
+          fi
+          ls -lh nightly
+
+      - name: Publish nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(nightly/*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::No APKs to publish"
+            exit 1
+          fi
+          subject="$(git log -1 --pretty=%s)"
+          notes="Rolling nightly of \`${GITHUB_SHA:0:7}\` — $subject
+
+          [The run that built it]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+
+          Prerelease, rebuilt on every push. Stable releases are made separately."
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly "${apks[@]}" --clobber
+            # Remove APKs left by the old Pojarush filename; keep the release and its tag.
+            while IFS= read -r old; do
+              [ -z "$old" ] || gh release delete-asset nightly "$old" --yes
+            done < <(gh release view nightly --json assets --jq '.assets[].name' | grep '^Pojarush-.*\.apk$' || true)
+            gh release edit nightly --title "Nightly" --notes "$notes"
+          else
+            gh release create nightly "${apks[@]}" --prerelease --title "Nightly" \
+              --target "$GITHUB_SHA" --notes "$notes"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-apks
+          path: nightly/*.apk
+          retention-days: 7

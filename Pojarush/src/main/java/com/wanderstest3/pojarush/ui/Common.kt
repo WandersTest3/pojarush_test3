@@ -176,22 +176,26 @@ fun pojarushBackgroundBrush(): androidx.compose.ui.graphics.Brush =
     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(BackgroundTop, BackgroundBottom))
 
 fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(22.dp), tint: Color = Color.Black, selected: Boolean = false): Modifier {
+    // Keep the wallpaper visible through the panel. The existing menu-background slider now
+    // controls a restrained glass tint instead of turning the cards into opaque blocks.
     val strength = UiPrefs.menuBackground.coerceIn(0f, 1f)
-    val base = if (selected) Purple else tint
+    val opacity = if (selected) 0.28f + strength * 0.24f else strength * 0.46f
+    val base = if (selected) Purple else mix(tint, Color(0xFF10141B), 0.35f)
     val body = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(base.copy(alpha = strength), base.copy(alpha = strength * 0.88f)),
+        listOf(base.copy(alpha = opacity), base.copy(alpha = opacity * 0.72f)),
     )
     val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.16f * strength),
-        0.45f to Color.White.copy(alpha = 0.04f * strength),
+        0f to Color.White.copy(alpha = 0.04f + strength * 0.10f),
+        0.42f to Color.White.copy(alpha = 0.015f + strength * 0.025f),
         1f to Color.Transparent,
     )
     val edge = mix(UiPrefs.accent, Color.White, 0.35f)
+    val rimStrength = 0.20f + strength * 0.35f
     val rim = androidx.compose.ui.graphics.Brush.linearGradient(
-        0f to edge.copy(alpha = 0.75f * strength.coerceAtLeast(0.4f)),
-        0.35f to edge.copy(alpha = 0.22f * strength.coerceAtLeast(0.4f)),
-        0.7f to edge.copy(alpha = 0.14f * strength.coerceAtLeast(0.4f)),
-        1f to edge.copy(alpha = 0.50f * strength.coerceAtLeast(0.4f)),
+        0f to edge.copy(alpha = rimStrength),
+        0.35f to edge.copy(alpha = rimStrength * 0.35f),
+        0.7f to edge.copy(alpha = rimStrength * 0.25f),
+        1f to edge.copy(alpha = rimStrength * 0.70f),
     )
     return this
         .glassShadow(shape, strength)

@@ -613,6 +613,50 @@ mod tests {
     }
 
     #[test]
+    fn shared_culling_covers_hidden_and_shared_leaf_faces() {
+        let states = states();
+        let mut pad = padded(|_, _, _| 0);
+        cube(&mut pad, 7, 9, 1);
+        let chunk = loaded();
+        let loaded_region = region(&chunk);
+        let hollow = built(LeafCullingMode::Hollow, &pad, &states, &chunk);
+        let mut hidden_shared = 0;
+        for y in 7..=9 {
+            for z in 7..=9 {
+                for x in 7..=9 {
+                    for d in Direction::ALL {
+                        let [dx, dy, dz] = d.normal();
+                        let (nx, ny, nz) = (x + dx, y + dy, z + dz);
+                        if !in_section(nx, ny, nz)
+                            || pad.blocks[pi(nx, ny, nz)] != 1
+                        {
+                            continue;
+                        }
+                        // Hidden removes this face only when another leaf/opaque cube is
+                        // behind the neighbour. Hollow removes the shared face regardless,
+                        // so it is a superset of Hidden for every leaf-to-leaf face.
+                        let hidden = backed(
+                            &pad,
+                            &states,
+                            &loaded_region,
+                            0,
+                            [x + 2 * dx, y + 2 * dy, z + 2 * dz],
+                        );
+                        if hidden {
+                            hidden_shared += 1;
+                        }
+                        assert!(
+                            hollow.hides_face(LeafCullingMode::Hollow, x, y, z, d),
+                            "shared face at ({x}, {y}, {z}) toward {d:?} stayed visible"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(hidden_shared > 0, "the fixture must exercise Hidden's backed case");
+    }
+
+    #[test]
     fn a_cavity_keeps_its_faces_and_its_rim_visible() {
         let states = states();
         let mut pad = padded(|_, _, _| 0);
