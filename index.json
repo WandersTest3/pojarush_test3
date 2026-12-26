@@ -152,7 +152,7 @@
     "LIBGL_NOERROR": "1",
     "POJAV_RENDERER": "opengles3_desktopgl_ng_gl4es"
    },
-   "max": "26.2",
+   "max": "1.21.5",
    "files": {
     "arm64-v8a": [
      {
