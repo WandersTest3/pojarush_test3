@@ -66,8 +66,9 @@ impl Game<'_> {
         if kind == "minecraft:experience_orb" {
             // Its value (ExperienceOrb.DATA_VALUE) follows in SetEntityData.
             self.orbs.retain(|o| o.id != id as u32);
-            self.orbs
-                .push(ExperienceOrb::new(id as u32, at, Vec3::ZERO, 1));
+            let mut orb = ExperienceOrb::new(id as u32, at, Vec3::ZERO, 1);
+            orb.rotation = [yaw, pitch];
+            self.orbs.push(orb);
         }
         if let Some(t) = mob_type {
             // The window's copy of the server's mob: no mod part goals —
@@ -94,6 +95,7 @@ impl Game<'_> {
                 );
             }
 
+            r.glowing.remove(&id);
             r.entities.insert(
                 id,
                 Tracked {
@@ -137,6 +139,7 @@ impl Game<'_> {
                     age: 0,
                     dimensions_override: None,
                     render_bounds_override: None,
+                    pickable_override: None,
                     fall_distance: 0.0,
                     payload_version: 0,
                     payload_bytes: Vec::new(),
@@ -166,18 +169,13 @@ impl Game<'_> {
         // tick_remote_dragon eases to the server's moves through `lerps`. Its
         // copy in the mob list draws nothing: given the move, it kept the
         // dragon where it spawned (arismoko/horizon#2083).
-        let dragon = self.dragon.as_ref().is_some_and(|d| d.id as i32 == id);
+        let dragon = self.dragon.get(id as u32).is_some();
         // Its own list, when the tracked kind names one of the four below:
         // their moves then skip every other kind's list (and their own scan
         // is indexed), instead of walking projectiles, tridents and rockets
         // of thousands of falling blocks first (#13007). A miss still falls
         // through to the searches below, as before.
         use crate::game::entity::Entity as _;
-        let mut scene = horizon_client::collisions::SceneCollisions {
-            world: &self.world,
-            binding: self.collision,
-            subject: None,
-        };
         let own_kind = self.tracked_entity_kind(id);
         if own_kind == TrackedKind::Discarded {
             return;
@@ -190,10 +188,13 @@ impl Game<'_> {
         {
             return;
         }
-        let mob = self
-            .mob_index
-            .get_mut(&mut self.mobs, id as u32)
-            .filter(|_| !dragon);
+        let mob_at = self.remote_mob_slot(id).filter(|_| !dragon);
+        let mut scene = horizon_client::collisions::SceneCollisions {
+            world: &self.world,
+            binding: self.collision,
+            subject: None,
+        };
+        let mob = mob_at.map(|i| &mut self.mobs[i]);
         let tracked = self
             .remote
             .as_ref()
@@ -240,9 +241,15 @@ impl Game<'_> {
                     yaw: m.yaw,
                     pitch: m.head_pitch,
                 };
+                let pace = interpolation_pace(r.session.server_version());
                 let handler = r.stepped.entry(id).or_insert_with(|| {
-                    let interval = horizon_client::lan::tracking::settings(&m.kind.id).1;
-                    SteppedInterpolation::new(interval as i32)
+                    let interval = horizon_client::lan::tracking::settings(&m.kind.id).1 as i32;
+                    let handler = SteppedInterpolation::paced(interval, pace);
+                    if &*m.kind.id == "minecraft:player" {
+                        handler.over(3)
+                    } else {
+                        handler
+                    }
                 });
                 if let Some(at) = stepped_move(handler, packet, entity, position, path, rotation) {
                     // snapTo: setOldPosAndRot too.
@@ -262,10 +269,11 @@ impl Game<'_> {
                     yaw: a.yaw,
                     pitch: 0.0,
                 };
+                let pace = interpolation_pace(r.session.server_version());
                 let handler = r.stepped.entry(id).or_insert_with(|| {
                     let interval =
                         horizon_client::lan::tracking::settings("minecraft:armor_stand").1;
-                    SteppedInterpolation::new(interval as i32)
+                    SteppedInterpolation::paced(interval as i32, pace)
                 });
                 if let Some(at) = stepped_move(handler, packet, entity, position, path, rotation) {
                     a.snap(

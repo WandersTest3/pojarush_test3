@@ -490,6 +490,7 @@ object ModCompiler {
             put("HOME", "/root")
             put("USER", "root")
             put("TMPDIR", "/tmp")
+            put("HORIZON_RUSTC", "/opt/wrap/rustc")
             put("CARGO_HOME", "/root/.cargo")
             put("CARGO_TERM_COLOR", "never")
             put("CARGO_HTTP_CAINFO", "/etc/ssl/certs/ca-certificates.crt")

@@ -237,6 +237,27 @@ private val Credits = listOf(
     Credit("OkHttp", "Square, Inc.", "Apache-2.0"),
     Credit("Apache Commons Compress", "The Apache Software Foundation", "Apache-2.0"),
     Credit("XZ for Java", "Lasse Collin and contributors", "0BSD"),
+    // Minecraft Java.
+    Credit("Fold Craft Launcher (the idea of the Java area's downloads, manager and settings for each version; none of its code)", "FCL-Team", "GPL-3.0"),
+    Credit("Cryogenic Launcher (the idea of a picture for each version; none of its code)", "RussoViller", "GPL-3.0"),
+    Credit("OpenJDK 8, 17, 21 and 25 for Android", "OpenJDK contributors; built by FCL-Team, after PojavLauncherTeam", "GPL-2.0 with Classpath Exception"),
+    Credit("MobileGlues, SimpleFPEWrapper", "MobileGL-Dev", "LGPL-2.1 / LGPL-3.0"),
+    Credit("GL4ES", "Sebastien Chevalier (ptitSeb), Ryan Hileman", "MIT"),
+    Credit("NG-GL4ES (Krypton Wrapper)", "BZLZHH", "MIT"),
+    Credit("LTW", "artdeell", "LGPL-3.0"),
+    Credit("Mesa (Zink)", "Mesa contributors; built by AngelAuraMC", "MIT"),
+    Credit("LWJGL 2 and 3", "Lightweight Java Game Library contributors", "BSD-3-Clause"),
+    Credit("GLFW", "Marcus Geelnard, Camilla Löwy", "zlib"),
+    Credit("SDL", "Sam Lantinga and contributors", "zlib"),
+    Credit("Java Native Access (JNA)", "Timothy Wall, Matthias Bläsing and contributors", "Apache-2.0 or LGPL-2.1-or-later"),
+    Credit("Caciocavallo", "Roman Kennke, Mario Torre and contributors", "GPL-2.0 with Classpath Exception"),
+    Credit("OpenAL Soft", "Chris Robinson (kcat) and contributors", "LGPL-2.0-or-later"),
+    Credit("FreeType", "The FreeType Project", "FreeType License"),
+    Credit("shaderc, glslang, SPIRV-Tools, SPIRV-Cross", "Google, The Khronos Group and contributors", "Apache-2.0 and others"),
+    Credit("libffi", "Anthony Green, Red Hat and contributors", "MIT"),
+    Credit("DejaVu fonts", "DejaVu contributors, Bitstream", "Bitstream Vera / public domain"),
+    Credit("authlib-injector (Ely.by accounts), downloaded from its site", "yushijinhun and contributors", "AGPL-3.0 with exceptions"),
+    Credit("Fabric, Quilt, Forge, NeoForge, OptiFine and mods from Modrinth, downloaded from their sites", "Their authors", "Each its own"),
 )
 
 /** The creator's skin, shipped with the launcher (Wanders_Test3's own). */
