@@ -93,3 +93,8 @@ Fabric, Forge and NeoForge `.jar` mods don't run in Horizon.
 - The upscaler a mod can ask the game for is inspired by [NeoGGTU](https://github.com/Lakussik/GGTU); it was written
   from scratch and uses none of NeoGGTU's code.
 - The Java runtime used to prepare the game comes from Zalith Launcher 2.
+- The Java area takes the idea of its downloads, its manager and its settings for each version from
+  [Fold Craft Launcher](https://github.com/FCL-Team/FoldCraftLauncher), and that of a picture for each version from
+  [Cryogenic Launcher](https://github.com/RussoViller/Cryogenic-Launcher); it has none of their code. What Minecraft Java
+  runs on (OpenJDK, MobileGlues, GL4ES, Krypton Wrapper, LTW, Mesa, LWJGL, GLFW, SDL, OpenAL Soft and others) is listed with
+  its authors and licenses in the branch [`java`](https://github.com/WandersTest3/Pojarush_Test3/tree/java).
