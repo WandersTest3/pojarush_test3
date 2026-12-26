@@ -1,0 +1,153 @@
+name: Minecraft Java test
+
+# Installs and plays versions of Minecraft Java in an Android emulator (tools/ci/emulator_java.py) and keeps
+# pictures and logs of them. The message of the commit pushed to ci/java says which, a machine for each:
+#   cases: 1.20.1:Fabric 26.4.1
+# and "apk: <run>" takes the launcher another run built. What comes from Mojang stays in those machines.
+on:
+  push:
+    branches: [ci/java]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: java-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      cases: ${{ steps.asked.outputs.cases }}
+      run: ${{ steps.asked.outputs.run }}
+    steps:
+      - id: asked
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          python3 - <<'E'
+          import json, os, re
+          text = os.environ["MESSAGE"]
+          cases = re.search(r"^cases:(.*)$", text, re.M)
+          run = re.search(r"^apk:\s*(\d+)", text, re.M)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("cases=" + json.dumps(cases.group(1).split() if cases else ["1.21.11"]), file=out)
+              print("run=" + (run.group(1) if run else os.environ["GITHUB_RUN_ID"]), file=out)
+          E
+
+      - uses: actions/checkout@v4
+        if: steps.asked.outputs.run == github.run_id
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Pojarush
+            gradle
+            java-engine
+            tools
+            horizon
+
+      - uses: actions/setup-java@v4
+        if: steps.asked.outputs.run == github.run_id
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.asked.outputs.run == github.run_id
+        with:
+          cache-read-only: false
+
+      - name: Build
+        if: steps.asked.outputs.run == github.run_id
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle.kts <<'E'
+          beforeSettings {
+              val mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+              pluginManagement.repositories { maven(mirror) }
+              dependencyResolutionManagement.repositories { maven(mirror) }
+          }
+          E
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" > /dev/null
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
+          jni=Pojarush/src/main/jniLibs/x86_64
+          mkdir -p $jni
+          ABIS=x86_64 java-engine/build.sh out bridge
+          cp out/x86_64/libpojarush_java.so out/x86_64/libpojaopen.so $jni/
+          tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+          "$tools/bin/x86_64-linux-android26-clang" -O2 -fPIE -pie -Wall -o $jni/libpojajava.so horizon/android/pojajava.c -ldl
+          cp "$tools/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" $jni/
+          export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
+          keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
+            -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
+          for i in 1 2 3; do
+            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && exit 0
+            sleep 40
+          done
+          exit 1
+
+      - uses: actions/upload-artifact@v4
+        if: steps.asked.outputs.run == github.run_id
+        with:
+          name: apk
+          path: Pojarush/build/outputs/apk/release/Pojarush-x86_64-release.apk
+          retention-days: 3
+
+  play:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ${{ fromJSON(needs.apk.outputs.cases) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Pojarush/src/main/res
+            Pojarush/src/main/assets
+            tools
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          run-id: ${{ needs.apk.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - id: name
+        env:
+          CASE: ${{ matrix.case }}
+        run: echo "name=$(echo "$CASE" | tr -c 'A-Za-z0-9.\n' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          pip install --break-system-packages -q pillow || pip install -q pillow
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CASE: ${{ matrix.case }}
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 8192M
+          disk-size: 12G
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -feature GLESDynamicVersion
+          script: python3 tools/ci/emulator_java.py Pojarush-x86_64-release.apk shots "$CASE"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: play-${{ steps.name.outputs.name }}
+          path: shots
+          retention-days: 3

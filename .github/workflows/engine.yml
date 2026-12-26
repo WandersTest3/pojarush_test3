@@ -5,7 +5,7 @@ name: Engine for phones
 # are not signed: the launcher's build packs them.
 on:
   push:
-    branches: [ci/engine]
+    branches: ['ci/engine*']
   workflow_dispatch:
 
 permissions:

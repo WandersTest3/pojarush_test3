@@ -77,7 +77,7 @@ jobs:
       - name: The client, with the game's files
         working-directory: horizon
         run: |
-          export HORIZON_TEST_RESOURCES="$RUNNER_TEMP/root/.local/horizon-client/26.3"
+          export HORIZON_TEST_RESOURCES="$(echo "$RUNNER_TEMP"/root/.local/horizon-client/*)"
           cargo "+$(cat tools/ci/rust-version)" test -p horizon-client --features mods --lib -- --ignored --test-threads 2 \
             own::tests hand_motion pojarush_mods voice_chat mod_models dynamic_lights \
             transient_old_cache_center a_travel_drops_columns replay_playback_keeps world_snapshot_keeps

@@ -2,8 +2,33 @@
 
 use super::*;
 
+fn synced_enchantment_tags(
+    registries: &Dynamic,
+) -> Option<std::collections::HashMap<String, Vec<Arc<str>>>> {
+    let entries = registries.registries.get("minecraft:enchantment")?;
+    let tags = registries.tags.get("minecraft:enchantment")?;
+    Some(
+        tags.iter()
+            .map(|(tag, ids)| {
+                let members = ids
+                    .iter()
+                    .filter_map(|&id| usize::try_from(id).ok())
+                    .filter_map(|id| entries.get(id))
+                    .map(|(name, _)| Arc::from(name.as_str()))
+                    .collect();
+                (tag.clone(), members)
+            })
+            .collect(),
+    )
+}
+
 impl Game<'_> {
-    pub(super) fn set_registries_body(&mut self, registries: Arc<Dynamic>) -> Result<()> {
+    /// Build the remote enchantment table from the same registry snapshot's
+    /// definitions and enchantment tags.
+    pub(in crate::game) fn synced_enchantments(
+        &self,
+        registries: &Dynamic,
+    ) -> Result<Option<Arc<horizon_client::enchant::Enchantments>>> {
         let entries: Vec<(&str, serde_json::Value)> = registries
             .registries
             .get("minecraft:enchantment")
@@ -16,12 +41,45 @@ impl Game<'_> {
                 ))
             })
             .collect();
-        let enchantments = self
+        let tags = synced_enchantment_tags(registries);
+        Ok(self
             .stations()
             .enchantments
-            .with_entries(entries.iter().map(|(n, v)| (*n, v)))
-            .map_err(|why| format!("enchantment registry: {why}"))?
-            .map(Arc::new);
+            .with_entries_and_tags(entries.iter().map(|(n, v)| (*n, v)), tags)?
+            .map(Arc::new))
+    }
+
+    pub(super) fn set_registries_body(&mut self, mut registries: Arc<Dynamic>) -> Result<()> {
+        let older = self
+            .remote
+            .as_ref()
+            .is_some_and(|r| !r.session.server_version().is_pinned_layout());
+        // By registry, how many entries gave way to the game's own, and the first one's error.
+        let mut own = std::collections::BTreeMap::<&str, (usize, String)>::new();
+        // A refused entry leaves nothing applied.
+        while let Err(error) = self.apply_registries(registries.clone()) {
+            let root = self.res.core.item_data.root();
+            let Some((kind, replaced)) = older
+                .then(|| horizon_client::net::with_own_entry(&registries, &*error, root))
+                .flatten()
+            else {
+                return Err(error);
+            };
+            own.entry(kind).or_insert_with(|| (0, error.to_string())).0 += 1;
+            registries = Arc::new(replaced);
+        }
+        for (kind, (count, first)) in own {
+            log::warn!(
+                "Can't read {count} entries of the server's {kind} registry, using the game's own: {first}"
+            );
+        }
+        Ok(())
+    }
+    fn apply_registries(&mut self, registries: Arc<Dynamic>) -> Result<()> {
+        registries.check_dimensions()?;
+        let enchantments = self
+            .synced_enchantments(&registries)
+            .map_err(|why| format!("enchantment registry: {why}"))?;
         let banners = self.stations().banners.synced(&registries).map(Arc::new);
         let items = self.server_items(&registries);
         let files = Arc::new(horizon_client::lan::data::world::Definitions::received(
@@ -110,11 +168,16 @@ impl Game<'_> {
             r.painting_variants = painting_variants;
             let bits = ceil_log2(biomes.len());
             let column = r.chunk_format.layout();
-            r.chunk_format =
-                Arc::new(ChunkFormat::new(&r.dimension, biomes, bits).in_column(column));
+            let noise_biomes = !r.session.server_version().is_pinned_layout();
+            r.chunk_format = Arc::new(
+                ChunkFormat::new(&r.dimension, biomes, bits)
+                    .with_noise_biomes(noise_biomes)
+                    .in_column(column),
+            );
             r.registries = registries;
             r.resolve_clocks();
         }
+        self.refresh_prediction_epoch();
         self.sync_enchantment_registries();
         self.invalidate_tagged_shader_ids();
         Ok(())
@@ -185,7 +248,10 @@ impl Game<'_> {
         self.world.day_time = r.clock_time(r.default_clock);
         r.level = spawn.dimension.clone();
         r.level_key = mod_api::__private::dimension_key(&spawn.dimension);
-        r.hashed_seed = spawn.seed;
+        // 26.4's spawn info has no seed (its chunks hold their biomes zoomed); an older server's
+        // adapter keeps the one it sent.
+        let biome_seed = r.session.biome_seed();
+        r.hashed_seed = biome_seed.unwrap_or(0);
         r.game_mode = spawn.game_type;
         r.flat = spawn.flat;
         r.loaded_sent = false;
@@ -202,6 +268,7 @@ impl Game<'_> {
         r.creative_drops = 0;
         self.ambience.moodiness = 0.0;
         r.position_sender = Default::default();
+        r.local_position_base = None;
         r.predictions.clear();
         self.set_mode_id(spawn.game_type);
         // handleLogin / handleRespawn: `MultiPlayerGameMode.setLocalMode(gameType,
@@ -230,7 +297,7 @@ impl Game<'_> {
             streaming.radius = self.streaming.radius;
             self.streaming = streaming;
             let (time, day) = (self.world.game_time, self.world.day_time);
-            self.reset_client_world(spawn.seed);
+            self.reset_client_world(biome_seed.unwrap_or(0));
             // Entity IDs belong to this ClientLevel, not the connection. A
             // same-level respawn keeps it; a replacement invalidates handles.
             self.native_lifecycle_open_started();
@@ -245,6 +312,7 @@ impl Game<'_> {
             self.clear_client_particles();
             if let Some(r) = self.remote.as_mut() {
                 r.entities.clear();
+                r.glowing.clear();
                 r.general_entities.clear();
                 r.entity_mirror.clear();
                 r.passenger_vehicles.clear();
@@ -279,14 +347,18 @@ impl Game<'_> {
             }
         }
         self.streaming.relight_resent = relight_resent;
+        if biome_seed.is_none() {
+            self.clear_lod_for_world_entry();
+        }
         let has_sky = self
             .remote
             .as_ref()
             .is_none_or(|r| r.dimension.has_skylight);
         self.streaming.sky_light = has_sky;
         self.streaming.nether_shading = self.nether_lighting();
-        // The seed in SpawnInfo is already the hashed one the client's BiomeManager holds.
-        self.streaming.biome_zoom = horizon_core::biome::BiomeZoom::new(spawn.seed);
+        // An older server's seed is already the hashed one its client's BiomeManager holds; a
+        // 26.4 server's chunks hold a biome per block, which no zoom reads.
+        self.streaming.biome_zoom = horizon_core::biome::BiomeZoom::new(biome_seed.unwrap_or(0));
         let player = self.player.as_ref();
         self.particles
             .detach_tracking_target(TrackingTarget::LocalPlayer, || {
@@ -395,6 +467,8 @@ impl Game<'_> {
         if self.release_when_settled && !freed_at.is_empty() {
             self.release_last_unload = Some(std::time::Instant::now());
         }
+        self.streaming
+            .light_backlog_first(&mut self.world, gone.iter().copied());
         let freed =
             horizon_client::streaming::Streaming::take_remote_columns(&mut self.world, gone);
         self.streaming.forget_columns(&mut self.world, gone);
@@ -464,5 +538,41 @@ impl Game<'_> {
                 icon,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod synced_enchantment_tests {
+    use super::synced_enchantment_tags;
+    use horizon_protocol::packets::configuration::{RegistryTags, TagEntry, UpdateTags};
+    use horizon_protocol::registry::Dynamic;
+    use std::sync::Arc;
+
+    #[test]
+    fn synced_enchantment_tags_resolve_ids_from_same_snapshot() {
+        let mut registries = Dynamic::default();
+        assert!(synced_enchantment_tags(&registries).is_none());
+        registries.registries.insert(
+            "minecraft:enchantment".into(),
+            vec![
+                ("minecraft:sharpness".into(), None),
+                ("minecraft:smite".into(), None),
+            ],
+        );
+        assert!(synced_enchantment_tags(&registries).is_none());
+        registries.add_tags(&UpdateTags {
+            registries: vec![RegistryTags {
+                registry: "minecraft:enchantment".into(),
+                tags: vec![TagEntry {
+                    name: "horizon:enchantment/minecraft/sharpness/exclusive_set".into(),
+                    ids: vec![1, -1, 9],
+                }],
+            }],
+        });
+        let tags = synced_enchantment_tags(&registries).unwrap();
+        assert_eq!(
+            tags["horizon:enchantment/minecraft/sharpness/exclusive_set"],
+            vec![Arc::<str>::from("minecraft:smite")]
+        );
     }
 }

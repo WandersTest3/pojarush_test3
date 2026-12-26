@@ -1,0 +1,458 @@
+{
+ "v": 1,
+ "components": [
+  {
+   "id": "natives",
+   "kind": "engine",
+   "name": "Minecraft Java",
+   "version": "1",
+   "needed": true,
+   "files": {
+    "universal": [
+     {
+      "path": "natives/universal.tar.xz",
+      "sha256": "2ec734b680586a8599115caa260863b93d8b860e102e016498351ae93523207e",
+      "size": 1223644
+     }
+    ],
+    "arm64-v8a": [
+     {
+      "path": "natives/arm64-v8a.tar.xz",
+      "sha256": "3e0ba5c5481c9c5a0ac21a37adfde5ccd9d465b0f6857ad6ddc3e70a54a0592e",
+      "size": 1983872
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "natives/armeabi-v7a.tar.xz",
+      "sha256": "842488913a6194d503379f92e41899e38c54c25e1c29f50517a2aee5e9154f87",
+      "size": 1845500
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "natives/x86_64.tar.xz",
+      "sha256": "7079ed8b5e81af3a507bdf8685e4f28180b95c545a9f55a41d9d3f4088b3621a",
+      "size": 2341296
+     }
+    ]
+   }
+  },
+  {
+   "id": "mobileglues",
+   "kind": "renderer",
+   "name": "MobileGlues",
+   "version": "2.0.1",
+   "needed": true,
+   "best": "1.17",
+   "gl": "libmobileglues.so",
+   "egl": "libmobileglues.so",
+   "gles": "3",
+   "env": {
+    "LIBGL_ES": "3",
+    "LIBGL_EGL": "libmobileglues.so",
+    "MG_DIR_PATH": "${data}",
+    "POJAV_RENDERER": "opengles3_mobileglues"
+   },
+   "legacy": {
+    "below": "1.17",
+    "gl": "libSimpleFPEWrapper.so",
+    "egl": "libSimpleFPEWrapper.so",
+    "preload": [
+     "libmobileglues.so"
+    ],
+    "env": {
+     "SFPEW_LAYER": "1",
+     "SFPEW_EGL": "${folder}/libmobileglues.so",
+     "SFPEW_RELAXED_CONTEXT": "1"
+    }
+   },
+   "files": {
+    "arm64-v8a": [
+     {
+      "path": "mobileglues/arm64-v8a.tar.xz",
+      "sha256": "8e02c8c7ea4959ebb28525d8964bb6ceb04e341cb86200fcd29b547405bea602",
+      "size": 2403580
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "mobileglues/armeabi-v7a.tar.xz",
+      "sha256": "e2ae8c55e9fc2548c194c18dcb10321e979463c9f83d7cf6c03d56992070efda",
+      "size": 2414516
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "mobileglues/x86_64.tar.xz",
+      "sha256": "fce4a7e1e6d00bf83a58d70c2d1467ddeef18305218624cad831dbc42de3ebfa",
+      "size": 2692116
+     }
+    ]
+   }
+  },
+  {
+   "id": "gl4es",
+   "kind": "renderer",
+   "name": "GL4ES",
+   "version": "1.1.7",
+   "needed": false,
+   "best": "",
+   "gl": "libgl4es.so",
+   "egl": "libEGL.so",
+   "gles": "2",
+   "env": {
+    "LIBGL_ES": "2",
+    "LIBGL_MIPMAP": "3",
+    "LIBGL_NORMALIZE": "1",
+    "LIBGL_NOINTOVLHACK": "1",
+    "LIBGL_NOERROR": "1",
+    "POJAV_RENDERER": "opengles2"
+   },
+   "max": "1.21.4",
+   "files": {
+    "arm64-v8a": [
+     {
+      "path": "gl4es/arm64-v8a.tar.xz",
+      "sha256": "5d7248c0f81c52cc37ef4e951b9130b6958387f90d52621938907085720c42ad",
+      "size": 377868
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "gl4es/armeabi-v7a.tar.xz",
+      "sha256": "1973b10549c68f35a826a840c1c18a6e48c48bf364a6b9a1654fd534e14534a1",
+      "size": 374300
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "gl4es/x86_64.tar.xz",
+      "sha256": "4f88fce469c7b72a2cb8d3ff7ae8892002e4e01a1fa62a33e7612fcd67921a62",
+      "size": 419700
+     }
+    ]
+   }
+  },
+  {
+   "id": "krypton",
+   "kind": "renderer",
+   "name": "Krypton (NG-GL4ES)",
+   "version": "1.1.7-ng",
+   "needed": false,
+   "gl": "libng_gl4es.so",
+   "egl": "libEGL.so",
+   "gles": "3",
+   "env": {
+    "LIBGL_USE_MC_COLOR": "1",
+    "LIBGL_GL": "31",
+    "LIBGL_ES": "3",
+    "LIBGL_NORMALIZE": "1",
+    "LIBGL_NOINTOVLHACK": "1",
+    "LIBGL_NOERROR": "1",
+    "POJAV_RENDERER": "opengles3_desktopgl_ng_gl4es"
+   },
+   "max": "26.2",
+   "files": {
+    "arm64-v8a": [
+     {
+      "path": "krypton/arm64-v8a.tar.xz",
+      "sha256": "71abdea64bb33dc57f308797200c4904d3e98ec2402711f83ca74255952f2323",
+      "size": 1611816
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "krypton/armeabi-v7a.tar.xz",
+      "sha256": "73a21cc7b9b0cd6b1b4c7b6c48425eba764159a424314b749e87e897c89c6445",
+      "size": 1662804
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "krypton/x86_64.tar.xz",
+      "sha256": "6c265fd6db96e91efff1f1545742e8bd119809bdc1902270356804455a36ceb2",
+      "size": 1853100
+     }
+    ]
+   }
+  },
+  {
+   "id": "ltw",
+   "kind": "renderer",
+   "name": "LTW",
+   "version": "1",
+   "needed": false,
+   "gl": "libltw.so",
+   "egl": "libltw.so",
+   "gles": "3",
+   "env": {
+    "LIBGL_ES": "3",
+    "POJAV_RENDERER": "opengles3_ltw"
+   },
+   "min": "1.17",
+   "files": {
+    "arm64-v8a": [
+     {
+      "path": "ltw/arm64-v8a.tar.xz",
+      "sha256": "76b4308be34fbe4517367913d9960c8419deca19530f8f0aa501f41787026e38",
+      "size": 405300
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "ltw/armeabi-v7a.tar.xz",
+      "sha256": "cb7a5443ae5a713cd5fa98297df09b5212aa01db46b4233ccffe54cc117a6932",
+      "size": 393204
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "ltw/x86_64.tar.xz",
+      "sha256": "4c4090f265256544298c3cb9e2c3cf0046f3ae0498fb01d46fb118680c1512b3",
+      "size": 446980
+     }
+    ]
+   }
+  },
+  {
+   "id": "zink",
+   "kind": "renderer",
+   "name": "Zink (Mesa, Vulkan)",
+   "version": "23.0.4",
+   "needed": false,
+   "gl": "",
+   "egl": "libEGL_mesa.so",
+   "gles": "desktop",
+   "env": {
+    "GALLIUM_DRIVER": "zink",
+    "MESA_LOADER_DRIVER_OVERRIDE": "zink",
+    "LIBGL_DRIVERS_PATH": "${folder}",
+    "MESA_GL_VERSION_OVERRIDE": "4.6",
+    "MESA_GLSL_VERSION_OVERRIDE": "460",
+    "force_glsl_extensions_warn": "true",
+    "allow_higher_compat_version": "true",
+    "allow_glsl_extension_directive_midshader": "true",
+    "MESA_NO_ERROR": "1",
+    "POJAV_RENDERER": "vulkan_zink"
+   },
+   "preload": [
+    "libcutils.so",
+    "libglapi.so",
+    "libzink_dri.so"
+   ],
+   "max": "26.2",
+   "vulkan": true,
+   "files": {
+    "arm64-v8a": [
+     {
+      "path": "zink/arm64-v8a.tar.xz",
+      "sha256": "b9972d3b4ffd049c9aa9532e4ea2dabc354998a3ff30ab8d43fa0e053b7e37fb",
+      "size": 2629996
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "zink/armeabi-v7a.tar.xz",
+      "sha256": "a6e93a04f0650c69432d149e009e2335b08f9ddb27177c0a77d9f2fb63ae4c21",
+      "size": 2514108
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "zink/x86_64.tar.xz",
+      "sha256": "bfb318bf4c6cb98f5e4a350eb1a02a8734fd8859667794d089d29d875b6d9b76",
+      "size": 3000332
+     }
+    ]
+   }
+  },
+  {
+   "id": "jre-8",
+   "kind": "java",
+   "name": "Java 8",
+   "version": "1",
+   "needed": false,
+   "files": {
+    "universal": [
+     {
+      "path": "jre-8/universal.tar.xz",
+      "sha256": "da8fffd0a38b992ed85b5c461b4872d7aae4dd500e12ceb6fbb7b6776cd4f392",
+      "size": 15511036
+     }
+    ],
+    "arm64-v8a": [
+     {
+      "path": "jre-8/arm64-v8a.tar.xz",
+      "sha256": "f316af73530b32d91a5ffb4c9ec62314c5a87360195f13e9a41e481d6f9cfa36",
+      "size": 4176484
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "jre-8/armeabi-v7a.tar.xz",
+      "sha256": "6feed29501664b1bd26e9b38bc870a15f6775ad6f54c35a40c72dec47cdb3790",
+      "size": 3219536
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "jre-8/x86_64.tar.xz",
+      "sha256": "b6a5164273f3a3b5881f9d4d16400a2eda4cdaf830926f61c9ef787c6d117950",
+      "size": 5269440
+     }
+    ]
+   }
+  },
+  {
+   "id": "jre-17",
+   "kind": "java",
+   "name": "Java 17",
+   "version": "1",
+   "needed": false,
+   "files": {
+    "universal": [
+     {
+      "path": "jre-17/universal.tar.xz",
+      "sha256": "03689849a2c324014343283673735149a519717e28efc6b57c032cdb44d65293",
+      "size": 16274664
+     }
+    ],
+    "arm64-v8a": [
+     {
+      "path": "jre-17/arm64-v8a.tar.xz",
+      "sha256": "ce98b22907dd42f2d4e484408403c0c7746a622a337459561775f10d592aeebd",
+      "size": 4456956
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "jre-17/armeabi-v7a.tar.xz",
+      "sha256": "db81f4c6277ea5ccbe722e7164eb685a840b5b9615395806f69dcefdcf5630c7",
+      "size": 3934224
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "jre-17/x86_64.tar.xz",
+      "sha256": "e231e3c75949073adfe667e2c4d47cf7f50a552a688894912211b5017603f6c5",
+      "size": 5823740
+     }
+    ]
+   }
+  },
+  {
+   "id": "jre-21",
+   "kind": "java",
+   "name": "Java 21",
+   "version": "1",
+   "needed": false,
+   "files": {
+    "universal": [
+     {
+      "path": "jre-21/universal.tar.xz",
+      "sha256": "18f92a1f37d2ee4ba10e13517c6816b35b04fae3110e575f0fa5567c8d1ef822",
+      "size": 18120700
+     }
+    ],
+    "arm64-v8a": [
+     {
+      "path": "jre-21/arm64-v8a.tar.xz",
+      "sha256": "a765e940a6b34116d3d0ad5f8222e994da22e561799a80b8ffcdbf4122f7c67b",
+      "size": 4672692
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "jre-21/armeabi-v7a.tar.xz",
+      "sha256": "a7f44d19383690fe1ec454366447b736d3531eaf62e82f6def08b3c54fc16b6d",
+      "size": 5529932
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "jre-21/x86_64.tar.xz",
+      "sha256": "a8f92e807f57e47af41862907f51fb147deb0f23d2233601d7b98342acd8b1f0",
+      "size": 6159720
+     }
+    ]
+   }
+  },
+  {
+   "id": "jre-25",
+   "kind": "java",
+   "name": "Java 25",
+   "version": "1",
+   "needed": false,
+   "files": {
+    "universal": [
+     {
+      "path": "jre-25/universal.tar.xz",
+      "sha256": "9f6997928dc651d8f43b294649368a10f590e7f350b4bdea90416e96154adf8b",
+      "size": 25279924
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "jre-25/x86_64.tar.xz",
+      "sha256": "2f33198240efd45b6fc7da75f9dfe071146983c666dfa4dfe1a7866661a65599",
+      "size": 6373036
+     }
+    ]
+   }
+  },
+  {
+   "id": "shaders",
+   "kind": "engine",
+   "name": "shaderc, SPIRV-Cross",
+   "version": "1",
+   "needed": false,
+   "files": {
+    "arm64-v8a": [
+     {
+      "path": "shaders/arm64-v8a.tar.xz",
+      "sha256": "78759a6a0617a7ca1c427140a44fdb1c89230f6b75b2a2425cbe484cc4e75758",
+      "size": 2646808
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "shaders/armeabi-v7a.tar.xz",
+      "sha256": "1afb7acd77658be20e6ce43cf8fa532462e4bf2f3ce2e5a380c28963e186baad",
+      "size": 2698548
+     }
+    ],
+    "x86_64": [
+     {
+      "path": "shaders/x86_64.tar.xz",
+      "sha256": "03281e8d785652f5716f0a8fa33d1ad117c3f62ba5e1fc7db5904437b3f58310",
+      "size": 3091204
+     }
+    ]
+   }
+  },
+  {
+   "id": "rust-26.3",
+   "kind": "rust",
+   "name": "Minecraft 26.3 (Rust)",
+   "version": "1",
+   "needed": false,
+   "files": {
+    "arm64-v8a": [
+     {
+      "path": "rust-26.3/arm64-v8a.tar.xz",
+      "sha256": "9d953aa56964d2665f7a0860f52697a1a6b11a5d3d812a1a8082831b85e9ec50",
+      "size": 40199136
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "rust-26.3/armeabi-v7a.tar.xz",
+      "sha256": "32cc644fef70ec1e320bdf7ebd41f26aef6342f14b8b4d0c808b91b509ab8ec4",
+      "size": 40694684
+     }
+    ]
+   }
+  }
+ ]
+}
