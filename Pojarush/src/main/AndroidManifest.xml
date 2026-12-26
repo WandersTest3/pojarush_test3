@@ -23,6 +23,10 @@
         <package android:name="ru.zdevs.zarchiver.pro" />
         <package android:name="com.russoviller.cryogenic" />
         <package android:name="ca.dnamobile.javalauncher" />
+        <!-- Renderer plugins are apps of any name. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+        </intent>
     </queries>
 
     <application
@@ -98,6 +102,16 @@
         </service>
 
         <service
+            android:name=".JavaKeepAliveService"
+            android:exported="false"
+            android:process=":java"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the running Minecraft session alive while the player briefly switches apps" />
+        </service>
+
+        <service
             android:name=".ModCompileKeepAliveService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -128,5 +142,15 @@
                 android:name="android.app.lib_name"
                 android:value="horizon_android" />
         </activity>
+
+        <activity
+            android:name=".javaedition.JavaGameActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|fontScale|fontWeightAdjustment|grammaticalGender|assetsPaths"
+            android:process=":java"
+            android:launchMode="standard"
+            android:exported="false"
+            android:theme="@style/Theme.Pojarush.Game"
+            android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:screenOrientation="sensorLandscape" />
     </application>
 </manifest>

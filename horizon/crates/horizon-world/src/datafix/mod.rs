@@ -1,6 +1,6 @@
 //! Vanilla's DataFixers (`net.minecraft.util.datafix`, DataVersion 99 on):
-//! the data of worlds saved by 1.8 to 26.2 brought to the 26.3 format exactly
-//! as 26.3 does when it reads them, and the file fixes it runs when it opens
+//! the data of worlds saved by 1.8 to 26.3 brought to the 26.4 format exactly
+//! as 26.4 does when it reads them, and the file fixes it runs when it opens
 //! such a world (`net.minecraft.util.filefix`).
 //!
 //! DataFixerUpper reads the data once with the schema of its version (running
@@ -41,8 +41,8 @@ pub use single::{
 };
 pub use tables::{available as tables_available, set_resources};
 
-/// The DataVersion of the game.
-pub const CURRENT: i32 = crate::DATA_VERSION;
+/// The DataVersion saved data is upgraded to.
+pub const CURRENT: i32 = crate::WORLD_DATA_VERSION;
 /// Data saved before this DataVersion needs fixes that are not ported. Every
 /// server fix is, down to the saves of 1.8, which have no DataVersion (read as -1).
 pub const OLDEST_SUPPORTED: i32 = -1;
@@ -147,6 +147,17 @@ pub fn mark_read(e: &mut Tag) {
     }
 }
 
+/// Where Horizon saves the mobs that ride a mod's entity, beside its `Passengers`.
+pub const MOB_PASSENGERS: &str = "HorizonMobPassengers";
+
+/// Whether `v` is a saved entity of a type that is not vanilla's: only there is [`MOB_PASSENGERS`] a list of riders.
+fn is_mod_entity(v: &Tag) -> bool {
+    dynamic::as_str(v.get("id")).is_some_and(|id| {
+        let id = id.split_once(':');
+        id.is_some_and(|(namespace, _)| !matches!(namespace, "" | "minecraft"))
+    })
+}
+
 /// A passenger subtree in a snapshot would be cloned once per ancestor,
 /// retaining every descendant's payload at every depth: a long `Passengers`
 /// chain in a crafted template (or chunk) amplifies its largest payload by
@@ -154,10 +165,13 @@ pub fn mark_read(e: &mut Tag) {
 /// [`drop_typed`] (each passenger keeps its own snapshot for its fields), so
 /// the snapshot keeps the field but not the passenger payloads.
 fn strip_passenger_snapshots(v: &mut Tag) {
+    let mobs = is_mod_entity(v);
     match v {
         Tag::Compound(c) => {
-            if let Some(Tag::List(passengers)) = c.get_mut(&dynamic::key("Passengers")) {
-                passengers.clear();
+            for key in std::iter::once("Passengers").chain(mobs.then_some(MOB_PASSENGERS)) {
+                if let Some(Tag::List(passengers)) = c.get_mut(&dynamic::key(key)) {
+                    passengers.clear();
+                }
             }
             for value in c.values_mut() {
                 strip_passenger_snapshots(value);

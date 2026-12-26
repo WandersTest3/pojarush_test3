@@ -104,6 +104,17 @@ class GameKeepAliveService : KeepAliveService() {
         )
 }
 
+class JavaKeepAliveService : KeepAliveService() {
+    override val notificationId = 3004
+    override val title = R.string.keep_alive_game_title
+    override val body = R.string.keep_alive_game_body
+    override fun openIntent(): Intent =
+        Intent(this, com.wanderstest3.pojarush.javaedition.JavaGameActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
+        )
+}
+
 class ModCompileKeepAliveService : KeepAliveService() {
     override val notificationId = 3003
     override val title = R.string.keep_alive_compile_title

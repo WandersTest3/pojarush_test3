@@ -45,9 +45,10 @@ pub mod protocol {
     /// codecs, packets, ids, connection framing, encryption and the account-service hash; and the
     /// places a play packet names, for a mod's `connection::ClientboundRewriter`.
     pub use horizon_protocol::{
-        Error, PROTOCOL_VERSION, buf, connection, crypto, ids, packets, places, rsa,
+        Error, PROTOCOL_VERSION, adapter, buf, connection, crypto, ids, login_client, login_server,
+        packets, places, rsa,
     };
-    pub use horizon_protocol::{resolve_server_addresses, server_redirect};
+    pub use horizon_protocol::{resolve_server_addresses, server_redirect, server_status};
 }
 
 /// The preparer: the game's files from the player's own Minecraft install.
@@ -134,7 +135,8 @@ pub mod title {
 #[cfg(feature = "protocol")]
 pub mod servers {
     pub use horizon_protocol::servers::{
-        ServerEntry, load, lock, parse_address, prepend, remove_where, save,
+        ServerEntry, load, lock, parse_address, parse_address_with_query, prepend, remove_where,
+        save,
     };
 }
 
@@ -153,6 +155,11 @@ pub use horizon_mod_package as mod_package;
 /// Links supplied by installed products for their built-in mod entries.
 pub mod mod_links {
     pub use horizon_hooks::mod_links::{Links, register};
+}
+
+/// Source-agnostic in-game resource pack browser (`horizon_hooks::pack_browser`).
+pub mod pack_browser {
+    pub use horizon_hooks::pack_browser::{DownloadedPack, Filter, Hit, Provider, register};
 }
 
 /// Establish the executable stack policy before starting the game or supervisor.

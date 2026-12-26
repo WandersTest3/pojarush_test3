@@ -39,6 +39,7 @@ import com.wanderstest3.pojarush.controls.ControlButton
 import com.wanderstest3.pojarush.controls.ControlLayout
 import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.controls.ControlStick
+import com.wanderstest3.pojarush.controls.Games
 import com.wanderstest3.pojarush.controls.Style
 import com.wanderstest3.pojarush.controls.Visibility
 import java.io.File
@@ -203,7 +204,7 @@ class ControlsView(
             val k = GYRO_PIXELS_PER_RADIAN * dt * settings.gyroSensitivity
             val dx = if (kotlin.math.abs(up) > GYRO_DEAD_ZONE) -up * k else 0f
             val dy = if (kotlin.math.abs(right) > GYRO_DEAD_ZONE) -right * k * (if (settings.gyroInvertY) -1f else 1f) else 0f
-            if (dx != 0f || dy != 0f) HorizonBridge.look(dx, dy)
+            if (dx != 0f || dy != 0f) Games.link.look(dx, dy)
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -263,18 +264,43 @@ class ControlsView(
         return super.onResolvePointerIcon(event, pointerIndex)
     }
 
+    private var padX = Float.NaN
+    private var padY = Float.NaN
+
+    /** How far the captured mouse moved, with the samples Android put together in one event. A
+     * laptop's touchpad gives where the finger is instead. */
+    private fun capturedMotion(e: MotionEvent): Pair<Float, Float> {
+        if (e.isFromSource(InputDevice.SOURCE_TOUCHPAD)) {
+            val from = padX to padY
+            padX = e.x
+            padY = e.y
+            return if (from.first.isNaN() || e.pointerCount > 1) 0f to 0f else e.x - from.first to e.y - from.second
+        }
+        var dx = e.x
+        var dy = e.y
+        for (i in 0 until e.historySize) {
+            dx += e.getHistoricalX(i)
+            dy += e.getHistoricalY(i)
+        }
+        return dx to dy
+    }
+
     override fun onCapturedPointerEvent(e: MotionEvent): Boolean {
         physicalUsed(controller = false)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_UP) padX = Float.NaN
         when (e.actionMasked) {
-            MotionEvent.ACTION_MOVE -> if (captured) {
-                look(e.x * PHYSICAL_LOOK, e.y * PHYSICAL_LOOK)
-            } else if (width > 0) {
-                // Menus: the captured mouse moves the launcher's cursor; the system arrow stays hidden.
-                if (cursorX < 0f) { cursorX = width / 2f; cursorY = height / 2f }
-                cursorX = (cursorX + e.x * settings.mouseSpeed).coerceIn(0f, width - 1f)
-                cursorY = (cursorY + e.y * settings.mouseSpeed).coerceIn(0f, height - 1f)
-                HorizonBridge.cursor(cursorX, cursorY)
-                invalidate()
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_HOVER_MOVE -> {
+                val (dx, dy) = capturedMotion(e)
+                if (captured) {
+                    look(dx * PHYSICAL_LOOK, dy * PHYSICAL_LOOK)
+                } else if (width > 0) {
+                    // Menus: the captured mouse moves the launcher's cursor; the system arrow stays hidden.
+                    if (cursorX < 0f) { cursorX = width / 2f; cursorY = height / 2f }
+                    cursorX = (cursorX + dx * settings.mouseSpeed).coerceIn(0f, width - 1f)
+                    cursorY = (cursorY + dy * settings.mouseSpeed).coerceIn(0f, height - 1f)
+                    Games.link.cursor(cursorX, cursorY)
+                    invalidate()
+                }
             }
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP,
             MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE -> {
@@ -291,13 +317,13 @@ class ControlsView(
                 }
                 if (capturedButtonsDown[button] != down) {
                     capturedButtonsDown[button] = down
-                    if (!captured && cursorX >= 0f) HorizonBridge.cursor(cursorX, cursorY)
+                    if (!captured && cursorX >= 0f) Games.link.cursor(cursorX, cursorY)
                     mouse(button, down)
                 }
             }
             MotionEvent.ACTION_SCROLL -> {
                 val lines = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
-                if (lines != 0f) HorizonBridge.wheel(lines)
+                if (lines != 0f) Games.link.wheel(lines)
             }
         }
         return true
@@ -500,7 +526,7 @@ class ControlsView(
                 cursorX = width / 2f
                 cursorY = height / 2f
             }
-            if (virtualMouse) HorizonBridge.cursor(cursorX, cursorY)
+            if (virtualMouse) Games.link.cursor(cursorX, cursorY)
         }
         invalidate()
     }
@@ -571,7 +597,7 @@ class ControlsView(
         settings.virtualMouse = on
         if (on && !captured) {
             centerCursorIfUnset()
-            HorizonBridge.cursor(cursorX, cursorY)
+            Games.link.cursor(cursorX, cursorY)
         }
         invalidate()
     }
@@ -591,7 +617,7 @@ class ControlsView(
                 is Role.Look -> role.longPress?.let(uiHandler::removeCallbacks)
                 is Role.Mouse -> role.longPress?.let(uiHandler::removeCallbacks)
                 is Role.Hotbar -> role.repeat?.let(uiHandler::removeCallbacks)
-                is Role.HudDrag -> HorizonBridge.hudDragMove(role.lastX, role.lastY, true)
+                is Role.HudDrag -> Games.link.hudDragMove(role.lastX, role.lastY, true)
                 else -> {}
             }
         }
@@ -614,7 +640,7 @@ class ControlsView(
         heldMouse.fill(0)
         scrollRepeats.values.forEach(uiHandler::removeCallbacks)
         scrollRepeats.clear()
-        if ((hadInput || captured) && kept.isEmpty()) HorizonBridge.command("release")
+        if ((hadInput || captured) && kept.isEmpty()) Games.link.command("release")
         for (b in 0..2) mouse(b, false)
         invalidate()
     }
@@ -723,7 +749,7 @@ class ControlsView(
 
     private fun key(code: Int, down: Boolean) {
         val count = heldKeys[code] ?: 0
-        if (down && count == 0 && !textActions && !captured && types(code) && (typing || HorizonBridge.isTyping())) return
+        if (down && count == 0 && !textActions && !captured && types(code) && (typing || Games.link.isTyping())) return
         if (down) {
             heldKeys[code] = count + 1
             if (count == 0) host.sendKey(code, true)
@@ -737,7 +763,7 @@ class ControlsView(
 
     private fun hotbarKey(code: Int): Boolean {
         if (!captured || editMode || code !in android.view.KeyEvent.KEYCODE_1..android.view.KeyEvent.KEYCODE_9) return false
-        HorizonBridge.command("hotbar ${code - android.view.KeyEvent.KEYCODE_0}")
+        Games.link.command("hotbar ${code - android.view.KeyEvent.KEYCODE_0}")
         return true
     }
 
@@ -746,11 +772,11 @@ class ControlsView(
         if (down) {
             bridgeDown[button] = true
             if (!captured && button == 0 && cursorX >= 0f) onMenuClick?.invoke(cursorY / height.coerceAtLeast(1))
-            if (captured) HorizonBridge.command("mouse ${mouseName(button)} down") else HorizonBridge.button(button, true)
+            if (captured) Games.link.command("mouse ${mouseName(button)} down") else Games.link.button(button, true)
         } else {
             bridgeDown[button] = false
-            HorizonBridge.command("mouse ${mouseName(button)} up")
-            HorizonBridge.button(button, false)
+            Games.link.command("mouse ${mouseName(button)} up")
+            Games.link.button(button, false)
         }
     }
 
@@ -775,13 +801,13 @@ class ControlsView(
             is Action.Scroll -> if (a.repeat) {
                 val r = object : Runnable {
                     override fun run() {
-                        HorizonBridge.wheel(a.lines)
+                        Games.link.wheel(a.lines)
                         uiHandler.postDelayed(this, 80)
                     }
                 }
                 scrollRepeats.put(a.lines, r)?.let(uiHandler::removeCallbacks)
                 uiHandler.post(r)
-            } else HorizonBridge.wheel(a.lines)
+            } else Games.link.wheel(a.lines)
             else -> instant(a)
         }
     }
@@ -814,7 +840,7 @@ class ControlsView(
                 holdMouse(a.button, true)
                 holdMouse(a.button, false)
             }
-            is Action.Scroll -> HorizonBridge.wheel(a.lines)
+            is Action.Scroll -> Games.link.wheel(a.lines)
             else -> instant(a)
         }
     }
@@ -936,7 +962,7 @@ class ControlsView(
         if (!captured || editMode) return
         val breaker = b.slamBreaker.coerceIn(1, 9)
         val mace = b.slamMace.coerceIn(1, 9)
-        HorizonBridge.command("slam $breaker $mace")
+        Games.link.command("slam $breaker $mace")
     }
 
     private fun pressButton(i: Int) {
@@ -1009,8 +1035,8 @@ class ControlsView(
                 if (!captured) {
                     cursorX = e.x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat())
                     cursorY = e.y.coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
-                    HorizonBridge.cursor(cursorX, cursorY)
-                    if (button == 0 && HorizonBridge.hudDragStart(cursorX, cursorY)) {
+                    Games.link.cursor(cursorX, cursorY)
+                    if (button == 0 && Games.link.hudDragStart(cursorX, cursorY)) {
                         mouseHudDrag = true
                         invalidate()
                         return true
@@ -1021,15 +1047,15 @@ class ControlsView(
             MotionEvent.ACTION_MOVE -> if (mouseHudDrag) {
                 cursorX = e.x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat())
                 cursorY = e.y.coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
-                HorizonBridge.cursor(cursorX, cursorY)
-                HorizonBridge.hudDragMove(cursorX, cursorY, false)
+                Games.link.cursor(cursorX, cursorY)
+                Games.link.hudDragMove(cursorX, cursorY, false)
                 invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_BUTTON_RELEASE -> {
                 if (mouseHudDrag) {
                     if (e.actionMasked == MotionEvent.ACTION_UP || e.buttonState and MotionEvent.BUTTON_PRIMARY == 0) {
                         mouseHudDrag = false
-                        HorizonBridge.hudDragMove(cursorX, cursorY, true)
+                        Games.link.hudDragMove(cursorX, cursorY, true)
                     }
                     return true
                 }
@@ -1065,14 +1091,14 @@ class ControlsView(
                     lastHoverY = Float.NaN
                     cursorX = e.x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat())
                     cursorY = e.y.coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
-                    HorizonBridge.cursor(cursorX, cursorY)
+                    Games.link.cursor(cursorX, cursorY)
                     invalidate()
                 }
                 return true
             }
             MotionEvent.ACTION_SCROLL -> {
                 val lines = e.getAxisValue(MotionEvent.AXIS_VSCROLL)
-                if (lines != 0f) HorizonBridge.wheel(lines)
+                if (lines != 0f) Games.link.wheel(lines)
                 return true
             }
         }
@@ -1145,15 +1171,15 @@ class ControlsView(
             stickDown(s, x, y, time)
             return true
         }
-        if (HorizonBridge.hudDragStart(x, y)) {
+        if (Games.link.hudDragStart(x, y)) {
             roles[id] = Role.HudDrag(x, y)
             return true
         }
         if (captured) {
             if (settings.hotbarTouch) {
-                val slot = HorizonBridge.hotbarSlot(x, y)
+                val slot = Games.link.hotbarSlot(x, y)
                 if (slot >= 0) {
-                    HorizonBridge.command("hotbar ${slot + 1}")
+                    Games.link.command("hotbar ${slot + 1}")
                     vibrate()
                     if (settings.hotbarSwap && slot == lastHotbarSlot && time - lastHotbarTime < 300) {
                         tap(Action.Key(android.view.KeyEvent.KEYCODE_F))
@@ -1284,7 +1310,7 @@ class ControlsView(
             is Role.HudDrag -> {
                 role.lastX = x
                 role.lastY = y
-                HorizonBridge.hudDragMove(x, y, false)
+                Games.link.hudDragMove(x, y, false)
             }
             is Role.Handle -> {
                 if (!role.moved && hypot(x - role.startX, y - role.startY) > 8f * density) role.moved = true
@@ -1337,7 +1363,7 @@ class ControlsView(
                 if (role.moved && !role.consumed) {
                     cursorX = (cursorX + dx * settings.mouseSpeed).coerceIn(0f, width - 1f)
                     cursorY = (cursorY + dy * settings.mouseSpeed).coerceIn(0f, height - 1f)
-                    HorizonBridge.cursor(cursorX, cursorY)
+                    Games.link.cursor(cursorX, cursorY)
                     invalidate()
                 }
             }
@@ -1347,12 +1373,12 @@ class ControlsView(
                 role.travelled += dy
                 val step = 24f * density
                 while (role.travelled >= step) {
-                    HorizonBridge.wheel(1f)
+                    Games.link.wheel(1f)
                     role.travelled -= step
                     role.scrolled = true
                 }
                 while (role.travelled <= -step) {
-                    HorizonBridge.wheel(-1f)
+                    Games.link.wheel(-1f)
                     role.travelled += step
                     role.scrolled = true
                 }
@@ -1362,12 +1388,12 @@ class ControlsView(
     }
 
     private fun look(dx: Float, dy: Float) {
-        if (dx != 0f || dy != 0f) HorizonBridge.look(dx * settings.lookSensitivity, dy * settings.lookSensitivity)
+        if (dx != 0f || dy != 0f) Games.link.look(dx * settings.lookSensitivity, dy * settings.lookSensitivity)
     }
 
     private fun pointerUp(id: Int, time: Long, cancel: Boolean) {
         when (val role = roles.remove(id)) {
-            is Role.HudDrag -> HorizonBridge.hudDragMove(role.lastX, role.lastY, true)
+            is Role.HudDrag -> Games.link.hudDragMove(role.lastX, role.lastY, true)
             is Role.Handle -> {
                 if (role.moved) {
                     val w = width - menuRect.width()
