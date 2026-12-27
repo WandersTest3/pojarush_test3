@@ -4,8 +4,10 @@ takes pictures (.github/workflows/java.yml).
 
     emulator_java.py APK OUT CASE
 
-CASE is a version, with a mod loader after a colon if it has one: 1.8.9, 1.20.1:Fabric, 26.4.1. After that,
-"+vulkan" asks for Minecraft's own Vulkan and "+renderer" for one of the launcher's (1.21.1:NeoForge+ltw).
+CASE is a version, with a mod loader after a colon if it has one: 1.8.9, 1.20.1:Fabric, 26.4.1. After the loader,
+"/Forge" picks the first of its builds with that in its name (1.20.1:Nyx/Forge). After that, "+vulkan" asks for
+Minecraft's own Vulkan, "+renderer" for one of the launcher's (1.21.1:NeoForge+ltw) and "+driver" for another
+Vulkan driver, the emulator's own drawing on the processor. "+texture" plays on the alternative screen.
 "+mod-modmenu" adds what Modrinth finds with that name, and pack:adrenaline+1.21.11 plays a modpack of it.
 "tour" goes through all the launcher's pages instead (emulator_tour.py).
 """
@@ -22,7 +24,9 @@ from emulator import DATA, PKG, adb, failures, nodes, own, prefs, sh, shot, star
 
 RES = Path("Pojarush/src/main/res")
 JAVA = "/data/media/0/Pojarush_Test3/java"
-WIDTH, HEIGHT = 2400, 1080
+# In a texture each of the game's pictures is drawn twice, which is too much for a computer without a GPU.
+SMALL = any("+texture" in a for a in sys.argv)
+WIDTH, HEIGHT = (1200, 540) if SMALL else (2400, 1080)
 
 
 def strings():
@@ -137,7 +141,7 @@ def playing():
 
 def folder():
     """The played version's game folder."""
-    name = re.split(r"\+", sys.argv[3])[0].replace(":", " ")
+    name = re.split(r"[+/]", sys.argv[3])[0].replace(":", " ")
     if name.startswith("pack "):
         # A modpack's folder has the pack's name; the one without a mods folder is the game under it.
         name = Path(sh(f"ls -d {JAVA}/versions/*/mods | head -1").strip() or "none/mods").parent.name
@@ -145,7 +149,8 @@ def folder():
 
 
 def log():
-    return sh(f"cat '{folder()}/logs/pojarush.log' 2>/dev/null", timeout=60)
+    """The launcher's log of the game, and the game's own: Forge for the oldest ones writes most of it only there."""
+    return sh(f"cd '{folder()}/logs' && cat pojarush.log latest.log fml-client-latest.log 2>/dev/null", timeout=60)
 
 
 def until(what, words, limit):
@@ -211,14 +216,73 @@ def own_natives():
     print(sh(f"md5sum {DATA}/files/pojarush/java/components/natives/libSDL3.so"), flush=True)
 
 
+def moves(seconds=3):
+    """Whether the game's picture changes by itself: the title's panorama turns."""
+    from PIL import Image, ImageChops, ImageStat
+    import io
+    # The middle of the left side: neither a button nor the floating menu.
+    box = (60, HEIGHT // 3, WIDTH // 5, HEIGHT * 2 // 3)
+    pictures = []
+    for _ in range(2):
+        pictures.append(Image.open(io.BytesIO(adb("exec-out", "screencap", "-p", binary=True))).convert("RGB").crop(box))
+        time.sleep(seconds)
+    change = sum(ImageStat.Stat(ImageChops.difference(*pictures)).mean)
+    print(f"  the picture changed by {change:.2f}", flush=True)
+    return change > 0.25
+
+
+def resolutions():
+    """Changes the game's resolution from the floating menu, which has to go on drawing in the new one."""
+    if not e.expect("the game moves", moves(), True) and not moves():
+        return
+    for label in (word("graphics_mode_percent"), word("graphics_mode_fixed"), word("graphics_mode_percent")):
+        tap(*(where("Menu") or (WIDTH // 2, 40)))
+        time.sleep(2)
+        need(word("nav_graphics"))
+        time.sleep(1.5)
+        need(label)
+        time.sleep(1.5)
+        shot(f"20-resolution-{len(list(e.OUT.glob('20-resolution-*')))}")
+        need(word("overlay_close"))
+        time.sleep(3)
+        e.expect(f"the game moves after {label}", moves(), True)
+
+
+def driver():
+    """Gives the launcher a Vulkan driver (test_driver.c), as one the player imported, and chooses it in Graphics."""
+    folder = f"{DATA}/files/pojarush/drivers/Test"
+    sh(f"mkdir -p {folder}")
+    with tempfile.TemporaryDirectory() as here:
+        about = Path(here, "driver.json")
+        about.write_text('{"name": "Test", "detail": "1.0", "library": "vulkan.test.so"}')
+        adb("push", str(about), f"{folder}/driver.json")
+    adb("push", str(Path(sys.argv[1]).with_name("vulkan.test.so")), f"{folder}/vulkan.test.so")
+    own()
+    start()
+    need(word("nav_graphics"))
+    time.sleep(2)
+    for name in (word("driver_system"), "Test"):
+        need(name)
+        time.sleep(7)
+        sh(f"input swipe {WIDTH // 2} {HEIGHT * 5 // 8} {WIDTH // 2} {HEIGHT * 3 // 8} 600")
+        time.sleep(2)
+        shot(f"11-driver-{name.split()[0]}")
+        print(f"driver {name}: {[t for t, _, _ in nodes() if 'Vulkan 1.' in t]}", flush=True)
+    e.expect("the other driver answers", any(t.startswith("Imported ") for t, _, _ in nodes()), True)
+
+
 def play(case):
-    name, _, wish = case.partition("+")
+    name, *wishes = case.split("+")
     game, _, loader = name.partition(":")
+    loader, _, build = loader.partition("/")
+    name = name.partition("/")[0]
     numbers = [int(n) for n in re.findall(r"\d+", game)]
     e.install(sys.argv[1])
+    if SMALL:
+        sh(f"wm size {HEIGHT}x{WIDTH}; wm density 210")
     prefs("pojarush_launcher", asked_notifications=True)
     # A finger clicks where it touches; half the size is what these machines draw in time.
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=e.LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=WIDTH // 2, fixed_height=HEIGHT // 2)
+    prefs("pojarush_controls", texture_view="texture" in wishes, wallpaper_onboarding_done=True, language=e.LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=WIDTH // 2, fixed_height=HEIGHT // 2)
     own()
     start()
     shot("00-first")
@@ -231,6 +295,9 @@ def play(case):
     own_natives()
     # How much higher the title's buttons can be, for a loader's or a mod's own: this point is in both.
     moved = 8 if loader == "NeoForge" else 0
+    if "driver" in wishes:
+        driver()
+    wish = next((w for w in wishes if w not in ("driver", "texture")), "")
     if wish and wish != "vulkan" and game != "pack" and not wish.startswith("mod-"):
         renderer = {"mobileglues": "MobileGlues", "gl4es": "GL4ES", "krypton": "Krypton", "ltw": "LTW", "zink": "Zink"}[wish]
         print("asked for the renderer", renderer, flush=True)
@@ -253,20 +320,22 @@ def play(case):
         if loader:
             need(loader)
             time.sleep(6)
+            if build:
+                label = next((x, y) for t, x, y in nodes() if t == STRINGS["java_loader_version"].replace("%1$s", loader))
+                tap(*next((x, y) for t, x, y in nodes() if x > label[0] and abs(y - label[1]) < 12))
+                time.sleep(2)
+                need(build, exact=False)
+                time.sleep(2)
             shot("08-loader")
         need(word("registry_install"), last=True)
         time.sleep(2)
         need(word("music_with"))
         time.sleep(3)
         shot("09-installing")
-        if loader == "OptiFine":
-            # Its site's own page, inside the launcher.
-            time.sleep(12)
-            shot("09-page")
-            need("Download")
-            time.sleep(5)
-            shot("09-taken")
         work(f"installing {name}")
+        until = time.time() + 600
+        while not where(word("version_ready_later")) and time.time() < until:
+            time.sleep(5)
         shot("10-installed")
         if where(word("version_ready_later")):
             need(word("version_ready_later"))
@@ -294,9 +363,13 @@ def play(case):
         print("mods that break on phones: turned off", flush=True)
         need(word("java_check_off"))
         time.sleep(5)
-    began = time.time()
+    began = pressed = time.time()
     while not playing():
         seen = [t for t, _, _ in nodes()]
+        # The side button has the same name: with both there, nothing was asked for yet.
+        if seen.count(word("play")) > 1 and time.time() - pressed > 45:
+            need(word("play"), last=True)
+            pressed = time.time()
         wrong = next((t for t in seen if t.startswith(word("registry_failed"))), None)
         if wrong or time.time() - began > 900:
             shot("12-not-opened")
@@ -311,8 +384,12 @@ def play(case):
         (e.OUT / "threads.txt").write_text(sh(f"debuggerd -b {playing()}", timeout=120))
     time.sleep(35)
     shot("20-title")
+    if "driver" in wishes:
+        e.expect("the game is drawn with the other driver", "Imported " in log(), True)
     if not playing():
         return
+    if numbers[:2] >= [1, 13] or numbers[:2] >= [1, 6] and game[0] not in "ab":
+        resolutions()
     scale = 1
     while WIDTH / (scale + 1) >= 320 and HEIGHT / (scale + 1) >= 240:
         scale += 1

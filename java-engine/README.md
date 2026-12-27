@@ -11,6 +11,7 @@ What runs Minecraft: Java Edition (the *Java* area of the launcher) is in two pl
 | Folder | What it is |
 |---|---|
 | `bridge/` | `libpojarush_java.so`: starts the Java virtual machine and is the window, keyboard, mouse, EGL and Vulkan surface that the libraries below share |
+| `driver/` | `libpojarush_vulkan.so`: Android's Vulkan with another driver under it (`VulkanDrivers.kt`), for both games |
 | `open/` | `xdg-open`, with which the game asks for a link or a folder |
 | `glfw/` | the phone as a platform of GLFW 3.4 (Minecraft 1.13 to 26.2) |
 | `sdl/` | the phone as a video driver of SDL 3 (Minecraft 26.3 and newer) |

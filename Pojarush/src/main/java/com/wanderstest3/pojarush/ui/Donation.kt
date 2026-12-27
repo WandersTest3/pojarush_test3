@@ -3,8 +3,6 @@ package com.wanderstest3.pojarush.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -127,8 +125,8 @@ fun DonationHost(donation: DonationState) {
         var elapsed = Donation.elapsed(context)
         val target = Donation.targetMs(stage)
         while (elapsed < target) {
-            delay(1000)
-            elapsed += 1000
+            delay(5000)
+            elapsed += 5000
             Donation.setElapsed(context, elapsed)
         }
         Donation.showButton(context)

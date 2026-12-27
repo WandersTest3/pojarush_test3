@@ -26,6 +26,7 @@ LOCK = Path("horizon/research-lock.json")
 VERSION = json.loads(LOCK.read_text())["minecraft"]["version"] if LOCK.is_file() else "26.4.1"
 PREPARED = f"{GAME}/{'prepare' if VERSION == '26.3' else 'prepare-' + VERSION}/.local/horizon-client"
 FORMAT = 5 if VERSION == "26.3" else 6
+FOLDER = "/storage/emulated/0/Pojarush_Test3/horizon/game" + ("-26.3" if VERSION == "26.3" else "")
 OUT = Path("shots")
 LANGUAGE = os.environ.get("POJARUSH_LANGUAGE", "pt-BR")
 failures = []
@@ -55,7 +56,8 @@ def shot(name):
 def nodes():
     """Everything on the screen with a text or a description: (label, x, y)."""
     for _ in range(4):
-        out = sh("uiautomator dump /sdcard/ui.xml && cat /sdcard/ui.xml")
+        # It fails without saying so while the screen keeps changing, and what is there is from before.
+        out = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml && cat /sdcard/ui.xml")
         start = out.find("<?xml")
         if start >= 0:
             break
@@ -111,6 +113,7 @@ def expect(what, value, wanted):
     print(f"{'ok ' if value == wanted else 'BAD'} {what}: {value} (wanted {wanted})", flush=True)
     if value != wanted:
         failures.append(f"{what}: {value} instead of {wanted}")
+    return value == wanted
 
 
 def memory(label):
@@ -1134,11 +1137,11 @@ def game(apk, resources):
     # A world, with the control socket.
     endpoint = f"{GAME}/control.json"
     sh(f"rm -f {endpoint}")
-    args = ",".join(["--resources", f"{PREPARED}/{VERSION}", "--game-dir", "/storage/emulated/0/Pojarush_Test3/horizon/game",
+    args = ",".join(["--resources", f"{PREPARED}/{VERSION}", "--game-dir", FOLDER,
                      "--home", f"{GAME}/home", "--name", "Wanders_Test3", "--control-socket", endpoint])
     extras = {
-        "horizon_game_dir": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_home": f"{GAME}/home",
-        "horizon_logs": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_cache": f"{GAME}/cache",
+        "horizon_game_dir": FOLDER, "horizon_home": f"{GAME}/home",
+        "horizon_logs": FOLDER, "horizon_cache": f"{GAME}/cache",
         "horizon_wasm_std": f"{GAME}/horizon-wasm-std.wasm", "horizon_graphics_api": os.environ.get("POJARUSH_GRAPHICS", "auto"),
         "horizon_skin_model": "slim", "horizon_date": "",
         "horizon_skin_path": f"/storage/emulated/0/Android/data/{PKG}/files/skins/offline_wanders_test3.png",

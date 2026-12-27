@@ -25,9 +25,10 @@ object BlockIcons {
         CARTOGRAPHY("cartography_table_top|crafting_table_top", "cartography_table_side1|crafting_table_front", "cartography_table_side2|crafting_table_side"),
         FURNACE("furnace_top", "furnace_front|furnace_front_off", "furnace_side"),
         SMITHING("smithing_table_top|furnace_top", "smithing_table_front|furnace_front|furnace_front_off", "smithing_table_side|furnace_side"),
-        LAMP("redstone_lamp_on", "redstone_lamp_on"),
-        BONE("bone_block_top|quartz_block_top", "bone_block_side|quartz_block_side"),
         TNT("tnt_top", "tnt_side"),
+        /** These two have an icon of their own: OptiFine's is on its site, and until it is here a lamp takes its place. */
+        OPTIFINE("redstone_lamp_on", "redstone_lamp_on"),
+        NYX("", ""),
     }
 
     private const val SIDE = 96
@@ -44,8 +45,8 @@ object BlockIcons {
         Loader.QUILT -> Block.CARTOGRAPHY
         Loader.FORGE -> Block.FURNACE
         Loader.NEOFORGE -> Block.SMITHING
-        Loader.OPTIFINE -> Block.LAMP
-        Loader.NYX -> Block.BONE
+        Loader.OPTIFINE -> Block.OPTIFINE
+        Loader.NYX -> Block.NYX
     }
 
     fun of(game: String): Block {
@@ -59,8 +60,16 @@ object BlockIcons {
     }
 
     /** The picture's file, made the first time; null while there is no Minecraft to take it from. */
+    fun file(block: Block): File? = (if (block == Block.OPTIFINE) optifine() else null) ?: drawn(block)
+
+    private fun optifine(): File? {
+        val file = File(folder, "optifine-icon.png")
+        if (!file.isFile) runCatching { Fetcher.one(Fetch(OptiFine.ICON, file), tries = 1) }
+        return file.takeIf { it.isFile }
+    }
+
     @Synchronized
-    fun file(block: Block): File? {
+    private fun drawn(block: Block): File? {
         val file = File(folder, block.name.lowercase() + ".png")
         if (file.isFile) return file
         for (jar in jars()) {

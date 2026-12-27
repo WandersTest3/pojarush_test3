@@ -252,10 +252,10 @@ object ModCheck {
 
     fun of(version: InstalledVersion): List<Issue> {
         if (!version.loader.mods) return emptyList()
-        return check(version.loader, version.game, ModFiles.list(version).filter { it.on })
+        return check(version.loader, version.game, ModFiles.list(version).filter { it.on }, version.takes)
     }
 
-    internal fun check(loader: Loader, game: String, mods: List<ModFile>): List<Issue> {
+    internal fun check(loader: Loader, game: String, mods: List<ModFile>, takes: List<Loader> = runs(loader, game)): List<Issue> {
         val out = mutableListOf<Issue>()
         val here = mods.flatMapTo(HashSet()) { it.ids }
         val bridged = BRIDGES.any { it in here }
@@ -265,7 +265,7 @@ object ModCheck {
                 // A library, or a very old mod: nothing says what it is for.
                 continue
             }
-            val runs = runs(loader, game).firstOrNull { it in mod.loaders }
+            val runs = takes.firstOrNull { it in mod.loaders }
             if (runs == null) {
                 if (!(bridged && Loader.FABRIC in mod.loaders)) out += Issue(Kind.LOADER, mod, mod.loaders.joinToString(", ") { it.title })
                 continue
@@ -287,7 +287,7 @@ object ModCheck {
     }
 
     /** The descriptions [loader] reads, the best first. */
-    private fun runs(loader: Loader, game: String): List<Loader> = when (loader) {
+    internal fun runs(loader: Loader, game: String): List<Loader> = when (loader) {
         Loader.QUILT -> listOf(Loader.QUILT, Loader.FABRIC)
         // Its first versions read Forge's description, and 1.20.1's runs Forge's mods.
         Loader.NEOFORGE -> if (Mojang.compare(game, "1.20.4") <= 0) listOf(Loader.NEOFORGE, Loader.FORGE) else listOf(Loader.NEOFORGE)
@@ -313,7 +313,7 @@ object ModCheck {
 
     /** Whether [mod] is for [version] by loader and by game. */
     fun fits(mod: ModFile, version: InstalledVersion): Boolean =
-        mod.loaders.isEmpty() || check(version.loader, version.game, listOf(mod)).none { it.kind == Kind.LOADER || it.kind == Kind.GAME }
+        mod.loaders.isEmpty() || check(version.loader, version.game, listOf(mod), version.takes).none { it.kind == Kind.LOADER || it.kind == Kind.GAME }
 }
 
 /** Requirements on Minecraft's version as the loaders write them: Fabric's `>=1.20.1 <1.21`,

@@ -1,7 +1,10 @@
 package com.wanderstest3.pojarush.controls
 
+import android.app.Activity
+import android.os.Build
+import android.os.PowerManager
 import android.view.KeyEvent
-import com.wanderstest3.pojarush.horizon.GameMusic
+import android.view.WindowManager
 import com.wanderstest3.pojarush.horizon.HorizonBridge
 
 /** What the touch controls ask of a running game, Rust's or Java's. */
@@ -33,9 +36,21 @@ object Games {
 interface GameHost {
     val keyboardOpen: Boolean
     var fieldBottom: Float
-    val music: GameMusic
     fun applyResolution()
     fun sendKey(keyCode: Int, down: Boolean, meta: Int = 0)
     fun tapKey(keyCode: Int)
     fun dispatchKeyToGame(event: KeyEvent)
+}
+
+/** Gives a game's window what the player chose for it. */
+fun Activity.prepareGameWindow(settings: ControlSettings) {
+    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    if (settings.steadySpeed && getSystemService(PowerManager::class.java).isSustainedPerformanceModeSupported) window.setSustainedPerformanceMode(true)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) window.attributes = window.attributes.apply {
+        layoutInDisplayCutoutMode = when {
+            !settings.aroundCamera -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else -> WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+    }
 }

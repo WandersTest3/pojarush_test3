@@ -187,7 +187,7 @@ object Installer {
                 Loader.FABRIC, Loader.QUILT -> Loaders.fabricLike(loader, game, number, id)
                 Loader.FORGE, Loader.NEOFORGE -> ForgeInstaller.install(context, loader, game, number, id)
                 Loader.OPTIFINE -> OptiFine.install(context, game, number, id)
-                Loader.NYX -> Loaders.nyx(game, number, id)
+                Loader.NYX -> Nyx.install(game, number, id)
                 Loader.VANILLA -> {}
             }
             Versions.keepMusic(id, music)

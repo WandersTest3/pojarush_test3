@@ -2,9 +2,6 @@ package com.wanderstest3.pojarush.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.FilterChip
@@ -100,7 +97,7 @@ fun CatalogControls(c: Catalog, sources: @Composable () -> Unit) {
     }
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         sources()
-        if (c.kind == PackKind.MOD) RustVersion.entries.forEach { version ->
+        RustVersion.entries.forEach { version ->
             FilterChip(selected = c.version == version, onClick = {
                 c.version = version
                 c.page = 0
@@ -138,7 +135,7 @@ private fun shownOf(entry: RegistryEntry, version: RustVersion): Shown {
 /** What the button of [entry] says: whether it is there, can be, or only after compiling it. */
 @Composable
 private fun actionOf(entry: RegistryEntry, version: RustVersion, installed: List<PackEntry>): Pair<String, Boolean> {
-    val have = remember(entry, installed) { ModRegistry.installedVersion(entry, installed) }
+    val have = remember(entry, installed) { ModRegistry.installedVersion(entry, installed, version) }
     val built = installed.any { it.id == entry.id && it.info?.kind == ModKind.READY && ModVersions.compare(it.info.version, entry.version) >= 0 }
     return when {
         compilable(entry, version) -> stringResource(if (built) R.string.registry_installed else R.string.compile_button) to (!built && !ModCompiles.busy)
@@ -205,7 +202,6 @@ fun RegistryDialog(entry: RegistryEntry, c: Catalog, onInstalled: () -> Unit, on
                     RustVersion.entries.forEach { one ->
                         ChoiceRow(version == one, "Minecraft ${one.game}", "Rust", icon = { BlockIcon(BlockIcons.of(one.game), 28, "Minecraft") }) { version = one }
                     }
-                    if (c.kind == PackKind.MOD) Hint(stringResource(R.string.rust_mods_own))
                 },
                 right = {
                     Text(stringResource(R.string.java_files), style = MaterialTheme.typography.titleSmall, color = AccentText)
@@ -246,7 +242,7 @@ fun RegistryPage(entry: RegistryEntry, c: Catalog, installed: List<PackEntry>) {
             val source = o?.optString("source").orEmpty()
             ProjectDetails(
                 o?.optString("description").orEmpty() + versions.firstOrNull()?.optString("changelog").orEmpty().let { if (it.isBlank()) "" else "\n\n---\n\n### ${entry.version}\n\n$it" },
-                list("screenshots").filter { it.startsWith("https://") }.map { JavaModrinth.Shot(it, "", "") },
+                list("screenshots").filter { it.startsWith("https://") }.map { JavaModrinth.Shot(it) },
                 listOf(
                     context.getString(R.string.page_downloads) to if (entry.downloads > 0) entry.downloads.toString() else "",
                     context.getString(R.string.page_authors) to entry.authors,

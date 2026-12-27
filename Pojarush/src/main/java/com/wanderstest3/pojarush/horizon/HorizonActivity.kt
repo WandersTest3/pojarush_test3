@@ -28,6 +28,7 @@ import com.google.androidgamesdk.GameActivity
 import com.wanderstest3.pojarush.GameKeepAliveService
 import com.wanderstest3.pojarush.KeepAliveService
 import com.wanderstest3.pojarush.controls.ControlSettings
+import com.wanderstest3.pojarush.controls.prepareGameWindow
 import java.io.File
 
 open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.GameHost {
@@ -129,7 +130,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         Os.setenv("HORIZON_ANDROID_ARGS", args.joinToString("\u001f"), true)
         Os.setenv("POJARUSH_GAME_DIR", gameDir, true)
         // From the launch intent: this process's own copy of the settings may be older than the launcher's.
-        val settings = com.wanderstest3.pojarush.controls.ControlSettings(this)
+        val settings = ControlSettings(this)
         (intent.getStringExtra(EXTRA_DATE) ?: settings.gameDate).let { if (it.isEmpty()) Os.unsetenv("POJARUSH_DATE") else Os.setenv("POJARUSH_DATE", it, true) }
         Os.setenv("POJARUSH_EXIT_FILE", File(home, "exit-code").absolutePath, true)
         Os.setenv("HORIZON_HOME", home, true)
@@ -175,17 +176,9 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         HorizonManager.modDataDir.mkdirs()
         Os.setenv("POJARUSH_MOD_DATA_DIR", HorizonManager.modDataDir.absolutePath, true)
         GameExit.started()
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (ControlSettings(this).keepAlive) KeepAliveService.start(this, GameKeepAliveService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
-            }
-        }
+        prepareGameWindow(settings)
+        if (settings.keepAlive) KeepAliveService.start(this, GameKeepAliveService::class.java)
+        com.wanderstest3.pojarush.VulkanDrivers.apply(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         super.onCreate(savedInstanceState)
@@ -221,7 +214,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
     private var overlay: HorizonOverlay<HorizonActivity>? = null
     private var backDown = false
 
-    override val music by lazy { GameMusic(this) }
+    private val music by lazy { com.wanderstest3.pojarush.music.MusicOnScreen(this) }
 
     override fun onResume() {
         super.onResume()

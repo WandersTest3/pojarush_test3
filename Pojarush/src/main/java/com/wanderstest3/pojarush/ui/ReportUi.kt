@@ -26,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,7 +34,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,7 +71,7 @@ data class ReportAbout(val rust: RustVersion? = null, val java: InstalledVersion
     val text: String get() = rust?.let { "Rust · Minecraft ${it.game}" } ?: java?.let { "Java · ${it.id}" + if (it.label == it.id) "" else " (${it.label})" } ?: "General"
 }
 
-/** The page to report a problem or send a suggestion. After a crash, [crashed] is the version it was in. */
+/** The page to report a problem or send a suggestion. It is about the version Play opens, or after a crash, [crashed]. */
 @Composable
 fun ReportPage(java: Boolean, crashed: ReportAbout?, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -90,8 +88,8 @@ fun ReportPage(java: Boolean, crashed: ReportAbout?, onClose: () -> Unit) {
     var unavailable by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<Reports.Outcome?>(null) }
     var suggesting by rememberSaveable { mutableStateOf(false) }
-    // Which version it is about: known after a crash, asked otherwise.
-    var about by remember { mutableStateOf(crashed) }
+    val inJava = crashed?.let { it.java != null } ?: java
+    var about by remember { mutableStateOf(crashed ?: if (java) Versions.selected?.let { ReportAbout(java = it) } else ReportAbout(rust = HorizonManager.version)) }
     var picking by remember { mutableStateOf(false) }
     val kind = if (suggesting) Reports.Kind.SUGGESTION else about?.kind
     var limited by remember { mutableStateOf(0) }
@@ -118,7 +116,7 @@ fun ReportPage(java: Boolean, crashed: ReportAbout?, onClose: () -> Unit) {
             logsError = it.message ?: it.toString()
         }
     }
-    if (picking) AboutDialog(java, about, onDismiss = { picking = false }) {
+    if (picking) AboutDialog(inJava, about, onDismiss = { picking = false }) {
         about = it
         picking = false
     }
@@ -273,7 +271,7 @@ fun ReportPage(java: Boolean, crashed: ReportAbout?, onClose: () -> Unit) {
         if (sending) {
             val (sent, total) = progress
             Text(stringResource(R.string.report_sending, (sent + 1).coerceAtMost(total.coerceAtLeast(1)), total.coerceAtLeast(1)), style = MaterialTheme.typography.bodySmall)
-            LinearProgressIndicator(progress = { if (total > 0) sent / total.toFloat() else 0f }, modifier = Modifier.fillMaxWidth())
+            ProgressBar(if (total > 0) sent / total.toFloat() else 0f)
         }
         error?.let { Text(stringResource(R.string.report_failed, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         if (unavailable) {
@@ -334,18 +332,17 @@ private fun aboutName(about: ReportAbout): String = when (about.kind) {
     else -> stringResource(R.string.report_general)
 }
 
-/** Which version the problem is in, or none of them; those of the area the player is in come first. */
+/** Which version of the area the player is in the problem is in, or none of them. */
 @Composable
 private fun AboutDialog(java: Boolean, chosen: ReportAbout?, onDismiss: () -> Unit, onPick: (ReportAbout) -> Unit) {
-    val rust = RustVersion.entries.map { ReportAbout(rust = it) }
-    val versions = Versions.all.map { ReportAbout(java = it) }
+    val versions = if (java) Versions.all.map { ReportAbout(java = it) } else RustVersion.entries.map { ReportAbout(rust = it) }
     PojarushAlert(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.report_choose)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 ChoiceRow(chosen?.kind == Reports.Kind.GENERAL, stringResource(R.string.report_general), stringResource(R.string.report_general_desc)) { onPick(ReportAbout()) }
-                (if (java) versions + rust else rust + versions).forEach { one ->
+                versions.forEach { one ->
                     ChoiceRow(
                         chosen != null && chosen.rust == one.rust && chosen.java?.id == one.java?.id, one.java?.id ?: "Minecraft ${one.rust?.game}", one.java?.let { "Java · ${it.label}" } ?: "Rust",
                         icon = { one.java?.let { VersionIcon(it, 28) } ?: BlockIcon(BlockIcons.of(one.rust!!.game), 28, "Minecraft") },

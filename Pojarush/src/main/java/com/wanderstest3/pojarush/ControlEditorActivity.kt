@@ -1,9 +1,5 @@
 package com.wanderstest3.pojarush
 
-import android.animation.ArgbEvaluator
-import android.animation.ValueAnimator
-import android.graphics.drawable.GradientDrawable
-import android.view.animation.LinearInterpolator
 import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup

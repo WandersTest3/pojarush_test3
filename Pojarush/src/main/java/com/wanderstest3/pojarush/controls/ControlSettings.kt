@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import com.wanderstest3.pojarush.Paths
+import com.wanderstest3.pojarush.horizon.HorizonManager
+import com.wanderstest3.pojarush.horizon.RustVersion
 import java.io.File
 
 class ControlSettings(context: Context) {
@@ -72,9 +74,35 @@ class ControlSettings(context: Context) {
     var javaRenderer: String
         get() = prefs.getString("java_renderer", "").orEmpty()
         set(v) = prefs.edit().putString("java_renderer", v).apply()
+    /** Each Minecraft in Rust has its own: until it is chosen for one, it is the newest's. */
     var graphicsApi: String
-        get() = prefs.getString("graphics_api", "auto")?.takeIf { it in GRAPHICS_APIS } ?: "auto"
-        set(v) = prefs.edit().putString("graphics_api", v).apply()
+        get() = (prefs.getString(graphicsKey, null) ?: prefs.getString("graphics_api", null))?.takeIf { it in GRAPHICS_APIS } ?: "auto"
+        set(v) = prefs.edit().putString(graphicsKey, v).apply()
+    private val graphicsKey: String get() = HorizonManager.version.let { if (it == RustVersion.newest) "graphics_api" else "graphics_api-${it.game}" }
+    /** The Vulkan driver the games are drawn with (VulkanDrivers), or empty for the phone's own. */
+    var vulkanDriver: String
+        get() = prefs.getString("vulkan_driver", "").orEmpty()
+        set(v) = prefs.edit().putString("vulkan_driver", v).apply()
+    /** Whether Minecraft Java waits for the screen before each frame, one of [VSYNCS]. */
+    var javaVsync: String
+        get() = prefs.getString("java_vsync", "auto")?.takeIf { it in VSYNCS } ?: "auto"
+        set(v) = prefs.edit().putString("java_vsync", v).apply()
+    /** Minecraft Java is drawn away from the phone's slowest cores. */
+    var fastCores: Boolean
+        get() = prefs.getBoolean("fast_cores", false)
+        set(v) = prefs.edit().putBoolean("fast_cores", v).apply()
+    /** Minecraft Java is drawn on a TextureView, for phones where its usual window shows nothing or freezes. */
+    var textureView: Boolean
+        get() = prefs.getBoolean("texture_view", false)
+        set(v) = prefs.edit().putBoolean("texture_view", v).apply()
+    /** The phone keeps a speed it can hold, instead of a higher one until it gets hot. */
+    var steadySpeed: Boolean
+        get() = prefs.getBoolean("steady_speed", false)
+        set(v) = prefs.edit().putBoolean("steady_speed", v).apply()
+    /** The game also takes the part of the screen where the camera is. */
+    var aroundCamera: Boolean
+        get() = prefs.getBoolean("around_camera", true)
+        set(v) = prefs.edit().putBoolean("around_camera", v).apply()
     var cursorCenter: Boolean
         get() = prefs.getBoolean("cursor_center", false)
         set(v) = prefs.edit().putBoolean("cursor_center", v).apply()
@@ -197,8 +225,25 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("menu_music_volume", 0.6f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("menu_music_volume", v.coerceIn(0f, 1f)).apply()
     var musicShuffle: Boolean
-        get() = prefs.getBoolean("music_shuffle", true)
+        get() = prefs.getBoolean("music_shuffle", false)
         set(v) = prefs.edit().putBoolean("music_shuffle", v).apply()
+    /** `OFF`, `ALL` or `ONE`. */
+    var musicRepeat: String
+        get() = prefs.getString("music_repeat", "ALL").orEmpty()
+        set(v) = prefs.edit().putString("music_repeat", v).apply()
+    /** The music sounds as from another room, and by how much. */
+    var musicMuffled: Boolean
+        get() = prefs.getBoolean("music_muffled", false)
+        set(v) = prefs.edit().putBoolean("music_muffled", v).apply()
+    var musicMuffle: Float
+        get() = prefs.getFloat("music_muffle", 0.60f).coerceIn(0f, 1f)
+        set(v) = prefs.edit().putFloat("music_muffle", v.coerceIn(0f, 1f)).apply()
+    var musicBassOn: Boolean
+        get() = prefs.getBoolean("music_bass_on", false)
+        set(v) = prefs.edit().putBoolean("music_bass_on", v).apply()
+    var musicBass: Float
+        get() = prefs.getFloat("music_bass", 0.60f).coerceIn(0f, 1f)
+        set(v) = prefs.edit().putFloat("music_bass", v.coerceIn(0f, 1f)).apply()
     var musicInMenu: Boolean
         get() = prefs.getBoolean("music_in_menu", true)
         set(v) = prefs.edit().putBoolean("music_in_menu", v).apply()
@@ -226,6 +271,7 @@ class ControlSettings(context: Context) {
         private const val PREFS = "pojarush_controls"
         const val FONT_SCALE = 0.85f
         val GRAPHICS_APIS = listOf("auto", "vulkan", "opengl")
+        val VSYNCS = listOf("auto", "on", "off")
         val INPUT_DEVICES = listOf("auto", "touch", "keyboard", "controller")
     }
 }

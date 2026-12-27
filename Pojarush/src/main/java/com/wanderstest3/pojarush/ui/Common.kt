@@ -6,7 +6,6 @@ import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,10 +19,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -40,6 +36,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -129,7 +126,6 @@ object UiPrefs {
     var accent by androidx.compose.runtime.mutableStateOf(DefaultAccent)
     var menuBackground by androidx.compose.runtime.mutableFloatStateOf(0.50f)
     var menuBlur by androidx.compose.runtime.mutableFloatStateOf(12f)
-    var minecraftFont by androidx.compose.runtime.mutableStateOf(true)
     var customFont by androidx.compose.runtime.mutableStateOf("")
     var fontMode by androidx.compose.runtime.mutableStateOf("minecraft")
     var fontScale by androidx.compose.runtime.mutableStateOf(com.wanderstest3.pojarush.controls.ControlSettings.FONT_SCALE)
@@ -139,14 +135,17 @@ object UiPrefs {
         menuBackground = s.menuBackground
         menuBlur = s.menuBlur
         accent = Color(s.accentColor)
-        minecraftFont = s.minecraftFont
         customFont = s.customFont
         fontMode = s.fontMode
         fontScale = s.fontScale
     }
 }
 
-val MinecraftFont = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.minecraft))
+/** The launcher's own pixel letters (tools/font). */
+private val PixelFont = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.pixel),
+    androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.pixel_bold, FontWeight.Bold),
+)
 
 private fun androidx.compose.material3.Typography.withFont(f: androidx.compose.ui.text.font.FontFamily) = androidx.compose.material3.Typography(
     displayLarge = displayLarge.copy(fontFamily = f), displayMedium = displayMedium.copy(fontFamily = f), displaySmall = displaySmall.copy(fontFamily = f),
@@ -161,7 +160,7 @@ fun launcherTypeface(context: Context): android.graphics.Typeface? {
     return when (settings.fontMode) {
         "custom" -> java.io.File(settings.customFont).takeIf { settings.customFont.isNotEmpty() && it.isFile }
             ?.let { runCatching { android.graphics.Typeface.Builder(it).build() }.getOrNull() }
-        "minecraft" -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, com.wanderstest3.pojarush.R.font.minecraft) }.getOrNull()
+        "minecraft" -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, com.wanderstest3.pojarush.R.font.pixel) }.getOrNull()
         else -> null
     }
 }
@@ -174,7 +173,7 @@ fun PojarushTheme(content: @Composable () -> Unit) {
         when (mode) {
             "custom" -> java.io.File(custom).takeIf { custom.isNotEmpty() && it.isFile && runCatching { android.graphics.Typeface.Builder(it).build() }.getOrNull() != null }
                 ?.let { androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(it)) }
-            "minecraft" -> MinecraftFont
+            "minecraft" -> PixelFont
             else -> null
         }
     }
@@ -200,17 +199,13 @@ fun PojarushTheme(content: @Composable () -> Unit) {
 fun pojarushBackgroundBrush(): androidx.compose.ui.graphics.Brush =
     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(BackgroundTop, BackgroundBottom))
 
+/** The body and the edge of every card and button. It is two shapes and no layer, as a page has dozens of them: what
+ * reaches the corners, or can be pressed, is clipped by whoever puts it there. */
 fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(22.dp), tint: Color = Color.Black, selected: Boolean = false): Modifier {
     val strength = UiPrefs.menuBackground.coerceIn(0f, 1f)
     val base = if (selected) Strong else tint
-    val body = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(base.copy(alpha = strength), base.copy(alpha = strength * 0.88f)),
-    )
-    val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.16f * strength),
-        0.45f to Color.White.copy(alpha = 0.04f * strength),
-        1f to Color.Transparent,
-    )
+    fun lit(light: Float, body: Float) = Color.White.copy(alpha = light * strength).compositeOver(base.copy(alpha = body * strength))
+    val body = androidx.compose.ui.graphics.Brush.verticalGradient(0f to lit(0.16f, 1f), 0.45f to lit(0.04f, 0.95f), 1f to lit(0f, 0.88f))
     val edge = mix(preciseAccent(UiPrefs.accent), Color.White, 0.35f)
     val rim = androidx.compose.ui.graphics.Brush.linearGradient(
         0f to edge.copy(alpha = 0.75f * strength.coerceAtLeast(0.4f)),
@@ -218,23 +213,8 @@ fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCorn
         0.7f to edge.copy(alpha = 0.14f * strength.coerceAtLeast(0.4f)),
         1f to edge.copy(alpha = 0.50f * strength.coerceAtLeast(0.4f)),
     )
-    return this
-        .glassShadow(shape, strength)
-        .clip(shape)
-        .background(body)
-        .background(sheen)
-        .border(1.dp, rim, shape)
+    return background(body, shape).border(1.dp, rim, shape)
 }
-
-private fun Modifier.glassShadow(shape: androidx.compose.ui.graphics.Shape, strength: Float): Modifier =
-    if (strength <= 0.02f) this
-    else this.shadow(
-        (10 * strength).dp,
-        shape,
-        clip = false,
-        ambientColor = Color.Black.copy(alpha = 0.5f),
-        spotColor = Color.Black.copy(alpha = 0.5f),
-    )
 
 @Composable
 fun PojarushCard(content: @Composable () -> Unit) {
@@ -267,20 +247,19 @@ fun AreaButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = t
             .padding(horizontal = 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelLarge,
-            color = (color ?: AccentText).copy(alpha = if (enabled) 1f else 0.4f),
-            maxLines = 1,
-            modifier = Modifier.basicMarquee(),
-        )
+        OneLine(text, style = MaterialTheme.typography.labelLarge, color = (color ?: AccentText).copy(alpha = if (enabled) 1f else 0.4f))
     }
 }
 
 /** A chip's or button's label on one line, sliding when it does not fit. */
 @Composable
 fun OneLine(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current, color: Color = Color.Unspecified, fontWeight: FontWeight? = null) {
-    Text(text, modifier = modifier.basicMarquee(), maxLines = 1, softWrap = false, style = style, color = color, fontWeight = fontWeight)
+    // What slides has a layer and a coroutine of its own, so only what doesn't fit gets them.
+    var slides by remember(text) { mutableStateOf(false) }
+    Text(
+        text, if (slides) modifier.basicMarquee() else modifier, color = color, fontWeight = fontWeight, softWrap = false, maxLines = 1,
+        onTextLayout = { if (it.hasVisualOverflow) slides = true }, style = style,
+    )
 }
 
 /** Every window of the launcher: a border of the launcher's color, a little wider and shorter

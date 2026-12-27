@@ -34,8 +34,6 @@ object Lwjgl {
         }
     }
 
-    fun usesSdl(version: VersionJson) = version.libraries.any { it.group == "org.lwjgl" && it.artifact == "lwjgl-sdl" }
-
     /** [version]'s libraries, with LWJGL's jars being the ones the natives are for. */
     fun replace(version: VersionJson): List<VersionJson.Library> {
         val natives = natives(version)

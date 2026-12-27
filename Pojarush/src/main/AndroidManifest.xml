@@ -78,6 +78,13 @@
             </intent-filter>
         </provider>
 
+        <!-- Tries a Vulkan driver in a process of its own: a wrong one ends it (VulkanDrivers). -->
+        <provider
+            android:name=".DriverCheck"
+            android:authorities="${applicationId}.driver"
+            android:exported="false"
+            android:process=":driver" />
+
         <activity
             android:name=".ControlEditorActivity"
             android:exported="false"

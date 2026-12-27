@@ -64,15 +64,16 @@ object HorizonManager {
     val staging: File get() = File(privateRoot, "minecraft")
     private val javaShim: File get() = File(privateRoot, "java")
     val publicRoot: File get() = File(Paths.publicRoot, "horizon")
-    val gameDir: File get() = File(publicRoot, "game")
+    /** The chosen version's own folder. */
+    val gameDir: File get() = version.gameDir
     val homeDir: File get() = File(privateRoot, "home")
-    val cacheRoot: File get() = File(privateRoot, "cache")
+    val cacheRoot: File get() = File(privateRoot, if (version == RustVersion.newest) "cache" else "cache-$VERSION")
     val modsDir: File get() = version.modsDir
     /** The mods' settings, a folder for each mod, where the player reaches them. */
     val modDataDir: File get() = File(gameDir, "config")
     val resourcePacksDir: File get() = File(gameDir, "resourcepacks")
     val shaderPacksDir: File get() = File(gameDir, "shaderpacks")
-    val modsFile: File get() = File(gameDir, "horizon-mods.txt")
+    val modsFile: File get() = version.modsFile
 
     fun ensureFolders() {
         listOf(gameDir, modsDir, resourcePacksDir, shaderPacksDir, File(gameDir, "saves"), File(gameDir, "screenshots"), logsDir, modDataDir)
@@ -103,11 +104,13 @@ object HorizonManager {
 
     fun choose(context: Context, of: RustVersion) {
         if (isBusy() || of == version) return
-        runCatching { version.handOver(of) }
         RustVersion.save(context, of)
         version = of
-        ensureFolders()
         _state.value = State.Idle
+        scope.launch {
+            ensureFolders()
+            GameDefaults.apply(context, of)
+        }
     }
 
     /** What preparing [of] took, given back. */
@@ -770,6 +773,7 @@ object HorizonManager {
             lastPlay = now
         }
         stopRunningGame(context, grace = 4000)
+        GameDefaults.apply(context)
         archiveLog(com.wanderstest3.pojarush.controls.ControlSettings(context).cleanLogs)
         // From the launcher's loading screen to the game's, which look the same.
         val fade = android.app.ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out)

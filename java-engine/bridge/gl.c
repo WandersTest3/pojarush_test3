@@ -1,9 +1,11 @@
+#define _GNU_SOURCE
 #include "bridge.h"
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <dlfcn.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,6 +63,12 @@ const char *poja_gl_error(void) {
     return egl.error;
 }
 
+/* What the player asked for goes over what the game asks for. */
+static int wanted_interval(int interval) {
+    const char *asked = getenv("POJARUSH_VSYNC");
+    return asked && *asked ? atoi(asked) : interval;
+}
+
 static int start(void) {
     if (egl.ready) return 1;
     const char *egl_name = getenv("POJARUSH_EGL");
@@ -111,7 +119,7 @@ static int start(void) {
     egl.desktop = version && strcmp(version, "desktop") == 0;
     egl.version = version && !egl.desktop ? atoi(version) : 3;
     if (egl.version < 2) egl.version = 3;
-    egl.interval = 1;
+    egl.interval = wanted_interval(1);
     egl.display = egl.GetDisplay(EGL_DEFAULT_DISPLAY);
     if (egl.display == EGL_NO_DISPLAY || !egl.Initialize(egl.display, NULL, NULL)) return fail("the display did not start");
     LOGI("EGL %s, %s, OpenGL%s", egl_name, egl.QueryString ? egl.QueryString(egl.display, EGL_VERSION) : "?",
@@ -130,11 +138,28 @@ static int choose(EGLConfig *config, int depth, int stencil) {
     return egl.ChooseConfig(egl.display, wanted, config, 1, &found) && found > 0;
 }
 
+static EGLSurface nowhere(PojaContext *context) {
+    const EGLint size[] = {EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE};
+    return egl.CreatePbufferSurface(egl.display, context->config, size);
+}
+
+static __thread PojaContext *current;
+
 /* The window, or a surface nobody sees while Android has it. */
 static int attach(PojaContext *context, int wait_ms) {
     unsigned serial = 0;
     ANativeWindow *window = context->on_screen ? poja_window(wait_ms, &serial) : NULL;
-    EGLSurface surface = EGL_NO_SURFACE;
+    EGLSurface surface = EGL_NO_SURFACE, hidden = EGL_NO_SURFACE;
+    if (context->surface != EGL_NO_SURFACE) {
+        /* A window takes one surface at a time, and it is the same window when only its size changed. */
+        hidden = nowhere(context);
+        if (current == context) {
+            if (hidden != EGL_NO_SURFACE) egl.MakeCurrent(egl.display, hidden, hidden, context->context);
+            else egl.MakeCurrent(egl.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        }
+        egl.DestroySurface(egl.display, context->surface);
+        context->surface = EGL_NO_SURFACE;
+    }
     if (window) {
         EGLint format = 0;
         if (egl.GetConfigAttrib(egl.display, context->config, EGL_NATIVE_VISUAL_ID, &format) && format)
@@ -145,17 +170,11 @@ static int attach(PojaContext *context, int wait_ms) {
     }
     context->shown = surface != EGL_NO_SURFACE;
     context->serial = serial;
-    if (surface == EGL_NO_SURFACE) {
-        const EGLint size[] = {EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE};
-        surface = egl.CreatePbufferSurface(egl.display, context->config, size);
-        if (surface == EGL_NO_SURFACE) return fail("no surface to draw on");
-    }
-    EGLSurface old = context->surface;
+    if (!context->shown) surface = hidden != EGL_NO_SURFACE ? hidden : nowhere(context);
+    if (surface == EGL_NO_SURFACE) return fail("no surface to draw on");
     context->surface = surface;
-    if (old != EGL_NO_SURFACE) {
-        egl.MakeCurrent(egl.display, surface, surface, context->context);
-        egl.DestroySurface(egl.display, old);
-    }
+    if (current == context) egl.MakeCurrent(egl.display, surface, surface, context->context);
+    if (hidden != EGL_NO_SURFACE && hidden != surface) egl.DestroySurface(egl.display, hidden);
     return 1;
 }
 
@@ -209,7 +228,32 @@ done:
     return context;
 }
 
-static __thread PojaContext *current;
+/* With POJARUSH_FAST_CORES the thread that draws stays off the slowest cores. */
+static void fast_cores(void) {
+    static int done;
+    const char *asked = getenv("POJARUSH_FAST_CORES");
+    if (done++ || !asked || !*asked) return;
+    long speed[64] = {0}, slowest = 0, fastest = 0;
+    int count = (int)sysconf(_SC_NPROCESSORS_CONF);
+    if (count > 64) count = 64;
+    for (int i = 0; i < count; i++) {
+        char path[96];
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
+        FILE *file = fopen(path, "re");
+        if (!file) continue;
+        if (fscanf(file, "%ld", &speed[i]) != 1) speed[i] = 0;
+        fclose(file);
+        if (speed[i] <= 0) continue;
+        if (!slowest || speed[i] < slowest) slowest = speed[i];
+        if (speed[i] > fastest) fastest = speed[i];
+    }
+    if (!slowest || slowest == fastest) return;
+    cpu_set_t cores;
+    CPU_ZERO(&cores);
+    for (int i = 0; i < count; i++) if (speed[i] > slowest) CPU_SET(i, &cores);
+    if (sched_setaffinity(0, sizeof cores, &cores) != 0) LOGW("the fast cores can't be asked for");
+    else LOGI("drawing on %d fast cores", CPU_COUNT(&cores));
+}
 
 int poja_gl_make_current(PojaContext *context) {
     if (!egl.ready) return 0;
@@ -221,6 +265,7 @@ int poja_gl_make_current(PojaContext *context) {
     if (!egl.MakeCurrent(egl.display, context->surface, context->surface, context->context)) return fail("the OpenGL context was not taken");
     int first = current != context;
     current = context;
+    if (context->on_screen) fast_cores();
     if (first && context->shown && egl.SwapInterval) egl.SwapInterval(egl.display, egl.interval);
     return 1;
 }
@@ -228,8 +273,9 @@ int poja_gl_make_current(PojaContext *context) {
 void poja_gl_swap(PojaContext *context) {
     if (!context) return;
     if (context->on_screen && context->serial != poja_window_serial()) {
-        attach(context, 0);
-        if (context->shown && egl.SwapInterval) egl.SwapInterval(egl.display, egl.interval);
+        /* What was drawn went with the old surface: the next frame is the first to show. */
+        if (attach(context, 0) && context->shown && egl.SwapInterval) egl.SwapInterval(egl.display, egl.interval);
+        return;
     }
     if (!context->shown) {
         /* Behind another app the game goes on, without holding a core. */
@@ -251,6 +297,7 @@ void poja_gl_swap(PojaContext *context) {
 }
 
 void poja_gl_interval(int interval) {
+    interval = wanted_interval(interval);
     egl.interval = interval;
     if (current && current->shown && egl.SwapInterval) egl.SwapInterval(egl.display, interval);
 }

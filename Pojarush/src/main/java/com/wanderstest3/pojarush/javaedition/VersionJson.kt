@@ -26,7 +26,7 @@ class VersionJson private constructor(val id: String, val json: JSONObject, /** 
 
     val mainClass: String get() = json.getString("mainClass")
     /** The Minecraft it is, whatever loader is on it. */
-    val game: String get() = chain.last()
+    val game: String get() = json.optString(GAME).ifEmpty { chain.last() }
     val javaMajor: Int get() = json.optJSONObject("javaVersion")?.optInt("majorVersion", 8) ?: 8
     val assetIndex: JSONObject? get() = json.optJSONObject("assetIndex")
     val assets: String get() = assetIndex?.optString("id") ?: json.optString("assets", "legacy")
@@ -50,7 +50,13 @@ class VersionJson private constructor(val id: String, val json: JSONObject, /** 
         arguments("game").ifEmpty { json.optString("minecraftArguments").split(' ').filter { it.isNotBlank() } }
 
     companion object {
+        /** In a whole version with a loader, which inherits from none, the Minecraft it is. */
+        const val GAME = "pojarushGame"
+
         fun file(id: String) = File(JavaFiles.versions, "$id/$id.json")
+
+        /** The version [json] is made over, or the Minecraft that is in it whole. */
+        fun baseOf(json: JSONObject): String = json.optString("inheritsFrom").ifEmpty { json.optString(GAME) }
 
         fun read(id: String): VersionJson {
             val chain = mutableListOf<String>()

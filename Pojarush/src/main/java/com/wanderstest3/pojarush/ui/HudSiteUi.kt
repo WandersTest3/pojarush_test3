@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -127,7 +126,7 @@ private fun HudSending() {
                 HudSite.Step.LIVE -> R.string.hud_step_live
             }
             Text("${s.name}: ${stringResource(words)}", style = MaterialTheme.typography.bodySmall)
-            LinearProgressIndicator(progress = { (s.step.ordinal + 0.5f) / HudSite.Step.entries.size }, modifier = Modifier.fillMaxWidth())
+            ProgressBar((s.step.ordinal + 0.5f) / HudSite.Step.entries.size)
         }
         is HudSite.State.Done -> Ended(stringResource(if (s.page == null) R.string.hud_deleted else R.string.hud_done, s.name), false, s.page?.let { page -> { openPage(context, page) } })
         is HudSite.State.Refused -> Ended(stringResource(R.string.hud_refused, s.why), true, null)

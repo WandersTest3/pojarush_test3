@@ -79,7 +79,8 @@ object JavaModrinth {
         return url?.takeIf { it.startsWith("https://") }
     }
 
-    data class Shot(val url: String, val title: String, val text: String)
+    /** A picture of a project's: [url] may be a smaller one made of the [original]. */
+    data class Shot(val url: String, val title: String = "", val text: String = "", val original: String = url)
 
     /** Everything Modrinth has on a project's page. */
     data class Details(
@@ -96,7 +97,7 @@ object JavaModrinth {
         return Details(
             whole.copy(author = project.author.ifEmpty { team.firstOrNull { it.optString("role") == "Owner" }?.optJSONObject("user")?.optString("username").orEmpty() }, loaders = o.optJSONArray("loaders").strings()),
             o.text("body"),
-            o.optJSONArray("gallery").objects().sortedBy { it.optInt("ordering") }.map { Shot(it.optString("url"), it.text("title"), it.text("description")) }.filter { it.url.startsWith("https://") },
+            o.optJSONArray("gallery").objects().sortedBy { it.optInt("ordering") }.map { Shot(it.optString("url"), it.text("title"), it.text("description"), it.text("raw_url").ifEmpty { it.optString("url") }) }.filter { it.url.startsWith("https://") },
             team.map { m -> m.optJSONObject("user")?.optString("username").orEmpty() + m.text("role").let { if (it.isEmpty()) "" else " ($it)" } }.filter { it.isNotBlank() },
             o.optJSONObject("license")?.let { l -> l.text("name").ifEmpty { l.text("id") } }.orEmpty(), o.text("client_side"), o.text("server_side"),
             o.optLong("followers"), o.text("published").take(10), o.text("updated").take(10),
@@ -112,6 +113,10 @@ object JavaModrinth {
         Loader.QUILT -> listOf("quilt", "fabric")
         else -> listOfNotNull(loader.modrinth)
     }
+
+    /** The same for everything [version] takes; Fabric for the old versions is another project, whose mods Nyx runs too. */
+    fun namesOf(version: InstalledVersion): List<String> =
+        (version.takes.flatMap(::namesOf) + if (version.loader == Loader.NYX && Mojang.compare(version.game, "1.14") < 0) listOf("legacy-fabric") else emptyList()).distinct()
 
     /** [project]'s releases, newest first, for [game] and [loaders] when they are given. */
     fun releases(project: String, game: String? = null, loaders: List<String> = emptyList()): List<Release> {
@@ -142,11 +147,11 @@ object JavaModrinth {
 
     /** Whether [release] runs on [version]. */
     fun fits(release: Release, version: InstalledVersion, content: Content): Boolean =
-        version.game in release.games && (content != Content.MOD || namesOf(version.loader).any { it in release.loaders })
+        version.game in release.games && (content != Content.MOD || namesOf(version).any { it in release.loaders })
 
     /** The newest release for [version], a finished one when there is any. */
     fun best(project: String, version: InstalledVersion, content: Content): Release? {
-        val all = releases(project, version.game, if (content == Content.MOD) namesOf(version.loader) else emptyList())
+        val all = releases(project, version.game, if (content == Content.MOD) namesOf(version) else emptyList())
         return all.firstOrNull { it.channel == "release" } ?: all.firstOrNull()
     }
 

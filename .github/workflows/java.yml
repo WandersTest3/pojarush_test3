@@ -75,16 +75,18 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
           jni=Pojarush/src/main/jniLibs/x86_64
           mkdir -p $jni
-          ABIS=x86_64 java-engine/build.sh out bridge
-          cp out/x86_64/libpojarush_java.so out/x86_64/libpojaopen.so $jni/
+          ABIS=x86_64 java-engine/build.sh out bridge driver
+          cp out/x86_64/libpojarush_java.so out/x86_64/libpojarush_vulkan.so out/x86_64/libpojaopen.so $jni/
           tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
           "$tools/bin/x86_64-linux-android26-clang" -O2 -fPIE -pie -Wall -o $jni/libpojajava.so horizon/android/pojajava.c -ldl
+          mkdir apk
+          "$tools/bin/x86_64-linux-android26-clang" -O2 -fPIC -shared -Wall -o apk/vulkan.test.so tools/ci/test_driver.c -ldl
           cp "$tools/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" $jni/
           export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
           keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
             -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
           for i in 1 2 3; do
-            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && exit 0
+            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && cp Pojarush/build/outputs/apk/release/Pojarush-x86_64-release.apk apk/ && exit 0
             sleep 40
           done
           exit 1
@@ -93,7 +95,7 @@ jobs:
         if: steps.asked.outputs.run == github.run_id
         with:
           name: apk
-          path: Pojarush/build/outputs/apk/release/Pojarush-x86_64-release.apk
+          path: apk
           retention-days: 3
 
   play:

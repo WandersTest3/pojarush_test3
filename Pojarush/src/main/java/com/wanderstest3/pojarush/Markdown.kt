@@ -6,7 +6,8 @@ object Markdown {
     private val HEADING = Regex("^ {0,3}(#{1,6})\\s*(.+?)\\s*#*\\s*$")
     private val RULE = Regex("^ {0,3}([-*_])( *\\1){2,} *$")
     private val ITEM = Regex("^(\\s*)([-*+]|\\d{1,3}[.)])\\s+(.*)$")
-    private val FENCE = Regex("^ {0,3}(```|~~~).*$")
+    /** Three marks or more; after backticks there can be no other, or it is code inside a line. */
+    private val FENCE = Regex("^ {0,3}(`{3,}(?=[^`]*$)|~{3,}).*$")
     private val TABLE = Regex("^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*$")
     private val TAG = Regex("^\\s*</?(p|div|center|h[1-6]|table|thead|tbody|tr|td|th|ul|ol|li|details|summary|img|a|br|hr|blockquote|pre|iframe|picture|source|span|b|i|sub|sup|font|video|!--)\\b.*", RegexOption.IGNORE_CASE)
 
@@ -24,13 +25,14 @@ object Markdown {
         while (i < lines.size) {
             val line = lines[i]
             val heading = HEADING.find(line)
+            val fence = FENCE.find(line)?.groupValues?.get(1)
             when {
-                FENCE.matches(line) -> {
+                fence != null -> {
                     flush()
-                    val mark = line.trim().take(3)
                     out.append("<pre><code>")
                     i++
-                    while (i < lines.size && !lines[i].trim().startsWith(mark)) out.append(escape(lines[i++])).append('\n')
+                    // It ends at a line with nothing but as many of the same.
+                    while (i < lines.size && !lines[i].trim().let { end -> end.length >= fence.length && end.all { it == fence[0] } }) out.append(escape(lines[i++])).append('\n')
                     out.append("</code></pre>\n")
                 }
                 line.isBlank() -> flush()
@@ -134,6 +136,26 @@ object Markdown {
         return s
     }
 
+    /** What the address of a picture has before it, for the launcher to open it instead of a page. */
+    const val PICTURE = "pojarush-picture:"
+
+    /** Makes a link of every picture that a finger does nothing else with. */
+    internal fun touchable(html: String): String {
+        var links = 0
+        return Regex("<(/?a|/?summary|img)\\b[^>]*>", RegexOption.IGNORE_CASE).replace(html) { tag ->
+            when (tag.groupValues[1].lowercase()) {
+                "a", "summary" -> links++
+                "/a", "/summary" -> if (links > 0) links--
+                else -> Regex("\\bsrc\\s*=\\s*[\"']?(https://[^\"'\\s>]+)", RegexOption.IGNORE_CASE).find(tag.value)?.takeIf { links == 0 }
+                    ?.let { return@replace "<a href=\"$PICTURE${java.net.URLEncoder.encode(it.groupValues[1].replace("&amp;", "&"), "UTF-8")}\">${tag.value}</a>" }
+            }
+            tag.value
+        }
+    }
+
+    /** The addresses of a [page]'s pictures that open by themselves, in order. */
+    fun pictures(page: String): List<String> = Regex("$PICTURE([^\"]+)").findAll(page).map { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") }.distinct().toList()
+
     private fun quoted(text: String) = text.replace("&amp;", "&").replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")
 
     /** The whole page. [link] is the color of its links, as `#rrggbb`. */
@@ -144,5 +166,5 @@ object Markdown {
 a{color:$link}img,video{max-width:100%;height:auto;border-radius:8px}iframe{display:none}h1,h2,h3{line-height:1.25}
 pre{background:#0006;padding:10px;border-radius:8px;overflow-x:auto}code{background:#0005;padding:1px 4px;border-radius:4px}pre code{background:none;padding:0}
 table{border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #fff3;padding:5px 8px}blockquote{border-left:3px solid $link;margin:8px 0;padding:0 12px;opacity:.9}hr{border:0;border-top:1px solid #fff3}</style>
-</head><body>${body(text)}</body></html>"""
+</head><body>${touchable(body(text))}</body></html>"""
 }

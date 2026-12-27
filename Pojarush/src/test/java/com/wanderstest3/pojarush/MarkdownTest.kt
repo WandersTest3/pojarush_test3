@@ -35,6 +35,19 @@ class MarkdownTest {
     }
 
     @Test
+    fun backticksInsideALineAreNoBlock() {
+        assertEquals("<p><code>text</code><br></p>\n<h3>Title</h3>\n<p><img alt=\"\" src=\"https://a.b/c.png\"></p>", html("```text```<br>\n\n### Title\n\n![](https://a.b/c.png)"))
+        assertEquals("<pre><code>```\n# a\n```\n</code></pre>\n<h1>b</h1>", html("````md\n```\n# a\n```\n````\n# b"))
+    }
+
+    @Test
+    fun picturesOpenByThemselves() {
+        val page = Markdown.touchable(html("![a](https://a.b/c.png?x=1&y=2)\n\n[![b](https://a.b/d.png)](https://x.y)\n\n<img width=\"40\" src=\"https://a.b/e.gif\">\n\n<details><summary><img src=\"https://a.b/f.png\"></summary>f</details>"))
+        assertEquals(listOf("https://a.b/c.png?x=1&y=2", "https://a.b/e.gif"), Markdown.pictures(page))
+        assertTrue("<a href=\"https://x.y\"><img alt=\"b\" src=\"https://a.b/d.png\"></a>" in page)
+    }
+
+    @Test
     fun oddTextEnds() {
         for (text in listOf("*", "- ", "> ", "```", "|", "[a](", "**a", "1.", "# ", "\n\n\n", "- a\n\n\n  b\n    - c\n- d")) assertFalse('\u0001' in html(text))
     }

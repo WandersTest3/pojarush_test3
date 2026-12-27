@@ -8,13 +8,13 @@ import java.io.File
 import java.io.IOException
 import java.util.zip.ZipFile
 
-/** OptiFine, listed and downloaded from its own site: its author allows no other. The player opens
- * the download page inside the launcher ([page]), and the launcher takes the file from there. */
+/** OptiFine, listed and downloaded from its own site: its author allows no other. */
 object OptiFine {
     data class Build(val file: String, val game: String, val edition: String, val preview: Boolean)
 
     private const val SITE = "https://optifine.net"
     private const val WRAPPER = "launchwrapper-of"
+    const val ICON = "$SITE/images/of16r.png"
 
     fun page(file: String) = "$SITE/adloadx?f=$file"
     /** Whether [url] is the file itself, behind the download page. */
@@ -23,8 +23,13 @@ object OptiFine {
     fun folder(): File = File(JavaFiles.temp, "optifine").apply { mkdirs() }
     fun downloaded(file: String): File = File(folder(), JavaFiles.safeName(file))
 
-    /** Takes the file the player asked for on the page, as the page's own browser would. */
-    fun fetch(url: String, cookies: String, agent: String, target: File) {
+    /** The address of [file] itself, which its download page has, or null when the page has another look. */
+    fun link(file: String): String? = runCatching { linkIn(Fetcher.text(page(file))) }.getOrNull()
+
+    internal fun linkIn(page: String): String? = Regex("downloadx\\?f=[^'\"<>\\s]+").find(page)?.let { "$SITE/" + it.value.replace("&amp;", "&") }
+
+    /** Takes the file as the page's own browser would. */
+    fun fetch(url: String, target: File, cookies: String = "", agent: String = Fetcher.AGENT) {
         val request = okhttp3.Request.Builder().url(url).header("User-Agent", agent).header("Referer", page(target.name))
             .apply { if (cookies.isNotEmpty()) header("Cookie", cookies) }.build()
         com.wanderstest3.pojarush.Http.downloads.newCall(request).execute().use { r ->

@@ -24,7 +24,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,28 +44,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,17 +67,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderstest3.pojarush.controls.ControlSettings
-import com.wanderstest3.pojarush.ui.WallpaperState
 import com.wanderstest3.pojarush.ui.liquidGlass
 import com.wanderstest3.pojarush.ui.OnboardingWallpaperStep
 import com.wanderstest3.pojarush.horizon.HorizonManager
@@ -117,7 +99,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 
 private enum class Section(val label: Int, val icon: Int, val spot: Spot, val launcher: Boolean = false) {
     Home(R.string.nav_home, R.drawable.ic_px_play, Spot.NavHome),
@@ -195,8 +176,16 @@ class MainActivity : ComponentActivity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
     }
 
+    private val music by lazy { com.wanderstest3.pojarush.music.MusicOnScreen(this) }
+
+    override fun onPause() {
+        music.onPause()
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        music.onResume()
         Thread { runCatching { Donors.refresh(applicationContext) } }.start()
     }
 }
@@ -309,11 +298,10 @@ private fun PojarushScreen() {
     Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Header()
-            Spacer(Modifier.width(10.dp))
-            com.wanderstest3.pojarush.ui.AreaSwitch()
-            Spacer(Modifier.weight(1f))
-            profile?.let { com.wanderstest3.pojarush.ui.PlayerBadge(it) }
+            // As wide on both sides, for the areas to be in the middle of the screen.
+            Box(Modifier.weight(1f)) { Header() }
+            com.wanderstest3.pojarush.ui.AreaSwitch(Modifier.padding(horizontal = 10.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { profile?.let { com.wanderstest3.pojarush.ui.PlayerBadge(it) } }
         }
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Column(modifier = Modifier.padding(end = 10.dp).width(46.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -334,6 +322,7 @@ private fun PojarushScreen() {
                         homePage, java, storageVersion, resumes, donation, crashed, onPage = { if (it != HomePage.Report) crashed = null; homePage = it }, onAccounts = { accountsOpen = true },
                         onMessages = { messagesOpen = true }, onPacks = { section = Section.Mods },
                     )
+                    Section.Music -> com.wanderstest3.pojarush.ui.MusicPage()
                     Section.Mods -> if (java) com.wanderstest3.pojarush.ui.JavaPacksPage { com.wanderstest3.pojarush.ui.ImportAnything() } else ModsPage()
                     else -> Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 64.dp),
@@ -353,7 +342,6 @@ private fun PojarushScreen() {
                                 ControlsSettings(settings) {}
                                 com.wanderstest3.pojarush.ui.MenuButtonSettings(settings) {}
                             }
-                            Section.Music -> com.wanderstest3.pojarush.ui.MusicPage()
                             Section.Mouse -> MouseSettings(remember { ControlSettings(context) }) {}
                             Section.Graphics -> {
                                 val settings = remember { ControlSettings(context) }
@@ -365,6 +353,9 @@ private fun PojarushScreen() {
                                     }
                                     else GraphicsApiSettings(settings)
                                 }
+                                com.wanderstest3.pojarush.ui.VulkanDriverCard(settings)
+                                com.wanderstest3.pojarush.ui.GameWindowCard(settings, java)
+                                if (java) com.wanderstest3.pojarush.ui.MobileGluesCard()
                                 MemorySettings(settings)
                             }
                             Section.Interface -> {
@@ -385,7 +376,7 @@ private fun PojarushScreen() {
                                     }
                                 }
                             }
-                            Section.Home, Section.Mods -> {}
+                            Section.Home, Section.Mods, Section.Music -> {}
                         }
                     }
                 }
@@ -603,8 +594,7 @@ private fun OnboardingDownloadStep(
             when (val s = state) {
                 is HorizonManager.State.Running -> {
                     Text(s.step, style = MaterialTheme.typography.bodySmall)
-                    if (s.progress != null) LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
-                    else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    if (s.progress != null) com.wanderstest3.pojarush.ui.ProgressBar(s.progress) else com.wanderstest3.pojarush.ui.BusyBar()
                 }
                 is HorizonManager.State.Failed -> {
                     Text(stringResource(R.string.prepare_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -871,7 +861,7 @@ private fun HomeButton(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         androidx.compose.material3.Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = modifier.size(22.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f).basicMarquee())
+        com.wanderstest3.pojarush.ui.OneLine(label, Modifier.weight(1f), MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -1019,10 +1009,10 @@ private fun LogCard(java: Boolean, modifier: Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(file.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp))
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.refresh), maxLines = 1, modifier = Modifier.basicMarquee()) }
+                TextButton(onClick = { refresh++ }) { com.wanderstest3.pojarush.ui.OneLine(stringResource(R.string.refresh)) }
                 TextButton(onClick = {
                     scope.launch(Dispatchers.IO) { runCatching { HorizonManager.shareLogs(context) }.onFailure { e -> withContext(Dispatchers.Main) { Toast.makeText(context, e.message ?: e.toString(), Toast.LENGTH_LONG).show() } } }
-                }) { Text(stringResource(R.string.share_logs), maxLines = 1, modifier = Modifier.basicMarquee()) }
+                }) { com.wanderstest3.pojarush.ui.OneLine(stringResource(R.string.share_logs)) }
             }
             val listState = rememberLazyListState()
             LaunchedEffect(lines.size) {

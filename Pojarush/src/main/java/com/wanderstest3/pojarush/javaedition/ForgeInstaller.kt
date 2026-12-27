@@ -70,9 +70,24 @@ object ForgeInstaller {
         return game
     }
 
+    /** Makes Forge's files without a version of its own, for a loader that brings Forge with it. */
+    suspend fun prepare(game: String, number: String) {
+        val fetch = installer(Loader.FORGE, game, number)
+        Work.step("Forge $number")
+        Fetcher.one(fetch)
+        ZipFile(fetch.file).use { zip -> make(zip, JSONObject(zip.text("install_profile.json") ?: throw IOException("${fetch.file.name} is no Forge installer")), fetch.file) }
+        fetch.file.delete()
+    }
+
     private suspend fun new(zip: ZipFile, profile: JSONObject, jar: File, id: String): String {
         val game = profile.getString("minecraft")
         Installer.base(game)
+        Installer.write(id, make(zip, profile, jar).put("inheritsFrom", game))
+        return game
+    }
+
+    /** Puts everything an installer makes in the libraries, and gives its version file. */
+    private suspend fun make(zip: ZipFile, profile: JSONObject, jar: File): JSONObject {
         val info = JSONObject(zip.text(profile.optString("json", "/version.json")) ?: throw IOException("The installer has no version file"))
         // Libraries the installer brings with it.
         zip.entries().asSequence().filter { !it.isDirectory && it.name.startsWith("maven/") }.forEach { e ->
@@ -83,9 +98,8 @@ object ForgeInstaller {
         }
         val wanted = (info.optJSONArray("libraries").objects() + profile.optJSONArray("libraries").objects()).mapNotNull(VersionJson::library)
         Fetcher.all(wanted.filter { it.url.isNotEmpty() }.map { Fetch(it.url, it.file, it.sha1, it.size) }, progress = Work.bytes(profile.optString("version", "Forge")))
-        process(zip, profile, jar, game)
-        Installer.write(id, info.put("inheritsFrom", game))
-        return game
+        process(zip, profile, jar, profile.getString("minecraft"))
+        return info
     }
 
     private fun process(zip: ZipFile, profile: JSONObject, jar: File, game: String) {
