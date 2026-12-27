@@ -524,6 +524,7 @@ fun GraphicsApiSettings(settings: ControlSettings) {
             style = MaterialTheme.typography.bodySmall,
             color = if (vulkan != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
         )
+        if (api == "opengl" && remember { com.wanderstest3.pojarush.horizon.OpenGl.broken(context) }) Text(stringResource(R.string.gl_broken), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Hint(stringResource(R.string.graphics_api_desc))
     }
     if (warn) {

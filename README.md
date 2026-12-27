@@ -38,7 +38,8 @@ Both APKs update each other, so you can switch at any time.
   them (and to Cryogenic Launcher, ZalithLauncher, Pojav Glow·Worm, Amethyst and MojoLauncher). Layouts carry a name,
   version, author and description.
 - **Mods, resource packs and shaders:** OptiFine/Iris shader packs, Java Edition resource packs and `.hmod` mods,
-  installed from the **Packs** page (Pojarush Mods, Horizon's catalog and Modrinth) or from a file.
+  installed from the **Packs** page (Horizon's catalog, Pojarush Mods and Modrinth) or from a file. Each has a page of its
+  own inside the launcher, and packs and shaders can be downloaded from the floating menu while you play.
 - **Minecraft Java:** download versions, mod loaders, mods, packs and modpacks from Modrinth, manage what each version
   has, and give each its own settings: Java, renderer (MobileGlues, GL4ES, Krypton Wrapper, LTW, Zink or a renderer
   plugin), OpenGL or Vulkan where Minecraft has both. A mod of another loader or version is pointed out before the game
@@ -51,7 +52,8 @@ Both APKs update each other, so you can switch at any time.
   icon.
 - **A guided tour** the first time, while Minecraft downloads; see it again in **Other**, where a tap anywhere goes on.
 - **19 languages**, chosen in **Other → Interface → Language**.
-- **Report a problem** from the Play page: describe it, add up to 5 photos and a video, and your logs go with it. Up to 2 reports a day.
+- **Report a problem** from the Play page: describe it, add up to 5 photos and a video, and your logs go with it. Up to 3 reports a day for each area,
+  and 5 suggestions.
   If the team needs something else from you, its message opens in the launcher and you can answer it there.
 - **Voice chat** for servers with Simple Voice Chat, as a mod of its own: install **Voice Chat** and turn it on.
 - **Supporters** who donate appear on everyone's loading screen for a month, with their skin, name and a message.
@@ -65,7 +67,7 @@ With storage access, everything is in `Pojarush_Test3/` at the root of the phone
 | `horizon/game/saves/` | Worlds |
 | `horizon/game/resourcepacks/` | Resource packs |
 | `horizon/game/shaderpacks/` | Shader packs |
-| `horizon/game/mods/` | Mods (`.hmod`) |
+| `horizon/game/mods/` | Mods (`.hmod`) of 26.4.1; those of 26.3 are in `mods-26.3/` |
 | `horizon/game/config/` | The mods' own settings |
 | `horizon/game/screenshots/` | Screenshots |
 | `horizon/game/logs/` | Game logs (`latest.log`), useful when reporting a problem |

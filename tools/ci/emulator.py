@@ -283,8 +283,8 @@ def compile_a_mod(name):
 
 
 # The steps of the tutorial that a tap on the lit option ends.
-TAPS = {3: "Controles", 6: "Pacotes", 8: "Shaders", 9: "Baixar", 11: "Gráficos", 15: "Interface", 18: "Jogar"}
-STEPS = 20
+TAPS = {3: "Controles", 6: "Pacotes", 8: "Shaders", 10: "Gráficos", 13: "Interface", 16: "Jogar"}
+STEPS = 18
 
 
 def tutorial():
@@ -323,21 +323,29 @@ def tutorial():
             time.sleep(1)
     expect("the tutorial is over", step(nodes()), None)
     expect("it stays over", preference("pojarush_tutorial", "done"), "true")
-    press("Reportar problema")
+    press("Reportar")
     time.sleep(2)
+    press("Escolher a versão")
+    time.sleep(1)
+    press("Reporte geral")
+    time.sleep(3)
     shot("62-report-notice")
     expect("the report's notice", any("LEIA ANTES DE ENVIAR" in t for t, _, _ in nodes()), True)
     back()
     # With the day's reports sent.
     now = int(sh("date +%s").strip()) * 1000
     sh(f"am force-stop {PKG}")
-    prefs("pojarush_reports", sent=f"{now - 3600000},{now - 1800000}")
+    prefs("pojarush_reports", sent_general=f"{now - 3600000},{now - 1800000},{now - 900000}")
     own()
     start()
-    press("Reportar problema")
+    press("Reportar")
     time.sleep(2)
+    press("Escolher a versão")
+    time.sleep(1)
+    press("Reporte geral")
+    time.sleep(3)
     shot("63-report-limit")
-    expect("the day's limit", any("Você já enviou os seus 2 reportes" in t for t, _, _ in nodes()), True)
+    expect("the day's limit", any("Você já enviou 3 destes hoje" in t for t, _, _ in nodes()), True)
     back()
 
 
@@ -435,7 +443,7 @@ def launcher(apk):
     print(sh(f"top -b -d 8 -n 2 -p {sh(f'pidof {PKG}').strip()} | tail -1"), flush=True)
     print(sh(f"dumpsys gfxinfo {PKG} | grep -E 'Total frames|Janky|50th|90th'; dumpsys meminfo {PKG} | grep -E 'TOTAL|Native Heap|Dalvik Heap|Graphics'"), flush=True)
     hold(700, 560, "01-play-crouched")
-    for page in ("Info", "Contas", "Logs", "Reportar problema", "Doação", "Baixar novamente/Consertar"):
+    for page in ("Info", "Contas", "Logs", "Reportar", "Doação", "Gerenciar"):
         if press(page):
             time.sleep(1.5)
             shot("02-" + re.sub(r"\W+", "_", page))
@@ -444,7 +452,7 @@ def launcher(apk):
                 shot("03-licenses")
                 back()
             back()
-    for n, page in enumerate(("Controles", "Mouse", "Pacotes", "Gráficos", "Editor NBT", "Música", "Interface", "Outros")):
+    for n, page in enumerate(("Controles", "Mouse", "Pacotes", "Gráficos", "Música", "Interface", "Outros")):
         if press(page, exact=False):
             time.sleep(2)
             shot(f"1{n}-{page}")
@@ -465,16 +473,8 @@ def launcher(apk):
                 time.sleep(3)
                 print(sh("ls -la /sdcard/Download /sdcard/Documents; cd /sdcard/Download && for f in *.zip; do unzip -l \"$f\"; done"), flush=True)
             if page == "Pacotes":
-                press("Apagar")
-                shot("38-delete-a-mod")
-                press("Cancelar")
-                expect("mods after Cancel", installed_mods(), ["alpha.hmod"])
-                press("Apagar")
-                press("Apagar", last=True)
-                expect("mods after deleting", installed_mods(), [])
-                press("Baixar")
+                press("Mods")
                 time.sleep(4)
-                shot("40-pojarush-mods")
                 press("Horizon")
                 time.sleep(6)
                 shot("41-horizon-mods")

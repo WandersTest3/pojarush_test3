@@ -67,6 +67,11 @@ object JavaLaunch {
     /** What the chosen version last wrote. */
     val log: File get() = File(Versions.selected?.gameDir ?: JavaFiles.shared, "logs/pojarush.log")
 
+    private val lastFile: File get() = File(JavaFiles.home, "last-version")
+
+    /** The version that was opened last. */
+    fun last(): InstalledVersion? = runCatching { lastFile.readText() }.getOrNull()?.let { id -> runCatching { Versions.read(id) }.getOrNull() } ?: Versions.selected
+
     private val planFile: File get() = File(JavaFiles.home, "launch.json")
     fun plan(): Plan = Plan.of(JSONObject(planFile.readText()))
 
@@ -127,6 +132,7 @@ object JavaLaunch {
         val plan = build(context, installed, version, profile, major, home, engine, natives, renderer)
         JavaFiles.home.mkdirs()
         planFile.writeText(plan.json().toString())
+        lastFile.writeText(installed.id)
         android.system.Os.chmod(planFile.absolutePath, "600".toInt(8))
         return plan
     }

@@ -26,6 +26,8 @@ object Migrations {
         runCatching { logs() }
         runCatching { leftovers() }
         runCatching { borders(context) }
+        runCatching { color(context) }
+        runCatching { modsOfEach(context) }
         prefs.edit().putString(KEY, stamp).apply()
     }
 
@@ -60,6 +62,29 @@ object Migrations {
         )
         settings.layout = ControlLayouts.save(painted, settings.layout, "V2")
         settings.borderCustom = false
+    }
+
+    /** The launcher's color changed in 3.0.5: whoever had put the old default back follows it. */
+    private fun color(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean("color_3_0_5", false)) return
+        prefs.edit().putBoolean("color_3_0_5", true).apply()
+        val settings = ControlSettings(context)
+        if (settings.accentColor != 0xFF8F09E6.toInt()) return
+        settings.accentColor = 0xFF362000.toInt()
+        com.wanderstest3.pojarush.ui.UiPrefs.accent = com.wanderstest3.pojarush.ui.DefaultAccent
+    }
+
+    /** Each Minecraft in Rust got a mods folder of its own, 26.3's with a copy of what there was. */
+    private fun modsOfEach(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean("mods_of_each", false)) return
+        for (version in com.wanderstest3.pojarush.horizon.RustVersion.entries) {
+            if (version == com.wanderstest3.pojarush.horizon.RustVersion.newest || !HorizonManager.isPrepared(version)) continue
+            val shared = com.wanderstest3.pojarush.horizon.RustVersion.newest.modsDir
+            if (shared.isDirectory) shared.copyRecursively(version.modsDir, overwrite = false) { _, _ -> OnErrorAction.SKIP }
+        }
+        prefs.edit().putBoolean("mods_of_each", true).apply()
     }
 
     private fun logs() {

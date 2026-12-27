@@ -14,7 +14,9 @@
 
 #include <vulkan/vulkan_android.h>
 
+/* The window the player sees: the game also makes hidden ones, some before it. */
 static SDL_Window *screen;
+static bool vulkan_shown;
 static SDL_Cursor *last_cursor;
 
 /* GLFW's keys, which the launcher speaks, as SDL's. */
@@ -166,8 +168,12 @@ static void handle(SDL_Window *window, const PojaEvent *event)
 static void PumpEvents(SDL_VideoDevice *_this)
 {
     PojaEvent event;
-    while (screen && poja_next_event(&event)) {
+    while (screen && !(screen->flags & SDL_WINDOW_HIDDEN) && poja_next_event(&event)) {
         handle(screen, &event);
+    }
+    /* Vulkan's frames don't pass through here, but the game looks for events once for each. */
+    if (vulkan_shown) {
+        poja_frame_shown();
     }
 }
 
@@ -265,11 +271,10 @@ static bool CreateSDLWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_Prop
 
 static void ShowWindow(SDL_VideoDevice *_this, SDL_Window *window)
 {
-    if (window == screen) {
-        fit(window);
-        SDL_SetMouseFocus(window);
-        SDL_SetKeyboardFocus(window);
-    }
+    screen = window;
+    fit(window);
+    SDL_SetMouseFocus(window);
+    SDL_SetKeyboardFocus(window);
 }
 
 static void NoWindow(SDL_VideoDevice *_this, SDL_Window *window)
@@ -439,6 +444,7 @@ static bool Vulkan_CreateSurface(SDL_VideoDevice *_this, SDL_Window *window, VkI
     if (result != VK_SUCCESS) {
         return SDL_SetError("vkCreateAndroidSurfaceKHR failed: %d", (int)result);
     }
+    vulkan_shown = true;
     return true;
 }
 

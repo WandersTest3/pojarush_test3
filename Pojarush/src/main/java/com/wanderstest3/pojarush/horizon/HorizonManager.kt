@@ -67,9 +67,7 @@ object HorizonManager {
     val gameDir: File get() = File(publicRoot, "game")
     val homeDir: File get() = File(privateRoot, "home")
     val cacheRoot: File get() = File(privateRoot, "cache")
-    val modsDir: File get() = File(gameDir, "mods")
-    /** The mods' own data and settings (Zoom, Shaders, FPS, Voice Chat...): in the launcher's
-     * private storage, like the mods built into it, not in the game folder. */
+    val modsDir: File get() = version.modsDir
     /** The mods' settings, a folder for each mod, where the player reaches them. */
     val modDataDir: File get() = File(gameDir, "config")
     val resourcePacksDir: File get() = File(gameDir, "resourcepacks")
@@ -105,8 +103,10 @@ object HorizonManager {
 
     fun choose(context: Context, of: RustVersion) {
         if (isBusy() || of == version) return
+        runCatching { version.handOver(of) }
         RustVersion.save(context, of)
         version = of
+        ensureFolders()
         _state.value = State.Idle
     }
 
@@ -117,6 +117,7 @@ object HorizonManager {
         File(staging, "versions/${of.game}").deleteRecursively()
         File(staging, "server-${of.game}.jar").delete()
         com.wanderstest3.pojarush.javaedition.Components.find(of.engine)?.let(com.wanderstest3.pojarush.javaedition.Components::remove)
+        changes++
     }
 
     /** How much space [of] takes. */
@@ -207,13 +208,41 @@ object HorizonManager {
         version = RustVersion.load(context)
     }
 
-    /** Whether the last Prepare took the sounds, for trying it again the same way. */
-    fun lastSounds(context: Context): Boolean =
-        context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).getBoolean("sounds", true)
+    /** How much of Minecraft's sounds is downloaded. */
+    enum class Sounds { ALL, NO_MUSIC, NONE }
 
-    fun prepare(context: Context, withSounds: Boolean) {
+    /** What the last preparation took of the sounds, for doing it again the same way. */
+    fun lastSounds(context: Context): Sounds {
+        val prefs = context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE)
+        return Sounds.entries.firstOrNull { it.name == prefs.getString("sound_files", null) } ?: if (prefs.getBoolean("sounds", true)) Sounds.ALL else Sounds.NONE
+    }
+
+    /** Whether the game was downloaded before, though something of it may be missing now. */
+    fun wasPrepared(of: RustVersion = version): Boolean = File(rootOf(of), ".local/horizon-client").isDirectory
+
+    private val fileList: File get() = File(prepareRoot, ".pojarush-files")
+
+    private fun listFiles() = runCatching {
+        fileList.writeText(resources.walkTopDown().filter { it.isFile }.joinToString("\n") { it.relativeTo(resources).invariantSeparatorsPath })
+    }
+
+    /** Whether a file of the game's is gone since it was prepared. Not on the main thread. */
+    fun lacksFiles(): Boolean {
+        if (!isPrepared()) return true
+        if (!fileList.isFile) listFiles()
+        return runCatching { fileList.useLines { lines -> lines.any { it.isNotEmpty() && !File(resources, it).isFile } } }.getOrDefault(false)
+    }
+
+    /** The game was just downloaded for the first time: the player is asked whether to open it. */
+    var ready by mutableStateOf(false)
+    /** Goes up when something of a version is removed. */
+    var changes by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    fun prepare(context: Context, sounds: Sounds, ask: Boolean = false) {
         if (isBusy()) return
-        context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).edit().putBoolean("sounds", withSounds).apply()
+        ready = false
+        context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).edit().putString("sound_files", sounds.name).apply()
         val chosen = com.wanderstest3.pojarush.controls.ControlSettings(context).javaHeapMb
         javaHeapMb = if (android.os.Process.is64Bit()) chosen else (if (chosen > 0) chosen else 1024).coerceAtMost(1024)
         _log.value = emptyList()
@@ -226,16 +255,20 @@ object HorizonManager {
                 engine(context)
                 installBundle(context)
                 val javaHome = findJava(context)
-                downloadGame(withSounds)
+                val objects = downloadGame(sounds)
                 runPrepare(javaHome, listOf("--prepare", "--root", prepareRoot.absolutePath, "--minecraft-dir", staging.absolutePath, "--server-jar", serverJar.absolutePath))
-                if (withSounds) {
-                    step("Importing sounds")
-                    runPrepare(javaHome, listOf("sounds", "--minecraft-dir", staging.absolutePath, "--root", prepareRoot.absolutePath))
+                step("Importing sounds")
+                when (sounds) {
+                    Sounds.ALL -> runPrepare(javaHome, listOf("sounds", "--minecraft-dir", staging.absolutePath, "--root", prepareRoot.absolutePath))
+                    Sounds.NO_MUSIC -> importSounds(objects)
+                    Sounds.NONE -> {}
                 }
                 if (!isPrepared()) throw IOException("horizon-prepare finished without horizon-resources.json")
+                listFiles()
             }.onSuccess {
                 ensureFolders()
                 appendLog("Ready: ${resources.absolutePath}")
+                ready = ask
                 _state.value = State.Done
             }.onFailure { e ->
                 Log.e(TAG, "Preparation failed", e)
@@ -245,6 +278,19 @@ object HorizonManager {
             }
             com.wanderstest3.pojarush.KeepAliveService.stop(app, com.wanderstest3.pojarush.PrepareKeepAliveService::class.java)
         }
+    }
+
+    /** What horizon-prepare does with the sounds, for a download without the music, which it refuses. */
+    private fun importSounds(objects: Map<String, String>) {
+        val wanted = objects.filterKeys { it == "minecraft/sounds.json" || it.startsWith("minecraft/sounds/") && !com.wanderstest3.pojarush.javaedition.Installer.isMusic(it) }
+        val done = objects.keys.filter { com.wanderstest3.pojarush.javaedition.Installer.isMusic(it) }
+        done.forEach { File(resources, "assets/$it").delete() }
+        wanted.forEach { (name, hash) ->
+            val from = File(staging, "assets/objects/${hash.take(2)}/$hash")
+            val to = File(resources, "assets/$name")
+            if (to.length() != from.length()) from.copyTo(to.apply { parentFile?.mkdirs() }, overwrite = true)
+        }
+        appendLog("Sounds without the music: ${wanted.size} files")
     }
 
     /// The end of the log a failed step names ("see <file>.log"), so the shared launcher log
@@ -336,7 +382,31 @@ object HorizonManager {
         context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    fun collectLogs(context: android.content.Context, name: String = "pojarush-logs.zip"): File {
+    /** What the logs are about: the game of one area, or both. */
+    enum class LogsOf { RUST, JAVA, BOTH }
+
+    /** An account's token, which old versions of Minecraft write in their logs. */
+    private fun hidden(bytes: ByteArray): ByteArray {
+        var text = String(bytes, Charsets.UTF_8)
+        com.wanderstest3.pojarush.Accounts.profile.value?.accessToken?.takeIf { it.length > 8 }?.let { text = text.replace(it, "***") }
+        return text.replace(Regex("(token:|accessToken[ =:,\"]+)[A-Za-z0-9._-]{9,}"), "$1***").toByteArray()
+    }
+
+    /** What Minecraft Java leaves in [version]'s folder. */
+    private fun javaLogs(context: Context, version: com.wanderstest3.pojarush.javaedition.InstalledVersion, add: (String, ByteArray) -> Unit) {
+        val folder = File(version.gameDir, "logs")
+        add("java/version.txt", "${version.id}\n${version.label}\n${version.settings.json()}\nMods: ${File(version.gameDir, "mods").list().orEmpty().sorted().joinToString(", ")}\n".toByteArray())
+        for (file in listOf(File(folder, "pojarush.log"), File(folder, "latest.log"))) if (file.isFile) add("java/${file.name}", hidden(tail(file, 2 * 1024 * 1024)))
+        folder.listFiles { f -> f.name.startsWith("hs_err") }.orEmpty().sortedByDescending { it.lastModified() }.take(2).forEach { add("java/${it.name}", hidden(tail(it, 256 * 1024))) }
+        File(version.gameDir, "crash-reports").listFiles { f -> f.isFile }.orEmpty().sortedByDescending { it.lastModified() }.take(3).forEach { add("java/crash-reports/${it.name}", hidden(tail(it, 512 * 1024))) }
+        com.wanderstest3.pojarush.javaedition.JavaFiles.home.listFiles { f -> f.isFile && f.name.startsWith("android-") }.orEmpty().sortedByDescending { it.lastModified() }.take(2).forEach { add("java/${it.name}", tail(it, 512 * 1024)) }
+        add("java/exits.txt", com.wanderstest3.pojarush.javaedition.JavaExit.history(context).toByteArray())
+    }
+
+    fun collectLogs(
+        context: android.content.Context, name: String = "pojarush-logs.zip", of: LogsOf = LogsOf.BOTH,
+        javaVersion: com.wanderstest3.pojarush.javaedition.InstalledVersion? = com.wanderstest3.pojarush.javaedition.Versions.selected,
+    ): File {
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
         val zip = File(dir, name)
         java.util.zip.ZipOutputStream(zip.outputStream().buffered()).use { out ->
@@ -348,6 +418,8 @@ object HorizonManager {
                 out.closeEntry()
             }
             add("device.txt", deviceInfo(context).toByteArray())
+            if (of != LogsOf.RUST && javaVersion != null) runCatching { javaLogs(context, javaVersion, ::add) }
+            if (of != LogsOf.JAVA) {
             add("version.txt", "Minecraft $VERSION\n".toByteArray())
             prepareRoot.walkTopDown().maxDepth(5)
                 .filter { it.isFile && it.name.endsWith(".log") }
@@ -364,6 +436,7 @@ object HorizonManager {
             crashDir.listFiles { f -> f.isFile }
                 .orEmpty().sortedByDescending { it.lastModified() }.take(3)
                 .forEach { add("crash-reports/${it.name}", it.readBytes()) }
+            }
             runCatching {
                 val process = ProcessBuilder("logcat", "-d", "-t", "4000").redirectErrorStream(true).start()
                 add("logcat.txt", process.inputStream.readBytes())
@@ -479,7 +552,8 @@ object HorizonManager {
 
     private val serverJar: File get() = File(staging, "server-$VERSION.jar")
 
-    private suspend fun downloadGame(withSounds: Boolean) {
+    /** Gives the assets' names and hashes. */
+    private suspend fun downloadGame(sounds: Sounds): Map<String, String> {
         step("Downloading Minecraft $VERSION's version file")
         val lock = lock()
         val versionDir = File(staging, "versions/$VERSION")
@@ -513,14 +587,18 @@ object HorizonManager {
         val indexFile = File(staging, "assets/indexes/${assetIndex.getString("id")}.json")
         fetchAll(listOf(Fetch(assetIndex.getString("url"), indexFile, assetIndex.getString("sha1"), assetIndex.getLong("size"))), "the asset index")
         val objects = JSONObject(indexFile.readText()).getJSONObject("objects")
+        val names = HashMap<String, String>()
         for (key in objects.keys()) {
-            if (!withSounds && key.startsWith("minecraft/sounds/")) continue
             val obj = objects.getJSONObject(key)
             val hash = obj.getString("hash")
+            names[key] = hash
+            if (sounds == Sounds.NONE && key.startsWith("minecraft/sounds/")) continue
+            if (sounds == Sounds.NO_MUSIC && com.wanderstest3.pojarush.javaedition.Installer.isMusic(key)) continue
             val relative = "assets/objects/${hash.take(2)}/$hash"
             jobs += Fetch("https://resources.download.minecraft.net/${hash.take(2)}/$hash", File(staging, relative), hash, obj.getLong("size"))
         }
         fetchAll(jobs, "Minecraft $VERSION")
+        return names
     }
 
     private data class Fetch(val url: String, val file: File, val sha1: String, val size: Long)
@@ -709,7 +787,8 @@ object HorizonManager {
             lines.map { it.substringBefore(' ') to it.substringAfter(" only=", "") }.toList()
         }.orEmpty()
     }
-    val outdatedMods: Set<String> get() = outdated.filter { it.second.isEmpty() || it.second == version.game }.mapTo(HashSet()) { it.first }
+    val outdatedMods: Set<String> get() = outdatedMods(version)
+    fun outdatedMods(of: RustVersion): Set<String> = outdated.filter { it.second.isEmpty() || it.second == of.game }.mapTo(HashSet()) { it.first }
 
     /** The standard library the game links WebAssembly mods with, out of the APK's assets: the
      * game reads it as a file. */
@@ -775,6 +854,7 @@ object HorizonManager {
     /// reports no Vulkan (wgpu would otherwise try a Vulkan driver that is not there).
     fun graphicsApi(context: Context): String {
         val chosen = com.wanderstest3.pojarush.controls.ControlSettings(context).graphicsApi
+        if (chosen == "opengl" && OpenGl.broken(context)) return "vulkan"
         if (chosen != "auto") return chosen
         return if (com.wanderstest3.pojarush.ui.vulkanSupport(context) == null) "opengl" else "auto"
     }

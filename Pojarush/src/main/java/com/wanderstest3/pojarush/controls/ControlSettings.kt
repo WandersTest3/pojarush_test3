@@ -68,6 +68,10 @@ class ControlSettings(context: Context) {
     var javaHeapMb: Int
         get() = prefs.getInt("java_heap_mb", 0)
         set(v) = prefs.edit().putInt("java_heap_mb", v).apply()
+    /** The renderer of every Java version without one of its own, or empty for the launcher's choice. */
+    var javaRenderer: String
+        get() = prefs.getString("java_renderer", "").orEmpty()
+        set(v) = prefs.edit().putString("java_renderer", v).apply()
     var graphicsApi: String
         get() = prefs.getString("graphics_api", "auto")?.takeIf { it in GRAPHICS_APIS } ?: "auto"
         set(v) = prefs.edit().putString("graphics_api", v).apply()
@@ -135,7 +139,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getInt("border_color", 0xFF57197F.toInt())
         set(v) = prefs.edit().putInt("border_color", v or 0xFF000000.toInt()).apply()
     var accentColor: Int
-        get() = prefs.getInt("accent_color", 0xFF8F09E6.toInt())
+        get() = prefs.getInt("accent_color", 0xFF362000.toInt())
         set(v) = prefs.edit().putInt("accent_color", v or 0xFF000000.toInt()).apply()
     var savedColors: List<Int?>
         get() = (prefs.getString("saved_colors", "") ?: "").split(',').let { parts ->

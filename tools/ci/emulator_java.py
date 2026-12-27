@@ -7,9 +7,12 @@ takes pictures (.github/workflows/java.yml).
 CASE is a version, with a mod loader after a colon if it has one: 1.8.9, 1.20.1:Fabric, 26.4.1. After that,
 "+vulkan" asks for Minecraft's own Vulkan and "+renderer" for one of the launcher's (1.21.1:NeoForge+ltw).
 "+mod-modmenu" adds what Modrinth finds with that name, and pack:adrenaline+1.21.11 plays a modpack of it.
+"tour" goes through all the launcher's pages instead (emulator_tour.py).
 """
 import re
+import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
@@ -173,7 +176,7 @@ def modrinth(tab, name, game=""):
     time.sleep(5)
     if game:
         for _ in range(4):
-            need(word("java_any_version"))
+            need(word("game_version"))
             time.sleep(4)
             if where(word("cancel")):
                 break
@@ -187,8 +190,25 @@ def modrinth(tab, name, game=""):
     shot(f"08-{tab.lower()}-file")
     need(word("registry_install"), last=True)
     time.sleep(3)
+    if where(word("music_with")):
+        need(word("music_with"))
+        time.sleep(3)
     work(f"{name} from Modrinth")
+    if where(word("version_ready_later")):
+        need(word("version_ready_later"))
     shot(f"10-{tab.lower()}")
+
+
+def own_natives():
+    """Puts the libraries of tools/ci/natives-x86_64.tar.xz, when a test brings them, over the published ones."""
+    built = Path("tools/ci/natives-x86_64.tar.xz")
+    if not built.is_file():
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(["tar", "xJf", str(built), "-C", folder], check=True)
+        adb("push", folder + "/.", f"{DATA}/files/pojarush/java/components/natives/", timeout=300)
+    own()
+    print(sh(f"md5sum {DATA}/files/pojarush/java/components/natives/libSDL3.so"), flush=True)
 
 
 def play(case):
@@ -205,13 +225,10 @@ def play(case):
     need(word("onboarding_java_only"))
     time.sleep(4)
     shot("02-java")
-    need(word("java_parts_title"), last=True)
-    time.sleep(3)
-    shot("03-parts")
-    need(word("java_parts_needed"), exact=False)
-    time.sleep(2)
-    work("the needed parts")
+    # They come by themselves the first time.
+    work("everything Java needs")
     shot("04-parts-done")
+    own_natives()
     # How much higher the title's buttons can be, for a loader's or a mod's own: this point is in both.
     moved = 8 if loader == "NeoForge" else 0
     if wish and wish != "vulkan" and game != "pack" and not wish.startswith("mod-"):
@@ -238,6 +255,8 @@ def play(case):
             time.sleep(6)
             shot("08-loader")
         need(word("registry_install"), last=True)
+        time.sleep(2)
+        need(word("music_with"))
         time.sleep(3)
         shot("09-installing")
         if loader == "OptiFine":
@@ -249,6 +268,8 @@ def play(case):
             shot("09-taken")
         work(f"installing {name}")
         shot("10-installed")
+        if where(word("version_ready_later")):
+            need(word("version_ready_later"))
     if wish.startswith("mod-"):
         modrinth("Mods", wish[4:])
         wish = ""
@@ -259,9 +280,13 @@ def play(case):
         if wish == "vulkan":
             need(word("graphics_api_vulkan"))
         else:
+            need(word("graphics_api_auto"))
+            time.sleep(1)
             need(renderer, exact=False)
         time.sleep(1)
         shot("11-graphics")
+    need(word("nav_home"))
+    time.sleep(2)
     need(word("play"), last=True)
     time.sleep(5)
     shot("12-opening")
@@ -367,4 +392,7 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[3] == "tour":
+        import emulator_tour
+        sys.exit(emulator_tour.main())
     sys.exit(main())

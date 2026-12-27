@@ -31,6 +31,8 @@ object JavaModrinth {
     data class Project(
         val id: String, val slug: String, val content: Content, val title: String, val summary: String, val author: String,
         val icon: String?, val downloads: Long, val games: List<String>, val loaders: List<String>,
+        /** The picture on top of its page, and the color Modrinth took from its icon. */
+        val banner: String? = null, val color: Int? = null,
     ) {
         val page: String get() = "https://modrinth.com/${content.type}/$slug"
     }
@@ -64,8 +66,43 @@ object JavaModrinth {
     private fun of(o: JSONObject, content: Content) = Project(
         o.optString("project_id").ifEmpty { o.optString("id") }, o.optString("slug"), content, o.optString("title").ifEmpty { o.optString("slug") },
         o.optString("description"), o.optString("author"), o.optString("icon_url").takeIf { it.startsWith("https://") }, o.optLong("downloads"),
-        (o.optJSONArray("versions") ?: o.optJSONArray("game_versions")).strings(), (o.optJSONArray("categories") ?: o.optJSONArray("loaders")).strings(),
+        // A project's `versions` are its files; only a search calls Minecraft's so.
+        (o.optJSONArray("game_versions") ?: o.optJSONArray("versions")).strings(), (o.optJSONArray("categories") ?: o.optJSONArray("loaders")).strings(), banner(o), if (o.isNull("color")) null else o.optInt("color"),
     )
+
+    /** A search gives the gallery's addresses, a project the pictures with their titles. */
+    private fun banner(o: JSONObject): String? {
+        o.text("featured_gallery").takeIf { it.startsWith("https://") }?.let { return it }
+        val pictures = o.optJSONArray("gallery") ?: return null
+        val shots = pictures.objects()
+        val url = if (shots.isEmpty()) pictures.strings().firstOrNull() else (shots.firstOrNull { it.optBoolean("featured") } ?: shots[0]).optString("url")
+        return url?.takeIf { it.startsWith("https://") }
+    }
+
+    data class Shot(val url: String, val title: String, val text: String)
+
+    /** Everything Modrinth has on a project's page. */
+    data class Details(
+        val project: Project, val body: String, val gallery: List<Shot>, val members: List<String>, val license: String, val client: String, val server: String,
+        val followers: Long, val published: String, val updated: String, val categories: List<String>, val links: List<Pair<String, String>>,
+    )
+
+    fun details(project: Project): Details {
+        val o = JSONObject(Fetcher.text("$API/project/${project.id}"))
+        val team = runCatching { JSONArray(Fetcher.text("$API/project/${project.id}/members")).objects() }.getOrDefault(emptyList())
+        val whole = of(o, project.content)
+        val links = listOf("source_url" to "Source", "issues_url" to "Issues", "wiki_url" to "Wiki", "discord_url" to "Discord").mapNotNull { (key, name) -> o.text(key).takeIf { it.startsWith("http") }?.let { name to it } } +
+            o.optJSONArray("donation_urls").objects().map { it.optString("platform") to it.optString("url") }.filter { it.second.startsWith("http") }
+        return Details(
+            whole.copy(author = project.author.ifEmpty { team.firstOrNull { it.optString("role") == "Owner" }?.optJSONObject("user")?.optString("username").orEmpty() }, loaders = o.optJSONArray("loaders").strings()),
+            o.text("body"),
+            o.optJSONArray("gallery").objects().sortedBy { it.optInt("ordering") }.map { Shot(it.optString("url"), it.text("title"), it.text("description")) }.filter { it.url.startsWith("https://") },
+            team.map { m -> m.optJSONObject("user")?.optString("username").orEmpty() + m.text("role").let { if (it.isEmpty()) "" else " ($it)" } }.filter { it.isNotBlank() },
+            o.optJSONObject("license")?.let { l -> l.text("name").ifEmpty { l.text("id") } }.orEmpty(), o.text("client_side"), o.text("server_side"),
+            o.optLong("followers"), o.text("published").take(10), o.text("updated").take(10),
+            (o.optJSONArray("categories").strings() + o.optJSONArray("additional_categories").strings()), links,
+        )
+    }
 
     fun project(id: String, content: Content = Content.MOD): Project = of(JSONObject(Fetcher.text("$API/project/$id")), content)
 
@@ -134,8 +171,9 @@ object JavaModrinth {
         }
     }
 
-    /** Puts [release] and what it can't go without into [version]. Gives the names of the files. */
-    suspend fun install(release: Release, version: InstalledVersion, content: Content): List<String> {
+    /** Puts [release] and what it can't go without into [version]. Gives the names of the files.
+     * [replace] deletes the file it takes the place of. */
+    suspend fun install(release: Release, version: InstalledVersion, content: Content, replace: Boolean = true): List<String> {
         val folder = File(version.gameDir, content.folder)
         val record = Record(version.gameDir)
         val wanted = LinkedHashMap<String, Release>()
@@ -157,8 +195,10 @@ object JavaModrinth {
         wanted.values.forEach { one ->
             // The one it replaces.
             record.fileOf(one.project)?.takeIf { it != one.file }?.let { old ->
-                File(folder, old).delete()
-                File(folder, old + ModFiles.OFF).delete()
+                val before = listOf(File(folder, old), File(folder, old + ModFiles.OFF)).filter { it.isFile }
+                // Kept but off: the game doesn't start with a mod twice.
+                if (replace) before.forEach { it.delete() }
+                else if (content == Content.MOD) before.filter { !it.name.endsWith(ModFiles.OFF) }.forEach { it.renameTo(File(folder, it.name + ModFiles.OFF)) }
                 record.remove(old)
             }
             record.put(one.file, one)

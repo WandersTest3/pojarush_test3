@@ -4,10 +4,9 @@ import com.wanderstest3.pojarush.Paths
 import org.json.JSONObject
 import java.io.File
 
-/** Minecraft's versions as Mojang lists them, and the pictures its own launcher shows for them. */
+/** Minecraft's versions as Mojang lists them. */
 object Mojang {
     private const val MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
-    private const val CONTENT = "https://launchercontent.mojang.com"
     const val RESOURCES = "https://resources.download.minecraft.net/"
     const val LIBRARIES = "https://libraries.minecraft.net/"
 
@@ -22,9 +21,13 @@ object Mojang {
 
     /** Newest first. */
     fun games(): List<Game> {
-        val text = Fetcher.cached(MANIFEST, File(folder, "versions.json"))
+        known = read(Fetcher.cached(MANIFEST, File(folder, "versions.json")))
+        return known
+    }
+
+    private fun read(text: String): List<Game> {
         val list = JSONObject(text).getJSONArray("versions")
-        known = (0 until list.length()).map { i ->
+        return (0 until list.length()).map { i ->
             val v = list.getJSONObject(i)
             val kind = when (v.getString("type")) {
                 "release" -> Kind.RELEASE
@@ -33,7 +36,6 @@ object Mojang {
             }
             Game(v.getString("id"), kind, v.getString("url"), v.getString("sha1"), v.optString("releaseTime"))
         }
-        return known
     }
 
     private fun order(): Map<String, Int> {
@@ -55,20 +57,13 @@ object Mojang {
     private fun numbers(version: String): List<Int> =
         Regex("\\d+").findAll(version.substringBefore('-')).map { it.value.toInt() }.toList()
 
-    /** The picture of each version, by its name. */
-    fun pictures(): Map<String, String> = runCatching {
-        val text = Fetcher.cached("$CONTENT/v2/javaPatchNotes.json", File(folder, "notes.json"), 6 * 3600_000L)
-        val entries = JSONObject(text).getJSONArray("entries")
-        (0 until entries.length()).associate { i ->
-            val e = entries.getJSONObject(i)
-            e.getString("version") to e.getJSONObject("image").getString("url").let { if (it.startsWith("/")) CONTENT + it.replace(" ", "%20") else it }
-        }
-    }.getOrDefault(emptyMap())
+    /** What Mojang lists as [id], when the list is at hand. */
+    fun find(id: String): Game? = listed().firstOrNull { it.id == id }
 
-    /** The picture of [version], or of the release it belongs to. */
-    fun pictureOf(version: String, pictures: Map<String, String>): String? =
-        pictures[version] ?: pictures[version.substringBefore('-')]
-            ?: version.split('.').take(2).joinToString(".").let { pictures[it] }
+    private fun listed(): List<Game> = known.ifEmpty { runCatching { read(File(folder, "versions.json").readText()) }.getOrDefault(emptyList()) }
+
+    /** Snapshots made as a joke for April's first. One came out a day early and is known by its name. */
+    fun isJoke(game: Game): Boolean = game.kind == Kind.SNAPSHOT && (game.time.startsWith("04-01", 5) || game.id == "1.RV-Pre1")
 
     /** Downloads [game]'s version file and gives it. */
     fun versionFile(game: String): JSONObject {

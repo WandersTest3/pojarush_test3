@@ -244,7 +244,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
     }
 
     private fun coverWhileLoading() {
-        val cover = LoadingCover(this)
+        val cover = LoadingCover(this, ::cancelOpening)
         addContentView(
             cover,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -342,6 +342,18 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         if (hasFocus) {
             WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
         }
+    }
+
+    /** Ends the game while it still opens, back to the launcher and without it counting as a crash. */
+    private fun cancelOpening() {
+        GameExit.closed()
+        KeepAliveService.stop(this, GameKeepAliveService::class.java)
+        finish()
+        startActivity(
+            android.content.Intent(this, com.wanderstest3.pojarush.MainActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
+        Process.killProcess(Process.myPid())
     }
 
     override fun onDestroy() {

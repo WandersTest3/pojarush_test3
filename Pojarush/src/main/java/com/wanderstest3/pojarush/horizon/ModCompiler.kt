@@ -173,16 +173,16 @@ object ModCompiler {
         }
         HorizonManager.ensureFolders()
         val name = "${info.id}-${info.version}.hmod".replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val entry = GameFiles.install(PackKind.MOD, name) { out -> result.inputStream().use { it.copyTo(out) } }
+        val entry = GameFiles.install(PackKind.MOD, name, RustVersion.newest) { out -> result.inputStream().use { it.copyTo(out) } }
         result.delete()
         replaceCopies(info.id, entry.file)
-        GameFiles.setEnabled(PackKind.MOD, entry.copy(id = info.id), true)
+        GameFiles.setEnabled(PackKind.MOD, entry.copy(id = info.id), true, RustVersion.newest)
         return entry
     }
 
     /** One copy of a mod in the game's folder: earlier builds go, and its source is kept beside it. */
     private fun replaceCopies(id: String, built: File) {
-        for (old in GameFiles.list(PackKind.MOD)) {
+        for (old in GameFiles.list(PackKind.MOD, RustVersion.newest)) {
             if (old.id != id || old.file == built || !old.file.isFile) continue
             if (old.info?.kind != ModKind.NATIVE) {
                 old.file.delete()

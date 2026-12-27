@@ -26,35 +26,33 @@ object Modpacks {
     private fun ZipFile.text(name: String) = getInputStream(getEntry(name) ?: throw IOException("$name is missing")).use { it.readBytes().toString(Charsets.UTF_8) }
 
     /** Downloads [release] of [project] and installs it. Gives the new version's name. */
-    suspend fun download(context: Context, project: JavaModrinth.Project, release: JavaModrinth.Release): String {
+    suspend fun download(context: Context, project: JavaModrinth.Project, release: JavaModrinth.Release, music: Boolean = true): String {
         val file = File(JavaFiles.temp, "modpack.mrpack")
         file.delete()
         Fetcher.all(listOf(Fetch(release.url, file, release.sha512, release.size)), progress = Work.bytes(project.title))
-        val id = install(context, file, project.title)
+        val id = install(context, file, project.title, music)
         file.delete()
-        project.icon?.let { url -> runCatching { Fetcher.one(Fetch(url, File(JavaFiles.versions, "$id/$ICON"))) } }
+        project.icon?.let { url -> runCatching { Fetcher.one(Fetch(url, Versions.iconOf(id))) } }
         return id
     }
 
-    const val ICON = "icon.png"
-
-    suspend fun install(context: Context, file: File, name: String): String = ZipFile(file).use { zip ->
+    suspend fun install(context: Context, file: File, name: String, music: Boolean = true): String = ZipFile(file).use { zip ->
         when {
-            zip.getEntry(MODRINTH) != null -> modrinth(context, zip, name)
-            prism(zip) != null -> prism(context, zip, prism(zip)!!, name)
+            zip.getEntry(MODRINTH) != null -> modrinth(context, zip, name, music)
+            prism(zip) != null -> prism(context, zip, prism(zip)!!, name, music)
             curseforge(zip) -> throw IOException("CurseForge only gives a pack's mods to apps it chose: look for the pack on Modrinth")
             else -> throw IOException("${file.name} is no modpack")
         }
     }
 
-    private suspend fun modrinth(context: Context, zip: ZipFile, name: String): String {
+    private suspend fun modrinth(context: Context, zip: ZipFile, name: String, music: Boolean): String {
         val index = JSONObject(zip.text(MODRINTH))
         val depends = index.getJSONObject("dependencies")
         val game = depends.getString("minecraft")
         val (loader, number) = listOf("fabric-loader" to Loader.FABRIC, "quilt-loader" to Loader.QUILT, "neoforge" to Loader.NEOFORGE, "forge" to Loader.FORGE)
             .firstOrNull { depends.has(it.first) }?.let { it.second to depends.getString(it.first) } ?: (Loader.VANILLA to "")
         val title = index.optString("name").ifEmpty { name }
-        val id = base(context, game, loader, number, title)
+        val id = base(context, game, loader, number, title, music)
         val folder = File(JavaFiles.versions, id)
         val wanted = index.optJSONArray("files").objects().mapNotNull { o ->
             if (o.optJSONObject("env")?.optString("client") == "unsupported") return@mapNotNull null
@@ -69,7 +67,7 @@ object Modpacks {
         return id
     }
 
-    private suspend fun prism(context: Context, zip: ZipFile, entry: String, name: String): String {
+    private suspend fun prism(context: Context, zip: ZipFile, entry: String, name: String, music: Boolean): String {
         val root = entry.removeSuffix(PRISM)
         val parts = JSONObject(zip.text(entry)).getJSONArray("components").objects().associate { it.optString("uid") to it.optString("version") }
         val game = parts["net.minecraft"] ?: throw IOException("$name doesn't say its Minecraft")
@@ -77,18 +75,19 @@ object Modpacks {
             "net.fabricmc.fabric-loader" to Loader.FABRIC, "org.quiltmc.quilt-loader" to Loader.QUILT, "net.neoforged" to Loader.NEOFORGE, "net.minecraftforge" to Loader.FORGE,
         ).firstOrNull { it.first in parts }?.let { it.second to parts.getValue(it.first) } ?: (Loader.VANILLA to "")
         val title = zip.getEntry(root + "instance.cfg")?.let { zip.text(it.name).lines().firstOrNull { l -> l.startsWith("name=") }?.substringAfter('=') }?.trim()
-        val id = base(context, game, loader, number, title.orEmpty().ifEmpty { name })
+        val id = base(context, game, loader, number, title.orEmpty().ifEmpty { name }, music)
         listOf(".minecraft/", "minecraft/").forEach { unpack(zip, root + it, File(JavaFiles.versions, id)) }
         Versions.refresh(context)
         return id
     }
 
     /** The version a pack goes into. */
-    private suspend fun base(context: Context, game: String, loader: Loader, number: String, title: String): String {
+    private suspend fun base(context: Context, game: String, loader: Loader, number: String, title: String, music: Boolean): String {
         val id = Installer.freeName(title)
         if (loader == Loader.VANILLA) {
             Installer.base(game)
             Installer.write(id, JSONObject().put("inheritsFrom", game).put("type", "release").put("mainClass", VersionJson.read(game).mainClass).put("libraries", org.json.JSONArray()))
+            Versions.keepMusic(id, music)
             Installer.complete(id)
             return id
         }
@@ -98,7 +97,7 @@ object Modpacks {
             Loader.NEOFORGE -> if (game == "1.20.1" && !number.startsWith("1.20.1-")) "1.20.1-$number" else number
             else -> number
         }
-        return Installer.install(context, game, loader, full, title)
+        return Installer.install(context, game, loader, full, title, music)
     }
 
     private fun within(folder: File, path: String): File {

@@ -16,8 +16,13 @@ const TYPES = {
 };
 const BRASILIA = -3 * 3600 * 1000;
 const hits = new Map();
-const REPORTS_PER_DAY = 2;
+/** How many a launcher sends in 24 hours of each: the reports of one area, the general ones, and the
+ * suggestions. Launchers before 3.0.5 don't say which. */
+const PER_DAY = { "": 3, rust: 3, java: 3, general: 3, suggestion: 5 };
 const DAY = 24 * 3600 * 1000;
+/** The SHA-256 of the owner's launcher ID: it reports without limits and may open the developer window. */
+const OWNER = "e14b45b2df862e5eb4578cbed5d083ff9cb8fe3f65b4d486c923073729cc7aa4";
+const CODE_LIFE = 10 * 60 * 1000;
 
 /** The times of one launcher's reports in the last 24 hours. One object for each launcher ID and
  * each connection, both kept only as a hash; it forgets everything a day after the last report. */
@@ -65,7 +70,8 @@ async function discordGet(env, path) {
 }
 
 /** Which posts of the report forum are about which launcher, by the hash of the launcher's ID: the
- * reports it sent, and the posts whose title names it. One object for the whole forum. */
+ * reports it sent, and the posts whose title names it. One object for the whole forum, and another
+ * ("owner") for the developer window: the code sent to the forum and the token it was traded for. */
 export class Inbox {
   constructor(state, env) {
     this.state = state;
@@ -74,7 +80,32 @@ export class Inbox {
   }
 
   async fetch(request) {
-    const { op, hash, thread } = await request.json();
+    const { op, hash, thread, code } = await request.json();
+    if (op === "newCode") {
+      const fresh = String(100000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000000));
+      await this.storage.put("code", { hash: await sha256hex("code:" + fresh), until: Date.now() + CODE_LIFE, tries: 0 });
+      return Response.json({ code: fresh, thread: (await this.storage.get("codeThread")) || "" });
+    }
+    if (op === "codeThread") {
+      await this.storage.put("codeThread", thread);
+      return Response.json({ ok: true });
+    }
+    if (op === "login") {
+      const kept = await this.storage.get("code");
+      if (!kept || Date.now() > kept.until || kept.tries >= 5) return Response.json({ ok: false });
+      if (kept.hash !== (await sha256hex("code:" + code))) {
+        await this.storage.put("code", { ...kept, tries: kept.tries + 1 });
+        return Response.json({ ok: false });
+      }
+      await this.storage.delete("code");
+      const token = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      await this.storage.put("token", await sha256hex("token:" + token));
+      return Response.json({ ok: true, token });
+    }
+    if (op === "isOwner") {
+      const kept = await this.storage.get("token");
+      return Response.json({ ok: Boolean(kept) && kept === (await sha256hex("token:" + code)) });
+    }
     if (op === "add") {
       await this.link(thread, hash);
       return Response.json({ ok: true });
@@ -162,6 +193,9 @@ export default {
       if (request.method === "POST" && url.pathname === "/inbox") return await readInbox(request, env);
       if (request.method === "POST" && url.pathname === "/reply") return await sendReply(request, env);
       if (request.method === "POST" && url.pathname === "/donor") return await publishDonor(request, env);
+      if (request.method === "POST" && url.pathname === "/dev/code") return await sendCode(request, env);
+      if (request.method === "POST" && url.pathname === "/dev/login") return await developerLogin(request, env);
+      if (request.method === "POST" && url.pathname === "/dev/grant") return await grantDonation(request, env);
       return json({ error: "not found" }, 404);
     } catch (e) {
       return json({ error: String((e && e.message) || e) }, 500);
@@ -298,14 +332,16 @@ async function limitCall(env, key, body) {
 }
 
 /** Counts a report against its launcher ID and, more loosely, its connection (a family or a mobile
- * carrier shares one). Gives what `forget` needs, or when the next report may be sent. A failing
- * counter never keeps a report back. */
-async function countReport(request, env, id) {
+ * carrier shares one), apart for each [what]. Gives what `forget` needs, or when the next report may
+ * be sent. A failing counter never keeps a report back. */
+async function countReport(request, env, id, what) {
   if (!env.REPORT_LIMIT) return { taken: [] };
+  const most = PER_DAY[what];
+  const bucket = what ? ":" + what : "";
   const keys = [];
-  if (id) keys.push([await sha256hex("id:" + id), REPORTS_PER_DAY]);
+  if (id) keys.push([await sha256hex("id:" + id + bucket), most]);
   const ip = request.headers.get("cf-connecting-ip");
-  if (ip) keys.push([await sha256hex("ip:" + ip), id ? REPORTS_PER_DAY * 4 : REPORTS_PER_DAY]);
+  if (ip) keys.push([await sha256hex("ip:" + ip + bucket), id ? most * 4 : most]);
   const taken = [];
   try {
     for (const [key, max] of keys) {
@@ -329,21 +365,24 @@ async function forget(env, taken) {
 async function createReport(request, env) {
   const hook = env.DISCORD_REPORTS_WEBHOOK;
   if (!hook) return json({ error: "reports are not set up yet" }, 503);
-  if (limited(request, "report", 8, 3600 * 1000)) return json({ error: "too many reports, try again in an hour" }, 403);
   let body;
   try {
     body = await readJson(request, 64 * 1024);
   } catch {
     return json({ error: "bad request" }, 400);
   }
+  const id = normalizeId(body.id).slice(0, 32);
+  const owner = (await sha256hex(id)) === OWNER;
+  if (!owner && limited(request, "report", 24, 3600 * 1000)) return json({ error: "too many reports, try again in an hour" }, 403);
   const text = block(body.text, 3500);
   if ([...text].length < 10) return json({ error: "the description is too short" }, 400);
-  const count = await countReport(request, env, normalizeId(body.id).slice(0, 32));
+  const what = body.kind === "suggestion" ? "suggestion" : body.area === "rust" || body.area === "java" || body.area === "general" ? body.area : "";
+  const count = owner ? { taken: [] } : await countReport(request, env, id, what);
   if (count.next) {
     return json(
       {
         error:
-          "You already sent 2 reports today. Please wait for a new version to come out: reporting again and again gets in the way and delays the next update.",
+          `You already sent ${PER_DAY[what]} of these today. Please wait for a new version to come out: reporting again and again gets in the way and delays the next update.`,
         code: "daily_limit",
         next: count.next,
       },
@@ -364,21 +403,24 @@ async function postReport(env, hook, body, text) {
   const player = line(body.player, 32);
   const photos = Math.max(0, Math.min(5, Number(body.photos) || 0));
   const videos = Math.max(0, Math.min(5, Number(body.videos) || (body.video === true ? 1 : 0)));
-  const attachments = ["logs", photos ? `${photos} photo(s)` : "", videos ? `${videos} video(s)` : ""].filter(Boolean).join(", ");
+  const suggestion = body.kind === "suggestion";
+  const about = line(body.about, 80);
+  const attachments = suggestion ? "" : ["logs", photos ? `${photos} photo(s)` : "", videos ? `${videos} video(s)` : ""].filter(Boolean).join(", ");
   const embed = {
-    title: "Problem report",
+    title: suggestion ? "Suggestion" : "Problem report",
     description: text,
     color: 0x57197f,
     fields: [
       { name: "Launcher ID", value: "`" + (line(body.id, 32) || "?") + "`", inline: true },
       { name: "Pojarush", value: `${line(body.version, 32) || "?"} (${line(body.abi, 16) || "?"})`, inline: true },
       { name: "Account", value: [player, line(body.account, 16)].filter(Boolean).join(" · ") || "?", inline: true },
+      about ? { name: "About", value: about, inline: true } : null,
       { name: "Device", value: line(body.device, 200) || "?", inline: false },
-      { name: "Attachments", value: attachments, inline: false },
-    ],
+      attachments ? { name: "Attachments", value: attachments, inline: false } : null,
+    ].filter(Boolean),
     timestamp: new Date().toISOString(),
   };
-  const title = [player, line(text, 80)].filter(Boolean).join(" · ").slice(0, 100) || "Report";
+  const title = [suggestion ? "💡" : "", player, line(text, 80)].filter(Boolean).join(" · ").slice(0, 100) || "Report";
   const payload = { thread_name: title, embeds: [embed], allowed_mentions: { parse: [] } };
   let res = await discordJson(hook, payload);
   if (res.status === 400) {
@@ -638,6 +680,7 @@ async function publishDonor(request, env) {
     message,
     amountUsd: Number(grant.amountUsd) || 0,
     amount: grant.amount || "",
+    ...(Number(grant.amountBrl) > 0 ? { amountBrl: Number(grant.amountBrl) } : {}),
     skin,
     slim: body.slim === true,
     start: iso(now),
@@ -676,4 +719,93 @@ async function publishDonor(request, env) {
     }).catch(() => {});
   }
   return json({ donor: entry });
+}
+
+async function ownerCall(env, body) {
+  const stub = env.INBOX.get(env.INBOX.idFromName("owner"));
+  const res = await stub.fetch("https://inbox/", { method: "POST", body: JSON.stringify(body) });
+  return res.json();
+}
+
+/** The body of a request for the developer window, or null when it doesn't come from the owner's launcher. */
+async function developer(request, env) {
+  if (!env.INBOX || !env.DISCORD_REPORTS_WEBHOOK) return null;
+  if (limited(request, "dev", 30, 3600 * 1000)) return null;
+  const body = await readJson(request, 4096).catch(() => null);
+  return body && (await sha256hex(normalizeId(body.id))) === OWNER ? body : null;
+}
+
+/** An ID alone opens nothing: a code goes to the report forum, which only the server's owner reads. */
+async function sendCode(request, env) {
+  if (!(await developer(request, env))) return json({ error: "not found" }, 404);
+  const { code, thread } = await ownerCall(env, { op: "newCode" });
+  const text = { content: `Developer window code: **${code}** (10 minutes). If you didn't ask for it, ignore it.`, allowed_mentions: { parse: [] } };
+  if (thread) {
+    const hook = new URL(env.DISCORD_REPORTS_WEBHOOK);
+    hook.searchParams.set("thread_id", thread);
+    if ((await discordJson(hook, text)).ok) return json({ ok: true });
+  }
+  const res = await discordJson(env.DISCORD_REPORTS_WEBHOOK, { ...text, thread_name: "🔑 Developer window" });
+  if (!res.ok) return json({ error: "discord " + res.status }, 502);
+  const message = await res.json();
+  if (message.channel_id) await ownerCall(env, { op: "codeThread", thread: String(message.channel_id) });
+  return json({ ok: true });
+}
+
+async function developerLogin(request, env) {
+  const body = await developer(request, env);
+  if (!body) return json({ error: "not found" }, 404);
+  const answer = await ownerCall(env, { op: "login", code: String(body.code || "").replace(/\D/g, "") });
+  return answer.ok ? json({ token: answer.token }) : json({ error: "wrong or expired code" }, 403);
+}
+
+async function reaisPerDollar() {
+  for (const [url, pick] of [
+    ["https://open.er-api.com/v6/latest/USD", (d) => d.rates.BRL],
+    ["https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL", (d) => d.rates.BRL],
+  ]) {
+    try {
+      const rate = Number(pick(await (await fetch(url)).json()));
+      if (rate > 0) return rate;
+    } catch (e) {
+      console.error("rate: " + e);
+    }
+  }
+  throw new Error("the dollar's rate could not be read, try again");
+}
+
+/** Gives a launcher the donor's window, as `tools/donors.py grant` does. */
+async function grantDonation(request, env) {
+  if (!env.DONORS_TOKEN) return json({ error: "donations are not set up yet" }, 503);
+  const body = await developer(request, env);
+  if (!body) return json({ error: "not found" }, 404);
+  if (!(await ownerCall(env, { op: "isOwner", code: String(body.token || "") })).ok) return json({ error: "sign in again", code: "login" }, 403);
+  const target = normalizeId(body.target);
+  if (!/^PJ[0-9A-Z]{16}$/.test(target)) return json({ error: "invalid launcher ID" }, 400);
+  const value = Math.round(Number(body.value) * 100) / 100;
+  if (!(value > 0 && value <= 100000)) return json({ error: "invalid amount" }, 400);
+  const reais = body.currency !== "USD";
+  const rate = await reaisPerDollar();
+  const cents = (n) => Math.round(n * 100) / 100;
+  const now = Date.now();
+  const grant = {
+    id: `g-${iso(now).slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 6)}`,
+    hash: await sha256hex(target),
+    amountUsd: reais ? cents(value / rate) : value,
+    amountBrl: reais ? value : cents(value * rate),
+    amount: reais ? "R$ " + value.toFixed(2).replace(".", ",") : "US$ " + value.toFixed(2),
+    granted: iso(now),
+    claimed: null,
+  };
+  await update(
+    github(env),
+    "grants.json",
+    () => ({ grants: [] }),
+    (data) => {
+      data.grants = [...(data.grants || []), grant];
+      return undefined;
+    },
+    `Grant a donation card (${grant.id})`,
+  );
+  return json({ grant: { id: grant.id, amount: grant.amount, amountUsd: grant.amountUsd, amountBrl: grant.amountBrl } });
 }

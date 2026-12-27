@@ -10,6 +10,7 @@
 static struct {
     double x, y;
     char* clipboard;
+    GLFWbool vulkan;
 } phone;
 
 static PojaContext* context_of(_GLFWwindow* window)
@@ -310,6 +311,9 @@ static void poll_events(void)
     PojaEvent event;
     while (_glfw.null.focusedWindow && poja_next_event(&event))
         input(_glfw.null.focusedWindow, &event);
+    // Vulkan's frames don't pass through here, but the game looks for events once for each.
+    if (phone.vulkan)
+        poja_frame_shown();
 }
 
 static void wait_events(void)
@@ -369,6 +373,8 @@ static VkResult create_surface(VkInstance instance, _GLFWwindow* window,
     ANativeWindow_release(native);
     if (result)
         _glfwInputError(GLFW_PLATFORM_ERROR, "Pojarush: the Vulkan surface was not made: %s", _glfwGetVulkanResultString(result));
+    else
+        phone.vulkan = GLFW_TRUE;
     return result;
 }
 

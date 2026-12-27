@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.wanderstest3.pojarush.Paths
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -34,12 +35,14 @@ data class VersionSettings(
     /** `auto`, `opengl` or `vulkan`, for the versions that have both. */
     val api: String = "auto",
     val server: String = "",
+    /** Whether the game's music and records are downloaded. */
+    val music: Boolean = true,
 ) {
-    fun json(): JSONObject = JSONObject().put("own", own).put("renderer", renderer).put("java", java).put("jvm", jvm).put("api", api).put("server", server)
+    fun json(): JSONObject = JSONObject().put("own", own).put("renderer", renderer).put("java", java).put("jvm", jvm).put("api", api).put("server", server).put("music", music)
 
     companion object {
         fun of(o: JSONObject) = VersionSettings(
-            o.optBoolean("own", true), o.optString("renderer"), o.optInt("java"), o.optString("jvm"), o.optString("api", "auto"), o.optString("server"),
+            o.optBoolean("own", true), o.optString("renderer"), o.optInt("java"), o.optString("jvm"), o.optString("api", "auto"), o.optString("server"), o.optBoolean("music", true),
         )
     }
 }
@@ -56,6 +59,7 @@ data class InstalledVersion(
     val folder: File get() = File(JavaFiles.versions, id)
     val gameDir: File get() = if (settings.own) folder else JavaFiles.shared
     val mods: File get() = File(gameDir, "mods")
+    val icon: File get() = Versions.iconOf(id)
     val label: String get() = when {
         loader == Loader.VANILLA -> "Minecraft $game"
         else -> "$game · ${loader.title} $loaderVersion"
@@ -74,8 +78,23 @@ object Versions {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** A modpack's picture. It stays in the app's own data: beside the game the phone's gallery shows it. */
+    fun iconOf(id: String): File = File(Paths.privateRoot, "java/icons/$id.png")
+
+    /** Pictures that versions before 3.0.5 left beside the game. */
+    private fun moveIcon(id: String) {
+        val old = File(JavaFiles.versions, "$id/icon.png")
+        val own = iconOf(id)
+        if (!old.isFile || own.exists()) return
+        runCatching {
+            old.copyTo(own.apply { parentFile?.mkdirs() })
+            old.delete()
+        }
+    }
+
     fun refresh(context: Context) {
         val folders = JavaFiles.versions.listFiles { f -> f.isDirectory && File(f, "${f.name}.json").isFile }.orEmpty()
+        folders.forEach { moveIcon(it.name) }
         val found = folders.mapNotNull { f -> runCatching { read(f.name) }.getOrNull() }
         // A plain Minecraft that only is another version's base stays out of the list.
         val bases = found.filter { it.loader != Loader.VANILLA }.map { it.game }.toSet()
@@ -99,7 +118,7 @@ object Versions {
 
     fun read(id: String): InstalledVersion {
         val version = VersionJson.read(id)
-        val settings = runCatching { VersionSettings.of(JSONObject(File(JavaFiles.versions, "$id/$SETTINGS").readText())) }.getOrDefault(VersionSettings())
+        val settings = settingsOf(id)
         val (loader, number) = loaderOf(version)
         val optifine = version.libraries.firstOrNull { it.group == "optifine" && it.artifact == "OptiFine" }?.version.orEmpty()
         return InstalledVersion(id, version.game, loader, number, optifine, settings)
@@ -123,11 +142,24 @@ object Versions {
         return Loader.VANILLA to version.game
     }
 
+    fun settingsOf(id: String): VersionSettings =
+        runCatching { VersionSettings.of(JSONObject(File(JavaFiles.versions, "$id/$SETTINGS").readText())) }.getOrDefault(VersionSettings())
+
     fun saveSettings(context: Context, id: String, settings: VersionSettings) {
+        writeSettings(id, settings)
+        refresh(context)
+    }
+
+    internal fun writeSettings(id: String, settings: VersionSettings) {
         val file = File(JavaFiles.versions, "$id/$SETTINGS")
         file.parentFile?.mkdirs()
         file.writeText(settings.json().toString(2))
-        refresh(context)
+    }
+
+    /** Whether [id] keeps its music, told before its sounds are downloaded. */
+    internal fun keepMusic(id: String, music: Boolean) {
+        val now = settingsOf(id)
+        if (now.music != music) writeSettings(id, now.copy(music = music))
     }
 
     /** Whether another version has this name. */
@@ -141,6 +173,7 @@ object Versions {
         val target = File(JavaFiles.versions, to)
         if (!from.renameTo(target)) throw IOException("$id could not be renamed")
         for (extension in listOf("json", "jar")) File(target, "$id.$extension").takeIf { it.isFile }?.renameTo(File(target, "$to.$extension"))
+        iconOf(id).takeIf { it.isFile }?.renameTo(iconOf(to))
         val json = File(target, "$to.json")
         json.writeText(JSONObject(json.readText()).put("id", to).toString(2))
         if (selected?.id == id) prefs(context).edit().putString(SELECTED, to).apply()
@@ -154,6 +187,7 @@ object Versions {
         val target = File(JavaFiles.versions, name)
         File(JavaFiles.versions, id).copyRecursively(target)
         for (extension in listOf("json", "jar")) File(target, "$id.$extension").takeIf { it.isFile }?.renameTo(File(target, "$name.$extension"))
+        runCatching { iconOf(id).takeIf { it.isFile }?.copyTo(iconOf(name), overwrite = true) }
         val json = File(target, "$name.json")
         json.writeText(JSONObject(json.readText()).put("id", name).toString(2))
         refresh(context)
@@ -161,6 +195,7 @@ object Versions {
 
     /** Deletes [id] with everything in its folder. A Minecraft that others are made from stays as their base. */
     fun delete(context: Context, id: String) {
+        iconOf(id).delete()
         val needed = JavaFiles.versions.listFiles().orEmpty().any { f ->
             f.name != id && runCatching { JSONObject(File(f, "${f.name}.json").readText()).optString("inheritsFrom") == id }.getOrDefault(false)
         }

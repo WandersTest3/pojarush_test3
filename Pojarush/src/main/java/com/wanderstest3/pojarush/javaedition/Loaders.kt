@@ -106,7 +106,7 @@ object Loaders {
         )
         val libraries = JSONArray()
             .put(library("net.minecraft:launchwrapper:1.12", Mojang.LIBRARIES, "111e7bea9c968cdb3d06ef4632bf7ff0824d0f36", 32999))
-            .put(library("org.ow2.asm:asm-all:5.0.3", "https://repo1.maven.org/maven2/", "4333508b8dd8ee72aa4e39afa713b3a74579b773", 241639))
+            .put(library("org.ow2.asm:asm-all:5.0.3", Mojang.LIBRARIES, "4333508b8dd8ee72aa4e39afa713b3a74579b773", 241639))
             .put(library("dev.nyx:nyx-loader:$number", NYX))
         Installer.write(
             id,

@@ -22,9 +22,10 @@ data class PackEntry(
  * compiled for an older one: only the version compiled for this Pojarush runs. */
 class NeedsCompiling(val info: ModInfo) : IOException("${info.name} ${info.version}")
 
+/** The game's packs and mods. Only the mods are apart for each Minecraft (`of`). */
 object GameFiles {
-    fun dir(kind: PackKind): File = when (kind) {
-        PackKind.MOD -> HorizonManager.modsDir
+    fun dir(kind: PackKind, of: RustVersion = HorizonManager.version): File = when (kind) {
+        PackKind.MOD -> of.modsDir
         PackKind.RESOURCE -> HorizonManager.resourcePacksDir
         PackKind.SHADER -> HorizonManager.shaderPacksDir
     }
@@ -35,19 +36,19 @@ object GameFiles {
         PackKind.SHADER -> listOf("hshader", "zip")
     }
 
-    fun list(kind: PackKind): List<PackEntry> {
-        val files = dir(kind).listFiles().orEmpty()
+    fun list(kind: PackKind, of: RustVersion = HorizonManager.version): List<PackEntry> {
+        val files = dir(kind, of).listFiles().orEmpty()
             .filter { !it.name.startsWith(".") && (it.isDirectory || extensions(kind).contains(it.extension.lowercase())) }
             .sortedBy { it.name.lowercase() }
-        val enabled = if (kind == PackKind.MOD) readEnabled() else emptyMap()
+        val enabled = if (kind == PackKind.MOD) readEnabled(of) else emptyMap()
         val packs = if (kind == PackKind.RESOURCE) readPackSelection() else emptyList()
         return files.map { f ->
             when (kind) {
                 PackKind.MOD -> {
                     val info = ModPackage.read(f)
-                    if (info?.kind == ModKind.READY && info.id !in enabled) setModEnabled(info.id, true)
+                    if (info?.kind == ModKind.READY && info.id !in enabled) setModEnabled(info.id, true, of)
                     // The game would spend a while compiling it and then refuse it.
-                    if (info?.kind == ModKind.OUTDATED && enabled[info.id] != false) setModEnabled(info.id, false)
+                    if (info?.kind == ModKind.OUTDATED && enabled[info.id] != false) setModEnabled(info.id, false, of)
                     PackEntry(f, info?.name ?: f.nameWithoutExtension, info?.id, info?.takeIf { it.kind == ModKind.READY }?.let { enabled[it.id] ?: true }, info)
                 }
                 PackKind.RESOURCE -> PackEntry(f, f.nameWithoutExtension.ifEmpty { f.name }, packId(f), packId(f) in packs)
@@ -100,16 +101,16 @@ object GameFiles {
         writeLists(mapOf("resourcePacks" to selected, "incompatibleResourcePacks" to incompatible))
     }
 
-    fun setEnabled(kind: PackKind, entry: PackEntry, on: Boolean) {
+    fun setEnabled(kind: PackKind, entry: PackEntry, on: Boolean, of: RustVersion = HorizonManager.version) {
         when (kind) {
-            PackKind.MOD -> entry.id?.let { setModEnabled(it, on) }
+            PackKind.MOD -> entry.id?.let { setModEnabled(it, on, of) }
             PackKind.RESOURCE -> setPackEnabled(entry.file, on)
             PackKind.SHADER -> {}
         }
     }
 
-    private fun readEnabled(): Map<String, Boolean> {
-        val file = HorizonManager.modsFile
+    private fun readEnabled(of: RustVersion): Map<String, Boolean> {
+        val file = of.modsFile
         if (!file.isFile) return emptyMap()
         return runCatching {
             file.readLines().mapNotNull { line ->
@@ -123,8 +124,8 @@ object GameFiles {
         }.getOrDefault(emptyMap())
     }
 
-    fun setModEnabled(id: String, on: Boolean) {
-        val file = HorizonManager.modsFile
+    fun setModEnabled(id: String, on: Boolean, of: RustVersion = HorizonManager.version) {
+        val file = of.modsFile
         file.parentFile?.mkdirs()
         val prefix = "mod.$id:"
         val lines = if (file.isFile) file.readLines().toMutableList() else mutableListOf()
@@ -159,14 +160,14 @@ object GameFiles {
         return decoded.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(96)
     }
 
-    fun install(kind: PackKind, raw: String, write: (java.io.OutputStream) -> Unit): PackEntry {
+    fun install(kind: PackKind, raw: String, of: RustVersion = HorizonManager.version, write: (java.io.OutputStream) -> Unit): PackEntry {
         val ext = raw.substringAfterLast('.', "").lowercase()
         if (kind == PackKind.MOD && ext == "jar") {
             throw IOException("Fabric and NeoForge .jar mods do not run in Horizon; use a Horizon .hmod file")
         }
         if (ext !in extensions(kind) && !(kind == PackKind.MOD && ext == "hnmod")) throw IOException("Expected: " + extensions(kind).joinToString(", ") { ".$it" })
         val safe = safeName(raw)
-        val target = dir(kind).apply { mkdirs() }.let { d ->
+        val target = dir(kind, of).apply { mkdirs() }.let { d ->
             var f = File(d, safe)
             var n = 2
             while (f.exists()) f = File(d, "${safe.substringBeforeLast('.')} ($n).${ext}").also { n++ }
@@ -188,7 +189,7 @@ object GameFiles {
         val same = File(target.parentFile, safe).takeIf { it != target && it.isFile && sameBytes(it, temp) }
         if (same != null) {
             temp.delete()
-            return list(kind).firstOrNull { it.file == same } ?: PackEntry(same, same.nameWithoutExtension, null, null)
+            return list(kind, of).firstOrNull { it.file == same } ?: PackEntry(same, same.nameWithoutExtension, null, null)
         }
         if (nested != null) {
             val folder = File(target.parentFile, target.name.substringBeforeLast('.'))
@@ -212,8 +213,8 @@ object GameFiles {
         val info = if (kind == PackKind.MOD) ModPackage.read(target) else null
         if (info != null) {
             // The same mod under another file name would load twice.
-            list(PackKind.MOD).filter { it.id == info.id && it.file != target }.forEach { it.file.deleteRecursively() }
-            setModEnabled(info.id, true)
+            list(PackKind.MOD, of).filter { it.id == info.id && it.file != target }.forEach { it.file.deleteRecursively() }
+            setModEnabled(info.id, true, of)
         }
         return PackEntry(target, info?.name ?: target.nameWithoutExtension, info?.id, info?.let { true }, info)
     }
@@ -292,14 +293,14 @@ object GameFiles {
         }
     }
 
-    fun delete(kind: PackKind, entry: PackEntry) {
-        if (kind == PackKind.MOD && entry.id != null) removeModLine(entry.id)
+    fun delete(kind: PackKind, entry: PackEntry, of: RustVersion = HorizonManager.version) {
+        if (kind == PackKind.MOD && entry.id != null) removeModLine(entry.id, of)
         if (kind == PackKind.RESOURCE) setPackEnabled(entry.file, false)
         if (entry.file.isDirectory) entry.file.deleteRecursively() else entry.file.delete()
     }
 
-    private fun removeModLine(id: String) {
-        val file = HorizonManager.modsFile
+    private fun removeModLine(id: String, of: RustVersion) {
+        val file = of.modsFile
         if (!file.isFile) return
         val prefix = "mod.$id:"
         runCatching { file.writeText(file.readLines().filterNot { it.trim().startsWith(prefix) }.joinToString("\n") + "\n") }

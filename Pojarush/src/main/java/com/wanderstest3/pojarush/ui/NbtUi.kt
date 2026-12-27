@@ -30,26 +30,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wanderstest3.pojarush.Nbt
 import com.wanderstest3.pojarush.R
-import com.wanderstest3.pojarush.horizon.HorizonManager
 import java.io.File
 
-private fun nbtFiles(): List<File> {
-    val game = HorizonManager.gameDir
-    val out = ArrayList<File>()
-    game.listFiles { f -> f.isFile && f.extension == "dat" }?.sortedBy { it.name }?.let(out::addAll)
-    File(game, "saves").listFiles { f -> f.isDirectory }?.sortedBy { it.name.lowercase() }?.forEach { world ->
-        File(world, "level.dat").takeIf { it.isFile }?.let(out::add)
-        for (sub in listOf("playerdata", "data")) {
-            File(world, sub).listFiles { f -> f.isFile && f.extension == "dat" }?.sortedBy { it.name }?.let(out::addAll)
-        }
+/** The files of [world] the editor opens. */
+private fun nbtFiles(world: File): List<File> =
+    listOf(File(world, "level.dat")).filter { it.isFile } + listOf("playerdata", "players/data", "data").flatMap { sub ->
+        File(world, sub).listFiles { f -> f.isFile && f.extension == "dat" }.orEmpty().sortedBy { it.name }
     }
-    return out
-}
 
 private class Step(val label: String, val node: Nbt)
 
 @Composable
-fun NbtPage() {
+fun NbtPage(world: File, onBack: () -> Unit) {
     val context = LocalContext.current
     var doc by remember { mutableStateOf<Nbt.Document?>(null) }
     val path = remember { mutableStateListOf<Step>() }
@@ -59,16 +51,22 @@ fun NbtPage() {
     val failed = stringResource(R.string.controls_import_failed, "%s")
     val saved = stringResource(R.string.nbt_saved)
     val current = doc
+    fun up() {
+        if (path.size > 1) path.removeAt(path.lastIndex) else if (doc != null) { doc = null; refresh++ } else onBack()
+    }
+    androidx.activity.compose.BackHandler { up() }
     PojarushCard {
-        CardTitle(stringResource(R.string.nbt_title))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconAction(R.drawable.ic_px_chevron_left, stringResource(R.string.nbt_back), size = 32.dp) { up() }
+            CardTitle(stringResource(R.string.nbt_title) + " · " + world.name)
+        }
         if (current == null) {
             Hint(stringResource(R.string.nbt_desc))
-            val files = remember(refresh) { nbtFiles() }
+            val files = remember(refresh, world) { nbtFiles(world) }
             if (files.isEmpty()) Hint(stringResource(R.string.nbt_empty))
-            val game = HorizonManager.gameDir
             files.forEach { f ->
                 Text(
-                    f.relativeTo(game).path,
+                    f.relativeTo(world).path,
                     modifier = Modifier.fillMaxWidth().clickable {
                         runCatching { Nbt.Document.open(f) }
                             .onSuccess { doc = it; path.clear(); path.add(Step(f.name, it.root)); dirty = false }
@@ -81,9 +79,7 @@ fun NbtPage() {
         }
         Text(path.joinToString(" / ") { it.label }, style = MaterialTheme.typography.labelLarge, modifier = Modifier.basicMarquee(), maxLines = 1)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = {
-                if (path.size > 1) path.removeAt(path.lastIndex) else { doc = null; refresh++ }
-            }) { Text(stringResource(R.string.nbt_back)) }
+            OutlinedButton(onClick = { up() }) { Text(stringResource(R.string.nbt_back)) }
             Button(enabled = dirty, onClick = {
                 runCatching { current.save() }
                     .onSuccess { dirty = false; Toast.makeText(context, saved, Toast.LENGTH_SHORT).show() }

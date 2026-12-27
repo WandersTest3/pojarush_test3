@@ -18,11 +18,15 @@ class OpeningCover(private val activity: ComponentActivity) : LifecycleEventObse
     private val handler = Handler(Looper.getMainLooper())
     private var cover: LoadingCover? = null
     private var left = false
+    /** The player gave up on the game before its window came. */
+    @Volatile var cancelled = false
+        private set
 
     fun show() {
         if (cover != null) return
         left = false
-        cover = LoadingCover(activity).also {
+        cancelled = false
+        cover = LoadingCover(activity, ::cancel).also {
             activity.addContentView(it, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         activity.lifecycle.addObserver(this)
@@ -30,6 +34,10 @@ class OpeningCover(private val activity: ComponentActivity) : LifecycleEventObse
 
     /** What came of starting the game: a window that never comes doesn't leave the launcher covered. */
     fun asked(result: Result<Boolean>) {
+        if (cancelled) {
+            Thread { runCatching { HorizonManager.stopRunningGame(activity) } }.start()
+            return
+        }
         if (result.getOrDefault(false)) {
             if (cover != null) handler.postDelayed(::hide, MAX_WAIT_MS)
             return
@@ -37,6 +45,12 @@ class OpeningCover(private val activity: ComponentActivity) : LifecycleEventObse
         hide()
         result.exceptionOrNull()?.takeIf { it !is CancellationException }
             ?.let { Toast.makeText(activity, it.message ?: it.toString(), Toast.LENGTH_LONG).show() }
+    }
+
+    private fun cancel() {
+        cancelled = true
+        hide()
+        Thread { runCatching { HorizonManager.stopRunningGame(activity) } }.start()
     }
 
     fun hide() {
