@@ -52,6 +52,7 @@ import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.SkinData
 import com.wanderstest3.pojarush.Skins
 import com.wanderstest3.pojarush.controls.ControlSettings
+import com.wanderstest3.pojarush.money
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,7 +117,7 @@ fun DonorHost() {
             text = {
                 Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.donor_thanks_body))
-                    if (current.amountUsd > 0) Text(stringResource(R.string.donor_amount, usd(current.amountUsd)), fontWeight = FontWeight.Bold, color = Color(0xFF58D68D))
+                    money(context, current.amountUsd, current.amountBrl).takeIf { it.isNotEmpty() }?.let { Text(stringResource(R.string.donor_amount, it), fontWeight = FontWeight.Bold, color = Color(0xFF58D68D)) }
                 }
             },
             confirmButton = { Button(onClick = { step = DonorStep.Form }) { Text(stringResource(R.string.donor_continue)) } },
@@ -216,7 +217,7 @@ private fun DonorForm(grant: Grant, onDismiss: () -> Unit, onPublished: (Donor) 
                         label = { Text(stringResource(R.string.donor_message)) },
                         supportingText = { Text("${message.length}/32") },
                     )
-                    if (grant.amountUsd > 0) Text(stringResource(R.string.donor_amount, usd(grant.amountUsd)), fontWeight = FontWeight.Bold, color = Color(0xFF58D68D))
+                    money(context, grant.amountUsd, grant.amountBrl).takeIf { it.isNotEmpty() }?.let { Text(stringResource(R.string.donor_amount, it), fontWeight = FontWeight.Bold, color = Color(0xFF58D68D)) }
                     Hint(stringResource(R.string.donor_form_hint))
                     error?.let { Text(stringResource(R.string.donor_failed, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }

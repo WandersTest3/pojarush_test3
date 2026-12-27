@@ -64,8 +64,8 @@ import kotlin.math.roundToInt
 
 /** What the tutorial can point at. */
 enum class Spot {
-    Accounts, NavControls, Layouts, NavMouse, NavPacks, PackKinds, PackShaders, PackDownload, PackCatalog,
-    NavGraphics, Graphics, NavNbt, NavMusic, NavInterface, Interface, NavOthers, NavHome, Report, Play,
+    Accounts, NavControls, Layouts, NavMouse, NavPacks, PackKinds, PackShaders, PackCatalog,
+    NavGraphics, Graphics, NavMusic, NavInterface, Interface, NavOthers, NavHome, Report, Play,
 }
 
 private val pages = setOf(Spot.NavControls, Spot.NavPacks, Spot.NavGraphics, Spot.NavInterface, Spot.NavHome)
@@ -92,11 +92,9 @@ object Tutorial {
         Lesson(Spot.NavPacks, R.string.nav_mods, R.string.tut_packs, tap = true),
         Lesson(Spot.PackKinds, R.string.nav_mods, R.string.tut_packs_kinds),
         Lesson(Spot.PackShaders, R.string.mods_tab_shaders, R.string.tut_packs_shaders, tap = true),
-        Lesson(Spot.PackDownload, R.string.registry_tab_download, R.string.tut_packs_get, tap = true),
         Lesson(Spot.PackCatalog, R.string.registry_tab_download, R.string.tut_packs_catalog),
         Lesson(Spot.NavGraphics, R.string.nav_graphics, R.string.tut_graphics, tap = true),
         Lesson(Spot.Graphics, R.string.nav_graphics, R.string.tut_graphics_page),
-        Lesson(Spot.NavNbt, R.string.nav_nbt, R.string.tut_nbt),
         Lesson(Spot.NavMusic, R.string.nav_music, R.string.tut_music),
         Lesson(Spot.NavInterface, R.string.interface_title, R.string.tut_interface, tap = true),
         Lesson(Spot.Interface, R.string.interface_title, R.string.tut_interface_page),
@@ -335,7 +333,6 @@ private fun Card(step: Int, canGoOn: Boolean, skip: (() -> Unit)?, onNext: () ->
         Text(
             when (val text = Tutorial.text) {
                 R.string.tut_welcome -> stringResource(if (ready) R.string.tut_welcome_ready else text)
-                R.string.tut_packs_catalog -> stringResource(text, stringResource(R.string.registry_install))
                 else -> stringResource(text)
             },
             color = Color.White,

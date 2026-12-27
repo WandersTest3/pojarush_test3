@@ -101,6 +101,22 @@ object Components {
     val needed: List<Component> get() = all.filter { it.needed }
     val ready: Boolean get() = all.isNotEmpty() && needed.all { it.present }
 
+    /** All of Minecraft Java's that isn't here yet; the Rust area's engines aren't its own. */
+    val missing: List<Component> get() = all.filter { it.kind != "rust" && !it.present }
+
+    /** Downloads everything Minecraft Java may need, at once. */
+    fun fetchAll(context: Context, title: String) = Work.start(context, title) {
+        refresh(context.applicationContext)
+        if (all.isEmpty()) throw IOException("The list of parts could not be downloaded: is there internet?")
+        val wanted = missing
+        val total = wanted.sumOf { it.size }.coerceAtLeast(1)
+        var before = 0L
+        wanted.forEach { part ->
+            install(part) { done -> Work.step("${part.name} (${(before + done) / 1_048_576} / ${(total + 1_048_575) / 1_048_576} MB)", (before + done).toFloat() / total) }
+            before += part.size
+        }
+    }
+
     @Synchronized
     fun install(component: Component, progress: (Long) -> Unit = {}): File {
         if (component.installed) return component.folder

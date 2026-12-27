@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.ui.vulkanSupport
 import java.io.File
 
@@ -34,6 +35,8 @@ data class Renderer(
 }
 
 object Renderers {
+    /** A version that takes the launcher's choice even where the player has a renderer for all of them. */
+    const val AUTOMATIC = "auto"
     private const val FCL = "fclPlugin"
     private const val ZALITH = "zalithRendererPlugin"
 
@@ -101,6 +104,7 @@ object Renderers {
     fun forVersion(context: Context, version: InstalledVersion): Renderer? {
         val all = all(context)
         val chosen = all.firstOrNull { it.id == version.settings.renderer }
+            ?: all.firstOrNull { version.settings.renderer != AUTOMATIC && it.id == ControlSettings(context).javaRenderer && it.fits(version.game) }
             ?: all.filter { it.best != null && it.fits(version.game) && (it.best.isEmpty() || Mojang.compare(version.game, it.best) >= 0) }
                 .maxWithOrNull { a, b -> if (a.best!!.isEmpty() || b.best!!.isEmpty()) a.best!!.length.compareTo(b.best!!.length) else Mojang.compare(a.best, b.best) }
             ?: all.firstOrNull { it.component != null && it.fits(version.game) } ?: all.firstOrNull()

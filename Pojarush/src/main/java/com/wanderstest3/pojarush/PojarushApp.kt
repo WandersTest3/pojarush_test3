@@ -17,6 +17,8 @@ class PojarushApp : Application() {
         com.wanderstest3.pojarush.horizon.HorizonManager.attach(this)
         Accounts.init(this)
         com.wanderstest3.pojarush.ui.UiPrefs.load(this)
+        // Two processes can't share WebView's folder.
+        if (inGame && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) android.webkit.WebView.setDataDirectorySuffix(getProcessName().substringAfter(':'))
         if (!inGame) Thread {
             Migrations.run(this)
             if (com.wanderstest3.pojarush.controls.ControlSettings(this).cleanLogs) com.wanderstest3.pojarush.horizon.HorizonManager.pruneLogs()

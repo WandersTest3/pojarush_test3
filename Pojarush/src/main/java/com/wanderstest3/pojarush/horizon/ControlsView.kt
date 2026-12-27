@@ -407,6 +407,8 @@ class ControlsView(
         class Hotbar(val slot: Int) : Role() {
             var repeat: Runnable? = null
         }
+        /** A click on a menu. */
+        data object Menu : Role()
         data object Ignore : Role()
     }
 
@@ -999,7 +1001,7 @@ class ControlsView(
                     roles.keys.toList().forEach { pointerUp(it, e.eventTime, true) }
                 }
                 val index = e.actionIndex
-                if (!pointerDown(e.getPointerId(index), e.getX(index), e.getY(index), e.eventTime)) return false
+                if (!pointerDown(e.getPointerId(index), e.getX(index), e.getY(index), e.eventTime, e.actionMasked == MotionEvent.ACTION_DOWN)) return false
             }
             MotionEvent.ACTION_MOVE -> for (index in 0 until e.pointerCount) pointerMove(e.getPointerId(index), e.getX(index), e.getY(index))
             MotionEvent.ACTION_POINTER_UP -> {
@@ -1116,7 +1118,8 @@ class ControlsView(
     private var lastHoverX = Float.NaN
     private var lastHoverY = Float.NaN
 
-    private fun pointerDown(id: Int, x: Float, y: Float, time: Long): Boolean {
+    /** [first]: no other finger is down. */
+    private fun pointerDown(id: Int, x: Float, y: Float, time: Long, first: Boolean): Boolean {
         if (showHandle && menuRect.contains(x, y)) {
             roles[id] = Role.Handle(x, y, x - menuRect.left, y - menuRect.top)
             return true
@@ -1216,15 +1219,26 @@ class ControlsView(
             return true
         }
         if (!virtualMouse) {
-            onMenuClick?.invoke(y / height.coerceAtLeast(1))
-            if (roles.isEmpty()) return false
-            roles[id] = Role.Ignore
+            if (first) {
+                onMenuClick?.invoke(y / height.coerceAtLeast(1))
+                return false
+            }
+            // Another finger is still down since before the menu opened (on the camera or on a button that is
+            // held), so the game never hears of this one: it clicks through here.
+            if (roles.values.any { it is Role.Menu }) roles[id] = Role.Ignore
+            else {
+                roles[id] = Role.Menu
+                cursorX = x
+                cursorY = y
+                Games.link.cursor(x, y)
+                mouse(0, true)
+            }
             return true
         }
-        val first = roles.values.firstOrNull { it is Role.Mouse } as Role.Mouse?
-        if (first != null) {
-            first.consumed = true
-            first.longPress?.let(uiHandler::removeCallbacks)
+        val pointer = roles.values.firstOrNull { it is Role.Mouse } as Role.Mouse?
+        if (pointer != null) {
+            pointer.consumed = true
+            pointer.longPress?.let(uiHandler::removeCallbacks)
             roles[id] = Role.Scroll(y, time)
             return true
         }
@@ -1340,6 +1354,11 @@ class ControlsView(
                 }
             }
             is Role.Stick -> stickMove(role.index, x, y)
+            is Role.Menu -> {
+                cursorX = x
+                cursorY = y
+                Games.link.cursor(x, y)
+            }
             is Role.Look -> {
                 val dx = x - role.lastX
                 val dy = y - role.lastY
@@ -1418,6 +1437,7 @@ class ControlsView(
             }
             is Role.Btn -> releaseButton(role.index, !cancel)
             is Role.Stick -> stickUp(role.index)
+            is Role.Menu -> mouse(0, false)
             is Role.Hotbar -> role.repeat?.let(uiHandler::removeCallbacks)
             is Role.Look -> {
                 role.longPress?.let(uiHandler::removeCallbacks)

@@ -151,12 +151,20 @@ object Imports {
         target.name
     }
 
+    /** The worlds in a zip, by the folder of the zip each is in, and what its own is called: a world in
+     * one folder keeps that folder's name, and one whose files are loose takes the zip's. */
+    internal fun worldsIn(names: List<String>, zip: String): List<Pair<String, String>> {
+        val roots = names.filter { it == "level.dat" || it.endsWith("/level.dat") }.map { it.removeSuffix("level.dat") }
+        return roots.filter { root -> roots.none { it != root && root.startsWith(it) } }
+            .map { it to it.trimEnd('/').substringAfterLast('/').ifEmpty { zip } }
+    }
+
     private fun world(file: File, saves: File): String = ZipFile(file).use { zip ->
-        val level = zip.entries().asSequence().map { it.name }.filter { it == "level.dat" || it.endsWith("/level.dat") }.minBy { it.length }
-        val root = level.removeSuffix("level.dat")
-        val target = free(saves, JavaFiles.safeName(root.trimEnd('/').substringAfterLast('/').ifEmpty { file.nameWithoutExtension }))
-        Modpacks.unpack(zip, root, target)
-        target.name
+        worldsIn(zip.entries().asSequence().map { it.name }.toList(), file.nameWithoutExtension).map { (root, name) ->
+            val target = free(saves, JavaFiles.safeName(name))
+            Modpacks.unpack(zip, root, target)
+            target.name
+        }.joinToString(", ")
     }
 
     private fun free(folder: File, name: String): File {

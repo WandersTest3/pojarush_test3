@@ -48,9 +48,23 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 
-val DefaultAccent = Color(0xFF8F09E6)
+val DefaultAccent = Color(0xFF362000)
 
-val Purple: Color get() = UiPrefs.accent
+/** The chosen color behind white text: a bright one is drawn darker, the more so the closer it is
+ * to white. */
+val Purple: Color get() = readable(UiPrefs.accent)
+
+/** The chosen color where it has to stand out: a dark one brighter, a bright one darker. */
+val Strong: Color get() = readable(preciseAccent(UiPrefs.accent))
+
+/** The most light a background gives off with white text on it (WCAG's 4.5 to 1). */
+private const val BRIGHTEST = 0.18f
+
+private fun readable(accent: Color): Color {
+    var c = accent
+    while (luminance(c) > BRIGHTEST) c = mix(c, Color.Black, 0.04f)
+    return c
+}
 
 private fun mix(a: Color, b: Color, t: Float) = Color(
     a.red + (b.red - a.red) * t,
@@ -62,10 +76,13 @@ private fun mix(a: Color, b: Color, t: Float) = Color(
 /** The chosen color as the launcher draws it: exact, only lifted when it is too dark to read
  * on the dark background. */
 fun preciseAccent(accent: Color): Color {
+    // Its own hue as bright as it gets first, and only then paler.
+    val most = maxOf(accent.red, accent.green, accent.blue)
     var c = accent
     var step = 0
-    while (luminance(c) < 0.16f && step < 12) {
-        c = mix(c, Color.White, 0.08f)
+    while (luminance(c) < 0.16f && step < 24) {
+        val full = maxOf(c.red, c.green, c.blue)
+        c = if (most > 0.02f && full < 0.99f) (minOf(1.12f, 1f / full)).let { Color(c.red * it, c.green * it, c.blue * it, 1f) } else mix(c, Color.White, 0.08f)
         step++
     }
     return c
@@ -77,27 +94,34 @@ private fun luminance(c: Color): Float {
 }
 
 /** The softer version of the chosen color, for text. */
-val AccentText: Color get() = mix(UiPrefs.accent, Color.White, 0.45f)
+val AccentText: Color get() = textColor(UiPrefs.accent)
 
-val BackgroundTop: Color get() = mix(Color(0xFF07070A), UiPrefs.accent, 0.06f)
-val BackgroundBottom: Color get() = mix(Color(0xFF0B0B10), UiPrefs.accent, 0.14f)
+private fun textColor(accent: Color): Color {
+    var c = mix(preciseAccent(accent), Color.White, 0.45f)
+    while (luminance(c) < 0.42f) c = mix(c, Color.White, 0.06f)
+    return c
+}
+
+/** The chosen color at the top, which gets darker towards the bottom, by half at most. */
+val BackgroundTop: Color get() = Purple
+val BackgroundBottom: Color get() = mix(Purple, Color.Black, 0.5f)
 
 fun pojarushColors(accent: Color) = darkColorScheme(
     primary = preciseAccent(accent),
     onPrimary = if (luminance(preciseAccent(accent)) > 0.45f) Color.Black else Color.White,
-    primaryContainer = accent,
+    primaryContainer = readable(accent),
     onPrimaryContainer = mix(accent, Color.White, 0.90f),
     secondary = Color(0xFFFFC857),
-    secondaryContainer = mix(accent, Color(0xFF101014), 0.65f),
+    secondaryContainer = mix(preciseAccent(accent), Color(0xFF101014), 0.65f),
     onSecondaryContainer = mix(accent, Color.White, 0.90f),
-    background = mix(Color(0xFF07070A), accent, 0.06f),
-    surface = mix(Color(0xFF0E0E12), accent, 0.12f),
-    surfaceVariant = mix(Color(0xFF16161B), accent, 0.18f),
-    onSurface = mix(Color.White, accent, 0.10f),
-    onSurfaceVariant = mix(Color(0xFFB0B0B8), accent, 0.28f),
-    outline = mix(accent, Color.White, 0.25f),
-    outlineVariant = mix(accent, Color.Black, 0.35f),
-    tertiary = mix(accent, Color.White, 0.45f),
+    background = mix(Color(0xFF07070A), readable(accent), 0.06f),
+    surface = mix(Color(0xFF0E0E12), readable(accent), 0.12f),
+    surfaceVariant = mix(Color(0xFF16161B), readable(accent), 0.18f),
+    onSurface = mix(Color.White, accent, 0.04f),
+    onSurfaceVariant = mix(Color(0xFFC4C4CC), textColor(accent), 0.28f),
+    outline = mix(preciseAccent(accent), Color.White, 0.25f),
+    outlineVariant = mix(preciseAccent(accent), Color.Black, 0.35f),
+    tertiary = textColor(accent),
     error = Color(0xFFFF8A80),
 )
 
@@ -164,20 +188,21 @@ fun PojarushTheme(content: @Composable () -> Unit) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.material3.LocalContentColor provides colors.onSurface,
             androidx.compose.ui.platform.LocalDensity provides density,
+            // Chips and switches as far apart as a phone on its side has room for.
+            androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 38.dp,
         ) {
             androidx.compose.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontFamily = family), content = content)
         }
     }
 }
 
-/// The app's full-screen backdrop: a subtle top-to-bottom gradient instead of a flat
-/// fill, matching the Horizon site/launcher's depth.
+/// The app's full-screen backdrop.
 fun pojarushBackgroundBrush(): androidx.compose.ui.graphics.Brush =
     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(BackgroundTop, BackgroundBottom))
 
 fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(22.dp), tint: Color = Color.Black, selected: Boolean = false): Modifier {
     val strength = UiPrefs.menuBackground.coerceIn(0f, 1f)
-    val base = if (selected) Purple else tint
+    val base = if (selected) Strong else tint
     val body = androidx.compose.ui.graphics.Brush.verticalGradient(
         listOf(base.copy(alpha = strength), base.copy(alpha = strength * 0.88f)),
     )
@@ -186,7 +211,7 @@ fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCorn
         0.45f to Color.White.copy(alpha = 0.04f * strength),
         1f to Color.Transparent,
     )
-    val edge = mix(UiPrefs.accent, Color.White, 0.35f)
+    val edge = mix(preciseAccent(UiPrefs.accent), Color.White, 0.35f)
     val rim = androidx.compose.ui.graphics.Brush.linearGradient(
         0f to edge.copy(alpha = 0.75f * strength.coerceAtLeast(0.4f)),
         0.35f to edge.copy(alpha = 0.22f * strength.coerceAtLeast(0.4f)),
@@ -281,16 +306,16 @@ fun PojarushAlert(
         val shape = RoundedCornerShape(20.dp)
         val config = androidx.compose.ui.platform.LocalConfiguration.current
         androidx.compose.foundation.layout.Box(
-            Modifier.fillMaxWidth(0.88f).widthIn(max = 880.dp).heightIn(max = (config.screenHeightDp * 0.86f).dp),
+            Modifier.fillMaxWidth(0.88f).widthIn(max = 880.dp).heightIn(max = (config.screenHeightDp * 0.92f).dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 modifier = modifier
                     .clip(shape)
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
-                    .border(1.5.dp, mix(UiPrefs.accent, Color.White, 0.2f), shape)
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .border(1.5.dp, mix(preciseAccent(UiPrefs.accent), Color.White, 0.2f), shape)
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val typography = MaterialTheme.typography
                 androidx.compose.material3.ProvideTextStyle(typography.bodyMedium.copy(fontSize = typography.bodyMedium.fontSize * 0.92f)) {
@@ -298,6 +323,7 @@ fun PojarushAlert(
                         androidx.compose.material3.ProvideTextStyle(typography.titleMedium.copy(color = AccentText, fontWeight = FontWeight.Bold)) { it() }
                     }
                     text?.let { androidx.compose.foundation.layout.Box(Modifier.weight(1f, fill = false)) { it() } }
+                    // The buttons as low as they go: what is above them needs the room of a phone on its side.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),

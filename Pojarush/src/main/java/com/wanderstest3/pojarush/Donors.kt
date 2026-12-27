@@ -21,9 +21,26 @@ data class Donor(
     val start: Long,
     val end: Long,
     val grant: String,
-)
+    val amountBrl: Double = 0.0,
+) {
+    /** What was given, in reais for who reads the launcher in Brazil's Portuguese and in dollars for all others. */
+    fun money(context: Context): String = money(context, amountUsd, amountBrl)
 
-data class Grant(val id: String, val hash: String, val amountUsd: Double, val claimed: Boolean)
+    /** The days the card still has, today's included. */
+    fun daysLeft(now: Long = System.currentTimeMillis()): Int = ((end - now + DAY - 1) / DAY).toInt().coerceAtLeast(0)
+
+    private companion object {
+        const val DAY = 24L * 3600 * 1000
+    }
+}
+
+fun money(context: Context, usd: Double, brl: Double): String {
+    val locale = context.resources.configuration.locales[0]
+    val brazil = locale.language == "pt" && locale.country == "BR"
+    return if (brazil && brl > 0) "R$ " + com.wanderstest3.pojarush.ui.usd(brl) else if (usd > 0) "US$ " + com.wanderstest3.pojarush.ui.usd(usd) else ""
+}
+
+data class Grant(val id: String, val hash: String, val amountUsd: Double, val claimed: Boolean, val amountBrl: Double = 0.0)
 
 object Donors {
     private const val REFRESH_MS = 10 * 60_000L
@@ -58,8 +75,18 @@ object Donors {
                 start = start,
                 end = end,
                 grant = o.optString("grant"),
+                amountBrl = brl(o),
             )
         }
+    }
+
+    /** The donation in reais: its own number, or what was written of it ("R$ 10,00"). */
+    private fun brl(o: JSONObject): Double {
+        o.optDouble("amountBrl", 0.0).takeIf { it.isFinite() && it > 0 }?.let { return it }
+        val said = o.optString("amount").trim()
+        if (!said.startsWith("R$")) return 0.0
+        val number = said.removePrefix("R$").trim()
+        return (if (',' in number) number.replace(".", "").replace(',', '.') else number).toDoubleOrNull() ?: 0.0
     }
 
     private fun instant(text: String): Long? = runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
@@ -106,6 +133,7 @@ object Donors {
                 hash = o.optString("hash").lowercase(),
                 amountUsd = o.optDouble("amountUsd", 0.0).takeIf { it.isFinite() } ?: 0.0,
                 claimed = !o.isNull("claimed") && o.optString("claimed").isNotBlank(),
+                amountBrl = brl(o),
             )
         }
     }

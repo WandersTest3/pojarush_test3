@@ -25,6 +25,7 @@ object PackGuard {
         val driver = exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && trace != null && Tombstone.libraries(trace.readBytes()).let { frames ->
             frames.take(12).any { it.startsWith("/vendor/") || it.startsWith("/odm/") || "/egl/" in it || "libvulkan" in it }
         }
+        if (exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && trace != null && OpenGl.blame(context, trace.readBytes())) return context.getString(R.string.gl_broken)
         if (!driver && exit.reason != ApplicationExitInfo.REASON_ANR) return null
         val log = HorizonManager.gameLog.takeIf { it.isFile && it.lastModified() >= exit.timestamp - 10 * 60_000L }?.readLines() ?: return null
         val pack = shaderPack(log)

@@ -54,10 +54,11 @@ the photos and the video. Tag the post or close it when the problem is fixed.
 Files above `FILE_LIMIT_MB` (20, in `wrangler.toml`) or above what Discord accepts for your server are refused; the
 launcher then tells the player the video was not sent and the rest of the report still arrives.
 
-Each launcher sends at most 2 reports in 24 hours. The launcher counts its own and says so on the page; the worker
+Each launcher sends at most 3 reports in 24 hours for each area (Rust, Java, general) and 5 suggestions, which come
+as posts that start with 💡 and have only the text. The launcher counts its own and says so on the page; the worker
 counts again (`ReportLimit`, a Durable Object, which Cloudflare's free plan includes), by a hash of the launcher ID, and
-allows 8 for one internet connection, which several players may share. To change it: `REPORTS_PER_DAY` in the worker and
-`Reports.PER_DAY` in the launcher.
+allows four times as many for one internet connection, which several players may share. To change it: `PER_DAY` in the
+worker and `Reports.Kind` in the launcher. The owner's launcher (`OWNER`, the SHA-256 of its ID) has no limits.
 
 ## Writing to a player
 
@@ -93,6 +94,10 @@ The flow, once someone donates and sends you their launcher ID (Others → Launc
 3. When they publish it, the worker checks the grant, saves the card and the skin to the `donors` branch, and every
    Pojarush shows it on the loading screen for one month: a card published on the 13th disappears on the 13th of the
    next month, at the same time.
+
+The owner's launcher does the first step by itself: **Developer**, on the Play page, takes the donor's launcher ID and the
+amount. Its ID only shows the button. The first time, the worker sends a code to the report forum, which has to be typed
+in the launcher within 10 minutes; the token given for it stays on that phone, and signing in on another one replaces it.
 
 Other commands:
 

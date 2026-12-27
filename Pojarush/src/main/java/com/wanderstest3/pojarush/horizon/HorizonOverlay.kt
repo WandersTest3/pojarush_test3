@@ -283,6 +283,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
         Mouse(R.string.nav_mouse, R.drawable.ic_px_mouse),
         Graphics(R.string.nav_graphics, R.drawable.ic_px_graphics),
         Music(R.string.nav_music, R.drawable.ic_px_music),
+        Download(R.string.registry_tab_download, R.drawable.ic_px_packs),
     }
 
     @Composable
@@ -343,7 +344,12 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                 }
                 Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
+                        // The catalog needs the height, so there the two buttons are side by side.
+                        if (tab == Tab.Download) {
+                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            PanelButton(R.drawable.ic_px_close_game, stringResource(R.string.overlay_close_game), danger = true) { confirmClose = true }
+                            PanelButton(R.drawable.ic_px_close, stringResource(R.string.overlay_close)) { panel = Panel.NONE }
+                        } else Row(
                             modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -365,12 +371,13 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                                 toggleKeyboard()
                             }
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
+                        if (tab != Tab.Download) Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
                             PanelButton(R.drawable.ic_px_close, stringResource(R.string.overlay_close)) { panel = Panel.NONE }
                             PanelButton(R.drawable.ic_px_close_game, stringResource(R.string.overlay_close_game), danger = true) { confirmClose = true }
                         }
                     }
-                    Column(
+                    if (tab == Tab.Download) com.wanderstest3.pojarush.ui.InGameDownloads()
+                    else Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -386,6 +393,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                                 com.wanderstest3.pojarush.ui.MusicPage { activity.music.refresh() }
                             }
                             Tab.Graphics -> ResolutionSettings(settings, ::apply)
+                            Tab.Download -> {}
                         }
                     }
                 }

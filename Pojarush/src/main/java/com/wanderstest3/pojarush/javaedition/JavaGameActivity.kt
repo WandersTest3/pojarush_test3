@@ -108,7 +108,11 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback {
         view.takesMouseOf(surface)
         view.takesMouseOf(root)
         root.addView(view, FrameLayout.LayoutParams(match, match))
-        val cover = LoadingCover(this)
+        val cover = LoadingCover(this) {
+            JavaExit.closed()
+            KeepAliveService.stop(this, JavaKeepAliveService::class.java)
+            backToLauncher()
+        }
         root.addView(cover, FrameLayout.LayoutParams(match, match))
         setContentView(root)
         cover.start { window.setBackgroundDrawableResource(android.R.color.black) }
