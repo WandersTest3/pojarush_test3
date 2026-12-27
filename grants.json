@@ -7,6 +7,15 @@
       "amount": "R$ 10,00",
       "granted": "2026-12-20T15:45:07Z",
       "claimed": null
+    },
+    {
+      "id": "g-20261227-342390",
+      "hash": "4e4b54be9a5829cb65e483662694604db0a3864ff162512300e57809958c2ab9",
+      "amountUsd": 1.77,
+      "amountBrl": 10.0,
+      "amount": "R$ 10,00",
+      "granted": "2026-12-27T01:33:06Z",
+      "claimed": null
     }
   ]
 }
