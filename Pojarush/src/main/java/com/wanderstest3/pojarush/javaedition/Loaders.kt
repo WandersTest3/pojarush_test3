@@ -4,7 +4,6 @@ import com.wanderstest3.pojarush.Paths
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 
 /** The mod loaders' versions, from each one's own list. */
 object Loaders {
@@ -14,9 +13,6 @@ object Loaders {
     private const val QUILT = "https://meta.quiltmc.org/v3"
     const val FORGE_MAVEN = "https://maven.minecraftforge.net/"
     const val NEOFORGE_MAVEN = "https://maven.neoforged.net/releases/"
-    private const val NYX = "https://raw.githubusercontent.com/WandersTest3/Nyx-Loader/main/maven/"
-    /** The only Minecraft Nyx is for until it says otherwise. */
-    private const val NYX_GAME = "1.7.10"
 
     private fun list(name: String, url: String) = Fetcher.cached(url, File(Paths.privateRoot, "java/lists/$name.json"), 30 * 60_000L)
 
@@ -31,7 +27,7 @@ object Loaders {
         Loader.FORGE -> forge().keys.filter { Mojang.compare(it, "1.5.2") >= 0 }.map(::plain).toSet()
         Loader.NEOFORGE -> neoforge().map { gameOf(it) }.toSet() + "1.20.1"
         Loader.OPTIFINE -> OptiFine.all().map { it.game }.toSet()
-        Loader.NYX -> setOf(NYX_GAME)
+        Loader.NYX -> Nyx.games()
     }
 
     /** Forge writes `1.4.0` and `1.7.10_pre4`. */
@@ -60,7 +56,7 @@ object Loaders {
             versions.reversed().map { Build(it, "beta" !in it && "alpha" !in it) }
         }
         Loader.OPTIFINE -> OptiFine.all().filter { it.game == game }.map { Build(it.file, !it.preview) }
-        Loader.NYX -> if (game == NYX_GAME) nyxVersions().map { Build(it) } else emptyList()
+        Loader.NYX -> Nyx.builds(game)
     }
 
     private fun forge(): Map<String, List<String>> {
@@ -83,35 +79,11 @@ object Loaders {
         return version.substringAfter('+', "").takeIf { it.isNotEmpty() }?.let { "$game-$it" } ?: game
     }
 
-    private fun nyxVersions(): List<String> = runCatching {
-        val array = JSONArray(list("nyx", "https://api.github.com/repos/WandersTest3/Nyx-Loader/contents/maven/dev/nyx/nyx-loader"))
-        (0 until array.length()).map { array.getJSONObject(it) }.filter { it.optString("type") == "dir" }.map { it.getString("name") }.reversed()
-    }.getOrDefault(emptyList()).ifEmpty { listOf("0.0.2") }
-
     suspend fun fabricLike(loader: Loader, game: String, number: String, id: String) {
         Installer.base(game)
         Work.step("${loader.title} $number")
         val base = if (loader == Loader.FABRIC) FABRIC else QUILT
         val profile = JSONObject(Fetcher.text("$base/versions/loader/$game/$number/profile/json"))
         Installer.write(id, profile.put("inheritsFrom", game))
-    }
-
-    suspend fun nyx(game: String, number: String, id: String) {
-        if (game != NYX_GAME) throw IOException("Nyx $number is for Minecraft $NYX_GAME")
-        Installer.base(game)
-        Work.step("Nyx $number")
-        val base = VersionJson.read(game)
-        fun library(name: String, url: String, sha1: String = "", size: Long = 0) = JSONObject().put("name", name).put(
-            "downloads", JSONObject().put("artifact", JSONObject().put("path", VersionJson.path(name)).put("url", url + VersionJson.path(name)).put("sha1", sha1).put("size", size)),
-        )
-        val libraries = JSONArray()
-            .put(library("net.minecraft:launchwrapper:1.12", Mojang.LIBRARIES, "111e7bea9c968cdb3d06ef4632bf7ff0824d0f36", 32999))
-            .put(library("org.ow2.asm:asm-all:5.0.3", Mojang.LIBRARIES, "4333508b8dd8ee72aa4e39afa713b3a74579b773", 241639))
-            .put(library("dev.nyx:nyx-loader:$number", NYX))
-        Installer.write(
-            id,
-            JSONObject().put("inheritsFrom", game).put("type", "release").put("mainClass", "net.minecraft.launchwrapper.Launch")
-                .put("minecraftArguments", base.gameArguments.joinToString(" ") + " --tweakClass dev.nyx.loader.NyxTweaker").put("libraries", libraries),
-        )
     }
 }

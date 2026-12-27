@@ -3,14 +3,12 @@ package com.wanderstest3.pojarush.ui
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,10 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -148,6 +147,11 @@ private fun AreaTab(label: String, selected: Boolean, onClick: () -> Unit) {
 
 private val pictures = android.util.LruCache<String, ImageBitmap>(80)
 
+/** The file of a picture of the internet, downloaded to the launcher's cache the first time, or of the phone's. */
+fun pictureFile(url: String): File = if (url.startsWith("/")) File(url) else File(Paths.cache, "pictures/" + Integer.toHexString(url.hashCode()) + url.length).also {
+    if (!it.isFile) Fetcher.one(Fetch(url, it))
+}
+
 /** A picture of the internet, kept in the launcher's cache. */
 @Composable
 fun rememberPicture(url: String?, side: Int): ImageBitmap? {
@@ -156,10 +160,7 @@ fun rememberPicture(url: String?, side: Int): ImageBitmap? {
         if (value != null || url.isNullOrEmpty()) return@produceState
         value = withContext(Dispatchers.IO) {
             runCatching {
-                val file = if (url.startsWith("/")) File(url) else File(Paths.cache, "pictures/" + Integer.toHexString(url.hashCode()) + url.length).also {
-                    if (!it.isFile) Fetcher.one(Fetch(url, it))
-                }
-                Pictures.decode(file, side)?.asImageBitmap()
+                Pictures.decode(pictureFile(url), side)?.asImageBitmap()
             }.getOrNull()
         }?.also { pictures.put(key, it) }
     }
@@ -174,8 +175,7 @@ fun WorkCard() {
         is Work.State.Running -> PojarushCard {
             OneLine(s.title, style = MaterialTheme.typography.titleSmall, color = AccentText)
             if (s.step.isNotEmpty()) Text(s.step, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-            if (s.progress != null) LinearProgressIndicator(progress = { s.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (s.progress != null) ProgressBar(s.progress) else BusyBar()
             Hint(stringResource(R.string.java_work_background))
             AreaButton(stringResource(R.string.cancel)) { Work.cancel() }
         }
@@ -201,20 +201,30 @@ fun LoaderIcon(loader: Loader, size: Int = 40) = BlockIcon(BlockIcons.of(loader)
 
 private val blocks = android.util.LruCache<BlockIcons.Block, ImageBitmap>(16)
 
-/** One of Minecraft's blocks, or [name]'s first letter while no Minecraft is here to take it from. */
+/** One of Minecraft's blocks or a loader's own icon, or [name]'s first letter while there is nowhere to take it from. */
 @Composable
 fun BlockIcon(block: BlockIcons.Block, size: Int, name: String) {
+    if (block == BlockIcons.Block.NYX) return PixelPicture(ImageBitmap.imageResource(R.drawable.nyx), size)
     // Looked for again when a version was downloaded.
     val there = Versions.all.size + if (HorizonManager.state.collectAsStateWithLifecycle().value is HorizonManager.State.Done) 1 else 0
     val picture by produceState(blocks.get(block), block, there) {
         if (value == null) value = withContext(Dispatchers.IO) { runCatching { BlockIcons.file(block)?.let { Pictures.decode(it, 96)?.asImageBitmap() } }.getOrNull() }?.also { blocks.put(block, it) }
     }
     val shown = picture
-    if (shown != null) Image(shown, contentDescription = null, modifier = Modifier.size(size.dp))
-    else Box(Modifier.size(size.dp).clip(RoundedCornerShape(8.dp)).background(preciseAccent(UiPrefs.accent)), contentAlignment = Alignment.Center) {
-        Text(name.take(1), color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-    }
+    if (shown != null) PixelPicture(shown, size)
+    else LetterTile(name, Modifier.size(size.dp).clip(RoundedCornerShape(8.dp)))
 }
+
+/** [name]'s first letter, for what has no picture here. */
+@Composable
+fun LetterTile(name: String, modifier: Modifier) = Box(modifier.background(Strong), contentAlignment = Alignment.Center) {
+    Text(name.take(1), color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+}
+
+/** A picture that may be of a few pixels, which then stay sharp. */
+@Composable
+private fun PixelPicture(picture: ImageBitmap, size: Int) =
+    Image(picture, contentDescription = null, modifier = Modifier.size(size.dp), filterQuality = if (picture.width <= 32) FilterQuality.None else FilterQuality.Low)
 
 fun megabytes(bytes: Long): String = if (bytes >= 1L shl 30) "%.1f GB".format(bytes / 1073741824.0) else "${(bytes + 1_048_575) / 1_048_576} MB"
 
@@ -233,9 +243,9 @@ fun VersionButton(onOpen: () -> Unit) {
         if (java) version?.let { VersionIcon(it, 28) } else BlockIcon(BlockIcons.of(HorizonManager.VERSION), 28, "Minecraft")
         Column {
             Text(stringResource(R.string.java_versions), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(
+            OneLine(
                 if (!java) "Minecraft ${HorizonManager.VERSION}" else version?.id ?: stringResource(R.string.java_no_version),
-                style = MaterialTheme.typography.labelLarge, color = AccentText, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee(),
+                style = MaterialTheme.typography.labelLarge, color = AccentText,
             )
         }
     }

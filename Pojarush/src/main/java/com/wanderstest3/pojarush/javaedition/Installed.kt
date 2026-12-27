@@ -55,6 +55,8 @@ data class InstalledVersion(
     /** OptiFine's version, also when it came with another loader. */
     val optifine: String,
     val settings: VersionSettings,
+    /** The loaders whose mods it runs, its own first. */
+    val takes: List<Loader> = listOf(loader),
 ) {
     val folder: File get() = File(JavaFiles.versions, id)
     val gameDir: File get() = if (settings.own) folder else JavaFiles.shared
@@ -121,13 +123,24 @@ object Versions {
         val settings = settingsOf(id)
         val (loader, number) = loaderOf(version)
         val optifine = version.libraries.firstOrNull { it.group == "optifine" && it.artifact == "OptiFine" }?.version.orEmpty()
-        return InstalledVersion(id, version.game, loader, number, optifine, settings)
+        return InstalledVersion(id, version.game, loader, number, optifine, settings, if (loader == Loader.NYX) nyxTakes(version) else ModCheck.runs(loader, version.game))
+    }
+
+    /** Nyx runs Fabric's mods, and with Forge in it Forge's: both only where it can bring them together. */
+    private fun nyxTakes(version: VersionJson): List<Loader> {
+        val around = version.libraries.any { it.group == "dev.nyx" && it.artifact == "nyx-forge" }
+        val forge = around || version.libraries.any { it.group == "net.minecraftforge" && it.artifact == "forge" }
+        val fabric = !around || version.jvmArguments.any { it.startsWith("-Dnyx.forge.intermediary=") || it.startsWith("-Dnyx.forge.mojang=") }
+        return listOfNotNull(Loader.NYX, Loader.FORGE.takeIf { forge }, Loader.FABRIC.takeIf { fabric })
     }
 
     internal fun loaderOf(version: VersionJson): Pair<Loader, String> {
         val libraries = version.libraries
         fun library(group: String, artifact: String) = libraries.firstOrNull { it.group == group && it.artifact == artifact }?.version
         fun argument(name: String) = version.gameArguments.let { a -> a.indexOf(name).takeIf { it >= 0 }?.let { a.getOrNull(it + 1) } }
+        // With Forge's own libraries beside its.
+        library("dev.nyx", "nyx-loader")?.let { return Loader.NYX to it }
+        library("dev.nyx", "nyx-forge")?.let { return Loader.NYX to "$it + Forge" }
         library("org.quiltmc", "quilt-loader")?.let { return Loader.QUILT to it }
         library("net.fabricmc", "fabric-loader")?.let { return Loader.FABRIC to it }
         argument("--fml.neoForgeVersion")?.let { return Loader.NEOFORGE to it }
@@ -137,7 +150,6 @@ object Versions {
         }
         (library("net.minecraftforge", "forge") ?: library("net.minecraftforge", "minecraftforge") ?: library("net.minecraftforge", "fmlloader"))
             ?.let { return Loader.FORGE to it.removePrefix("${version.game}-").removeSuffix("-${version.game}") }
-        library("dev.nyx", "nyx-loader")?.let { return Loader.NYX to it }
         library("optifine", "OptiFine")?.let { return Loader.OPTIFINE to it.removePrefix("${version.game}_") }
         return Loader.VANILLA to version.game
     }
@@ -193,22 +205,22 @@ object Versions {
         refresh(context)
     }
 
+    private fun baseOf(folder: File): String = runCatching { VersionJson.baseOf(JSONObject(File(folder, "${folder.name}.json").readText())) }.getOrDefault("")
+
     /** Deletes [id] with everything in its folder. A Minecraft that others are made from stays as their base. */
     fun delete(context: Context, id: String) {
         iconOf(id).delete()
         val needed = JavaFiles.versions.listFiles().orEmpty().any { f ->
-            f.name != id && runCatching { JSONObject(File(f, "${f.name}.json").readText()).optString("inheritsFrom") == id }.getOrDefault(false)
+            f.name != id && baseOf(f) == id
         }
         if (needed) {
             File(JavaFiles.versions, id).listFiles().orEmpty().filter { it.name != "$id.json" && it.name != "$id.jar" }.forEach { it.deleteRecursively() }
             markBase(id, true)
         } else {
-            val base = runCatching { JSONObject(VersionJson.file(id).readText()).optString("inheritsFrom") }.getOrDefault("")
+            val base = baseOf(File(JavaFiles.versions, id))
             File(JavaFiles.versions, id).deleteRecursively()
             if (base.isNotEmpty() && isBase(base)) {
-                val used = JavaFiles.versions.listFiles().orEmpty().any { f ->
-                    runCatching { JSONObject(File(f, "${f.name}.json").readText()).optString("inheritsFrom") == base }.getOrDefault(false)
-                }
+                val used = JavaFiles.versions.listFiles().orEmpty().any { baseOf(it) == base }
                 if (!used) File(JavaFiles.versions, base).deleteRecursively()
             }
         }

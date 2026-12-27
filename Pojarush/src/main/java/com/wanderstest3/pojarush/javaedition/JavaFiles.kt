@@ -102,12 +102,12 @@ object Fetcher {
     }
 
     /** Downloads one file. A dropped connection goes on from where it stopped. */
-    fun one(fetch: Fetch, progress: (Long) -> Unit = {}) {
+    fun one(fetch: Fetch, tries: Int = 6, progress: (Long) -> Unit = {}) {
         val target = fetch.file
         target.parentFile?.mkdirs()
         val temp = File(target.parentFile, ".${target.name}.part")
         var last: Exception? = null
-        repeat(6) { attempt ->
+        repeat(tries) { attempt ->
             if (attempt > 0) Thread.sleep((1200L * attempt * attempt).coerceAtMost(15_000L))
             try {
                 val have = if (temp.isFile) temp.length() else 0L

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -142,7 +141,7 @@ private fun ImportDialog(item: Imports.Item, onDone: () -> Unit) {
                 items(places, key = { it.id + (it.version == null) }) { one ->
                     val wrong = mod != null && one.version != null && !ModCheck.fits(mod, one.version)
                     ChoiceRow(
-                        place == one, one.version?.id ?: "Rust · Minecraft ${com.wanderstest3.pojarush.horizon.HorizonManager.VERSION}",
+                        place == one, one.id,
                         if (wrong) stringResource(R.string.import_wrong, mod!!.loaders.joinToString(", ") { it.title }) else one.version?.label.orEmpty(),
                         icon = one.version?.let { v -> { VersionIcon(v, 28) } },
                     ) {
@@ -156,7 +155,7 @@ private fun ImportDialog(item: Imports.Item, onDone: () -> Unit) {
                     items(worlds, key = { "world:$it" }) { name -> ChoiceRow(world == name, name, "") { world = name } }
                 }
                 error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-                if (busy) item { LinearProgressIndicator() }
+                if (busy) item { BusyBar() }
             }
         },
         confirmButton = {

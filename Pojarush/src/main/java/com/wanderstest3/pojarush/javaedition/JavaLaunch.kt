@@ -123,7 +123,7 @@ object JavaLaunch {
         // A game opened for the first time speaks the launcher's language, and with an options file it doesn't ask about the narrator.
         if (!File(installed.gameDir, "options.txt").isFile) language(version.game)?.let { setOption(installed, "lang", it) }
         // Old Forge draws its progress from another thread, which the renderers don't take.
-        if (installed.loader == Loader.FORGE && Mojang.compare(version.game, "1.13") < 0) runCatching {
+        if (Loader.FORGE in installed.takes && Mojang.compare(version.game, "1.13") < 0) runCatching {
             val file = File(installed.gameDir, "config/splash.properties").apply { parentFile?.mkdirs() }
             val lines = if (file.isFile) file.readLines().filterNot { it.startsWith("enabled=") } else emptyList()
             file.writeText((lines + "enabled=false").joinToString("\n", postfix = "\n"))
@@ -287,7 +287,10 @@ object JavaLaunch {
             environment[key] = value.replace("\${folder}", renderer.folder.absolutePath).replace("\${data}", File(JavaFiles.root, renderer.id.substringAfter(':')).absolutePath)
                 .replace("\${cache}", Paths.cache.absolutePath)
         }
-        environment["MG_DIR_PATH"]?.let { File(it).mkdirs() }
+        environment["MG_DIR_PATH"]?.let { MobileGlues.prepare(File(it), renderer) }
+        val settings = ControlSettings(context)
+        if (settings.javaVsync != "auto") environment["POJARUSH_VSYNC"] = if (settings.javaVsync == "on") "1" else "0"
+        if (settings.fastCores) environment["POJARUSH_FAST_CORES"] = "1"
         return Plan(
             home.absolutePath, installed.gameDir.absolutePath, version.mainClass, options, arguments, environment,
             renderer.preload.map { resolve(renderer, it) }, File(logs, "pojarush.log").absolutePath,

@@ -5,7 +5,8 @@
 Pojarush is a launcher for phones and tablets with two areas, one tap apart at the top:
 
 - **Rust** plays Minecraft 26.4.1 or 26.3 through [Horizon](https://github.com/horizon-rust/horizon), a rewrite of
-  Minecraft: Java Edition in Rust. The game runs directly on the phone, without Java while you play.
+  Minecraft: Java Edition in Rust. The game runs directly on the phone, without Java while you play. Each of the two has
+  its own worlds, packs, mods and settings.
 - **Java** plays Mojang's own game, in the version you choose, with Fabric, Forge, NeoForge, Quilt, OptiFine or Nyx.
 
 > Pojarush is not an official Minecraft product and is not affiliated with Mojang or Microsoft. No Mojang file ships
@@ -48,8 +49,11 @@ Both APKs update each other, so you can switch at any time.
   or post yours, up to 3 each, signed in with GitHub; the launcher takes its picture, and you can update it later.
 - **Import anything:** mods, packs, worlds, modpacks, loader installers, versions, layouts, skins and music.
 - **Accounts and skins:** Microsoft, Ely.by and offline accounts, with a skin preview.
-- **Make it yours:** wallpapers (including videos), launcher color, fonts, menu music, mouse cursor and floating menu
-  icon.
+- **Graphics:** resolution, OpenGL or Vulkan, V-Sync, the phone's own Vulkan driver or an imported one (Turnip for
+  Adreno), the fast cores, and MobileGlues' options.
+- **Music:** a player for your own songs, in the launcher and in the floating menu: covers, favorites, playlists, repeat
+  and shuffle, with a muffled sound and a bass booster.
+- **Make it yours:** wallpapers (including videos), launcher color, fonts, mouse cursor and floating menu icon.
 - **A guided tour** the first time, while Minecraft downloads; see it again in **Other**, where a tap anywhere goes on.
 - **19 languages**, chosen in **Other → Interface → Language**.
 - **Report a problem** from the Play page: describe it, add up to 5 photos and a video, and your logs go with it. Up to 3 reports a day for each area,
@@ -64,13 +68,12 @@ With storage access, everything is in `Pojarush_Test3/` at the root of the phone
 
 | Folder | What it holds |
 |---|---|
-| `horizon/game/saves/` | Worlds |
-| `horizon/game/resourcepacks/` | Resource packs |
-| `horizon/game/shaderpacks/` | Shader packs |
-| `horizon/game/mods/` | Mods (`.hmod`) of 26.4.1; those of 26.3 are in `mods-26.3/` |
-| `horizon/game/config/` | The mods' own settings |
-| `horizon/game/screenshots/` | Screenshots |
-| `horizon/game/logs/` | Game logs (`latest.log`), useful when reporting a problem |
+| `horizon/game/` | Minecraft Rust 26.4.1; 26.3 has the same in `horizon/game-26.3/` |
+| `…/saves/` | Its worlds |
+| `…/resourcepacks/`, `…/shaderpacks/` | Its packs |
+| `…/mods/` | Its mods (`.hmod`), with their settings in `config/` |
+| `…/screenshots/` | Screenshots |
+| `…/logs/` | Game logs (`latest.log`), useful when reporting a problem |
 | `java/versions/<version>/` | Minecraft Java: each version with its own mods, packs, worlds and settings |
 | `controls/` | Control layouts (`.json`) |
 
@@ -101,12 +104,9 @@ Fabric, Forge, Quilt and NeoForge `.jar` mods don't run in the Rust game: they a
 
 - Created and maintained by **Wanders_Test3**. See [LICENSE](LICENSE).
 - [Horizon](https://github.com/horizon-rust/horizon) (LGPL-3.0-or-later), in `horizon/`, with Pojarush's changes under
-  the same license. The app shows its license and notices in **Other**.
-- The upscaler a mod can ask the game for is inspired by [NeoGGTU](https://github.com/Lakussik/GGTU); it was written
-  from scratch and uses none of NeoGGTU's code.
-- The Java runtime used to prepare the game comes from Zalith Launcher 2.
-- The Java area takes the idea of its downloads, its manager and its settings for each version from
-  [Fold Craft Launcher](https://github.com/FCL-Team/FoldCraftLauncher), and that of a picture for each version from
-  [Cryogenic Launcher](https://github.com/RussoViller/Cryogenic-Launcher); it has none of their code. What Minecraft Java
-  runs on (OpenJDK, MobileGlues, GL4ES, Krypton Wrapper, LTW, Mesa, LWJGL, GLFW, SDL, OpenAL Soft and others) is listed with
-  its authors and licenses in the branch [`java`](https://github.com/WandersTest3/Pojarush_Test3/tree/java).
+  the same license.
+- What Minecraft Java runs on (OpenJDK, MobileGlues, GL4ES, Krypton Wrapper, LTW, Mesa, LWJGL, GLFW, SDL, OpenAL Soft and
+  others) is listed with its authors and licenses in the branch
+  [`java`](https://github.com/WandersTest3/Pojarush_Test3/tree/java). The Java that prepares Minecraft Rust comes from
+  Zalith Launcher 2's repository.
+- The licenses of all of it are in the app too, in **Info**.

@@ -15,19 +15,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -161,10 +156,10 @@ fun AccountsDialog(onDismiss: () -> Unit) {
 
 /** A small square button with one of the launcher's icons. */
 @Composable
-fun IconAction(icon: Int, description: String, size: androidx.compose.ui.unit.Dp = 30.dp, tint: Color = AccentText, onClick: () -> Unit) {
+fun IconAction(icon: Int, description: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 30.dp, tint: Color = AccentText, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Box(
-        Modifier.size(size).clip(shape).border(1.dp, tint.copy(alpha = 0.6f), shape).clickable(onClick = onClick),
+        modifier.size(size).clip(shape).border(1.dp, tint.copy(alpha = 0.6f), shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = description, tint = tint, modifier = Modifier.size(size * 0.62f))

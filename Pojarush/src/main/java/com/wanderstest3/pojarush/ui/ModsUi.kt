@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -227,9 +226,11 @@ fun RustManagePage(onDownload: () -> Unit) {
     val entries by produceState<List<PackEntry>?>(null, kind, changed, version, ModCompiles.finished) {
         value = kind?.let { withContext(Dispatchers.IO) { HorizonManager.ensureFolders(); GameFiles.list(it) } }
     }
-    val worlds by produceState<List<Entry>?>(null, content, changed) {
-        value = if (content == Content.WORLD) withContext(Dispatchers.IO) { worldsOf(HorizonManager.gameDir) } else null
+    val worlds by produceState<List<Entry>?>(null, content, changed, version) {
+        value = if (content == Content.WORLD) withContext(Dispatchers.IO) { worldsOf(version.gameDir) } else null
     }
+    var copying by remember(version) { mutableStateOf<java.io.File?>(null) }
+    copying?.let { CopyWorldDialog(it, Imports.Place(null, version)) { copying = null } }
     var deleting by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     deleting?.let { (name, delete) ->
         DeleteDialog(name, onDismiss = { deleting = null }) {
@@ -252,7 +253,6 @@ fun RustManagePage(onDownload: () -> Unit) {
             PojarushCard {
                 ManageTabs({ BlockIcon(BlockIcons.of(version.game), 38, "Minecraft") }, "Minecraft ${version.game}", rustDetail(version), tabs, tab) { tab = it }
                 if (content != null) {
-                    if (kind == PackKind.MOD) Hint(stringResource(R.string.rust_mods_own))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ImportAnything(kind, importer.import, into = Imports.Place(null), kind = content.takeIf { it == Content.WORLD }) { changed++ }
                         if (content != Content.WORLD) AreaButton(stringResource(R.string.registry_tab_download), onClick = onDownload)
@@ -280,6 +280,7 @@ fun RustManagePage(onDownload: () -> Unit) {
             }
         }
         item(key = "preparing") { PrepareStatus() }
+        item(key = "work") { WorkCard() }
         if (kind == PackKind.MOD && (ModCompiles.busy || ModCompiles.failed != null)) item(key = "compiler") { CompilerCard() }
         if (entries?.isEmpty() == true || worlds?.isEmpty() == true) item(key = "empty") { Hint(stringResource(R.string.mods_empty)) }
         if (kind != null) items(entries.orEmpty(), key = { it.file.path }) { entry ->
@@ -296,7 +297,7 @@ fun RustManagePage(onDownload: () -> Unit) {
         }
         if (content == null) item(key = "graphics") { GraphicsApiSettings(remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }) }
         items(worlds.orEmpty(), key = { it.file.path }) { world ->
-            EntryRow(world, onEdit = { editing = world.file }, onToggle = {}) { deleting = world.title to { world.file.deleteRecursively() } }
+            EntryRow(world, onEdit = { editing = world.file }, onCopy = { copying = world.file }, onToggle = {}) { deleting = world.title to { world.file.deleteRecursively() } }
         }
     }
 }
@@ -310,8 +311,7 @@ fun PrepareStatus() {
     when (val s = state) {
         is HorizonManager.State.Running -> PojarushCard {
             Text(s.step, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-            if (s.progress != null) LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
-            else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (s.progress != null) ProgressBar(s.progress) else BusyBar()
             Hint(stringResource(R.string.onboarding_download_background))
             AreaButton(stringResource(R.string.cancel)) { HorizonManager.cancel() }
         }
@@ -513,7 +513,7 @@ fun MissingModsDialog(missing: List<ModChecks.Missing>, onDismiss: () -> Unit, o
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 missing.forEach { Text(stringResource(R.string.mods_missing_line, it.mod.name, "${it.dependency.id} ${it.dependency.version}".trim())) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if (busy) BusyBar()
             }
         },
         confirmButton = {

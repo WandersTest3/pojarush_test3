@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -20,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -343,9 +341,9 @@ private fun Card(step: Int, canGoOn: Boolean, skip: (() -> Unit)?, onNext: () ->
             val done = running.progress
             if (done != null) {
                 Text(stringResource(R.string.tut_download, (done * 100).roundToInt()), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
-                LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth())
+                ProgressBar(done)
             } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                BusyBar()
             }
         }
         if (skip != null) {

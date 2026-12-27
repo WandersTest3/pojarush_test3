@@ -33,6 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.wanderstest3.pojarush.Messages
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.horizon.HorizonManager
@@ -41,15 +44,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Looks for messages while the launcher is open and opens the conversation on a new one. */
+/** Looks for messages while the launcher is on the screen, and opens the conversation on a new one. */
 @Composable
 fun MessageHost(open: Boolean, onOpen: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
         Messages.load(context)
-        while (true) {
-            withContext(Dispatchers.IO) { runCatching { Messages.refresh(context) } }
-            delay(60_000)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                withContext(Dispatchers.IO) { runCatching { Messages.refresh(context) } }
+                delay(60_000)
+            }
         }
     }
     val fresh = Messages.unread.isNotEmpty()

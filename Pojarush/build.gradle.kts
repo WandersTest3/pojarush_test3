@@ -30,8 +30,6 @@ android {
         versionName = project.property("pojarush_version_name") as String
         // The engine the compiled mods are for: their release is mods-<this> (.github/workflows/mods.yml).
         buildConfigField("String", "ENGINE", "\"${rootProject.file("horizon/ENGINE").readText().trim().take(7)}\"")
-        // The engine's source the phone's mod compiler builds against (ModCompiler.kt).
-        buildConfigField("String", "OAUTH_CLIENT_ID", "\"${secret("OAUTH_CLIENT_ID", ".oauth_client_id.txt")}\"")
     }
 
     signingConfigs {
@@ -77,6 +75,10 @@ android {
 
     androidResources {
         noCompress += listOf("xz", "zip")
+        // The launcher's own languages (Locales.kt): the libraries bring some eighty.
+        localeFilters += listOf(
+            "en", "ar", "de", "es", "fr", "in", "it", "ja", "ko", "pl", "pt", "pt-rBR", "ru", "th", "tr", "uk", "vi", "zh-rCN", "zh-rTW",
+        )
     }
 
     compileOptions {
@@ -90,7 +92,7 @@ android {
     }
 }
 
-/** The licenses of the engine and of the code in it, which the Others page shows. */
+/** The licenses of everything in the APK, and of what the Java area downloads, which the launcher shows. */
 abstract class StageLicenses : DefaultTask() {
     @get:InputFiles
     abstract val texts: ConfigurableFileCollection
@@ -108,7 +110,8 @@ abstract class StageLicenses : DefaultTask() {
 
 val stageLicenses = tasks.register<StageLicenses>("stageLicenses") {
     val engine = rootProject.file("horizon")
-    texts.from(engine.resolve("LICENSE"), engine.resolve("THIRD_PARTY_NOTICES.md"), engine.resolve("LICENSES/MIT.txt"))
+    texts.from(engine.resolve("LICENSE"), engine.resolve("THIRD_PARTY_NOTICES.md"), engine.resolve("LICENSES/MIT.txt"), engine.resolve("LICENSES/GPL-3.0.txt"))
+    texts.from(fileTree("licenses"))
     texts.from(rootProject.fileTree("tools/mods/licenses"))
     texts.from(rootProject.fileTree("java-engine/licenses"))
 }
@@ -191,7 +194,6 @@ dependencies {
     implementation(libs.androidx.games.activity)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
-    implementation(libs.commons.compress)
     implementation(libs.xz)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

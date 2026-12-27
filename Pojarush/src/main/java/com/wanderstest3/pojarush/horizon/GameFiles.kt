@@ -22,12 +22,12 @@ data class PackEntry(
  * compiled for an older one: only the version compiled for this Pojarush runs. */
 class NeedsCompiling(val info: ModInfo) : IOException("${info.name} ${info.version}")
 
-/** The game's packs and mods. Only the mods are apart for each Minecraft (`of`). */
+/** The packs and mods of each Minecraft in Rust. */
 object GameFiles {
     fun dir(kind: PackKind, of: RustVersion = HorizonManager.version): File = when (kind) {
         PackKind.MOD -> of.modsDir
-        PackKind.RESOURCE -> HorizonManager.resourcePacksDir
-        PackKind.SHADER -> HorizonManager.shaderPacksDir
+        PackKind.RESOURCE -> File(of.gameDir, "resourcepacks")
+        PackKind.SHADER -> File(of.gameDir, "shaderpacks")
     }
 
     fun extensions(kind: PackKind): List<String> = when (kind) {
@@ -41,7 +41,7 @@ object GameFiles {
             .filter { !it.name.startsWith(".") && (it.isDirectory || extensions(kind).contains(it.extension.lowercase())) }
             .sortedBy { it.name.lowercase() }
         val enabled = if (kind == PackKind.MOD) readEnabled(of) else emptyMap()
-        val packs = if (kind == PackKind.RESOURCE) readPackSelection() else emptyList()
+        val packs = if (kind == PackKind.RESOURCE) readPackSelection(of) else emptyList()
         return files.map { f ->
             when (kind) {
                 PackKind.MOD -> {
@@ -59,17 +59,18 @@ object GameFiles {
 
     private fun packId(file: File) = "file/${file.name}"
 
-    private val optionsFile: File get() = File(HorizonManager.gameDir, "options.txt")
+    private fun optionsFile(of: RustVersion): File = File(of.gameDir, "options.txt")
 
-    private fun readList(key: String): List<String> {
-        val line = optionsFile.takeIf { it.isFile }?.readLines()?.firstOrNull { it.startsWith("$key:") } ?: return emptyList()
+    private fun readList(key: String, of: RustVersion): List<String> {
+        val line = optionsFile(of).takeIf { it.isFile }?.readLines()?.firstOrNull { it.startsWith("$key:") } ?: return emptyList()
         return runCatching {
             val a = JSONArray(line.substringAfter(':'))
             (0 until a.length()).map { a.getString(it) }
         }.getOrDefault(emptyList())
     }
 
-    private fun writeLists(values: Map<String, List<String>>) {
+    private fun writeLists(values: Map<String, List<String>>, of: RustVersion) {
+        val optionsFile = optionsFile(of)
         val lines = if (optionsFile.isFile) optionsFile.readLines().toMutableList() else mutableListOf()
         for ((key, list) in values) {
             val line = "$key:" + list.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
@@ -80,10 +81,10 @@ object GameFiles {
         optionsFile.writeText(lines.joinToString("\n") + "\n")
     }
 
-    private fun readPackSelection(): List<String> = readList("resourcePacks")
+    private fun readPackSelection(of: RustVersion): List<String> = readList("resourcePacks", of)
 
     /** The resource packs in use, as one text. */
-    fun chosenPacks(): String = readPackSelection().joinToString("\n")
+    fun chosenPacks(): String = readPackSelection(HorizonManager.version).joinToString("\n")
 
     /** The Iris shader pack in use is no longer: the game keeps its name in a file of its own. */
     fun turnOffShaderPack() {
@@ -91,20 +92,20 @@ object GameFiles {
         if (file.isFile) file.writeText(file.readLines().joinToString("\n", postfix = "\n") { if (it.startsWith("pickedShaderPack:")) "pickedShaderPack:" else it })
     }
 
-    fun setPackEnabled(file: File, on: Boolean) {
+    fun setPackEnabled(file: File, on: Boolean, of: RustVersion) {
         val id = packId(file)
-        val selected = readPackSelection().filter { it != id }.toMutableList()
+        val selected = readPackSelection(of).filter { it != id }.toMutableList()
         if ("vanilla" !in selected) selected.add(0, "vanilla")
         if (on) selected += id
-        val incompatible = readList("incompatibleResourcePacks").filter { it != id }.toMutableList()
+        val incompatible = readList("incompatibleResourcePacks", of).filter { it != id }.toMutableList()
         if (on) incompatible += id
-        writeLists(mapOf("resourcePacks" to selected, "incompatibleResourcePacks" to incompatible))
+        writeLists(mapOf("resourcePacks" to selected, "incompatibleResourcePacks" to incompatible), of)
     }
 
     fun setEnabled(kind: PackKind, entry: PackEntry, on: Boolean, of: RustVersion = HorizonManager.version) {
         when (kind) {
             PackKind.MOD -> entry.id?.let { setModEnabled(it, on, of) }
-            PackKind.RESOURCE -> setPackEnabled(entry.file, on)
+            PackKind.RESOURCE -> setPackEnabled(entry.file, on, of)
             PackKind.SHADER -> {}
         }
     }
@@ -144,8 +145,8 @@ object GameFiles {
         return uri.lastPathSegment?.substringAfterLast('/') ?: "file"
     }
 
-    fun import(context: Context, kind: PackKind, uri: Uri): PackEntry =
-        install(kind, displayName(context, uri)) { out ->
+    fun import(context: Context, kind: PackKind, uri: Uri, of: RustVersion = HorizonManager.version): PackEntry =
+        install(kind, displayName(context, uri), of) { out ->
             context.contentResolver.openInputStream(uri)?.use { input -> input.copyTo(out) }
                 ?: throw IOException("Empty file")
         }
@@ -199,7 +200,7 @@ object GameFiles {
                 temp.delete()
             }
             if (kind != PackKind.RESOURCE) return PackEntry(folder, folder.name, null, null)
-            setPackEnabled(folder, true)
+            setPackEnabled(folder, true, of)
             return PackEntry(folder, folder.name, packId(folder), true)
         }
         if (!temp.renameTo(target)) {
@@ -207,7 +208,7 @@ object GameFiles {
             temp.delete()
         }
         if (kind == PackKind.RESOURCE) {
-            setPackEnabled(target, true)
+            setPackEnabled(target, true, of)
             return PackEntry(target, target.nameWithoutExtension, packId(target), true)
         }
         val info = if (kind == PackKind.MOD) ModPackage.read(target) else null
@@ -295,7 +296,7 @@ object GameFiles {
 
     fun delete(kind: PackKind, entry: PackEntry, of: RustVersion = HorizonManager.version) {
         if (kind == PackKind.MOD && entry.id != null) removeModLine(entry.id, of)
-        if (kind == PackKind.RESOURCE) setPackEnabled(entry.file, false)
+        if (kind == PackKind.RESOURCE) setPackEnabled(entry.file, false, of)
         if (entry.file.isDirectory) entry.file.deleteRecursively() else entry.file.delete()
     }
 

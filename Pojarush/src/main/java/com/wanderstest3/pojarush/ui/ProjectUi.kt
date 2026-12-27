@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -123,7 +122,7 @@ fun ProjectCard(one: Shown, modifier: Modifier, action: String?, enabled: Boolea
                 }
             }
             Text(one.summary, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (progress != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
+            if (progress != null) ProgressBar(progress, Modifier.padding(vertical = 12.dp))
             else AreaButton(action.orEmpty(), Modifier.fillMaxWidth(), enabled = enabled && action != null, onClick = onAction)
         }
     }
@@ -191,6 +190,9 @@ fun ProjectPage(
 private fun Description(text: String) {
     val link = "#%06X".format(AccentText.toArgb() and 0xFFFFFF)
     val page = remember(text, link) { Markdown.page(text, link) }
+    val shots = remember(page) { Markdown.pictures(page).map { JavaModrinth.Shot(it) } }
+    var open by remember(page) { mutableStateOf<String?>(null) }
+    open?.let { url -> PictureViewer(shots, shots.indexOfFirst { it.url == url }) { open = null } }
     val shape = RoundedCornerShape(12.dp)
     AndroidView(
         modifier = Modifier.fillMaxSize().liquidGlass(shape).clip(shape),
@@ -202,7 +204,9 @@ private fun Description(text: String) {
                 settings.allowContentAccess = false
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        if (request.url.scheme == "https" || request.url.scheme == "http") openSite(view.context, request.url.toString())
+                        val address = request.url.toString()
+                        if (address.startsWith(Markdown.PICTURE)) open = Uri.decode(address.removePrefix(Markdown.PICTURE))
+                        else if (request.url.scheme == "https" || request.url.scheme == "http") openSite(view.context, address)
                         return true
                     }
                 }
@@ -221,19 +225,7 @@ private fun Description(text: String) {
 @Composable
 private fun Gallery(shots: List<JavaModrinth.Shot>) {
     var open by remember { mutableStateOf<JavaModrinth.Shot?>(null) }
-    open?.let { shot ->
-        PojarushAlert(
-            onDismissRequest = { open = null },
-            title = shot.title.takeIf { it.isNotBlank() }?.let { { Text(it) } },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rememberPicture(shot.url, 1600)?.let { Image(it, contentDescription = shot.title, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))) } ?: LoadingRow()
-                    if (shot.text.isNotBlank()) Text(shot.text)
-                }
-            },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { open = null }) { Text(stringResource(R.string.ok)) } },
-        )
-    }
+    open?.let { PictureViewer(shots, shots.indexOf(it)) { open = null } }
     BoxWithConstraints {
         val columns = columnsFor(maxWidth)
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {

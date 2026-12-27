@@ -110,7 +110,7 @@ fun JavaPacksPage(import: @Composable () -> Unit) {
     val catalog = catalogs.getOrNull(tab - 1)
     val list = rememberLazyListState()
     LaunchedEffect(tab, catalog?.page, catalog?.query, games.kind) { list.scrollToItem(0) }
-    games.chosen?.let { InstallDialog(it) { games.chosen = null } }
+    games.chosen?.let { InstallDialog(it, games.loader) { games.chosen = null } }
     if (catalog != null) {
         catalog.chosen?.let { ProjectDialog(it, catalog) { catalog.chosen = null } }
         catalog.open?.let {
@@ -346,7 +346,7 @@ fun ProjectDialog(project: JavaModrinth.Project, c: ProjectCatalog, wanted: Java
                 when {
                     anyway -> JavaModrinth.releases(project.id)
                     pack -> JavaModrinth.releases(project.id, game)
-                    project.content == Content.MOD -> JavaModrinth.releases(project.id, target!!.game, JavaModrinth.namesOf(target.java?.loader))
+                    project.content == Content.MOD -> JavaModrinth.releases(project.id, target!!.game, target.java?.let(JavaModrinth::namesOf).orEmpty())
                     else -> JavaModrinth.releases(project.id, target!!.game)
                 }
             }
@@ -370,7 +370,7 @@ fun ProjectDialog(project: JavaModrinth.Project, c: ProjectCatalog, wanted: Java
                         Work.ready = id
                     }
                 }
-                target?.rust != null -> Modrinth.install(if (project.content == Content.SHADER) PackKind.SHADER else PackKind.RESOURCE, one, Work.bytes(project.title))
+                target?.rust != null -> Modrinth.install(if (project.content == Content.SHADER) PackKind.SHADER else PackKind.RESOURCE, one, target.rust, Work.bytes(project.title))
                 else -> JavaModrinth.install(one, target!!.java!!, project.content)
             }
         }

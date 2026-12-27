@@ -154,8 +154,6 @@ object ModRegistry {
 
     private val icons = LruCache<String, Bitmap>(160)
 
-    fun cachedIcon(url: String): Bitmap? = icons.get(url)
-
     fun icon(url: String): Bitmap? {
         icons.get(url)?.let { return it }
         val bitmap = runCatching {
@@ -166,16 +164,16 @@ object ModRegistry {
     }
 
     /** The version of [entry] in the game's folder, as its own files say; null without one. */
-    fun installedVersion(entry: RegistryEntry, installed: List<PackEntry>): String? = when {
+    fun installedVersion(entry: RegistryEntry, installed: List<PackEntry>, of: RustVersion): String? = when {
         // One this game refuses is there to be replaced, by the same version too.
         entry.packKind == PackKind.MOD -> installed.firstOrNull { it.id == entry.id }
             ?.let { if (it.info?.kind == ModKind.OUTDATED) "" else it.info?.version.orEmpty() }
-        else -> installedFile(entry)?.let { entry.version }
+        else -> installedFile(entry, of)?.let { entry.version }
     }
 
-    private fun installedFile(entry: RegistryEntry): File? {
+    private fun installedFile(entry: RegistryEntry, of: RustVersion): File? {
         val kind = entry.packKind ?: return null
-        val dir = GameFiles.dir(kind)
+        val dir = GameFiles.dir(kind, of)
         val name = GameFiles.safeName(entry.fileName)
         val file = File(dir, name)
         return if (file.exists()) file else File(dir, name.substringBeforeLast('.')).takeIf { it.isDirectory }
@@ -183,8 +181,8 @@ object ModRegistry {
 
     fun install(entry: RegistryEntry, of: RustVersion = HorizonManager.version, progress: (Float) -> Unit): PackEntry {
         val kind = entry.packKind ?: throw IOException("Not supported on Android")
-        if (kind != PackKind.MOD) installedFile(entry)?.let { existing ->
-            return GameFiles.list(kind).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null)
+        if (kind != PackKind.MOD) installedFile(entry, of)?.let { existing ->
+            return GameFiles.list(kind, of).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null)
         }
         HorizonManager.ensureFolders()
         val installed = GameFiles.install(kind, entry.fileName, of) { out -> download(entry, out, progress) }

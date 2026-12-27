@@ -3,7 +3,6 @@ package com.wanderstest3.pojarush.ui
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -34,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +47,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderstest3.pojarush.Pictures
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.controls.ControlSettings
+import com.wanderstest3.pojarush.horizon.RustFolders
+import com.wanderstest3.pojarush.javaedition.BlockIcons
 import com.wanderstest3.pojarush.javaedition.Components
 import com.wanderstest3.pojarush.javaedition.Content
 import com.wanderstest3.pojarush.javaedition.GraphicsApi
@@ -60,6 +61,7 @@ import com.wanderstest3.pojarush.javaedition.Loader
 import com.wanderstest3.pojarush.javaedition.ModCheck
 import com.wanderstest3.pojarush.javaedition.ModFile
 import com.wanderstest3.pojarush.javaedition.ModFiles
+import com.wanderstest3.pojarush.javaedition.Mojang
 import com.wanderstest3.pojarush.javaedition.Renderer
 import com.wanderstest3.pojarush.javaedition.Renderers
 import com.wanderstest3.pojarush.javaedition.VersionJson
@@ -80,9 +82,13 @@ fun JavaVersionsDialog(onDismiss: () -> Unit, onDownload: () -> Unit, onManage: 
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.java_versions)) },
         text = {
+            val loaders = Versions.all.map { it.loader }.distinct().sorted()
+            var only by rememberSaveable { mutableStateOf<Loader?>(null) }
+            val shown = Versions.all.filter { only !in loaders || it.loader == only }
             LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (loaders.size > 1) item(key = "loaders") { LoaderChips(loaders, only) { only = it } }
                 if (Versions.all.isEmpty()) item { Text(stringResource(R.string.java_no_version)) }
-                items(Versions.all, key = { it.id }) { version ->
+                items(shown, key = { it.id }) { version ->
                     ChoiceRow(
                         Versions.selected?.id == version.id, version.id, version.label, icon = { VersionIcon(version, 34) },
                         more = { AreaButton(stringResource(R.string.java_manage), onClick = onManage) },
@@ -131,7 +137,42 @@ fun ManageTabs(icon: @Composable () -> Unit, title: String, detail: String, tabs
 
 /** The worlds of a game's folder. */
 internal fun worldsOf(gameDir: File): List<Entry> = File(gameDir, Content.WORLD.folder).listFiles { f -> f.isDirectory && File(f, "level.dat").isFile }.orEmpty().sortedBy { it.name.lowercase() }.map {
-    Entry(it, it.name, day(File(it, "level.dat")) + " · " + megabytes(JavaFiles.sizeOf(it)), null)
+    Entry(it, it.name, listOf(RustFolders.gameOf(it), day(File(it, "level.dat")), megabytes(JavaFiles.sizeOf(it))).filter { part -> part.isNotEmpty() }.joinToString(" · "), null)
+}
+
+/** Copies a world into another version, Java's or Rust's; an older one than its own couldn't open it. */
+@Composable
+internal fun CopyWorldDialog(world: File, from: Imports.Place, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val places by produceState<List<Imports.Place>?>(null, world) {
+        value = withContext(Dispatchers.IO) {
+            val game = RustFolders.gameOf(world)
+            Imports.places(Imports.What.WORLD, from.version != null).filter { it.folder != from.folder && (game.isEmpty() || Mojang.compare(it.game, game) >= 0) }
+        }
+    }
+    var place by remember { mutableStateOf<Imports.Place?>(null) }
+    PojarushAlert(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.world_copy)) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                item { OneLine(world.name, color = AccentText) }
+                if (places?.isEmpty() == true) item { Hint(stringResource(R.string.world_copy_none)) }
+                items(places.orEmpty(), key = { it.id }) { one -> ChoiceRow(place == one, one.id, one.version?.label.orEmpty(), icon = { BlockIcon(one.version?.let(BlockIcons::of) ?: BlockIcons.of(one.game), 28, "Minecraft") }) { place = one } }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = place != null && !Work.busy, onClick = {
+                val to = place!!
+                Work.start(context, world.name) {
+                    Work.step("→ ${to.id}")
+                    Imports.copyWorld(world, to)
+                }
+                onDismiss()
+            }) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 private fun day(file: File) = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(file.lastModified()))
@@ -174,7 +215,7 @@ private fun UpdatesDialog(found: Map<String, JavaModrinth.Release>, onDismiss: (
 }
 
 @Composable
-private fun CheckRow(checked: Boolean, title: String, detail: String, onChange: (Boolean) -> Unit) {
+internal fun CheckRow(checked: Boolean, title: String, detail: String, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, onCheckedChange = onChange)
         Column(Modifier.weight(1f)) {
@@ -206,6 +247,8 @@ fun JavaManagePage(onDownload: () -> Unit, onDeleted: () -> Unit) {
         return
     }
     var changed by remember { mutableIntStateOf(0) }
+    var copying by remember(version.id) { mutableStateOf<File?>(null) }
+    copying?.let { CopyWorldDialog(it, Imports.Place(version)) { copying = null } }
     val work by Work.state.collectAsStateWithLifecycle()
     val shown by produceState<List<Entry>?>(null, version.id, content, changed, work is Work.State.Running) {
         value = content?.let { withContext(Dispatchers.IO) { entries(version, it) } }
@@ -234,7 +277,7 @@ fun JavaManagePage(onDownload: () -> Unit, onDeleted: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.updates_looking))
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    BusyBar()
                 }
             },
             confirmButton = { TextButton(onClick = ::stop) { Text(stringResource(R.string.cancel)) } },
@@ -271,7 +314,7 @@ fun JavaManagePage(onDownload: () -> Unit, onDeleted: () -> Unit) {
             val list = shown
             if (list != null && list.isEmpty()) item(key = "empty") { Hint(stringResource(R.string.mods_empty)) }
             items(list.orEmpty(), key = { it.file.path }) { entry ->
-                EntryRow(entry, onEdit = if (content == Content.WORLD) ({ editing = entry.file }) else null, onToggle = { on ->
+                EntryRow(entry, onEdit = if (content == Content.WORLD) ({ editing = entry.file }) else null, onCopy = if (content == Content.WORLD) ({ copying = entry.file }) else null, onToggle = { on ->
                     scope.launch {
                         withContext(Dispatchers.IO) { entry.mod?.let { ModFiles.setOn(it, on) } }
                         changed++
@@ -285,7 +328,7 @@ fun JavaManagePage(onDownload: () -> Unit, onDeleted: () -> Unit) {
 private val modPictures = android.util.LruCache<String, ImageBitmap>(80)
 
 @Composable
-internal fun EntryRow(entry: Entry, onEdit: (() -> Unit)? = null, onToggle: (Boolean) -> Unit, onDelete: () -> Unit) {
+internal fun EntryRow(entry: Entry, onEdit: (() -> Unit)? = null, onCopy: (() -> Unit)? = null, onToggle: (Boolean) -> Unit, onDelete: () -> Unit) {
     var open by remember(entry.file.path) { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     val key = "${entry.file.path}:${entry.file.lastModified()}"
@@ -313,6 +356,7 @@ internal fun EntryRow(entry: Entry, onEdit: (() -> Unit)? = null, onToggle: (Boo
             }
             entry.on?.let { Switch(checked = it, onCheckedChange = onToggle) }
             onEdit?.let { IconAction(R.drawable.ic_px_nbt, stringResource(R.string.nbt_title), size = 32.dp, onClick = it) }
+            onCopy?.let { IconAction(R.drawable.ic_px_copy, stringResource(R.string.world_copy), size = 32.dp, onClick = it) }
             IconAction(R.drawable.ic_px_trash, stringResource(R.string.controls_delete), size = 32.dp, onClick = onDelete)
         }
         if (!entry.mod?.summary.isNullOrBlank()) Text(entry.mod!!.summary.trim(), style = MaterialTheme.typography.bodySmall, maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
@@ -404,10 +448,12 @@ private fun VersionSettingsCard(version: InstalledVersion, onDeleted: () -> Unit
                 Text("Java", style = MaterialTheme.typography.bodyMedium)
                 AreaButton(if (settings.java == 0) auto else "Java ${settings.java}") { picking = true }
             }
+        }
+        JavaGraphics(version)
+        PojarushCard {
             LateField(stringResource(R.string.java_arguments), settings.jvm) { save(settings.copy(jvm = it)) }
             LateField(stringResource(R.string.java_server), settings.server) { save(settings.copy(server = it)) }
         }
-        JavaGraphics(version)
     }
 }
 

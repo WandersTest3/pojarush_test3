@@ -10,20 +10,21 @@ Gradle makes `Pojarush-arm64-v8a-release.apk` and `Pojarush-armeabi-v7a-release.
 one and 1 for the 32-bit one; raise `pojarush_version_code` in `Pojarush/gradle.properties` for every version.
 
 Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and `.key_alias.txt` (or
-`STORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`); see `SIGNING.md`. Microsoft sign-in needs an Azure OAuth client ID in
-`.oauth_client_id.txt` or `OAUTH_CLIENT_ID`; without it the app plays offline.
+`STORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`); see `SIGNING.md`.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
 | `Pojarush/` | The Android app (Kotlin, Compose) |
-| `Pojarush/src/main/jniLibs/<abi>/` | `libhorizon_android.so` (the game), `libhorizon_prepare.so` (and `libhorizon_prepare_263.so`, that of Minecraft 26.3), `libpojajava.so`, `libpojarush_java.so`, `libpojaopen.so`, `libc++_shared.so` |
+| `Pojarush/src/main/jniLibs/<abi>/` | `libhorizon_android.so` (the game), `libhorizon_prepare.so` (and `libhorizon_prepare_263.so`, that of Minecraft 26.3), `libpojajava.so`, `libpojarush_java.so`, `libpojarush_vulkan.so` (the last two from `java-engine/`), `libpojaopen.so`, `libc++_shared.so` |
 | `Pojarush/src/main/assets/horizon/` | The preparation bundle, kept out of Git: `research-lock.json`, `crates/horizon-prepare/src/exporters.rs`, the exporters' Java sources and `exporters/` (precompiled classes and `manifest.json`). The build stops (`verifyPrepareBundle`) when any of it is missing or the classes don't match the sources. `tools/prepare_bundle.py` makes it |
 | `Pojarush/src/main/assets/horizon-26.3/` | The same for Minecraft 26.3. Its engine is in the branch [`engine-26.3`](https://github.com/WandersTest3/Pojarush_Test3/tree/engine-26.3), and the launcher downloads it as the part `rust-26.3` |
 | `Pojarush/src/main/assets/java/index.json` | The parts of the Java area (runtimes, LWJGL, renderers): a copy of the list in the branch [`java`](https://github.com/WandersTest3/Pojarush_Test3/tree/java), for when it can't be read |
 | `java-engine/` | The native side of the Java area ([java-engine/README.md](../java-engine/README.md)) |
 | `Pojarush/src/main/assets/controls/` | Default controls |
+| `Pojarush/licenses/` | The licenses of the app's libraries, which the APK carries with the engine's (`stageLicenses` in `Pojarush/build.gradle.kts`) |
+| `tools/font/` | The launcher's letters: `glyphs.txt` has their pixels, and `make.py` makes `res/font/pixel.ttf` and `pixel_bold.ttf` of them |
 | `Pojarush/src/main/assets/horizon-wasm-std.wasm` | The standard library the game links WebAssembly mods with, made for one engine: `cargo-horizon-mod horizon-mod wasm-std <file>` |
 | `runtimes/jre-25/` | Java 25 for arm64 and 32-bit arm (from Zalith Launcher 2), downloaded by the app on the first preparation. The 32-bit one is corrected when it is unpacked (`JavaRuntime.fixMath`) |
 | `horizon/` | Horizon's code with the Android port (`crates/horizon-android`, `horizon-client/src/android.rs`); `horizon/ENGINE` is the commit of Horizon it is based on |

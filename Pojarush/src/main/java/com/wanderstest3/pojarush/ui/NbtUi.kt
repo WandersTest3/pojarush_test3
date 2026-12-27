@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -77,7 +76,7 @@ fun NbtPage(world: File, onBack: () -> Unit) {
             }
             return@PojarushCard
         }
-        Text(path.joinToString(" / ") { it.label }, style = MaterialTheme.typography.labelLarge, modifier = Modifier.basicMarquee(), maxLines = 1)
+        OneLine(path.joinToString(" / ") { it.label }, style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { up() }) { Text(stringResource(R.string.nbt_back)) }
             Button(enabled = dirty, onClick = {

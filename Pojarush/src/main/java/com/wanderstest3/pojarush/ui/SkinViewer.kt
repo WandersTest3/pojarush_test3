@@ -14,7 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -22,14 +24,16 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import com.wanderstest3.pojarush.SkinData
+import com.wanderstest3.pojarush.Ticks
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/** The skin in 3D, drawn in software at a low resolution so it looks like the game's own
- * pixels. A drag turns it; with [crouches], it crouches for as long as it is held. */
+/** The skin in 3D, drawn in software at a low resolution and few times a second, so that it looks like the game's
+ * own pixels and costs little. A drag turns it; with [crouches], it crouches for as long as it is held. */
 @Composable
 fun SkinViewer(
     data: SkinData,
@@ -39,24 +43,30 @@ fun SkinViewer(
     crouches: Boolean = false,
     startAngle: Float = 25f,
     headYaw: Float = 0f,
-    headPitch: Float = 0f,
+    headPitch: () -> Float = { 0f },
     pixels: Int = PPU,
 ) {
     var angle by remember { mutableFloatStateOf(startAngle) }
     var ticks by remember { mutableFloatStateOf(0f) }
     var held by remember { mutableStateOf(false) }
-    val crouch by animateFloatAsState(if (held && crouches) 1f else 0f, tween(90), label = "crouch")
+    var nod by remember { mutableFloatStateOf(headPitch()) }
+    val aim by rememberUpdatedState(headPitch)
+    // What a drag turned it by since the last picture.
+    val turned = remember { floatArrayOf(0f) }
+    val crouch by animateFloatAsState(if (held && crouches) 1f else 0f, tween(72), label = "crouch")
     LaunchedEffect(headOnly, spin) {
-        if (headOnly && !spin) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) {
-            // Some 30 pictures a second: as smooth as this resolution shows, for a fraction of the work.
-            delay(FRAME_MS)
+            if (headOnly && !spin) snapshotFlow { held }.first { it }
+            delay(Ticks.wait(Ticks.SKIN))
+            // No frame comes while the launcher isn't on the screen, and it waits here.
             val now = withFrameNanos { it }
-            val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
+            val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.2f)
             last = now
             if (!headOnly) ticks += dt * 20f
-            if (spin && !held) angle = (angle + dt * 37.5f) % 360f
+            angle = (angle + turned[0] + if (spin && !held) dt * 37.5f else 0f) % 360f
+            turned[0] = 0f
+            nod += (aim() - nod) * 0.4f
         }
     }
     val paint = remember { Paint().apply { isFilterBitmap = false; isAntiAlias = false } }
@@ -73,7 +83,7 @@ fun SkinViewer(
                         val dx = change.positionChange().x
                         if (dx != 0f) {
                             change.consume()
-                            angle = (angle - dx * 0.6f) % 360f
+                            turned[0] -= dx * 0.6f
                         }
                     }
                 } finally {
@@ -85,11 +95,9 @@ fun SkinViewer(
         val a = angle
         val t = ticks
         val low = crouch
-        drawIntoCanvas { c -> drawModel(c.nativeCanvas, size.width, size.height, data, a, t, low, paint, headOnly, raster, headYaw, headPitch) }
+        drawIntoCanvas { c -> drawModel(c.nativeCanvas, size.width, size.height, data, a, t, low, paint, headOnly, raster, headYaw, nod) }
     }
 }
-
-private const val FRAME_MS = 24L
 
 class SkinPainter {
     private val raster = Raster(PPU)

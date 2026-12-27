@@ -6,8 +6,8 @@ import com.wanderstest3.pojarush.BuildConfig
 import com.wanderstest3.pojarush.javaedition.Components
 import java.io.File
 
-/** A Minecraft the launcher plays in Rust. Each has an engine of its own and its files prepared
- * apart from the other's; worlds and packs are the same. */
+/** A Minecraft the launcher plays in Rust. Each has an engine of its own, its files prepared apart from the
+ * other's and a game folder of its own: worlds, packs, mods and settings. */
 enum class RustVersion(
     val game: String,
     /** Its preparation files among the APK's. */
@@ -15,6 +15,8 @@ enum class RustVersion(
     val prepareLibrary: String,
     /** Where it is prepared. */
     val folder: String,
+    /** Its game folder, under `horizon/`. */
+    val gameFolder: String,
     /** The format of the prepared files its engine reads (`OUTPUT_VERSION`, horizon-prepare). */
     val format: Int,
     /** The part its engine is downloaded as (branch `java`), empty for the APK's own. */
@@ -22,25 +24,15 @@ enum class RustVersion(
     /** The commit its engine was built at, which the mods compiled for it are published under. */
     val build: String = BuildConfig.ENGINE,
 ) {
-    V26_4_1("26.4.1", "horizon", "libhorizon_prepare.so", "prepare-26.4.1", 6),
-    V26_3("26.3", "horizon-26.3", "libhorizon_prepare_263.so", "prepare", 5, "rust-26.3", "c666da0");
+    V26_4_1("26.4.1", "horizon", "libhorizon_prepare.so", "prepare-26.4.1", "game", 6),
+    V26_3("26.3", "horizon-26.3", "libhorizon_prepare_263.so", "prepare", "game-26.3", 5, "rust-26.3", "c666da0");
 
     private val component get() = Components.find(engine)
+    val gameDir: File get() = File(HorizonManager.publicRoot, gameFolder)
     /** Its mods: a compiled one is made for one engine, and the other refuses it. */
-    val modsDir: File get() = File(HorizonManager.gameDir, if (this == newest) "mods" else "mods-$game")
-    /** Which of its mods are on, while another version is the chosen one: the game always reads
-     * [HorizonManager.modsFile]. */
-    private val keptMods: File get() = File(HorizonManager.gameDir, "horizon-mods-$game.txt")
-
-    /** The list of its mods that are on. */
-    val modsFile: File get() = if (this == HorizonManager.version) HorizonManager.modsFile else keptMods
-
-    /** The player goes from this version to [next]. */
-    fun handOver(next: RustVersion) {
-        val current = HorizonManager.modsFile
-        if (current.isFile) current.copyTo(keptMods, overwrite = true)
-        if (next.keptMods.isFile) next.keptMods.copyTo(current, overwrite = true)
-    }
+    val modsDir: File get() = File(gameDir, "mods")
+    /** Which of them are on. */
+    val modsFile: File get() = File(gameDir, "horizon-mods.txt")
 
     /** The downloaded engine, or null when it isn't there. */
     val engineFile: File? get() = if (engine.isEmpty()) null else File(com.wanderstest3.pojarush.javaedition.JavaFiles.components, "$engine/libhorizon_android.so").takeIf { it.isFile }

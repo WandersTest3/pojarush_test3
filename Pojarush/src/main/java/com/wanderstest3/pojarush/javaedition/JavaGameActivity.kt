@@ -10,6 +10,7 @@
  */
 package com.wanderstest3.pojarush.javaedition
 
+import android.graphics.SurfaceTexture
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -17,8 +18,10 @@ import android.system.Os
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -32,17 +35,19 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.wanderstest3.pojarush.JavaKeepAliveService
 import com.wanderstest3.pojarush.KeepAliveService
 import com.wanderstest3.pojarush.LinkOpener
+import com.wanderstest3.pojarush.VulkanDrivers
 import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.controls.GameHost
 import com.wanderstest3.pojarush.controls.Games
-import com.wanderstest3.pojarush.horizon.GameMusic
+import com.wanderstest3.pojarush.controls.prepareGameWindow
 import com.wanderstest3.pojarush.horizon.HorizonOverlay
 import com.wanderstest3.pojarush.horizon.LoadingCover
+import com.wanderstest3.pojarush.music.MusicOnScreen
 import java.io.File
 
 /** Minecraft Java's window, in a process of its own (`:java`) that ends with the game. */
-class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback {
-    private lateinit var surface: SurfaceView
+class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback, TextureView.SurfaceTextureListener {
+    private lateinit var screen: View
     private lateinit var link: JavaLink
     private lateinit var plan: JavaLaunch.Plan
     private var overlay: HorizonOverlay<JavaGameActivity>? = null
@@ -52,7 +57,7 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback {
     override var keyboardOpen = false
         private set
     override var fieldBottom = 1f
-    override val music by lazy { GameMusic(this) }
+    private val music by lazy { MusicOnScreen(this) }
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(com.wanderstest3.pojarush.Locales.wrap(newBase))
@@ -82,17 +87,9 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback {
         val settings = ControlSettings(this)
         link = JavaLink(File(plan.folder), plan.options.any { it.startsWith("-Djava.library.path=") && "/lwjgl-2:" in it }, settings)
         Games.link = link
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        prepareGameWindow(settings)
         if (settings.keepAlive) KeepAliveService.start(this, JavaKeepAliveService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
-            }
-        }
+        VulkanDrivers.apply(this)
         fastestScreen()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
@@ -100,12 +97,13 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback {
 
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         val root = FrameLayout(this)
-        surface = SurfaceView(this).apply { holder.addCallback(this@JavaGameActivity) }
-        surface.setOnTouchListener(JavaTouch(surface))
-        root.addView(surface, FrameLayout.LayoutParams(match, match))
+        screen = if (settings.textureView) TextureView(this).apply { surfaceTextureListener = this@JavaGameActivity }
+        else SurfaceView(this).apply { holder.addCallback(this@JavaGameActivity) }
+        screen.setOnTouchListener(JavaTouch(screen))
+        root.addView(screen, FrameLayout.LayoutParams(match, match))
         val view = HorizonOverlay(this)
         overlay = view
-        view.takesMouseOf(surface)
+        view.takesMouseOf(screen)
         view.takesMouseOf(root)
         root.addView(view, FrameLayout.LayoutParams(match, match))
         val cover = LoadingCover(this) {
@@ -116,12 +114,12 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback {
         root.addView(cover, FrameLayout.LayoutParams(match, match))
         setContentView(root)
         cover.start { window.setBackgroundDrawableResource(android.R.color.black) }
-        surface.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) applyResolution() }
+        screen.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) applyResolution() }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             keyboardOpen = insets.isVisible(WindowInsetsCompat.Type.ime())
             // A text field low on the screen stays above the keyboard: the chat's, almost always.
             val height = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            surface.translationY = if (keyboardOpen) -height.toFloat() else 0f
+            screen.translationY = if (keyboardOpen) -height.toFloat() else 0f
             insets
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -152,34 +150,61 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback {
     }
 
     override fun applyResolution() {
-        val vw = surface.width
-        val vh = surface.height
+        val vw = screen.width
+        val vh = screen.height
         if (vw <= 0 || vh <= 0) return
         val settings = ControlSettings(this)
-        if (!settings.fixedResolution && settings.renderScale >= 0.995f) surface.holder.setSizeFromLayout()
-        else settings.renderSize(vw, vh).let { (w, h) -> surface.holder.setFixedSize(w, h) }
+        val (width, height) = settings.renderSize(vw, vh)
+        when (val view = screen) {
+            is SurfaceView -> if (width == vw && height == vh) view.holder.setSizeFromLayout() else view.holder.setFixedSize(width, height)
+            is TextureView -> texture?.let {
+                it.first.setDefaultBufferSize(width, height)
+                drawOn(it.second, width, height)
+            }
+        }
+    }
+
+    /** The game's picture is [width] by [height] from now on, on [surface]. */
+    private fun drawOn(surface: Surface, width: Int, height: Int) {
+        link.width = width
+        link.height = height
+        link.scaleX = width.toFloat() / screen.width.coerceAtLeast(1)
+        link.scaleY = height.toFloat() / screen.height.coerceAtLeast(1)
+        JavaBridge.nativeSurface(surface, width, height, refresh)
+        if (started) return
+        started = true
+        plan.open.forEach(JavaBridge::nativeOpen)
+        val arguments = plan.arguments.map { if (it == JavaLaunch.WIDTH) "$width" else if (it == JavaLaunch.HEIGHT) "$height" else it }
+        JavaBridge.nativeStart(
+            plan.home, plan.folder, plan.mainClass, plan.options.toTypedArray(), arguments.toTypedArray(),
+            File(plan.log).apply { delete() }.absolutePath, File(JavaFiles.home, "exit-code").absolutePath,
+        )
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) = applyResolution()
 
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        link.width = width
-        link.height = height
-        link.scaleX = width.toFloat() / surface.width.coerceAtLeast(1)
-        link.scaleY = height.toFloat() / surface.height.coerceAtLeast(1)
-        JavaBridge.nativeSurface(holder.surface, width, height, refresh)
-        if (!started) {
-            started = true
-            plan.open.forEach(JavaBridge::nativeOpen)
-            val arguments = plan.arguments.map { if (it == JavaLaunch.WIDTH) "$width" else if (it == JavaLaunch.HEIGHT) "$height" else it }
-            JavaBridge.nativeStart(
-                plan.home, plan.folder, plan.mainClass, plan.options.toTypedArray(), arguments.toTypedArray(),
-                File(plan.log).apply { delete() }.absolutePath, File(JavaFiles.home, "exit-code").absolutePath,
-            )
-        }
-    }
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = drawOn(holder.surface, width, height)
 
     override fun surfaceDestroyed(holder: SurfaceHolder) = JavaBridge.nativeSurface(null, 0, 0, refresh)
+
+    /** What a TextureView draws from. */
+    private var texture: Pair<SurfaceTexture, Surface>? = null
+
+    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+        this.texture = texture to Surface(texture)
+        applyResolution()
+    }
+
+    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = applyResolution()
+
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
+
+    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        JavaBridge.nativeSurface(null, 0, 0, refresh)
+        this.texture?.second?.release()
+        this.texture = null
+        return true
+    }
 
     override fun onStart() {
         super.onStart()
@@ -210,7 +235,7 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback {
 
     override fun tapKey(keyCode: Int) {
         link.androidKey(keyCode, true)
-        surface.postDelayed({ link.androidKey(keyCode, false) }, 55)
+        screen.postDelayed({ link.androidKey(keyCode, false) }, 55)
     }
 
     override fun dispatchKeyToGame(event: KeyEvent) = link.event(event)
