@@ -25,7 +25,7 @@ This pass focuses on the existing native Android/Compose performance page and it
 
 Added `PerformancePresetsTest` covering preset validity, unknown keys, invalid enums, non-finite/out-of-range FPS, legacy GPU values and mixed valid/invalid maps.
 
-Attempted `./gradlew :Pojarush:testDebugUnitTest` in the workspace; it cannot start because Java/JAVA_HOME is absent. A full Android build additionally needs the SDK and preparation bundle described in `docs/building.md`. Compilation, instrumented UI checks and device performance measurements remain outstanding.
+Attempted `./gradlew :Peak:testDebugUnitTest` in the workspace; it cannot start because Java/JAVA_HOME is absent. A full Android build additionally needs the SDK and preparation bundle described in `docs/building.md`. Compilation, instrumented UI checks and device performance measurements remain outstanding.
 
 ## Device acceptance and benchmark plan
 

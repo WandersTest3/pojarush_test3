@@ -11,16 +11,16 @@ case "$abi" in
   arm64-v8a) part=bin-arm64 image=aarch64 platform=linux/arm64 heap= ;;
   # As on a phone of 32 bits (HorizonManager.prepare and weakDeviceJava).
   armeabi-v7a) part=bin-arm image=arm platform=linux/arm/v7
-    weak=$(grep -o 'is64Bit() -> " -XX[^"]*' Pojarush/src/main/java/com/wanderstest3/pojarush/horizon/HorizonManager.kt | cut -d'"' -f2)
+    weak=$(grep -o 'is64Bit() -> " -XX[^"]*' Peak/src/main/java/net/pl/peak/horizon/HorizonManager.kt | cut -d'"' -f2)
     heap="-Xmx1024M${weak:?no options for 32 bits in HorizonManager.kt}" ;;
   *) echo "unknown ABI $abi" >&2; exit 1 ;;
 esac
 phone="$temp/$abi"
-app="$phone/files/pojarush"
+app="$phone/files/peak"
 mkdir -p "$app/horizon/java/bin" "$app/runtimes/jre-25" "$phone/cache/horizon-tmp" "$phone/lib"
-cp Pojarush/src/main/jniLibs/"$abi"/{libhorizon_prepare,libpojajava,libc++_shared}.so "$phone/lib/"
+cp Peak/src/main/jniLibs/"$abi"/{libhorizon_prepare,libpojajava,libc++_shared}.so "$phone/lib/"
 chmod +x "$phone"/lib/*
-cp -r Pojarush/src/main/assets/horizon "$app/horizon/prepare"
+cp -r Peak/src/main/assets/horizon "$app/horizon/prepare"
 cp -r "$temp/minecraft" "$app/horizon/minecraft"
 for file in universal "$part"; do tar xJf "$temp/$file.tar.xz" -C "$app/runtimes/jre-25"; done
 if [ "$abi" = armeabi-v7a ]; then
@@ -28,7 +28,7 @@ if [ "$abi" = armeabi-v7a ]; then
   python3 - "$app/runtimes/jre-25/lib/server/libjvm.so" <<'EOF'
 import re
 import sys
-source = open("Pojarush/src/main/java/com/wanderstest3/pojarush/JavaRuntime.kt").read()
+source = open("Peak/src/main/java/net/pl/peak/JavaRuntime.kt").read()
 at = int(re.search(r"MATH_ENTRY = (0x[0-9a-f]+)L", source)[1], 16)
 was, now = (bytes.fromhex(re.search(rf'MATH_ENTRY_{n} = "([0-9a-f]+)"', source)[1]) for n in ("WAS", "NOW"))
 with open(sys.argv[1], "r+b") as library:
@@ -38,12 +38,12 @@ with open(sys.argv[1], "r+b") as library:
     library.write(now)
 EOF
 fi
-in=/data/pojarush
+in=/data/peak
 ln -sf "$in/lib/libpojajava.so" "$app/horizon/java/bin/java"
 cat > "$phone/run.sh" <<EOF
 unset LD_LIBRARY_PATH LD_PRELOAD PREFIX
-horizon=$in/files/pojarush/horizon
-export JAVA_HOME=\$horizon/java POJARUSH_JAVA_HOME=$in/files/pojarush/runtimes/jre-25
+horizon=$in/files/peak/horizon
+export JAVA_HOME=\$horizon/java POJARUSH_JAVA_HOME=$in/files/peak/runtimes/jre-25
 export PATH=\$JAVA_HOME/bin:/system/bin HOME=\$horizon TMPDIR=$in/cache/horizon-tmp
 export _JAVA_OPTIONS="-Djava.io.tmpdir=\$TMPDIR -Djava.awt.headless=true $heap"
 ${heap:+export HORIZON_PREPARE_HEAP=1024M}

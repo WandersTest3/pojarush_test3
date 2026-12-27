@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the preparation bundle the app carries (Pojarush/src/main/assets/horizon, outside Git): the
+"""Makes the preparation bundle the app carries (Peak/src/main/assets/horizon, outside Git): the
 exporters horizon-prepare runs with Java on the phone, already compiled, and their sources.
 
     prepare_bundle.py ROOT
@@ -20,7 +20,7 @@ COMPILER = Path("crates/horizon-prepare/src/exporters.rs")
 LOCK = Path("research-lock.json")
 
 root = Path(sys.argv[1])
-out = Path(__file__).resolve().parent.parent / "Pojarush/src/main/assets/horizon"
+out = Path(__file__).resolve().parent.parent / "Peak/src/main/assets/horizon"
 built = [m.parent for m in (root / ".local/exporters").glob("*/manifest.json")]
 if len(built) != 1:
     raise SystemExit(f"{len(built)} builds of the exporters in {root / '.local/exporters'}, not one")

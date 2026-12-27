@@ -1,13 +1,13 @@
-# Building Pojarush
+# Building Peak
 
 ```sh
 ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653 ./horizon/android/build-android.sh
-./gradlew :Pojarush:assembleRelease
+./gradlew :Peak:assembleRelease
 ```
 
 Gradle makes `Peak-arm64-v8a-release.apk` and `Peak-armeabi-v7a-release.apk` in
-`Pojarush/build/outputs/apk/release/`. Each APK's `versionCode` is `pojarush_version_code` × 10, plus 2 for the 64-bit
-one and 1 for the 32-bit one; raise `pojarush_version_code` in `Pojarush/gradle.properties` for every version.
+`Peak/build/outputs/apk/release/`. Each APK's `versionCode` is `peak_version_code` × 10, plus 2 for the 64-bit
+one and 1 for the 32-bit one; raise `peak_version_code` in `Peak/gradle.properties` for every version.
 
 Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and `.key_alias.txt` (or
 `STORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`); see `SIGNING.md`. Microsoft sign-in needs an Azure OAuth client ID in
@@ -17,11 +17,11 @@ Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and
 
 | Path | What it is |
 |---|---|
-| `Pojarush/` | The Android app (Kotlin, Compose) |
-| `Pojarush/src/main/jniLibs/<abi>/` | `libhorizon_android.so` (the game), `libhorizon_prepare.so`, `libpojajava.so`, `libc++_shared.so` |
-| `Pojarush/src/main/assets/horizon/` | The preparation bundle, kept out of Git: `research-lock.json`, `crates/horizon-prepare/src/exporters.rs`, the exporters' Java sources and `exporters/` (precompiled classes and `manifest.json`). The build stops (`verifyPrepareBundle`) when any of it is missing or the classes don't match the sources. `tools/prepare_bundle.py` makes it |
-| `Pojarush/src/main/assets/controls/` | Default controls |
-| `Pojarush/src/main/assets/horizon-wasm-std.wasm` | The standard library the game links WebAssembly mods with, made for one engine: `cargo-horizon-mod horizon-mod wasm-std <file>` |
+| `Peak/` | The Android app (Kotlin, Compose) |
+| `Peak/src/main/jniLibs/<abi>/` | `libhorizon_android.so` (the game), `libhorizon_prepare.so`, `libpojajava.so`, `libc++_shared.so` |
+| `Peak/src/main/assets/horizon/` | The preparation bundle, kept out of Git: `research-lock.json`, `crates/horizon-prepare/src/exporters.rs`, the exporters' Java sources and `exporters/` (precompiled classes and `manifest.json`). The build stops (`verifyPrepareBundle`) when any of it is missing or the classes don't match the sources. `tools/prepare_bundle.py` makes it |
+| `Peak/src/main/assets/controls/` | Default controls |
+| `Peak/src/main/assets/horizon-wasm-std.wasm` | The standard library the game links WebAssembly mods with, made for one engine: `cargo-horizon-mod horizon-mod wasm-std <file>` |
 | `runtimes/jre-25/` | Java 25 for arm64 and 32-bit arm (from Zalith Launcher 2), downloaded by the app on the first preparation. The 32-bit one is corrected when it is unpacked (`JavaRuntime.fixMath`) |
 | `horizon/` | Horizon's code with the Android port (`crates/horizon-android`, `horizon-client/src/android.rs`); `horizon/ENGINE` is the commit of Horizon it is based on |
 | `tools/mods/compile_mods.py` | Compiles the catalog's mods to WebAssembly for this game; the **Compile mods** workflow, started by hand, runs it and publishes the result in the release `mods-<engine>` |

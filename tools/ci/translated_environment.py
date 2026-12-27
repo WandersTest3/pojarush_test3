@@ -11,8 +11,8 @@ import re
 import subprocess
 from pathlib import Path
 
-JAVA = Path("Pojarush/src/main/java/com/wanderstest3/pojarush/horizon")
-LIBS = Path("Pojarush/src/main/jniLibs/arm64-v8a")
+JAVA = Path("Peak/src/main/java/net/pl/peak/horizon")
+LIBS = Path("Peak/src/main/jniLibs/arm64-v8a")
 
 activity = JAVA / "HorizonActivity.kt"
 source = activity.read_text()
@@ -21,7 +21,7 @@ source, drops = re.subn(r"\bOs\.unsetenv\(", "TranslatedEnvironment.drop(", sour
 assert sets and drops, "HorizonActivity.kt sets nothing"
 activity.write_text(source)
 
-(JAVA / "TranslatedEnvironment.kt").write_text('''package com.wanderstest3.pojarush.horizon
+(JAVA / "TranslatedEnvironment.kt").write_text('''package net.pl.peak.horizon
 
 import android.system.Os
 
@@ -49,7 +49,7 @@ c = Path("translated_environment.c")
 c.write_text('''#include <jni.h>
 #include <stdlib.h>
 
-JNIEXPORT void JNICALL Java_com_wanderstest3_pojarush_horizon_TranslatedEnvironment_put(
+JNIEXPORT void JNICALL Java_net_pl_peak_horizon_TranslatedEnvironment_put(
     JNIEnv *env, jclass type, jstring name, jstring value) {
     const char *n = (*env)->GetStringUTFChars(env, name, 0);
     if (value) {

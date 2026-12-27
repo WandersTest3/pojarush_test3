@@ -46,7 +46,7 @@ for ABI in ${ABIS:-arm64-v8a armeabi-v7a}; do
   esac
   rustup target add "$TARGET"
   cargo build --profile android --target "$TARGET" -p horizon-android "${FEATURES[@]}" -p horizon-prepare
-  JNI="$LAUNCHER/Pojarush/src/main/jniLibs/$ABI"
+  JNI="$LAUNCHER/Peak/src/main/jniLibs/$ABI"
   mkdir -p "$JNI"
   cp "$TARGET_DIR/$TARGET/android/libhorizon_android.so" "$JNI/libhorizon_android.so"
   cp "$TARGET_DIR/$TARGET/android/horizon-prepare" "$JNI/libhorizon_prepare.so"

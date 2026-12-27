@@ -17,9 +17,9 @@ import xml.etree.ElementTree as ElementTree
 import zipfile
 from pathlib import Path
 
-PKG = os.environ.get("POJARUSH_PACKAGE", "com.wanderstest3.pojarush")
+PKG = os.environ.get("POJARUSH_PACKAGE", "net.pl.peak")
 DATA = f"/data/data/{PKG}"
-GAME = f"{DATA}/files/pojarush/horizon"
+GAME = f"{DATA}/files/peak/horizon"
 OUT = Path("shots")
 LANGUAGE = os.environ.get("POJARUSH_LANGUAGE", "pt-BR")
 failures = []
@@ -153,18 +153,18 @@ def install(apk):
     # Google's images: their home screen can be too slow here, and its window would be on top.
     sh("settings put global hide_error_dialogs 1")
     account = {"name": "Wanders_Test3", "microsoft": False, "ely": False}
-    prefs("pojarush_accounts", list=json.dumps([account]), active="offline:wanders_test3")
-    prefs("pojarush_controls", language=LANGUAGE)
-    prefs("pojarush_donation", button_visible=True, stage=9)
-    prefs("pojarush_birthday", **{f"{k}_{y}": True for k in ("soon", "today", "late") for y in (2025, 2026, 2027)})
-    prefs("pojarush_launcher", asked_notifications=True)
+    prefs("peak_accounts", list=json.dumps([account]), active="offline:wanders_test3")
+    prefs("peak_controls", language=LANGUAGE)
+    prefs("peak_donation", button_visible=True, stage=9)
+    prefs("peak_birthday", **{f"{k}_{y}": True for k in ("soon", "today", "late") for y in (2025, 2026, 2027)})
+    prefs("peak_launcher", asked_notifications=True)
     skins = f"/data/media/0/Android/data/{PKG}/files/skins"
     sh(f"mkdir -p {skins}")
-    adb("push", "Pojarush/src/main/assets/creator_skin.png", f"{skins}/offline_wanders_test3.png")
+    adb("push", "Peak/src/main/assets/creator_skin.png", f"{skins}/offline_wanders_test3.png")
 
 
 def start():
-    sh(f"am start -W -n {PKG}/com.wanderstest3.pojarush.MainActivity")
+    sh(f"am start -W -n {PKG}/net.pl.peak.MainActivity")
     time.sleep(6)
 
 
@@ -190,7 +190,7 @@ def colour():
             return
         tap(x, bars[channel])
         time.sleep(1)
-        value = int(preference("pojarush_controls", "accent_color") or 0) & 0xFFFFFF
+        value = int(preference("peak_controls", "accent_color") or 0) & 0xFFFFFF
         for other, (bits, was) in left.items():
             expect(f"{other} after {channel}", value >> bits & 255, was)
         left[channel] = (shift, value >> shift & 255)
@@ -245,7 +245,7 @@ def compile_a_mod(name):
     press("Compilar", last=True)
     began = time.time()
     shown = 0
-    log = f"cat {DATA}/files/pojarush/compiler/last-build.log"
+    log = f"cat {DATA}/files/peak/compiler/last-build.log"
     while time.time() - began < 45 * 60 * PATIENCE:
         time.sleep(20)
         texts = [t for t, _, _ in nodes()]
@@ -263,7 +263,7 @@ def compile_a_mod(name):
     print(sh(log)[-6000:], flush=True)
     if not built:
         broken.append(f"{name} was not compiled: {[t for t, _, _ in nodes()][:30]}")
-    print(sh(f"du -sm {DATA}/files/pojarush/compiler"), flush=True)
+    print(sh(f"du -sm {DATA}/files/peak/compiler"), flush=True)
 
 
 def guide_removed_and_reports():
@@ -291,7 +291,7 @@ def guide_removed_and_reports():
     # With the day's reports sent.
     now = int(sh("date +%s").strip()) * 1000
     sh(f"am force-stop {PKG}")
-    prefs("pojarush_reports", sent=f"{now - 3600000},{now - 1800000}")
+    prefs("peak_reports", sent=f"{now - 3600000},{now - 1800000}")
     own()
     start()
     press("Reportar problema")
@@ -392,7 +392,7 @@ def launcher(apk):
                     shot("50-typed-size")
                     press("OK")
                     time.sleep(1)
-                    expect("typed font size", preference("pojarush_controls", "font_scale"), "0.95")
+                    expect("typed font size", preference("peak_controls", "font_scale"), "0.95")
                 sh("input swipe 2100 900 2100 200 500")
                 time.sleep(1)
                 at = next(((x, y) for text, x, y in nodes() if text.startswith("#")), None)
@@ -496,7 +496,7 @@ def leave(pause):
     """Out to the home screen and back, [pause] seconds at each."""
     sh("input keyevent 3")
     time.sleep(pause)
-    sh(f"am start -n {PKG}/com.wanderstest3.pojarush.MainActivity")
+    sh(f"am start -n {PKG}/net.pl.peak.MainActivity")
     time.sleep(pause)
 
 
@@ -601,7 +601,7 @@ def by_hand():
 # Android's key codes of the default layout, as the game names them.
 KEY_NAMES = {29: "a", 31: "c", 32: "d", 33: "e", 47: "s", 48: "t", 51: "w", 59: "left.shift", 61: "tab",
              62: "space", 111: "escape", 113: "left.control", 131: "f1", 132: "f2", 133: "f3", 135: "f5"}
-LAYOUT = "Pojarush/src/main/assets/controls/Pojarush_Default_V1.0.json"
+LAYOUT = "Peak/src/main/assets/controls/Pojarush_Default_V1.0.json"
 
 
 def places():
@@ -844,7 +844,7 @@ def shader_packs(play):
 
 def game(apk, resources):
     install(apk)
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
+    prefs("peak_controls", wallpaper_onboarding_done=True, language=LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
     root = f"{GAME}/prepare/.local/horizon-client"
     sh(f"mkdir -p {root}")
     print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
@@ -880,7 +880,7 @@ def game(apk, resources):
     time.sleep(2)
     shot("02-home-while-loading")
     time.sleep(2)
-    sh(f"am start -n {PKG}/com.wanderstest3.pojarush.MainActivity")
+    sh(f"am start -n {PKG}/net.pl.peak.MainActivity")
     time.sleep(1)
     look("02-start-again")
     first_frame("02-start", restless=True)
@@ -935,7 +935,7 @@ def game(apk, resources):
         "horizon_skin_model": "slim", "horizon_date": "",
         "horizon_skin_path": f"/storage/emulated/0/Android/data/{PKG}/files/skins/offline_wanders_test3.png",
     }
-    command = f"am start -n {PKG}/com.wanderstest3.pojarush.horizon.HorizonActivity --esal horizon_args '{args}' "
+    command = f"am start -n {PKG}/net.pl.peak.horizon.HorizonActivity --esal horizon_args '{args}' "
     command += " ".join(f"--es {k} '{v}'" for k, v in extras.items())
     print(sh(command), flush=True)
     try:

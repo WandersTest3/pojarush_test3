@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Pojarush_Test3"
-include(":Pojarush")
+rootProject.name = "Peak"
+include(":Peak")

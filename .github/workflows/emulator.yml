@@ -67,7 +67,7 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
           for i in 1 2 3; do
             # Gradle's memory is the emulator's afterwards.
-            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; free -m; exit 0; }
+            ./gradlew :Peak:assembleRelease -Ppeak_abis=x86_64 -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; free -m; exit 0; }
             sleep 40
           done
           exit 1
@@ -91,7 +91,7 @@ jobs:
           ram-size: 6144M
           disk-size: 10G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 tools/ci/emulator.py launcher Pojarush/build/outputs/apk/release/Peak-x86_64-release.apk shots
+          script: python3 tools/ci/emulator.py launcher Peak/build/outputs/apk/release/Peak-x86_64-release.apk shots
 
       - &after
         name: What this computer says
@@ -144,7 +144,7 @@ jobs:
           ABIS=x86_64 horizon/android/build-android.sh
           (cd horizon && cargo build --profile fast -p horizon-prepare -p cargo-horizon-mod)
           mkdir -p engine
-          cp -r Pojarush/src/main/jniLibs/x86_64 engine/jni
+          cp -r Peak/src/main/jniLibs/x86_64 engine/jni
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" engine/jni/
           cp horizon/target/fast/horizon-prepare engine/
           rustup target add wasm32-unknown-unknown && rustup component add rust-src
@@ -214,9 +214,9 @@ jobs:
 
       - name: Build
         run: |
-          mkdir -p Pojarush/src/main/jniLibs/x86_64
-          cp engine/jni/* Pojarush/src/main/jniLibs/x86_64/
-          cp engine/horizon-wasm-std.wasm Pojarush/src/main/assets/
+          mkdir -p Peak/src/main/jniLibs/x86_64
+          cp engine/jni/* Peak/src/main/jniLibs/x86_64/
+          cp engine/horizon-wasm-std.wasm Peak/src/main/assets/
           export JAVA_HOME="$JAVA_HOME_21_X64"
           # As a release is built, signed with a key made for this run.
           export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
@@ -224,7 +224,7 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
           for i in 1 2 3; do
             # Gradle's memory is the emulator's afterwards.
-            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=x86_64 -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; free -m; exit 0; }
+            ./gradlew :Peak:assembleRelease -Ppeak_abis=x86_64 -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; free -m; exit 0; }
             sleep 40
           done
           exit 1
@@ -272,7 +272,7 @@ jobs:
           heap-size: 512M
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 tools/ci/emulator.py game Pojarush/build/outputs/apk/release/Peak-x86_64-release.apk shots "$RUNNER_TEMP/res.tar"
+          script: python3 tools/ci/emulator.py game Peak/build/outputs/apk/release/Peak-x86_64-release.apk shots "$RUNNER_TEMP/res.tar"
 
       - *after
 

@@ -56,9 +56,9 @@ jobs:
               && [ -f phones/armeabi-v7a/libhorizon_android.so ] \
               && [ -f engine/horizon-wasm-std.wasm ] \
               && [ -f engine/horizon-prepare ]; then
-              cp phones/arm64-v8a/libhorizon_android.so Pojarush/src/main/jniLibs/arm64-v8a/
-              cp phones/armeabi-v7a/libhorizon_android.so Pojarush/src/main/jniLibs/armeabi-v7a/
-              cp engine/horizon-wasm-std.wasm Pojarush/src/main/assets/
+              cp phones/arm64-v8a/libhorizon_android.so Peak/src/main/jniLibs/arm64-v8a/
+              cp phones/armeabi-v7a/libhorizon_android.so Peak/src/main/jniLibs/armeabi-v7a/
+              cp engine/horizon-wasm-std.wasm Peak/src/main/assets/
               source=repo
             fi
           fi
@@ -80,16 +80,16 @@ jobs:
             unzip -q -o "$RUNNER_TEMP/up/arm64.apk" \
               'lib/arm64-v8a/*' 'assets/horizon/*' 'assets/horizon-wasm-std.wasm' -d "$RUNNER_TEMP/up/x64"
             unzip -q -o "$RUNNER_TEMP/up/v7a.apk" 'lib/armeabi-v7a/*' -d "$RUNNER_TEMP/up/x32"
-            cp "$RUNNER_TEMP/up/x64/lib/arm64-v8a/"*.so Pojarush/src/main/jniLibs/arm64-v8a/
-            cp "$RUNNER_TEMP/up/x32/lib/armeabi-v7a/"*.so Pojarush/src/main/jniLibs/armeabi-v7a/
-            cp "$RUNNER_TEMP/up/x64/assets/horizon-wasm-std.wasm" Pojarush/src/main/assets/
-            rm -rf Pojarush/src/main/assets/horizon
-            cp -r "$RUNNER_TEMP/up/x64/assets/horizon" Pojarush/src/main/assets/horizon
+            cp "$RUNNER_TEMP/up/x64/lib/arm64-v8a/"*.so Peak/src/main/jniLibs/arm64-v8a/
+            cp "$RUNNER_TEMP/up/x32/lib/armeabi-v7a/"*.so Peak/src/main/jniLibs/armeabi-v7a/
+            cp "$RUNNER_TEMP/up/x64/assets/horizon-wasm-std.wasm" Peak/src/main/assets/
+            rm -rf Peak/src/main/assets/horizon
+            cp -r "$RUNNER_TEMP/up/x64/assets/horizon" Peak/src/main/assets/horizon
           fi
           echo "source=$source" >> "$GITHUB_OUTPUT"
-          test -f Pojarush/src/main/jniLibs/arm64-v8a/libhorizon_android.so
-          test -f Pojarush/src/main/jniLibs/armeabi-v7a/libhorizon_android.so
-          test -f Pojarush/src/main/assets/horizon/exporters/manifest.json
+          test -f Peak/src/main/jniLibs/arm64-v8a/libhorizon_android.so
+          test -f Peak/src/main/jniLibs/armeabi-v7a/libhorizon_android.so
+          test -f Peak/src/main/assets/horizon/exporters/manifest.json
 
       # Only needed when the files came from this repository's own engine run. The upstream
       # APK already contains a complete, verified preparation bundle.
@@ -168,7 +168,7 @@ jobs:
           log="$RUNNER_TEMP/gradle.log"
           ok=""
           for i in 1 2 3; do
-            if ./gradlew :Pojarush:assembleRelease --console=plain 2>&1 | tee "$log"; then
+            if ./gradlew :Peak:testDebugUnitTest :Peak:assembleRelease --console=plain 2>&1 | tee "$log"; then
               ./gradlew --stop -q || true
               ok=1
               break
@@ -188,20 +188,27 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           mkdir -p nightly
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+          test -x "$aapt"
           apks=()
           for abi in arm64-v8a armeabi-v7a; do
-            apk="Pojarush/build/outputs/apk/release/Peak-${abi}-release.apk"
+            apk="Peak/build/outputs/apk/release/Peak-${abi}-release.apk"
             if [ ! -f "$apk" ]; then
               echo "::error::Missing renamed APK: $apk"
               exit 1
             fi
             apks+=("$apk")
             unzip -tqq "$apk"
+            badging="$("$aapt" dump badging "$apk")"
+            if ! grep -q "^package: name='net.pl.peak'" <<<"$badging"; then
+              echo "::error::APK does not have the Peak application ID"
+              exit 1
+            fi
             listing="$(unzip -Z1 "$apk")"
             grep -E "^lib/${abi}/libhorizon_android\\.so$" <<<"$listing" >/dev/null
             cp "$apk" nightly/
           done
-          if compgen -G 'Pojarush/build/outputs/apk/release/Pojarush-*-release.apk' >/dev/null; then
+          if compgen -G 'Peak/build/outputs/apk/release/Pojarush-*-release.apk' >/dev/null; then
             echo "::error::Gradle left an APK with the old Pojarush filename"
             exit 1
           fi

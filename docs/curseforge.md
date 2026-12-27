@@ -24,7 +24,7 @@ This environment has no configured key, Java installation, or Android runtime, s
 `CurseForgeTest` covers search parsing and pagination bounds, supported pack kinds, compatible file selection, unavailable files, disabled API links, host/scheme validation, unsafe filenames and missing checksums. Run with:
 
 ```sh
-./gradlew :Pojarush:testDebugUnitTest
+./gradlew :Peak:testDebugUnitTest
 ```
 
 Also test on a device with a configured approved build: search both tabs, paginate, install a compatible pack, confirm it appears under Installed, delete/reinstall it, disconnect the network, and try a project whose author disables API downloads. Verify the no-key build still supports website browsing and manual import.

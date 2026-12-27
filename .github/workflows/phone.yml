@@ -82,15 +82,15 @@ jobs:
 
       - name: Build
         run: |
-          cp phones/arm64-v8a/libhorizon_android.so Pojarush/src/main/jniLibs/arm64-v8a/
-          cp engine/horizon-wasm-std.wasm Pojarush/src/main/assets/
+          cp phones/arm64-v8a/libhorizon_android.so Peak/src/main/jniLibs/arm64-v8a/
+          cp engine/horizon-wasm-std.wasm Peak/src/main/assets/
           python3 tools/ci/translated_environment.py
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
           keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
             -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
           for i in 1 2 3; do
-            ./gradlew :Pojarush:assembleRelease -Ppojarush_abis=arm64-v8a -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; exit 0; }
+            ./gradlew :Peak:assembleRelease -Ppeak_abis=arm64-v8a -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; exit 0; }
             sleep 40
           done
           exit 1
@@ -120,7 +120,7 @@ jobs:
           heap-size: 512M
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 tools/ci/emulator.py game Pojarush/build/outputs/apk/release/Peak-arm64-v8a-release.apk shots "$RUNNER_TEMP/res.tar"
+          script: python3 tools/ci/emulator.py game Peak/build/outputs/apk/release/Peak-arm64-v8a-release.apk shots "$RUNNER_TEMP/res.tar"
 
       - name: What this computer says
         if: always()

@@ -10,7 +10,7 @@ keystore.properties
 .gradle/
 .kotlin/
 /build/
-/Pojarush/build/
+/Peak/build/
 local.properties
 
 # Android Studio / IntelliJ
@@ -29,7 +29,7 @@ horizon/target/
 
 # Private game/profiling artifacts (tools/check_public_tree.py): Mojang-derived
 # Java sources, compiled classes and recovered game jars must stay out of Git.
-Pojarush/src/main/assets/horizon/
+Peak/src/main/assets/horizon/
 horizon/mods/horizon/src/bench/java/
 horizon/mods/horizon/src/neoforge-bench/java/
 horizon/mods/horizon/src/neoforge-oracle/java/
@@ -41,10 +41,10 @@ horizon/tools/JfrSummary.java
 __pycache__/
 
 # Built from horizon/ by horizon/android/build-android.sh; over GitHub's 100 MB file limit.
-Pojarush/src/main/jniLibs/*/libhorizon_android.so
+Peak/src/main/jniLibs/*/libhorizon_android.so
 
 # The mod compiler for the emulator, built by tools/mods/build_compiler.sh.
-Pojarush/src/main/jniLibs/x86_64/
+Peak/src/main/jniLibs/x86_64/
 
 # Optional official CurseForge application credential
 .curseforge_api_key.txt

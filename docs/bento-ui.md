@@ -17,7 +17,7 @@ The selected mockups under `design/` are the visual direction, not screenshots o
 
 `git diff --check`, string-resource reference checks and XML parsing pass. A Kotlin syntax-parser comparison found no new parser errors in modified files; new Kotlin files parse cleanly. The parser also reports unsupported/pre-existing syntax in some unchanged portions of the project, so it is not a substitute for compilation.
 
-`./gradlew :Pojarush:testDebugUnitTest` cannot start here: `JAVA_HOME` is unset and Java is absent. No APK, emulator screenshots, animation smoothness measurement, or live CurseForge test is claimed. Android compilation and device validation are still required.
+`./gradlew :Peak:testDebugUnitTest` cannot start here: `JAVA_HOME` is unset and Java is absent. No APK, emulator screenshots, animation smoothness measurement, or live CurseForge test is claimed. Android compilation and device validation are still required.
 
 Device checklist:
 

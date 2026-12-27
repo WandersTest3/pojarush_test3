@@ -24,8 +24,8 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            Pojarush/src/main/java/com/wanderstest3/pojarush
-            Pojarush/src/main/jniLibs
+            Peak/src/main/java/net/pl/peak
+            Peak/src/main/jniLibs
             horizon
             tools
 
@@ -36,7 +36,7 @@ jobs:
 
       - name: The phone's Java
         run: |
-          java=$(grep -o 'https://raw[^"]*/runtimes/jre-25' Pojarush/src/main/java/com/wanderstest3/pojarush/JavaRuntime.kt)
+          java=$(grep -o 'https://raw[^"]*/runtimes/jre-25' Peak/src/main/java/net/pl/peak/JavaRuntime.kt)
           for part in universal bin-arm64 bin-arm; do
             curl -sfL --retry 5 -o "$RUNNER_TEMP/$part.tar.xz" "$java/$part.tar.xz"
           done
@@ -65,7 +65,7 @@ jobs:
       - name: Prepare as the app does, 64 bits
         run: |
           bash tools/ci/prepare_as_phone.sh arm64-v8a "$RUNNER_TEMP"
-          python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root" "$RUNNER_TEMP/arm64-v8a/files/pojarush/horizon/prepare"
+          python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root" "$RUNNER_TEMP/arm64-v8a/files/peak/horizon/prepare"
 
       - name: Prepare as the app does, 32 bits
         timeout-minutes: 15
@@ -74,4 +74,4 @@ jobs:
           lscpu | grep -i "op-mode\|model name"
           lscpu | grep -q "32-bit" || { echo "::notice::not tried on 32 bits: this machine has none"; exit 0; }
           bash tools/ci/prepare_as_phone.sh armeabi-v7a "$RUNNER_TEMP"
-          python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root" "$RUNNER_TEMP/armeabi-v7a/files/pojarush/horizon/prepare"
+          python3 tools/ci/compare_prepared.py "$RUNNER_TEMP/root" "$RUNNER_TEMP/armeabi-v7a/files/peak/horizon/prepare"

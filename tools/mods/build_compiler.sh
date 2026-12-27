@@ -9,7 +9,7 @@
 # ABIS="x86_64" builds one of them alone, as the emulator test does (x86_64 isn't kept in Git).
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-out=${1:-$repo/Pojarush/src/main/jniLibs}
+out=${1:-$repo/Peak/src/main/jniLibs}
 ndk=${NDK:?set NDK to an Android NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin
 proot_commit=334e5204577288cb7c526be65b6668afde0aae95
 talloc_commit=d90569e95e19be34c7e4b8b7d18b7cd0025ac330
