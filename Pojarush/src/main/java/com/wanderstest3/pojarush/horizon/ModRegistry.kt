@@ -43,6 +43,7 @@ data class RegistryEntry(
         const val HORIZON = 0
         const val MODRINTH = 1
         const val POJARUSH = 2
+        const val CURSEFORGE = 3
     }
 
     val packKind: PackKind?
@@ -67,7 +68,11 @@ object ModRegistry {
     fun site(source: Int): String = if (source == RegistryEntry.POJARUSH) POJARUSH_SITE else SITE
 
     fun page(entry: RegistryEntry): String? =
-        if (entry.source == RegistryEntry.POJARUSH) POJARUSH_SITE + "mod.html?id=" + android.net.Uri.encode(entry.id) else null
+        when (entry.source) {
+            RegistryEntry.POJARUSH -> POJARUSH_SITE + "mod.html?id=" + android.net.Uri.encode(entry.id)
+            RegistryEntry.CURSEFORGE -> CurseForge.projectSite(entry)
+            else -> null
+        }
 
     private val cached = ConcurrentHashMap<Int, List<RegistryEntry>>()
 
@@ -171,7 +176,11 @@ object ModRegistry {
     private fun installedFile(entry: RegistryEntry): File? {
         val kind = entry.packKind ?: return null
         val dir = GameFiles.dir(kind)
-        val name = if (entry.source == RegistryEntry.MODRINTH) InstalledModrinth.file(entry.id) ?: return null else GameFiles.safeName(entry.fileName)
+        val name = when (entry.source) {
+            RegistryEntry.MODRINTH -> InstalledModrinth.file(entry.id) ?: return null
+            RegistryEntry.CURSEFORGE -> InstalledModrinth.file("curseforge:${entry.id}") ?: return null
+            else -> GameFiles.safeName(entry.fileName)
+        }
         val file = File(dir, name)
         return if (file.exists()) file else File(dir, name.substringBeforeLast('.')).takeIf { it.isDirectory }
     }

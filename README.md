@@ -40,10 +40,27 @@ Both APKs update each other, so you can switch at any time.
 - **Accounts and skins:** Microsoft, Ely.by and offline accounts, with a skin preview.
 - **Make it yours:** wallpapers (including videos), launcher color, fonts, menu music, mouse cursor and floating menu
   icon.
-- **A guided tour** the first time, while Minecraft downloads; see it again in **Other**.
 - **19 languages**, chosen in **Other → Interface → Language**.
 - **Report a problem** from the Play page: describe it, add up to 5 photos and a video, and your logs go with it. Up to 2 reports a day.
 - **Supporters** who donate appear on everyone's loading screen for a month, with their skin, name and a message.
+
+## Peak launcher interface
+
+This branch adds a rounded bento dashboard, labeled navigation, spring/jelly press feedback,
+and an opening logo reveal. Motion can be disabled in Interface or Other and follows the
+Android animation-scale setting. Existing player customization is preserved; new installs
+use a lavender/mint palette and the system font.
+
+Choose an image, GIF or video in **Interface → Wallpaper**. Video wallpapers loop and can be
+paused from the header; playback also pauses when the launcher is not resumed, including
+while playing the game. The built-in landscape is a lightweight static fallback.
+
+The startup guide/tour has been removed. Add accounts from **Accounts**; **Play** still checks
+for an account and downloads/prepares the game on first use. Shared storage is optional.
+
+**Packs → Resource packs / Shaders → Download → CurseForge** provides the official API catalog
+when an approved application key is configured at build time. Builds without a key offer
+**Open site** and **Import** for downloaded ZIPs instead. See [CurseForge setup](docs/curseforge.md).
 
 ## Where your files are
 

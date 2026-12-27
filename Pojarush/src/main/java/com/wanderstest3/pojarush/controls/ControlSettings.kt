@@ -111,7 +111,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("menu_radius", 0.25f).coerceIn(0f, 0.50f)
         set(v) = prefs.edit().putFloat("menu_radius", v.coerceIn(0f, 0.50f)).apply()
     var menuColor: Int
-        get() = prefs.getInt("menu_color", 0xFF8F09E6.toInt())
+        get() = prefs.getInt("menu_color", 0xFFB7A2FF.toInt())
         set(v) = prefs.edit().putInt("menu_color", v).apply()
     var menuIcon: String
         get() = com.wanderstest3.pojarush.Media.relocated(prefs.getString("menu_icon", "").orEmpty(), "menu-button")
@@ -126,7 +126,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getInt("border_color", 0xFF57197F.toInt())
         set(v) = prefs.edit().putInt("border_color", v or 0xFF000000.toInt()).apply()
     var accentColor: Int
-        get() = prefs.getInt("accent_color", 0xFF8F09E6.toInt())
+        get() = prefs.getInt("accent_color", 0xFFB7A2FF.toInt())
         set(v) = prefs.edit().putInt("accent_color", v or 0xFF000000.toInt()).apply()
     var savedColors: List<Int?>
         get() = (prefs.getString("saved_colors", "") ?: "").split(',').let { parts ->
@@ -147,7 +147,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("menu_background", 0.50f).coerceIn(0f, 1.00f)
         set(v) = prefs.edit().putFloat("menu_background", v.coerceIn(0f, 1.00f)).apply()
     var minecraftFont: Boolean
-        get() = prefs.getBoolean("minecraft_font", true)
+        get() = prefs.getBoolean("minecraft_font", false)
         set(v) = prefs.edit().putBoolean("minecraft_font", v).apply()
     var customFont: String
         get() = prefs.getString("custom_font", "").orEmpty()
@@ -171,6 +171,16 @@ class ControlSettings(context: Context) {
     var mirrorSize: Boolean
         get() = prefs.getBoolean("mirror_size", false)
         set(v) = prefs.edit().putBoolean("mirror_size", v).apply()
+    var jellyBounce: Boolean
+        get() = prefs.getBoolean("jelly_bounce", true)
+        set(v) = prefs.edit().putBoolean("jelly_bounce", v).apply()
+    var openingAnimation: Boolean
+        get() = prefs.getBoolean("opening_animation", true)
+        set(v) = prefs.edit().putBoolean("opening_animation", v).apply()
+    var reduceMotion: Boolean
+        get() = prefs.getBoolean("reduce_motion", false)
+        set(v) = prefs.edit().putBoolean("reduce_motion", v).apply()
+
     var wallpaper: String
         get() = com.wanderstest3.pojarush.Media.relocated(prefs.getString("wallpaper", "").orEmpty(), "wallpaper")
         set(v) = prefs.edit().putString("wallpaper", v).apply()

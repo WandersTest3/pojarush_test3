@@ -31,6 +31,10 @@ android {
         // The engine's source the phone's mod compiler builds against (ModCompiler.kt).
         buildConfigField("String", "SDK_COMMIT", "\"${project.property("pojarush_sdk_commit")}\"")
         buildConfigField("String", "OAUTH_CLIENT_ID", "\"${secret("OAUTH_CLIENT_ID", ".oauth_client_id.txt")}\"")
+        // Obtain approval and a project key from CurseForge before distributing API-enabled builds.
+        val curseforgeKey = secret("CURSEFORGE_API_KEY", ".curseforge_api_key.txt")
+            .replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "").replace("\r", "")
+        buildConfigField("String", "CURSEFORGE_API_KEY", "\"$curseforgeKey\"")
     }
 
     signingConfigs {

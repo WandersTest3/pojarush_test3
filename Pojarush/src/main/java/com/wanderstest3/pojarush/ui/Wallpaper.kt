@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,12 +52,15 @@ import com.wanderstest3.pojarush.controls.ControlSettings
 import java.io.File
 
 object WallpaperState {
+    var paused by mutableStateOf(false)
     var version by mutableIntStateOf(0)
 }
 
 @Composable
 fun WallpaperBackground() {
     val context = LocalContext.current
+    val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val playing = lifecycleState == androidx.lifecycle.Lifecycle.State.RESUMED && !WallpaperState.paused
     val settings = remember { ControlSettings(context) }
     val version = WallpaperState.version
     val path = remember(version) { settings.wallpaper }
@@ -65,15 +69,23 @@ fun WallpaperBackground() {
     val volume = remember(version) { if (music) 0f else settings.wallpaperVolume }
     MenuMusic(music, version)
     val found = remember(path, version) { File(path).takeIf { path.isNotEmpty() && it.isFile } }
-    val file = found ?: return
+    val file = found
+    if (file == null) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(R.drawable.peak_landscape), null,
+            Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        )
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+        return
+    }
     val stamp = file.lastModified()
     val media = Modifier.fillMaxSize()
     Box(Modifier.fillMaxSize()) {
         if (ControlLayouts.isVideo(file.name)) {
             androidx.compose.runtime.key(file.absolutePath, stamp) {
                 AndroidView(
-                    factory = { WallpaperVideoView(it, file, volume) },
-                    update = { it.setVolume(volume) },
+                    factory = { WallpaperVideoView(it, file, volume).apply { setPlaying(playing) } },
+                    update = { it.setVolume(volume); it.setPlaying(playing) },
                     modifier = media,
                     onRelease = { it.release() }
                 )
@@ -86,6 +98,9 @@ fun WallpaperBackground() {
                             scaleType = ImageView.ScaleType.CENTER_CROP
                             setImageDrawable(loadDrawable(ctx, file))
                         }
+                    },
+                    update = { view ->
+                        (view.drawable as? AnimatedImageDrawable)?.let { if (playing) it.start() else it.stop() }
                     },
                     modifier = media,
                     onRelease = { (it.drawable as? AnimatedImageDrawable)?.stop() }
@@ -114,12 +129,26 @@ private fun loadDrawable(context: Context, file: File): Drawable? = runCatching 
 private class WallpaperVideoView(context: Context, private val file: File, private var volume: Float) : TextureView(context), TextureView.SurfaceTextureListener {
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
+    private var shouldPlay = true
+    private var prepared = false
     private var videoW = 0
     private var videoH = 0
 
     init {
         surfaceTextureListener = this
         isOpaque = false
+    }
+
+    fun setPlaying(value: Boolean) {
+        shouldPlay = value
+        syncPlayback()
+    }
+
+    private fun syncPlayback() {
+        if (!prepared) return
+        runCatching {
+            player?.let { if (shouldPlay && windowVisibility == VISIBLE) it.start() else if (it.isPlaying) it.pause() }
+        }
     }
 
     fun setVolume(v: Float) {
@@ -143,8 +172,9 @@ private class WallpaperVideoView(context: Context, private val file: File, priva
                     crop()
                 }
                 setOnPreparedListener {
+                    prepared = true
                     it.setVolume(volume, volume)
-                    it.start()
+                    syncPlayback()
                 }
                 setOnErrorListener { _, _, _ -> true }
                 prepareAsync()
@@ -162,10 +192,7 @@ private class WallpaperVideoView(context: Context, private val file: File, priva
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        runCatching {
-            val p = player ?: return
-            if (visibility == VISIBLE) p.start() else if (p.isPlaying) p.pause()
-        }
+        syncPlayback()
     }
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = crop()
@@ -178,6 +205,7 @@ private class WallpaperVideoView(context: Context, private val file: File, priva
     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
 
     fun release() {
+        prepared = false
         runCatching { player?.release() }
         player = null
         runCatching { surface?.release() }
@@ -545,25 +573,6 @@ fun OfficialWallpaperDownload(settings: ControlSettings, onDownloaded: () -> Uni
         }
     }
 }
-
-@Composable
-fun OnboardingWallpaperStep(onFinished: () -> Unit) {
-    val context = LocalContext.current
-    val settings = remember { ControlSettings(context) }
-    PojarushCard {
-        CardTitle(stringResource(R.string.onboarding_wallpaper_title))
-        Hint(stringResource(R.string.onboarding_wallpaper_body))
-        OfficialWallpaperDownload(settings) {
-            settings.wallpaperOnboardingDone = true
-            onFinished()
-        }
-        OutlinedButton(onClick = {
-            settings.wallpaperOnboardingDone = true
-            onFinished()
-        }) { Text(stringResource(R.string.onboarding_wallpaper_skip)) }
-    }
-}
-
 
 @Composable
 private fun MenuMusic(enabled: Boolean, version: Int) {

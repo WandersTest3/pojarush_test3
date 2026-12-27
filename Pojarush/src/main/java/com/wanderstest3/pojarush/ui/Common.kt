@@ -48,7 +48,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 
-val DefaultAccent = Color(0xFF8F09E6)
+val DefaultAccent = Color(0xFFB7A2FF)
 
 val Purple: Color get() = UiPrefs.accent
 
@@ -87,7 +87,7 @@ fun pojarushColors(accent: Color) = darkColorScheme(
     onPrimary = if (luminance(preciseAccent(accent)) > 0.45f) Color.Black else Color.White,
     primaryContainer = accent,
     onPrimaryContainer = mix(accent, Color.White, 0.90f),
-    secondary = Color(0xFFFFC857),
+    secondary = Color(0xFF9EEBD2),
     secondaryContainer = mix(accent, Color(0xFF101014), 0.65f),
     onSecondaryContainer = mix(accent, Color.White, 0.90f),
     background = mix(Color(0xFF07070A), accent, 0.06f),
@@ -102,6 +102,9 @@ fun pojarushColors(accent: Color) = darkColorScheme(
 )
 
 object UiPrefs {
+    var jellyBounce by mutableStateOf(true)
+    var openingAnimation by mutableStateOf(true)
+    var reduceMotion by mutableStateOf(false)
     var accent by androidx.compose.runtime.mutableStateOf(DefaultAccent)
     var menuBackground by androidx.compose.runtime.mutableFloatStateOf(0.50f)
     var menuBlur by androidx.compose.runtime.mutableFloatStateOf(12f)
@@ -112,6 +115,9 @@ object UiPrefs {
 
     fun load(context: android.content.Context) {
         val s = com.wanderstest3.pojarush.controls.ControlSettings(context)
+        jellyBounce = s.jellyBounce
+        openingAnimation = s.openingAnimation
+        reduceMotion = s.reduceMotion
         menuBackground = s.menuBackground
         menuBlur = s.menuBlur
         accent = Color(s.accentColor)
@@ -144,6 +150,14 @@ fun launcherTypeface(context: Context): android.graphics.Typeface? {
 
 @Composable
 fun PojarushTheme(content: @Composable () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun systemMotionAllowed() = runCatching {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }.getOrDefault(true)
+    var systemMotion by remember { mutableStateOf(systemMotionAllowed()) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        systemMotion = systemMotionAllowed()
+    }
     val custom = UiPrefs.customFont
     val mode = UiPrefs.fontMode
     val family = remember(custom, mode) {
@@ -162,6 +176,7 @@ fun PojarushTheme(content: @Composable () -> Unit) {
     val colors = remember(UiPrefs.accent) { pojarushColors(UiPrefs.accent) }
     MaterialTheme(colorScheme = colors, typography = typography) {
         androidx.compose.runtime.CompositionLocalProvider(
+            LocalSystemMotionAllowed provides systemMotion,
             androidx.compose.material3.LocalContentColor provides colors.onSurface,
             androidx.compose.ui.platform.LocalDensity provides density,
         ) {
@@ -175,12 +190,12 @@ fun PojarushTheme(content: @Composable () -> Unit) {
 fun pojarushBackgroundBrush(): androidx.compose.ui.graphics.Brush =
     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(BackgroundTop, BackgroundBottom))
 
-fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(22.dp), tint: Color = Color.Black, selected: Boolean = false): Modifier {
+fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(26.dp), tint: Color = Color.Black, selected: Boolean = false): Modifier {
     // Keep the wallpaper visible through the panel. The existing menu-background slider now
     // controls a restrained glass tint instead of turning the cards into opaque blocks.
     val strength = UiPrefs.menuBackground.coerceIn(0f, 1f)
-    val opacity = if (selected) 0.28f + strength * 0.24f else strength * 0.46f
-    val base = if (selected) Purple else mix(tint, Color(0xFF10141B), 0.35f)
+    val opacity = if (selected) 0.28f + strength * 0.24f else 0.30f + strength * 0.45f
+    val base = if (selected) Purple else mix(tint, Color(0xFF17212E), 0.8f)
     val body = androidx.compose.ui.graphics.Brush.verticalGradient(
         listOf(base.copy(alpha = opacity), base.copy(alpha = opacity * 0.72f)),
     )
@@ -242,7 +257,7 @@ fun AreaButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = t
         modifier = modifier
             .liquidGlass(shape)
             .clip(shape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .jellyClick(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -326,7 +341,7 @@ fun ResetButton(enabled: Boolean, onClick: () -> Unit) {
             .padding(start = 6.dp)
             .size(26.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .jellyClick(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.Canvas(modifier = Modifier.size(16.dp)) {
@@ -551,7 +566,7 @@ private fun SliderStepButton(plus: Boolean, enabled: Boolean, onClick: () -> Uni
             .clip(RoundedCornerShape(8.dp))
             .background(if (enabled) primary.copy(alpha = 0.18f) else primary.copy(alpha = 0.06f))
             .border(1.dp, if (enabled) primary.copy(alpha = 0.7f) else primary.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .jellyClick(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {

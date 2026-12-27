@@ -134,7 +134,8 @@ fun ModsPage() {
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     // Another page, tab or source of the catalog is read from its top.
     LaunchedEffect(kind, browse, catalog.source, catalog.page) { list.scrollToItem(0) }
-    Box(Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val columns = if (maxWidth >= 600.dp) 2 else 1
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize(),
@@ -142,24 +143,27 @@ fun ModsPage() {
         contentPadding = PaddingValues(bottom = 72.dp),
     ) {
         item(key = "tabs") {
-            Box(Modifier.tutorialSpot(Spot.PackCatalog)) {
+            Box(Modifier) {
             PojarushCard {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowRow(Modifier.tutorialSpot(Spot.PackKinds), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(R.string.mods_tab_mods, R.string.mods_tab_resource, R.string.mods_tab_shaders).forEachIndexed { i, label ->
                             FilterChip(
                                 selected = tab == i,
                                 onClick = { tab = i },
                                 label = { OneLine(stringResource(label)) },
-                                modifier = if (i == PackKind.SHADER.ordinal) Modifier.tutorialSpot(Spot.PackShaders) else Modifier,
+                                modifier = if (i == PackKind.SHADER.ordinal) Modifier else Modifier,
                             )
                         }
                     }
                     Spacer(Modifier.width(16.dp))
                     FilterChip(selected = !browse, onClick = { browse = false }, label = { OneLine(stringResource(R.string.registry_tab_installed)) })
-                    FilterChip(selected = browse, onClick = { browse = true }, label = { OneLine(stringResource(R.string.registry_tab_download)) }, modifier = Modifier.tutorialSpot(Spot.PackDownload))
+                    FilterChip(selected = browse, onClick = { browse = true }, label = { OneLine(stringResource(R.string.registry_tab_download)) }, modifier = Modifier)
                 }
-                if (browse) CatalogControls(catalog)
+                if (browse) {
+                    CatalogControls(catalog)
+                    AreaButton(stringResource(R.string.mods_import)) { picker.launch(arrayOf("*/*")) }
+                }
                 else {
                     Hint(
                         stringResource(
@@ -185,21 +189,28 @@ fun ModsPage() {
             }
         }
         if (kind == PackKind.MOD && (ModCompiles.busy || ModCompiles.failed != null)) item(key = "compiler") { CompilerCard() }
-        if (browse) catalog(catalog, entries.orEmpty()) { version++ }
+        if (browse) catalog(catalog, entries.orEmpty(), columns) { version++ }
         else {
             val shown = entries
             if (shown != null && shown.isEmpty()) item(key = "empty") { Hint(stringResource(R.string.mods_empty)) }
-            items(shown.orEmpty(), key = { it.file.path }) { entry ->
-                InstalledRow(
-                    entry,
-                    onToggle = { on ->
-                        scope.launch {
-                            withContext(Dispatchers.IO) { GameFiles.setEnabled(kind, entry, on) }
-                            version++
+            items(shown.orEmpty().chunked(columns), key = { it.first().file.path }) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { entry ->
+                        Box(Modifier.weight(1f)) {
+                            InstalledRow(
+                                entry,
+                                onToggle = { on ->
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { GameFiles.setEnabled(kind, entry, on) }
+                                        version++
+                                    }
+                                },
+                                onDelete = { deleting = entry },
+                            )
                         }
-                    },
-                    onDelete = { deleting = entry },
-                )
+                    }
+                    if (row.size < columns) Spacer(Modifier.weight(1f))
+                }
             }
         }
     }

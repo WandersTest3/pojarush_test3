@@ -154,8 +154,7 @@ def install(apk):
     sh("settings put global hide_error_dialogs 1")
     account = {"name": "Wanders_Test3", "microsoft": False, "ely": False}
     prefs("pojarush_accounts", list=json.dumps([account]), active="offline:wanders_test3")
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE)
-    prefs("pojarush_tutorial", done=True)
+    prefs("pojarush_controls", language=LANGUAGE)
     prefs("pojarush_donation", button_visible=True, stage=9)
     prefs("pojarush_birthday", **{f"{k}_{y}": True for k in ("soon", "today", "late") for y in (2025, 2026, 2027)})
     prefs("pojarush_launcher", asked_notifications=True)
@@ -267,46 +266,23 @@ def compile_a_mod(name):
     print(sh(f"du -sm {DATA}/files/pojarush/compiler"), flush=True)
 
 
-# The steps of the tutorial that a tap on the lit option ends.
-TAPS = {3: "Controles", 6: "Pacotes", 8: "Shaders", 9: "Baixar", 11: "Gráficos", 15: "Interface", 18: "Jogar"}
-STEPS = 20
-
-
-def tutorial():
-    """The guided tour, from its first step to the last."""
-    def step(seen):
-        return next((int(t.split("/")[0]) for t, _, _ in seen if re.fullmatch(rf"\d+/{STEPS}", t)), None)
-
-    # This version shows it to who had the launcher set up already.
+def guide_removed_and_reports():
+    """A fresh tour preference must no longer block the dashboard or account navigation."""
     sh(f"am force-stop {PKG}; rm -f {DATA}/shared_prefs/pojarush_tutorial.xml")
     own()
     start()
-    for wanted in range(1, STEPS + 1):
-        seen = nodes()
-        if step(seen) != wanted:
-            broken.append(f"tutorial: at step {step(seen)} instead of {wanted}")
-            shot(f"60-tutorial-lost-at-{wanted}")
-            return
-        shot(f"60-tutorial-{wanted:02}")
-        if wanted == 3:
-            # Nothing but the lit option answers, nor does the back button.
-            other = next((x, y) for t, x, y in seen if t == "Interface")
-            tap(*other)
-            back()
-            expect("the tutorial holds the rest back", step(nodes()), 3)
-            shot("61-tutorial-held")
-        if wanted in TAPS:
-            for text, x, y in seen:
-                if text == TAPS[wanted]:
-                    tap(x, y)
-                    time.sleep(1.5)
-                    if step(nodes()) != wanted:
-                        break
-        else:
-            press("Concluir" if wanted == STEPS else "Próximo")
-            time.sleep(1)
-    expect("the tutorial is over", step(nodes()), None)
-    expect("it stays over", preference("pojarush_tutorial", "done"), "true")
+    seen = nodes()
+    if any(re.fullmatch(r"\d+/20", text) for text, _, _ in seen):
+        broken.append("the removed launcher guide is still visible")
+    if not any("Minecraft Java" in text for text, _, _ in seen):
+        broken.append("dashboard is not reachable without completing the guide")
+    shot("60-no-guide-dashboard")
+    # The bento dashboard keeps auxiliary tools below its primary tiles.
+    for _ in range(4):
+        if where("Reportar problema"):
+            break
+        sh("input swipe 1800 850 1800 300 400")
+        time.sleep(1)
     press("Reportar problema")
     time.sleep(2)
     shot("62-report-notice")
@@ -431,7 +407,7 @@ def launcher(apk):
             time.sleep(1.5)
             shot(f"1{n}-{page}-more")
             memory(page)
-    tutorial()
+    guide_removed_and_reports()
     if os.environ.get("POJARUSH_COMPILE"):
         compile_a_mod(os.environ["POJARUSH_COMPILE"])
     return finish()

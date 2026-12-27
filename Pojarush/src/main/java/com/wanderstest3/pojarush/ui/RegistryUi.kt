@@ -6,7 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +47,7 @@ import com.wanderstest3.pojarush.horizon.ModCompiler
 import com.wanderstest3.pojarush.horizon.ModKind
 import com.wanderstest3.pojarush.horizon.ModRegistry
 import com.wanderstest3.pojarush.horizon.ModVersions
+import com.wanderstest3.pojarush.horizon.CurseForge
 import com.wanderstest3.pojarush.horizon.Modrinth
 import com.wanderstest3.pojarush.horizon.PackEntry
 import com.wanderstest3.pojarush.horizon.PackKind
@@ -66,7 +67,7 @@ private object Downloading {
 
 /** One tab's catalog: where it comes from, what is searched and what was found. */
 class Catalog(val kind: PackKind) {
-    val sources = if (kind == PackKind.MOD) listOf(RegistryEntry.POJARUSH, RegistryEntry.HORIZON) else listOf(RegistryEntry.MODRINTH, RegistryEntry.HORIZON)
+    val sources = if (kind == PackKind.MOD) listOf(RegistryEntry.POJARUSH, RegistryEntry.HORIZON) else listOf(RegistryEntry.MODRINTH, RegistryEntry.CURSEFORGE, RegistryEntry.HORIZON)
     var source by mutableIntStateOf(sources.first())
     var query by mutableStateOf("")
     var page by mutableIntStateOf(0)
@@ -74,14 +75,16 @@ class Catalog(val kind: PackKind) {
     var total by mutableIntStateOf(0)
     var entries by mutableStateOf<List<RegistryEntry>>(emptyList())
 
+    val remote: Boolean get() = source == RegistryEntry.MODRINTH || source == RegistryEntry.CURSEFORGE
+
     val found by androidx.compose.runtime.derivedStateOf {
         val words = query.trim().lowercase()
-        if (source == RegistryEntry.MODRINTH || words.isEmpty()) entries else entries.filter {
+        if (remote || words.isEmpty()) entries else entries.filter {
             words in it.name.lowercase() || words in it.id || words in it.summary.lowercase() || words in it.authors.lowercase()
         }
     }
 
-    val pages: Int get() = (((if (source == RegistryEntry.MODRINTH) total else found.size) + Modrinth.PAGE - 1) / Modrinth.PAGE).coerceAtLeast(1)
+    val pages: Int get() = (((if (remote) total else found.size) + Modrinth.PAGE - 1) / Modrinth.PAGE).coerceAtLeast(1)
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var reload by mutableIntStateOf(0)
@@ -97,6 +100,7 @@ fun rememberCatalog(kind: PackKind): Catalog {
 fun sourceName(source: Int): String = when (source) {
     RegistryEntry.POJARUSH -> "Pojarush Mods"
     RegistryEntry.MODRINTH -> "Modrinth"
+    RegistryEntry.CURSEFORGE -> "CurseForge"
     else -> "Horizon"
 }
 
@@ -105,14 +109,18 @@ fun sourceName(source: Int): String = when (source) {
 fun CatalogControls(c: Catalog) {
     val context = LocalContext.current
     val modrinth = c.source == RegistryEntry.MODRINTH
-    LaunchedEffect(c, c.source, c.reload, if (modrinth) c.query else "", if (modrinth) c.page else 0) {
-        if (modrinth && c.query.isNotBlank()) delay(400)
+    val curseforge = c.source == RegistryEntry.CURSEFORGE
+    val remote = c.remote
+    LaunchedEffect(c, c.source, c.reload, if (remote) c.query else "", if (remote) c.page else 0) {
+        if (remote && c.query.isNotBlank()) delay(400)
         val force = c.reload != c.loadedReload
         c.loading = true
         c.error = null
         runCatching {
             withContext(Dispatchers.IO) {
-                if (modrinth) Modrinth.search(c.kind, c.query, c.page * Modrinth.PAGE)
+                if (curseforge && !CurseForge.configured) Modrinth.Page(emptyList(), 0)
+                else if (curseforge) CurseForge.search(c.kind, c.query, c.page * Modrinth.PAGE)
+                else if (modrinth) Modrinth.search(c.kind, c.query, c.page * Modrinth.PAGE)
                 else ModRegistry.fetch(c.source, force).filter { it.packKind == c.kind }.let { Modrinth.Page(it, it.size) }
             }
         }.onSuccess {
@@ -137,22 +145,21 @@ fun CatalogControls(c: Catalog) {
             modifier = modifier,
         )
     }
-    // On one line where it fits: a phone on its side has little height to spare.
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val wide = maxWidth >= 620.dp
+    // Source chips and actions wrap instead of overflowing narrow bento panels.
+    Box(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Sources(c)
-                if (wide) search(Modifier.weight(1f))
                 AreaButton(stringResource(R.string.registry_refresh), enabled = !c.loading) { c.reload++ }
                 AreaButton(stringResource(R.string.registry_open_site)) {
-                    val site = if (modrinth) Modrinth.site(c.kind) else ModRegistry.site(c.source)
+                    val site = if (curseforge) CurseForge.site(c.kind) else if (modrinth) Modrinth.site(c.kind) else ModRegistry.site(c.source)
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site))) }
                 }
             }
-            if (!wide) search(Modifier.fillMaxWidth())
+            search(Modifier.fillMaxWidth())
         }
     }
+    if (curseforge) Hint(stringResource(if (CurseForge.configured) R.string.curseforge_compatibility else R.string.curseforge_setup))
     c.error?.let { Hint(stringResource(R.string.registry_failed, it)) }
     if (c.loading) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -174,11 +181,16 @@ private fun Sources(c: Catalog) {
 }
 
 /** The rows found, a page of [Modrinth.PAGE] at a time, drawn as they scroll into view. */
-fun LazyListScope.catalog(c: Catalog, installed: List<PackEntry>, onInstalled: () -> Unit) {
-    val shown = if (c.source == RegistryEntry.MODRINTH) c.entries else c.found.drop(c.page * Modrinth.PAGE).take(Modrinth.PAGE)
-    if (shown.isEmpty() && !c.loading && c.error == null) item(key = "none") { Hint(stringResource(R.string.registry_empty)) }
+fun LazyListScope.catalog(c: Catalog, installed: List<PackEntry>, columns: Int = 1, onInstalled: () -> Unit) {
+    val shown = if (c.remote) c.entries else c.found.drop(c.page * Modrinth.PAGE).take(Modrinth.PAGE)
+    if (shown.isEmpty() && !c.loading && c.error == null && !(c.source == RegistryEntry.CURSEFORGE && !CurseForge.configured)) item(key = "none") { Hint(stringResource(R.string.registry_empty)) }
     if (c.pages > 1) item(key = "pager-top") { Pager(c) }
-    items(shown, key = { "${it.source}:${it.kind}:${it.id}" }) { RegistryRow(it, installed, onInstalled) }
+    items(shown.chunked(columns), key = { row -> row.first().let { "${it.source}:${it.kind}:${it.id}" } }) { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            row.forEach { entry -> Box(Modifier.weight(1f)) { RegistryRow(entry, installed, onInstalled) } }
+            if (row.size < columns) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        }
+    }
     if (c.pages > 1 && shown.size > 6) item(key = "pager-bottom") { Pager(c) }
 }
 
@@ -212,7 +224,13 @@ private fun RegistryRow(entry: RegistryEntry, installed: List<PackEntry>, onInst
         Downloading.scope.launch {
             val report = { p: Float -> Downloading.scope.launch { if (key in Downloading.progress) Downloading.progress[key] = p }; Unit }
             val result = runCatching {
-                withContext(Dispatchers.IO) { if (entry.source == RegistryEntry.MODRINTH) Modrinth.install(entry, report) else ModRegistry.install(entry, report) }
+                withContext(Dispatchers.IO) {
+                    when (entry.source) {
+                        RegistryEntry.MODRINTH -> Modrinth.install(entry, report)
+                        RegistryEntry.CURSEFORGE -> CurseForge.install(entry, report)
+                        else -> ModRegistry.install(entry, report)
+                    }
+                }
             }
             Downloading.progress.remove(key)
             result.onSuccess {

@@ -160,6 +160,8 @@ jobs:
           fi
 
       - name: Build
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
         run: |
           set -o pipefail
           export JAVA_HOME="$JAVA_HOME_21_X64"

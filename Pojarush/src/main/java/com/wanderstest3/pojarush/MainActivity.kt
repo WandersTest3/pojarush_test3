@@ -22,6 +22,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -74,6 +76,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,8 +96,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.ui.WallpaperState
+import com.wanderstest3.pojarush.ui.jellyClick
+import com.wanderstest3.pojarush.ui.BentoGrid
+import com.wanderstest3.pojarush.ui.BentoEntrance
+import com.wanderstest3.pojarush.ui.LauncherOpening
+import com.wanderstest3.pojarush.ui.MotionSettings
 import com.wanderstest3.pojarush.ui.liquidGlass
-import com.wanderstest3.pojarush.ui.OnboardingWallpaperStep
 import com.wanderstest3.pojarush.horizon.HorizonManager
 import com.wanderstest3.pojarush.horizon.ModChecks
 import com.wanderstest3.pojarush.ui.AccountsCard
@@ -110,10 +118,6 @@ import com.wanderstest3.pojarush.ui.PojarushCard
 import com.wanderstest3.pojarush.ui.PojarushTheme
 import com.wanderstest3.pojarush.ui.Purple
 import com.wanderstest3.pojarush.ui.ResolutionSettings
-import com.wanderstest3.pojarush.ui.Spot
-import com.wanderstest3.pojarush.ui.Tutorial
-import com.wanderstest3.pojarush.ui.TutorialOverlay
-import com.wanderstest3.pojarush.ui.tutorialSpot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -121,17 +125,18 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
-private enum class Section(val label: Int, val icon: Int, val spot: Spot, val launcher: Boolean = false) {
-    Home(R.string.nav_home, R.drawable.ic_px_play, Spot.NavHome),
-    Controls(R.string.nav_controls, R.drawable.ic_px_controls, Spot.NavControls),
-    Mouse(R.string.nav_mouse, R.drawable.ic_px_mouse, Spot.NavMouse),
-    Mods(R.string.nav_mods, R.drawable.ic_px_packs, Spot.NavPacks),
-    Graphics(R.string.nav_graphics, R.drawable.ic_px_graphics, Spot.NavGraphics),
-    Performance(R.string.nav_performance, R.drawable.ic_px_performance, Spot.NavPerformance),
-    Nbt(R.string.nav_nbt, R.drawable.ic_px_nbt, Spot.NavNbt),
-    Music(R.string.nav_music, R.drawable.ic_px_music, Spot.NavMusic, true),
-    Interface(R.string.interface_title, R.drawable.ic_px_interface, Spot.NavInterface, true),
-    Others(R.string.nav_others, R.drawable.ic_px_others, Spot.NavOthers, true),
+private enum class Section(val label: Int, val icon: Int, val launcher: Boolean = false) {
+    Home(R.string.nav_home, R.drawable.ic_px_play),
+    Accounts(R.string.nav_accounts, R.drawable.ic_px_accounts),
+    Controls(R.string.nav_controls, R.drawable.ic_px_controls),
+    Mouse(R.string.nav_mouse, R.drawable.ic_px_mouse),
+    Mods(R.string.nav_mods, R.drawable.ic_px_packs),
+    Graphics(R.string.nav_graphics, R.drawable.ic_px_graphics),
+    Performance(R.string.nav_performance, R.drawable.ic_px_performance),
+    Nbt(R.string.nav_nbt, R.drawable.ic_px_nbt),
+    Music(R.string.nav_music, R.drawable.ic_px_music, true),
+    Interface(R.string.interface_title, R.drawable.ic_px_interface, true),
+    Others(R.string.nav_others, R.drawable.ic_px_others, true),
 }
 
 /** What the play page shows: the skin and its buttons, the log or the problem report. */
@@ -153,12 +158,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Fullscreen.apply(this)
         com.wanderstest3.pojarush.ui.UiPrefs.load(this)
-        com.wanderstest3.pojarush.ui.Tutorial.load(this, setUpBefore = ControlSettings(this).wallpaperOnboardingDone)
         setContent {
             PojarushTheme {
                 Box(modifier = Modifier.fillMaxSize().background(com.wanderstest3.pojarush.ui.pojarushBackgroundBrush())) {
                     com.wanderstest3.pojarush.ui.WallpaperBackground()
-                    PojarushScreen()
+                    LauncherOpening { PojarushScreen() }
                 }
             }
         }
@@ -213,35 +217,6 @@ private fun PojarushScreen() {
     }
 
     val profile by Accounts.profile.collectAsStateWithLifecycle()
-    val hasStorage = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
-    val settings = remember { ControlSettings(context) }
-    var onboardingDone by rememberSaveable { mutableStateOf(false) }
-    val prepared = remember(storageVersion, resumes) { HorizonManager.isPrepared() }
-    val wallpaperDone = remember(resumes) { settings.wallpaperOnboardingDone }
-    val needsOnboarding = !onboardingDone && (!hasStorage || profile == null || !prepared || !wallpaperDone)
-
-    if (needsOnboarding) {
-        OnboardingFlow(
-            hasStorage = hasStorage,
-            storageVersion = storageVersion,
-            profile = profile,
-            prepared = prepared,
-            wallpaperDone = wallpaperDone,
-            onFinished = { onboardingDone = true }
-        )
-        return
-    }
-
-    val touring = Tutorial.active
-    LaunchedEffect(touring) {
-        if (touring) section = when (Tutorial.page) {
-            Spot.NavControls -> Section.Controls
-            Spot.NavPacks -> Section.Mods
-            Spot.NavGraphics -> Section.Graphics
-            Spot.NavInterface -> Section.Interface
-            else -> Section.Home
-        }
-    }
     var askExit by rememberSaveable { mutableStateOf(false) }
     var homePage by rememberSaveable { mutableStateOf(HomePage.Main) }
     var accountsOpen by rememberSaveable { mutableStateOf(false) }
@@ -268,29 +243,31 @@ private fun PojarushScreen() {
         )
     }
     if (accountsOpen) com.wanderstest3.pojarush.ui.AccountsDialog { accountsOpen = false }
-    // Nothing opens over the tutorial.
-    if (!touring) {
-        com.wanderstest3.pojarush.ui.UpdateDialogs()
-        com.wanderstest3.pojarush.ui.DonorHost()
-    }
+    com.wanderstest3.pojarush.ui.UpdateDialogs()
+    com.wanderstest3.pojarush.ui.DonorHost()
     val donation = com.wanderstest3.pojarush.ui.rememberDonation()
-    if (!touring) {
-        com.wanderstest3.pojarush.ui.DonationHost(donation)
-        CrashHost {
-            section = Section.Home
-            homePage = HomePage.Report
-        }
+    com.wanderstest3.pojarush.ui.DonationHost(donation)
+    CrashHost {
+        section = Section.Home
+        homePage = HomePage.Report
     }
     Box(modifier = Modifier.fillMaxSize()) {
-    Box(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+    Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Header()
+            Spacer(Modifier.width(16.dp))
+            Text(stringResource(section.label), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
+            if (ControlSettings(context).wallpaper.isNotEmpty()) {
+                TextButton(onClick = { WallpaperState.paused = !WallpaperState.paused }) {
+                    Text(stringResource(if (WallpaperState.paused) R.string.bento_resume_wallpaper else R.string.bento_pause_wallpaper))
+                }
+            }
             profile?.let { com.wanderstest3.pojarush.ui.PlayerBadge(it) }
         }
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            Column(modifier = Modifier.padding(end = 10.dp).width(46.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.padding(end = 10.dp).width(104.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 NavItem(Section.Home, section == Section.Home) { section = Section.Home; homePage = HomePage.Main }
                 NavLine()
                 Section.entries.filter { it != Section.Home && !it.launcher }.forEach { s ->
@@ -302,55 +279,63 @@ private fun PojarushScreen() {
                 }
             }
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                BentoEntrance(section, modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when (section) {
-                    Section.Home -> HomePage(homePage, storageVersion, resumes, donation, onPage = { homePage = it }, onAccounts = { accountsOpen = true })
+                    Section.Home -> HomePage(homePage, storageVersion, resumes, donation, onPage = { homePage = it }, onAccounts = { section = Section.Accounts }, onSection = { section = it })
                     Section.Mods -> ModsPage()
                     else -> Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 64.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         when (section) {
+                            Section.Accounts -> {
+                                BentoGrid(
+                                    { PojarushCard {
+                                        CardTitle(profile?.name ?: stringResource(R.string.nav_accounts))
+                                        com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.fillMaxWidth().height(200.dp))
+                                        com.wanderstest3.pojarush.ui.AreaButton(stringResource(R.string.bento_manage_accounts)) { accountsOpen = true }
+                                    } },
+                                    { AccountsCard() },
+                                )
+                            }
                             Section.Controls -> {
                                 val settings = remember { ControlSettings(context) }
-                                Box(Modifier.tutorialSpot(Spot.Layouts)) {
-                                    androidx.compose.runtime.key(resumes) {
+                                BentoGrid(
+                                    { androidx.compose.runtime.key(resumes) {
                                         LayoutSettings(settings, onEdit = { context.startActivity(Intent(context, ControlEditorActivity::class.java)) }) {}
-                                    }
-                                }
-                                com.wanderstest3.pojarush.ui.HudImagesSettings()
-                                ControlsSettings(settings) {}
-                                com.wanderstest3.pojarush.ui.MenuButtonSettings(settings) {}
+                                    } },
+                                    { com.wanderstest3.pojarush.ui.HudImagesSettings() },
+                                    { ControlsSettings(settings) {} },
+                                    { com.wanderstest3.pojarush.ui.MenuButtonSettings(settings) {} },
+                                )
                             }
                             Section.Music -> com.wanderstest3.pojarush.ui.MusicPage()
                             Section.Nbt -> com.wanderstest3.pojarush.ui.NbtPage()
                             Section.Mouse -> MouseSettings(remember { ControlSettings(context) }) {}
                             Section.Graphics -> {
                                 val settings = remember { ControlSettings(context) }
-                                Column(Modifier.tutorialSpot(Spot.Graphics), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    ResolutionSettings(settings) {}
-                                    GraphicsApiSettings(settings)
-                                }
-                                MemorySettings(settings)
+                                BentoGrid(
+                                    { ResolutionSettings(settings) {} },
+                                    { GraphicsApiSettings(settings) },
+                                    { MemorySettings(settings) },
+                                )
                             }
                             Section.Performance -> PerformancePresetsPage()
                             Section.Interface -> {
                                 val settings = remember { ControlSettings(context) }
-                                Column(Modifier.tutorialSpot(Spot.Interface), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    com.wanderstest3.pojarush.ui.InterfaceSettings(settings)
-                                }
+                                BentoGrid(
+                                    { com.wanderstest3.pojarush.ui.InterfaceSettings(settings) },
+                                    { MotionSettings(settings) },
+                                )
                             }
                             Section.Others -> {
                                 val settings = remember { ControlSettings(context) }
-                                com.wanderstest3.pojarush.ui.ExtrasSettings(settings)
-                                com.wanderstest3.pojarush.ui.LauncherIdCard()
-                                PojarushCard {
-                                    com.wanderstest3.pojarush.ui.AreaButton(stringResource(R.string.tut_again)) {
-                                        section = Section.Home
-                                        homePage = HomePage.Main
-                                        Tutorial.restart(context)
-                                    }
-                                }
+                                BentoGrid(
+                                    { com.wanderstest3.pojarush.ui.ExtrasSettings(settings) },
+                                    { MotionSettings(settings) },
+                                    { com.wanderstest3.pojarush.ui.LauncherIdCard() },
+                                )
+
                             }
                             Section.Home, Section.Mods -> {}
                         }
@@ -360,9 +345,8 @@ private fun PojarushScreen() {
             }
         }
         }
-        PlayButton(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp).tutorialSpot(Spot.Play), onNeedAccount = { accountsOpen = true })
+        PlayButton(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp), onNeedAccount = { accountsOpen = true })
     }
-    TutorialOverlay()
     }
 }
 
@@ -412,156 +396,21 @@ private fun NavLine() {
 private fun NavItem(section: Section, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier = Modifier.fillMaxWidth().tutorialSpot(section.spot).liquidGlass(shape, selected = selected).clip(shape).clickable(onClick = onClick).padding(vertical = 5.dp),
+        modifier = Modifier.fillMaxWidth().semantics { this.selected = selected }.liquidGlass(shape, selected = selected).clip(shape).jellyClick(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick).padding(vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.Icon(
-            painterResource(section.icon),
-            contentDescription = stringResource(section.label),
-            tint = if (selected) Color.White else com.wanderstest3.pojarush.ui.AccentText,
-            modifier = Modifier.size(22.dp),
-        )
-    }
-}
-
-/// First run: ask for storage, then an account, then start the Minecraft download, in that
-/// order — each step unlocks the next; the player can keep configuring things once the
-/// download has started (the play page shows its progress).
-@Composable
-private fun OnboardingFlow(
-    hasStorage: Boolean,
-    storageVersion: Int,
-    profile: Profile?,
-    prepared: Boolean,
-    wallpaperDone: Boolean,
-    onFinished: () -> Unit,
-) {
-    val context = LocalContext.current
-    val state by HorizonManager.state.collectAsStateWithLifecycle()
-    val downloadStarted = state !is HorizonManager.State.Idle || prepared
-    var continued by rememberSaveable { mutableStateOf(false) }
-    val effectiveStep = when {
-        !hasStorage -> 0
-        profile == null -> 1
-        !prepared && !continued -> 2
-        else -> 3
-    }
-    Box(
-        modifier = Modifier.fillMaxSize().background(com.wanderstest3.pojarush.ui.pojarushBackgroundBrush()).padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier.widthIn(max = 460.dp).verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            Box(modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))) {
-                Image(painterResource(R.drawable.ic_peak_logo), contentDescription = null, modifier = Modifier.fillMaxSize())
-            }
-            Text(
-                stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineSmall,
-                
-                fontWeight = FontWeight.Bold
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            androidx.compose.material3.Icon(
+                painterResource(section.icon), contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.secondary else com.wanderstest3.pojarush.ui.AccentText,
+                modifier = Modifier.size(22.dp),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(4) { i ->
-                    Box(
-                        modifier = Modifier.size(8.dp).clip(RoundedCornerShape(50))
-                            .background(if (i <= effectiveStep) com.wanderstest3.pojarush.ui.Purple else MaterialTheme.colorScheme.surfaceVariant)
-                    )
-                }
-            }
-            when (effectiveStep) {
-                0 -> OnboardingStorageStep()
-                1 -> OnboardingAccountStep()
-                2 -> OnboardingDownloadStep(
-                    downloadStarted = downloadStarted,
-                    state = state,
-                    onStart = { sounds -> HorizonManager.prepare(context.applicationContext, sounds) },
-                    onContinue = { continued = true }
-                )
-                else -> OnboardingWallpaperStep(onFinished = onFinished)
-            }
+            Text(stringResource(section.label), style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-@Composable
-private fun OnboardingStorageStep() {
-    val context = LocalContext.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    PojarushCard {
-        CardTitle(stringResource(R.string.onboarding_storage_title))
-        Hint(stringResource(R.string.onboarding_storage_body))
-        Button(onClick = {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val app = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
-                runCatching { context.startActivity(app) }.onFailure {
-                    context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                }
-            } else {
-                permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            }
-        }) { Text(stringResource(R.string.storage_grant)) }
-    }
-}
-
-@Composable
-private fun OnboardingAccountStep() {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(R.string.onboarding_account_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-        AccountsCard()
-    }
-}
-
-@Composable
-private fun OnboardingDownloadStep(
-    downloadStarted: Boolean,
-    state: HorizonManager.State,
-    onStart: (Boolean) -> Unit,
-    onContinue: () -> Unit,
-) {
-    val context = LocalContext.current
-    PojarushCard {
-        CardTitle(stringResource(R.string.onboarding_download_title))
-        Hint(stringResource(R.string.onboarding_download_body))
-        if (downloadStarted) {
-            when (val s = state) {
-                is HorizonManager.State.Running -> {
-                    Text(s.step, style = MaterialTheme.typography.bodySmall)
-                    if (s.progress != null) LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
-                    else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-                is HorizonManager.State.Failed -> {
-                    Text(stringResource(R.string.prepare_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                    Text(s.message, style = MaterialTheme.typography.bodySmall)
-                }
-                else -> {}
-            }
-            Hint(stringResource(R.string.onboarding_download_background))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onContinue) { Text(stringResource(R.string.onboarding_continue)) }
-                if (state is HorizonManager.State.Failed) {
-                    OutlinedButton(onClick = { onStart(HorizonManager.lastSounds(context)) }) { Text(stringResource(R.string.prepare_again)) }
-                }
-            }
-        } else {
-            Text(stringResource(R.string.sounds_question), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-            Hint(stringResource(R.string.sounds_question_desc))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onStart(true) }) { Text(stringResource(R.string.yes)) }
-                OutlinedButton(onClick = { onStart(false) }) { Text(stringResource(R.string.no)) }
-            }
-        }
-    }
-}
-
-/** Asks whether the Minecraft download takes the sounds too, then starts it. */
 @Composable
 private fun SoundsDialog(onDismiss: () -> Unit, onChoose: (Boolean) -> Unit) {
     com.wanderstest3.pojarush.ui.PojarushAlert(
@@ -636,13 +485,22 @@ private fun PlayButton(modifier: Modifier, onNeedAccount: () -> Unit) {
         else -> stringResource(R.string.play)
     }
     val enabled = supported && !busy && !launching
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val motion = com.wanderstest3.pojarush.ui.launcherMotionEnabled() && com.wanderstest3.pojarush.ui.UiPrefs.jellyBounce
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed && motion) 0.95f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.48f, stiffness = 450f), label = "Play bounce",
+    )
     androidx.compose.material3.Button(
-        modifier = modifier.height(48.dp),
+        interactionSource = interaction,
+        enabled = !busy && !launching,
+        modifier = modifier.height(52.dp).graphicsLayer { scaleX = scale; scaleY = if (motion) 1f + (1f - scale) * 0.4f else 1f },
         shape = RoundedCornerShape(14.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-            containerColor = if (enabled) com.wanderstest3.pojarush.ui.Purple else MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            containerColor = if (enabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = if (enabled) Color(0xFF10251E) else MaterialTheme.colorScheme.onSurfaceVariant,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
@@ -667,7 +525,7 @@ private fun PlayButton(modifier: Modifier, onNeedAccount: () -> Unit) {
 @Composable
 private fun HomePage(
     page: HomePage, storageVersion: Int, resumes: Int, donation: com.wanderstest3.pojarush.ui.DonationState,
-    onPage: (HomePage) -> Unit, onAccounts: () -> Unit,
+    onPage: (HomePage) -> Unit, onAccounts: () -> Unit, onSection: (Section) -> Unit,
 ) {
     val context = LocalContext.current
     val profile by Accounts.profile.collectAsStateWithLifecycle()
@@ -683,25 +541,47 @@ private fun HomePage(
             LogCard(modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 56.dp))
         }
         HomePage.Report -> com.wanderstest3.pojarush.ui.ReportPage(onClose = { onPage(HomePage.Main) })
-        HomePage.Main -> Row(Modifier.fillMaxSize()) {
-            com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.weight(1f).fillMaxHeight().padding(bottom = 6.dp))
-            Column(
-                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 52.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.End,
-            ) {
-                val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
-                if (!access) StorageCard()
-                PrepareStatus()
-                // As wide as the longest of them.
-                Column(Modifier.widthIn(max = 300.dp).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), outer = Modifier.tutorialSpot(Spot.Accounts), onClick = onAccounts)
-                    HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs)) { onPage(HomePage.Logs) }
-                    if (donation.buttonVisible) DonationButton { donation.open() }
-                    HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed, outer = Modifier.tutorialSpot(Spot.Report)) { onPage(HomePage.Report) }
-                    HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short)) { donation.info = true }
-                    if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again)) { askSounds = true }
-                }
+        HomePage.Main -> Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 64.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BentoGrid(
+                { PojarushCard {
+                    Text("MINECRAFT JAVA", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    Text("Minecraft Java", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Hint(stringResource(R.string.bento_powered_horizon))
+                    PrepareStatus()
+                    Hint(stringResource(R.string.bento_play_hint))
+                } },
+                { PojarushCard {
+                    CardTitle(profile?.name ?: stringResource(R.string.nav_accounts))
+                    com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.fillMaxWidth().height(120.dp))
+                    HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.bento_manage_accounts), onClick = onAccounts)
+                } },
+                { PojarushCard {
+                    CardTitle(stringResource(R.string.nav_performance))
+                    val current = com.wanderstest3.pojarush.ui.PerformancePresets.currentPreset(context)
+                    val mode = com.wanderstest3.pojarush.ui.PerformancePresets.presets().firstOrNull { it.id == current }
+                    Text(mode?.let { stringResource(it.label) } ?: stringResource(R.string.perf_custom_label), style = MaterialTheme.typography.titleLarge)
+                    HomeButton(R.drawable.ic_px_performance, stringResource(R.string.bento_tune)) { onSection(Section.Performance) }
+                } },
+                { PojarushCard {
+                    CardTitle(stringResource(R.string.wallpaper_title))
+                    Hint(stringResource(R.string.bento_wallpaper_hint))
+                    HomeButton(R.drawable.ic_px_interface, stringResource(R.string.bento_personalize)) { onSection(Section.Interface) }
+                    HomeButton(R.drawable.ic_px_controls, stringResource(R.string.nav_controls)) { onSection(Section.Controls) }
+                    HomeButton(R.drawable.ic_px_packs, stringResource(R.string.nav_mods)) { onSection(Section.Mods) }
+                } },
+            )
+            val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
+            if (!access) StorageCard()
+            PojarushCard {
+                CardTitle(stringResource(R.string.bento_tools))
+                HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs)) { onPage(HomePage.Logs) }
+                HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed) { onPage(HomePage.Report) }
+                if (donation.buttonVisible) DonationButton { donation.open() }
+                HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short)) { donation.info = true }
+                if (state !is HorizonManager.State.Running) HomeButton(R.drawable.ic_px_repair, stringResource(R.string.prepare_again)) { askSounds = true }
             }
         }
     }
@@ -718,7 +598,7 @@ private fun HomeButton(
 ) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier = outer.fillMaxWidth().liquidGlass(shape).clip(shape).clickable(onClick = onClick)
+        modifier = outer.fillMaxWidth().liquidGlass(shape).clip(shape).jellyClick(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -732,7 +612,10 @@ private fun HomeButton(
 @Composable
 private fun DonationButton(onClick: () -> Unit) {
     val hop = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) {
+    val motion = com.wanderstest3.pojarush.ui.launcherMotionEnabled() && com.wanderstest3.pojarush.ui.UiPrefs.jellyBounce
+    LaunchedEffect(motion) {
+        hop.snapTo(0f)
+        if (!motion) return@LaunchedEffect
         while (true) {
             kotlinx.coroutines.delay(20_000)
             hop.animateTo(-7f, androidx.compose.animation.core.tween(150))

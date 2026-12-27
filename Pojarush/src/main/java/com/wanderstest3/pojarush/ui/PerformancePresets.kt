@@ -49,7 +49,7 @@ object PerformancePresets {
             PerfKeys.ENTITY_CULLING to "async",
             PerfKeys.CAVE_CULLING to "true",
             PerfKeys.LEAF_CULLING to "hollow",
-            PerfKeys.GPU_CULLING to "on",
+            PerfKeys.GPU_CULLING to "auto",
             PerfKeys.PARTICLE_CULLING to "async",
             PerfKeys.OPAQUE_ICE to "true",
             PerfKeys.DYNAMIC_RESOLUTION to "true",
@@ -61,7 +61,7 @@ object PerformancePresets {
             PerfKeys.ENTITY_CULLING to "off",
             PerfKeys.CAVE_CULLING to "true",
             PerfKeys.LEAF_CULLING to "hollow",
-            PerfKeys.GPU_CULLING to "on",
+            PerfKeys.GPU_CULLING to "auto",
             PerfKeys.PARTICLE_CULLING to "off",
             PerfKeys.OPAQUE_ICE to "true",
             PerfKeys.DYNAMIC_RESOLUTION to "true",
@@ -104,7 +104,7 @@ object PerformancePresets {
         val fallback = PRESETS.first { it.id == defaultId() }.values
         val stored = s.performanceValues
         val parsed = if (stored.isBlank()) null else jsonToMap(stored)
-        val values = fallback + parsed.orEmpty().filterKeys { it in managedKeys }
+        val values = fallback + validatedOverrides(parsed.orEmpty())
         if (parsed == null) s.performanceValues = JSONObject(values).toString()
         return values
     }
@@ -126,12 +126,28 @@ object PerformancePresets {
 
     /** Change one key; this moves the mode to "custom" so the player's tweaks aren't lost. */
     fun setOverride(context: Context, key: String, value: String) {
-        if (key !in managedKeys) return
+        if (key !in managedKeys || !isValidOverride(key, value)) return
         val map = valuesFor(context).toMutableMap()
         map[key] = value
         val s = ControlSettings(context)
         s.performanceValues = JSONObject(map).toString()
         s.performancePreset = "custom"
+    }
+
+    /** Only engine-supported values may reach disk or the slider state. In particular, reject
+     * non-finite numbers (NaN/Infinity), not just unrecognised keys. */
+    internal fun validatedOverrides(values: Map<String, String>): Map<String, String> =
+        values.filter { (key, value) -> isValidOverride(key, value) }
+
+    private fun isValidOverride(key: String, value: String): Boolean = when (key) {
+        PerfKeys.ENTITY_CULLING, PerfKeys.PARTICLE_CULLING -> value in setOf("off", "async")
+        PerfKeys.LEAF_CULLING -> value in setOf("off", "hollow")
+        PerfKeys.GPU_CULLING -> value in setOf("on", "off", "auto", "true", "false")
+        PerfKeys.CAVE_CULLING, PerfKeys.OPAQUE_ICE, PerfKeys.DYNAMIC_RESOLUTION,
+        PerfKeys.BATTERY_MODE -> value == "true" || value == "false"
+        PerfKeys.TARGET_FPS -> value.toIntOrNull()?.let { it in 30..240 } == true
+        PerfKeys.UPSCALING -> value in UPSCALING_OPTIONS
+        else -> false
     }
 
     private fun jsonToMap(json: String): Map<String, String>? = runCatching {
