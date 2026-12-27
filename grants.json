@@ -12,9 +12,18 @@
       "id": "g-20261227-342390",
       "hash": "4e4b54be9a5829cb65e483662694604db0a3864ff162512300e57809958c2ab9",
       "amountUsd": 1.77,
-      "amountBrl": 10.0,
+      "amountBrl": 10,
       "amount": "R$ 10,00",
       "granted": "2026-12-27T01:33:06Z",
+      "claimed": null
+    },
+    {
+      "id": "g-20261227-2fc7f0",
+      "hash": "e8fe5f189d9fe017098100f4aa45894bf45761ae8eda2ca47e3031f9139f1e64",
+      "amountUsd": 2.66,
+      "amountBrl": 15,
+      "amount": "R$ 15,00",
+      "granted": "2026-12-27T05:45:05Z",
       "claimed": null
     }
   ]
