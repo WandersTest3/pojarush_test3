@@ -110,7 +110,11 @@ object PerformancePresets {
     }
 
     /** The keys to merge over the shipped `horizon-graphics.txt` at launch. */
-    fun effectiveOverrides(context: Context): Map<String, String> = valuesFor(context)
+    fun effectiveOverrides(context: Context): Map<String, String> =
+        withFramePolicy(valuesFor(context), ControlSettings(context).uncappedFps)
+
+    internal fun withFramePolicy(values: Map<String, String>, uncapped: Boolean): Map<String, String> =
+        if (uncapped) values + mapOf(PerfKeys.BATTERY_MODE to "false", "presentMode" to "auto") else values
 
     fun currentPreset(context: Context): String {
         val s = ControlSettings(context)

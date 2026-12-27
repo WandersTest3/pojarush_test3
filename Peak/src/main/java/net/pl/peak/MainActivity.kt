@@ -542,8 +542,8 @@ private fun HomePage(
         ) {
             BentoGrid(
                 { PeakCard {
-                    Text("MINECRAFT JAVA", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                    Text("Minecraft Java", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.minecraft_rust_eyebrow), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    Text(stringResource(R.string.minecraft_rust_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Hint(stringResource(R.string.bento_powered_horizon))
                     PrepareStatus()
                     Hint(stringResource(R.string.bento_play_hint))

@@ -160,6 +160,8 @@ fun ModsPage() {
                     FilterChip(selected = !browse, onClick = { browse = false }, label = { OneLine(stringResource(R.string.registry_tab_installed)) })
                     FilterChip(selected = browse, onClick = { browse = true }, label = { OneLine(stringResource(R.string.registry_tab_download)) }, modifier = Modifier)
                 }
+                if (kind != PackKind.MOD) Hint(stringResource(R.string.pack_apply_hint))
+                if (kind == PackKind.SHADER) Hint(stringResource(R.string.shader_compatibility_hint))
                 if (browse) {
                     CatalogControls(catalog)
                     AreaButton(stringResource(R.string.mods_import)) { picker.launch(arrayOf("*/*")) }

@@ -39,6 +39,8 @@ fun PerformancePresetsPage() {
     var values by remember { mutableStateOf(PerformancePresets.valuesFor(context)) }
     var preset by remember { mutableStateOf(PerformancePresets.currentPreset(context)) }
 
+    val settings = remember { net.pl.peak.controls.ControlSettings(context) }
+    var uncapped by remember { mutableStateOf(settings.uncappedFps) }
     var advanced by rememberSaveable { mutableStateOf(false) }
 
     fun refresh() {
@@ -95,7 +97,12 @@ fun PerformancePresetsPage() {
             SettingSwitch(stringResource(R.string.perf_dynamic_resolution), values[PerfKeys.DYNAMIC_RESOLUTION] == "true") {
                 set(PerfKeys.DYNAMIC_RESOLUTION, if (it) "true" else "false")
             }
-            SettingSwitch(stringResource(R.string.perf_battery), values[PerfKeys.BATTERY_MODE] == "true") {
+            SettingSwitch(stringResource(R.string.perf_uncapped), uncapped) {
+                uncapped = it
+                settings.uncappedFps = it
+            }
+            Hint(stringResource(R.string.perf_uncapped_hint))
+            if (!uncapped) SettingSwitch(stringResource(R.string.perf_battery), values[PerfKeys.BATTERY_MODE] == "true") {
                 set(PerfKeys.BATTERY_MODE, if (it) "true" else "false")
             }
             val fps = (values[PerfKeys.TARGET_FPS]?.toFloatOrNull() ?: 60f).coerceIn(30f, 240f)

@@ -94,6 +94,7 @@ object Modrinth {
         val existing = java.io.File(dir, GameFiles.safeName(file.name)).takeIf { it.exists() }
             ?: java.io.File(dir, GameFiles.safeName(file.name).substringBeforeLast('.')).takeIf { it.isDirectory }
         if (existing != null) {
+            if (kind == PackKind.RESOURCE) GameFiles.setPackEnabled(existing, true)
             InstalledModrinth.remember(entry.id, existing.name)
             return GameFiles.list(kind).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null)
         }
@@ -123,6 +124,14 @@ object InstalledModrinth {
         load()
         names[id] = file
         runCatching { store.writeText(JSONObject(names as Map<*, *>).toString()) }
+    }
+
+    fun relocate(old: String, replacement: String) = synchronized(names) {
+        load()
+        val changed = names.filterValues { it == old }.keys.toList()
+        changed.forEach { names[it] = replacement }
+        if (changed.isNotEmpty()) runCatching { store.writeText(JSONObject(names as Map<*, *>).toString()) }
+        Unit
     }
 
     fun file(id: String): String? = synchronized(names) {

@@ -54,4 +54,12 @@ class PerformancePresetsTest {
         )
         assertTrue(PerformancePresets.presetValues("missing").isEmpty())
     }
+    @org.junit.Test fun uncappedFramePolicyOverridesPresetBatteryLimitsWithoutChangingQuality() {
+        val preset = mapOf(PerfKeys.BATTERY_MODE to "true", PerfKeys.TARGET_FPS to "60")
+        val effective = PerformancePresets.withFramePolicy(preset, true)
+        org.junit.Assert.assertEquals("false", effective[PerfKeys.BATTERY_MODE])
+        org.junit.Assert.assertEquals("auto", effective["presentMode"])
+        org.junit.Assert.assertEquals("60", effective[PerfKeys.TARGET_FPS])
+        org.junit.Assert.assertEquals(preset, PerformancePresets.withFramePolicy(preset, false))
+    }
 }

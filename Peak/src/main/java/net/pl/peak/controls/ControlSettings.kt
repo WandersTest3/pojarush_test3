@@ -213,6 +213,10 @@ class ControlSettings(context: Context) {
         set(v) = prefs.edit().putBoolean("wallpaper_onboarding_done", v).apply()
 
     /** Which Performance preset is active: "balanced", "fps", "pvp", "survival" or "custom". */
+    var uncappedFps: Boolean
+        get() = prefs.getBoolean("uncapped_fps", true)
+        set(v) = prefs.edit().putBoolean("uncapped_fps", v).apply()
+
     var performancePreset: String
         get() = prefs.getString("performance_preset", "balanced").orEmpty().ifBlank { "balanced" }
         set(v) = prefs.edit().putString("performance_preset", v).apply()

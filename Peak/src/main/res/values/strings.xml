@@ -544,4 +544,10 @@
     <string name="bento_resume_wallpaper">Resume wallpaper</string>
     <string name="curseforge_setup">This build has no CurseForge API key. Use Open site to download a shader or resource-pack ZIP, then Import it here. In-app search and downloads require an approved application key.</string>
     <string name="curseforge_compatibility">Downloads use files marked for this Minecraft version. Shader support varies in Horizon. If an author disables API downloads, open the project website and import the ZIP instead.</string>
+    <string name="minecraft_rust_title">Minecraft Rust</string>
+    <string name="minecraft_rust_eyebrow">MINECRAFT RUST</string>
+    <string name="perf_uncapped">Uncapped gameplay FPS</string>
+    <string name="perf_uncapped_hint">Disables the game FPS cap, VSync and preset battery limits on the next launch. The driver may still synchronize frames to the display. Menu/background throttling remains. Uses more power and may increase heat.</string>
+    <string name="pack_apply_hint">After downloading, check Installed and enable the pack. Restart the game if it was already running so the saved selection can load.</string>
+    <string name="shader_compatibility_hint">Supports Horizon WGSL and OptiFine/Iris-style shader archives, including nested folders. Select one shader in Installed. Not every GLSL extension, shader feature or GPU is supported; lighter packs are recommended.</string>
 </resources>

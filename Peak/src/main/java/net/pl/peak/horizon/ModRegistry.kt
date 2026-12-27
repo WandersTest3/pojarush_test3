@@ -188,6 +188,7 @@ object ModRegistry {
     fun install(entry: RegistryEntry, progress: (Float) -> Unit): PackEntry {
         val kind = entry.packKind ?: throw IOException("Not supported on Android")
         if (kind != PackKind.MOD) installedFile(entry)?.let { existing ->
+            if (kind == PackKind.RESOURCE) GameFiles.setPackEnabled(existing, true)
             return GameFiles.list(kind).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null)
         }
         HorizonManager.ensureFolders()

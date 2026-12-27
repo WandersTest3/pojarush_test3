@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.IOException
-import java.util.zip.ZipFile
 import org.json.JSONArray
 
 enum class PackKind { MOD, RESOURCE, SHADER }
@@ -36,11 +35,13 @@ object GameFiles {
     }
 
     fun list(kind: PackKind): List<PackEntry> {
+        if (kind != PackKind.MOD) repairLegacyPackNames(kind)
         val files = dir(kind).listFiles().orEmpty()
             .filter { !it.name.startsWith(".") && (it.isDirectory || extensions(kind).contains(it.extension.lowercase())) }
             .sortedBy { it.name.lowercase() }
         val enabled = if (kind == PackKind.MOD) readEnabled() else emptyMap()
         val packs = if (kind == PackKind.RESOURCE) readPackSelection() else emptyList()
+        val shader = if (kind == PackKind.SHADER) selectedShader() else ""
         return files.map { f ->
             when (kind) {
                 PackKind.MOD -> {
@@ -51,7 +52,10 @@ object GameFiles {
                     PackEntry(f, info?.name ?: f.nameWithoutExtension, info?.id, info?.takeIf { it.kind == ModKind.READY }?.let { enabled[it.id] ?: true }, info)
                 }
                 PackKind.RESOURCE -> PackEntry(f, f.nameWithoutExtension.ifEmpty { f.name }, packId(f), packId(f) in packs)
-                PackKind.SHADER -> PackEntry(f, f.nameWithoutExtension.ifEmpty { f.name }, null, null)
+                PackKind.SHADER -> {
+                    val key = PackArchives.shaderKey(f)
+                    PackEntry(f, f.nameWithoutExtension.ifEmpty { f.name }, key, key == shader || f.name == shader)
+                }
             }
         }
     }
@@ -95,8 +99,24 @@ object GameFiles {
         when (kind) {
             PackKind.MOD -> entry.id?.let { setModEnabled(it, on) }
             PackKind.RESOURCE -> setPackEnabled(entry.file, on)
-            PackKind.SHADER -> {}
+            PackKind.SHADER -> setShaderEnabled(entry.file, on)
         }
+    }
+
+    private val graphicsFile: File get() = File(HorizonManager.gameDir, "horizon-graphics.txt")
+
+    private fun selectedShader(): String = graphicsFile.takeIf { it.isFile }?.readLines()
+        ?.lastOrNull { it.startsWith("pickedShaderPack:") }?.substringAfter(':').orEmpty()
+
+    private fun setShaderEnabled(file: File, on: Boolean) {
+        val key = PackArchives.shaderKey(file)
+        require(key.none { it == '\r' || it == '\n' }) { "Invalid shader filename" }
+        val selected = selectedShader()
+        if (!on && selected != key && selected != file.name) return
+        val kept = graphicsFile.takeIf { it.isFile }?.readLines().orEmpty()
+            .filterNot { it.substringBefore(':').trim() == "pickedShaderPack" }
+        graphicsFile.parentFile?.mkdirs()
+        graphicsFile.writeText((kept + "pickedShaderPack:${if (on) key else ""}").joinToString("\n", postfix = "\n"))
     }
 
     private fun readEnabled(): Map<String, Boolean> {
@@ -141,13 +161,22 @@ object GameFiles {
         }
 
     /** The file name a download keeps: its own, decoded, with only what Android cannot store replaced. */
-    fun safeName(raw: String): String {
-        val decoded = if (Regex("%[0-9A-Fa-f]{2}").containsMatchIn(raw)) {
-            runCatching { java.net.URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8") }.getOrDefault(raw)
-        } else {
-            raw
+    fun safeName(raw: String): String = PackArchives.safeName(raw)
+
+    /** Repair legacy truncated ZIP names before either launcher or game scans the directory. */
+    fun repairLegacyPackNames(kind: PackKind) {
+        if (kind == PackKind.MOD) return
+        dir(kind).listFiles().orEmpty().forEach { old ->
+            val selected = kind == PackKind.RESOURCE && packId(old) in readPackSelection()
+            val shaderSelected = kind == PackKind.SHADER && selectedShader() == old.name
+            val repaired = PackArchives.repairFilename(kind, old) ?: return@forEach
+            InstalledModrinth.relocate(old.name, repaired.name)
+            if (shaderSelected) setShaderEnabled(repaired, true)
+            if (kind == PackKind.RESOURCE && selected) {
+                setPackEnabled(old, false)
+                setPackEnabled(repaired, true)
+            }
         }
-        return decoded.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(96)
     }
 
     fun install(kind: PackKind, raw: String, write: (java.io.OutputStream) -> Unit): PackEntry {
@@ -179,6 +208,7 @@ object GameFiles {
         val same = File(target.parentFile, safe).takeIf { it != target && it.isFile && sameBytes(it, temp) }
         if (same != null) {
             temp.delete()
+            if (kind == PackKind.RESOURCE) setPackEnabled(same, true)
             return list(kind).firstOrNull { it.file == same } ?: PackEntry(same, same.nameWithoutExtension, null, null)
         }
         if (nested != null) {
@@ -237,55 +267,23 @@ object GameFiles {
     }
 
     private fun validate(kind: PackKind, file: File): String? {
-        val zip = runCatching { ZipFile(file) }.getOrElse { throw IOException("Not a valid zip file") }
-        zip.use {
-            when (kind) {
-                PackKind.MOD -> {
-                    val info = ModPackage.read(file) ?: throw IOException("horizon-mod.toml is missing or broken")
-                    if (info.kind != ModKind.READY) throw NeedsCompiling(info)
-                }
-                PackKind.RESOURCE -> if (it.getEntry("pack.mcmeta") == null) {
-                    val inner = it.entries().asSequence().map { e -> e.name }
-                        .filter { n -> n.endsWith("/pack.mcmeta") && n.count { c -> c == '/' } == 1 }
-                        .toList()
-                    if (inner.size != 1) throw IOException("pack.mcmeta is missing at the root of the zip")
-                    return inner[0].substringBefore('/') + "/"
-                }
-                PackKind.SHADER -> {
-                    val names = it.entries().asSequence().map { e -> e.name }.toList()
-                    if (names.any { n -> n == "horizon-shaders.toml" || n.startsWith("shaders/") }) return null
-                    val inner = names
-                        .filter { n -> n.count { c -> c == '/' } >= 1 }
-                        .map { n -> n.substringBefore('/') }
-                        .distinct()
-                        .filter { d -> names.any { n -> n == "$d/horizon-shaders.toml" || n.startsWith("$d/shaders/") } }
-                    if (inner.size != 1) throw IOException("shaders/ is missing at the root of the zip")
-                    return inner[0] + "/"
-                }
-            }
+        if (kind == PackKind.MOD) {
+            val info = ModPackage.read(file) ?: throw IOException("horizon-mod.toml is missing or broken")
+            if (info.kind != ModKind.READY) throw NeedsCompiling(info)
+            return null
         }
-        return null
+        val layout = PackArchives.inspect(kind, file)
+        // Root native shaders in a ZIP otherwise get mistaken for classic GLSL by the engine.
+        // Install as a folder: its manifest remains authoritative, regardless of input extension.
+        return layout.prefix.takeIf { it.isNotEmpty() || layout.nativeShader }
     }
 
-    private fun extractFolder(zipFile: File, prefix: String, out: File) {
-        if (out.exists()) throw IOException("${out.name} already exists")
-        val root = out.canonicalFile
-        ZipFile(zipFile).use { zip ->
-            for (e in zip.entries()) {
-                if (!e.name.startsWith(prefix) || e.name == prefix) continue
-                val dest = File(root, e.name.removePrefix(prefix)).canonicalFile
-                if (!dest.path.startsWith(root.path + File.separator)) throw IOException("Bad path in zip: ${e.name}")
-                if (e.isDirectory) dest.mkdirs() else {
-                    dest.parentFile?.mkdirs()
-                    zip.getInputStream(e).use { input -> dest.outputStream().use { input.copyTo(it) } }
-                }
-            }
-        }
-    }
+    private fun extractFolder(zipFile: File, prefix: String, out: File) = PackArchives.extract(zipFile, prefix, out)
 
     fun delete(kind: PackKind, entry: PackEntry) {
         if (kind == PackKind.MOD && entry.id != null) removeModLine(entry.id)
         if (kind == PackKind.RESOURCE) setPackEnabled(entry.file, false)
+        if (kind == PackKind.SHADER) setShaderEnabled(entry.file, false)
         if (entry.file.isDirectory) entry.file.deleteRecursively() else entry.file.delete()
     }
 

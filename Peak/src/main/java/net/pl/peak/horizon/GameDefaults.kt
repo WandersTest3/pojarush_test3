@@ -30,8 +30,18 @@ object GameDefaults {
             }
         }
         applyPerformance(context, overrides)
+        if (net.pl.peak.controls.ControlSettings(context).uncappedFps) {
+            val options = File(HorizonManager.gameDir, "options.txt")
+            val current = if (options.isFile) options.readLines() else lines(context, "options.txt")
+            options.writeText(uncappedOptions(current).joinToString("\n", postfix = "\n"))
+        }
         return folder
     }
+
+    /** 260 is Horizon's Unlimited sentinel, not a literal 260 FPS limit. */
+    internal fun uncappedOptions(lines: List<String>): List<String> =
+        lines.filterNot { it.substringBefore(':').trim() in setOf("maxFps", "enableVsync") } +
+            listOf("maxFps:260", "enableVsync:false")
 
     private fun lines(
         context: Context,

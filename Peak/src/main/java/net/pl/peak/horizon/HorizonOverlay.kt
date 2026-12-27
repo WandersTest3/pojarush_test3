@@ -177,9 +177,9 @@ class HorizonOverlay(private val activity: HorizonActivity) : FrameLayout(activi
      * options-set is the engine's live graphics path: it saves horizon-graphics.txt and runs
      * the same remesh/settings side effects as the in-game Graphics screen. */
     private fun selectPerformancePreset(id: String) {
-        val values = PerformancePresets.presetValues(id)
-        if (values.isEmpty()) return
+        if (PerformancePresets.presetValues(id).isEmpty()) return
         PerformancePresets.applyPreset(activity, id)
+        val values = PerformancePresets.effectiveOverrides(activity)
         performancePreset = id
         values.forEach { (key, value) ->
             HorizonBridge.command("options-set $key $value")

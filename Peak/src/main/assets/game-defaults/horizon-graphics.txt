@@ -23,7 +23,7 @@ fog:false
 weather:false
 animatedTextures:true
 ditherCutoutMips:true
-presentMode:mailbox
+presentMode:auto
 framePacing:precise
 workers:6
 overlay:off

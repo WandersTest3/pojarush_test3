@@ -677,6 +677,8 @@ object HorizonManager {
     fun launchIntent(context: Context, profile: Profile?): Intent {
         privateRoot.mkdirs()
         ensureFolders()
+        GameFiles.repairLegacyPackNames(PackKind.RESOURCE)
+        GameFiles.repairLegacyPackNames(PackKind.SHADER)
         installWasmStd(context)
         net.pl.peak.controls.HudImages.installBundled(context)
         // Turns on what was put in the mods folder by hand.
