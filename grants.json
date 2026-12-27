@@ -25,6 +25,15 @@
       "amount": "R$ 15,00",
       "granted": "2026-12-27T05:45:05Z",
       "claimed": "2026-12-27T05:53:14Z"
+    },
+    {
+      "id": "g-20261227-8dc2bc",
+      "hash": "f37585fbd204ef65329f97d6ac1d0bef0a7e2edb10fb042487918939342f4445",
+      "amountUsd": 1.77,
+      "amountBrl": 10,
+      "amount": "R$ 10,00",
+      "granted": "2026-12-27T07:01:37Z",
+      "claimed": null
     }
   ]
 }
