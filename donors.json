@@ -50,6 +50,19 @@
       "slim": false,
       "start": "2026-12-28T03:23:04Z",
       "end": "2027-01-28T03:23:04Z"
+    },
+    {
+      "id": "pojavruim-20261228",
+      "grant": "g-20261227-8dc2bc",
+      "name": "PojavRuim",
+      "message": "\"nascido para vencer\"",
+      "amountUsd": 1.77,
+      "amount": "R$ 10,00",
+      "amountBrl": 10,
+      "skin": "skins/f37585fbd204-my6qqnkg.png",
+      "slim": true,
+      "start": "2026-12-28T03:52:00Z",
+      "end": "2027-01-28T03:52:00Z"
     }
   ]
 }
