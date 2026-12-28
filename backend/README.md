@@ -1,12 +1,13 @@
 # Pojarush backend
 
-A small Cloudflare Worker (`backend/worker`) that the launcher talks to for three things:
+A small Cloudflare Worker (`backend/worker`) that the launcher talks to for four things:
 
 | Feature | What the launcher sends | Where it ends up |
 |---|---|---|
 | **Report a problem** (Play page) | The player's description, their logs (zip), up to 5 photos and 1 video | A post in a **forum channel of your Discord server**, one post per report |
 | **Supporter cards** (loading screen) | A donor's name, message (up to 32 characters) and skin | `donors.json` and `skins/` on the `donors` branch of this repository |
 | **Messages** (Play page) | Its ID, to ask for what was written to it, and the player's answers with their logs | The answers go into the post of the report |
+| **Players** (in the games) | The player's name, skin and cape, and that they are playing | The worker's own storage (`Players`, a Durable Object), where the games of the others ask for them |
 
 The launcher reads everything else straight from the `donors` branch on GitHub
 (`https://raw.githubusercontent.com/WandersTest3/Pojarush_Test3/donors/...`):
@@ -77,6 +78,25 @@ Only the server's owner and the bot itself reach players this way; to let someon
 in `wrangler.toml`. It needs a bot in your server that can see the forum channel, with *Message Content Intent* on, and
 its token in the repository secret `DISCORD_BOT_TOKEN`. The worker keeps which post belongs to which launcher by the
 SHA-256 of the ID (`Inbox`, a Durable Object). A launcher from before 3.0.3 shows no messages.
+
+## The players
+
+Who has no account from Mojang has no skin that the others can see. So the launcher sends what its player looks like, and in
+the game java-agent (Java) and `players.rs` (the Rust engines) ask for the names they see. Whoever turns **Show me to other
+Pojarush players** off in Accounts is removed.
+
+| Request | What it does |
+|---|---|
+| `POST /players` with `{"names": ["Steve", ["Alex", "<uuid>"]]}` | `{"players": {"Steve": {"playing": true, "skin": "<hash>", "cape": "", "slim": false}}}`: the names it knows, at most 100 at once. With `"text": true` it answers a line for each instead: name, playing, skin, cape and slim, between tabs. Anyone may ask, such as Cryogenic Launcher |
+| `GET /textures/<hash>.png` | The picture. A hash is always of the same one, so it may be kept for ever |
+| `POST /players/me` with the launcher's ID | Tells the player's name, account, skin and cape, or with `"off": true` removes them |
+| `POST /players` with `"me"` and the launcher's ID | Says too that this player is in a game; 12 minutes without it and they aren't |
+
+- A name belongs to the first launcher that used it, for as long as it does (30 days without it and it is free), and each has at
+  most six. A Microsoft or Ely.by account takes its name from an offline one. It proves itself as it does to a server: the launcher
+  joins one that doesn't exist, and Mojang or Ely.by tells the worker who did. No password or token comes here.
+- On a server that signs its players in, only the account itself is found, by its UUID.
+- The launcher's ID is the key to its names, so it is kept only as a hash, and never given out.
 
 ## Donations
 

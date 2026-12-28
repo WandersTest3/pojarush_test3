@@ -42,6 +42,8 @@ object MusicLibrary {
     private val songs: File get() = File(root, "menu_music").apply { mkdirs() }
     private val own: File get() = File(root, "music").apply { mkdirs() }
     private val covers: File get() = File(own, "covers").apply { mkdirs() }
+    /** The songs' words that were found or given (LyricsFinder). */
+    internal val words: File get() = File(own, "words").apply { mkdirs() }
     private val book: File get() = File(own, "library.json")
 
     private fun files(): List<File> = songs.listFiles().orEmpty().filter { it.isFile && it.extension.lowercase() in extensions }.sortedBy { it.name.lowercase() }
@@ -145,6 +147,7 @@ object MusicLibrary {
     fun delete(track: Track) {
         track.file.delete()
         track.cover?.delete()
+        LyricsFinder.forget(track)
         change { o ->
             o.objectOf("tracks").remove(track.id)
             o.put(FAVORITES, JSONArray(o.optJSONArray(FAVORITES).strings() - track.id))

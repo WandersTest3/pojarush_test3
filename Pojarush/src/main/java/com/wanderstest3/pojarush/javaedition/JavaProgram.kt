@@ -21,6 +21,21 @@ object JavaProgram {
 
     /** Runs [arguments] (the class path and the main class first) and gives what it printed, the last lines. */
     fun run(major: Int, arguments: List<String>, folder: File, heapMb: Int = 768, line: (String) -> Unit = {}): List<String> {
+        // Java's compiler crashes on some phones: with less of it, and then without it, everything takes longer but ends.
+        for (option in listOf("", "-XX:TieredStopAtLevel=1")) {
+            try {
+                return once(major, listOf(option).filter { it.isNotEmpty() } + arguments, folder, heapMb, line)
+            } catch (e: Crashed) {
+                android.util.Log.w("PojarushJava", "Again after: ${e.message}")
+            }
+        }
+        return once(major, listOf("-Xint") + arguments, folder, heapMb, line)
+    }
+
+    /** It was ended by a signal, and not by itself. */
+    private class Crashed(message: String) : IOException(message)
+
+    private fun once(major: Int, arguments: List<String>, folder: File, heapMb: Int, line: (String) -> Unit): List<String> {
         val home = home(major)
         val temp = JavaFiles.temp.apply { mkdirs() }
         val process = ProcessBuilder(
@@ -46,6 +61,7 @@ object JavaProgram {
             val code = process.waitFor()
             if (code != 0) {
                 android.util.Log.e("PojarushJava", last.joinToString("\n"))
+                if (code in SIGNALS && code != 137) throw Crashed("Java ended with code $code")
                 val why = last.lastOrNull { "Exception" in it || "Error" in it } ?: last.lastOrNull().orEmpty()
                 throw IOException("Java ended with code $code: $why")
             }
@@ -54,6 +70,8 @@ object JavaProgram {
         }
         return last.toList()
     }
+
+    private val SIGNALS = 129..159
 
     fun stopAll() = running.forEach { runCatching { it.destroyForcibly() } }
 }

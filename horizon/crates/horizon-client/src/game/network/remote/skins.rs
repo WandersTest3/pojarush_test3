@@ -291,6 +291,19 @@ impl Game<'_> {
                 ));
             }
         }
+        // Pojarush: who the server sent no skin of looks as their own launcher told.
+        if !replay {
+            for uuid in r.level_players.values().filter(|u| **u != local) {
+                if entries.iter().any(|(u, t)| u == uuid && (t.textures.skin.is_some() || t.textures.cape.is_some())) {
+                    continue;
+                }
+                let told = r.tab_players.get(uuid).and_then(|p| horizon_client::players::textures(&p.name, *uuid));
+                if let Some(textures) = told {
+                    entries.retain(|(u, _)| u != uuid);
+                    entries.push((*uuid, super::StoredTextures { textures, property: None, verified: true }));
+                }
+            }
+        }
         let mut resolved: Vec<(u128, String)> = Vec::new();
         // PlayerSkin.model of each resolved skin: the textures' `slim`, plus
         // the local player's launcher offline skin (both kept as `skin_slim`).

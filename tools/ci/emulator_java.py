@@ -282,7 +282,7 @@ def play(case):
         sh(f"wm size {HEIGHT}x{WIDTH}; wm density 210")
     prefs("pojarush_launcher", asked_notifications=True)
     # A finger clicks where it touches; half the size is what these machines draw in time.
-    prefs("pojarush_controls", texture_view="texture" in wishes, wallpaper_onboarding_done=True, language=e.LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=WIDTH // 2, fixed_height=HEIGHT // 2)
+    prefs("pojarush_controls", texture_view="texture" in wishes, wallpaper_onboarding_done=True, language=e.LANGUAGE, show_to_players=False, virtual_mouse=False, fixed_resolution=True, fixed_width=WIDTH // 2, fixed_height=HEIGHT // 2)
     own()
     start()
     shot("00-first")
@@ -425,6 +425,12 @@ def play(case):
     sh(f"input swipe {WIDTH * 3 // 4} {HEIGHT // 2} {WIDTH * 3 // 4 - 300} {HEIGHT // 2} 500")
     time.sleep(4)
     shot("24-turned")
+    # From the front, with the skin of the launcher and the icon beside the name in the list (java-agent/).
+    sh("input keyevent 135; input keyevent 135")
+    time.sleep(4)
+    shot("24-from-the-front")
+    sh("input keyevent 135; sleep 1; input keyevent --longpress 61")
+    shot("24-list")
     # A key of a real keyboard, as the emulator's is.
     sh("input keyevent 33")
     time.sleep(4)

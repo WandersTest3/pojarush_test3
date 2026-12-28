@@ -33,12 +33,15 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.wanderstest3.pojarush.JavaKeepAliveService
+import com.wanderstest3.pojarush.Accounts
 import com.wanderstest3.pojarush.KeepAliveService
+import com.wanderstest3.pojarush.Players
 import com.wanderstest3.pojarush.LinkOpener
 import com.wanderstest3.pojarush.VulkanDrivers
 import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.controls.GameHost
 import com.wanderstest3.pojarush.controls.Games
+import com.wanderstest3.pojarush.controls.fromMouse
 import com.wanderstest3.pojarush.controls.prepareGameWindow
 import com.wanderstest3.pojarush.horizon.HorizonOverlay
 import com.wanderstest3.pojarush.horizon.LoadingCover
@@ -164,6 +167,9 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback, 
         }
     }
 
+    private val player: String? by lazy { Accounts.profile.value?.name }
+    private var beat: kotlinx.coroutines.Job? = null
+
     /** The game's picture is [width] by [height] from now on, on [surface]. */
     private fun drawOn(surface: Surface, width: Int, height: Int) {
         link.width = width
@@ -173,6 +179,8 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback, 
         JavaBridge.nativeSurface(surface, width, height, refresh)
         if (started) return
         started = true
+        beat = player?.let { Players.beat(this, it) }
+        com.wanderstest3.pojarush.discord.Discord.play(this, JavaLaunch.last()?.label ?: "Minecraft")
         plan.open.forEach(JavaBridge::nativeOpen)
         val arguments = plan.arguments.map { if (it == JavaLaunch.WIDTH) "$width" else if (it == JavaLaunch.HEIGHT) "$height" else it }
         JavaBridge.nativeStart(
@@ -250,7 +258,7 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback, 
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER -> return super.dispatchKeyEvent(event)
             KeyEvent.KEYCODE_BACK -> {
                 val down = event.action == KeyEvent.ACTION_DOWN
-                if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+                if (event.fromMouse) {
                     if (event.repeatCount == 0) overlay?.mouseButton(1, down)
                 } else if (down) {
                     if (event.repeatCount == 0) {
@@ -286,6 +294,9 @@ class JavaGameActivity : ComponentActivity(), GameHost, SurfaceHolder.Callback, 
     }
 
     override fun onDestroy() {
+        beat?.cancel()
+        player?.let { Players.gone(this, it) }
+        com.wanderstest3.pojarush.discord.Discord.close()
         music.release()
         KeepAliveService.stop(this, JavaKeepAliveService::class.java)
         if (started && isFinishing) {

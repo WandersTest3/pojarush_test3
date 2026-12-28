@@ -103,6 +103,8 @@ static void on_exit_hook(int code) {
 
 static void on_abort_hook(void) {
     say("Java stopped: abort");
+    /* abort() would run what the phone's own libraries left for the end, in the middle of everything. */
+    end_process(134);
 }
 
 static void *open_library(const char *path, int needed) {
@@ -127,7 +129,7 @@ static void *open_library(const char *path, int needed) {
 static void *open_java(const char *home) {
     static const char *const places[] = {"lib", "lib/aarch64", "lib/aarch32", "lib/arm", "lib/amd64", "lib/i386", NULL};
     static const char *const names[] = {
-        "libverify.so", "libjava.so", "libnet.so", "libnio.so", "libzip.so", "libjimage.so", "libmanagement.so", "libfreetype.so",
+        "libtinyiconv.so", "libverify.so", "libjava.so", "libnet.so", "libnio.so", "libzip.so", "libjimage.so", "libmanagement.so", "libfreetype.so",
         "libawt.so", "libawt_headless.so", "libfontmanager.so", "libjawt.so", NULL,
     };
     char path[2048];

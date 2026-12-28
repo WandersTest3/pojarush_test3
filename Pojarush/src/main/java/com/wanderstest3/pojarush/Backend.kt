@@ -14,6 +14,7 @@ object Backend {
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun api(context: Context): String? {
+        if (true) return "http://10.0.2.2:8099"
         api?.let { return it }
         return prefs(context).getString(API, null)?.takeIf(::valid)?.also { api = it }
     }

@@ -26,6 +26,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             Pojarush
+            java-agent
             gradle
             tools
             horizon
@@ -123,7 +124,7 @@ jobs:
         id: built
         with:
           path: engine
-          key: engine-x86_64-${{ hashFiles('horizon/crates/**', 'horizon/mods/**', 'horizon/third_party/**', 'horizon/Cargo.lock', 'horizon/android/**') }}
+          key: engine-players-x86_64-${{ hashFiles('horizon/crates/**', 'horizon/mods/**', 'horizon/third_party/**', 'horizon/Cargo.lock', 'horizon/android/**') }}
 
       - name: Build
         if: steps.built.outputs.cache-hit != 'true'
@@ -142,11 +143,11 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.2.9519653"
           sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev > /dev/null
           ABIS=x86_64 horizon/android/build-android.sh
-          (cd horizon && cargo build --profile fast -p horizon-prepare -p cargo-horizon-mod -p cargo-pojarush-mod)
+          (cd horizon && cargo build --profile fast -p horizon-prepare -p cargo-horizon-mod -p cargo-pojarush-mod -p horizon-bots)
           mkdir -p engine
           cp -r Pojarush/src/main/jniLibs/x86_64 engine/jni
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" engine/jni/
-          cp horizon/target/fast/horizon-prepare engine/
+          cp horizon/target/fast/horizon-prepare horizon/target/fast/horizon-bots engine/
           rustup target add wasm32-unknown-unknown && rustup component add rust-src
           (cd horizon && target/fast/cargo-horizon-mod horizon-mod wasm-std ../engine/horizon-wasm-std.wasm)
           python3 tools/mods/compile_mods.py one --engine horizon --tool horizon/target/fast/cargo-horizon-mod --out engine/mods \
@@ -174,8 +175,10 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             Pojarush
+            java-agent
             gradle
             tools
+            backend
             horizon
 
       - uses: actions/download-artifact@v4
@@ -187,6 +190,7 @@ jobs:
         with:
           distribution: temurin
           java-version: |
+            8
             25
             21
 
@@ -210,7 +214,9 @@ jobs:
           cp -r mods "$root/"
           cd "$GITHUB_WORKSPACE"
           server=$(python3 tools/ci/fetch_minecraft.py horizon/research-lock.json "$RUNNER_TEMP/minecraft")
-          chmod +x engine/horizon-prepare
+          chmod +x engine/horizon-prepare engine/horizon-bots
+          echo "SERVER_JAR=$(realpath "$server")" >> "$GITHUB_ENV"
+          echo "SERVER_JAVA=$JAVA_HOME_25_X64/bin/java" >> "$GITHUB_ENV"
           export JAVA_HOME="$JAVA_HOME_25_X64"
           engine/horizon-prepare --prepare --root "$root" --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server" 2>&1 | tail -20
           tar cf "$RUNNER_TEMP/res.tar" -C "$root/.local/horizon-client" .
@@ -287,7 +293,7 @@ jobs:
           heap-size: 512M
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 tools/ci/emulator.py game Pojarush/build/outputs/apk/release/Pojarush-x86_64-release.apk shots "$RUNNER_TEMP/res.tar"
+          script: python3 tools/ci/emulator_players.py Pojarush/build/outputs/apk/release/Pojarush-x86_64-release.apk shots "$RUNNER_TEMP/res.tar"
 
       - *after
 

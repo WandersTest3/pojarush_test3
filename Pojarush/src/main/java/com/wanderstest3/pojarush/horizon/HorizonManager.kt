@@ -242,7 +242,8 @@ object HorizonManager {
     var changes by androidx.compose.runtime.mutableIntStateOf(0)
         private set
 
-    fun prepare(context: Context, sounds: Sounds, ask: Boolean = false) {
+    /** [again]: the game is prepared, and only its sounds are wanted. */
+    fun prepare(context: Context, sounds: Sounds, ask: Boolean = false, again: Boolean = false) {
         if (isBusy()) return
         ready = false
         context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).edit().putString("sound_files", sounds.name).apply()
@@ -259,7 +260,7 @@ object HorizonManager {
                 installBundle(context)
                 val javaHome = findJava(context)
                 val objects = downloadGame(sounds)
-                runPrepare(javaHome, listOf("--prepare", "--root", prepareRoot.absolutePath, "--minecraft-dir", staging.absolutePath, "--server-jar", serverJar.absolutePath))
+                if (!again) runPrepare(javaHome, listOf("--prepare", "--root", prepareRoot.absolutePath, "--minecraft-dir", staging.absolutePath, "--server-jar", serverJar.absolutePath))
                 step("Importing sounds")
                 when (sounds) {
                     Sounds.ALL -> runPrepare(javaHome, listOf("sounds", "--minecraft-dir", staging.absolutePath, "--root", prepareRoot.absolutePath))
@@ -566,14 +567,14 @@ object HorizonManager {
             lock.optJSONArray("accepted_manifest_sha1")?.let { a -> for (i in 0 until a.length()) add(a.getString(i)) }
         }
         if (!(manifestFile.isFile && sha1(manifestFile) in accepted)) {
+            var failed: Throwable? = null
             var fetched = false
-            for (sha in accepted) {
-                if (runCatching { download("https://piston-meta.mojang.com/v1/packages/$sha/$VERSION.json", manifestFile, sha) }.isSuccess) {
-                    fetched = true
-                    break
-                }
+            // The other address is of the same files.
+            for (site in listOf("piston-meta.mojang.com", "launchermeta.mojang.com")) for (sha in accepted) {
+                if (fetched) break
+                runCatching { download("https://$site/v1/packages/$sha/$VERSION.json", manifestFile, sha, 3) }.onSuccess { fetched = true }.onFailure { failed = it }
             }
-            if (!fetched) throw IOException("Mojang's $VERSION version file could not be downloaded")
+            if (!fetched) throw IOException("Mojang's $VERSION version file could not be downloaded (${failed?.message ?: failed?.javaClass?.simpleName})", failed)
         }
         val manifest = JSONObject(manifestFile.readText())
         val downloads = manifest.getJSONObject("downloads")
@@ -631,11 +632,11 @@ object HorizonManager {
     /** Downloads [url] to [target], checked against [sha1]. A dropped connection resumes where
      * it stopped (HTTP Range), on a later try or a later Prepare, so a slow or unstable
      * connection gets there in the end instead of starting over. */
-    private fun download(url: String, target: File, sha1: String) {
+    private fun download(url: String, target: File, sha1: String, tries: Int = 8) {
         target.parentFile?.mkdirs()
         val temp = File(target.parentFile, "${target.name}.part")
         var last: Exception? = null
-        repeat(8) { attempt ->
+        repeat(tries) { attempt ->
             if (attempt > 0) Thread.sleep((1500L * attempt * attempt).coerceAtMost(20_000L))
             try {
                 val have = if (temp.isFile) temp.length() else 0L
@@ -775,8 +776,9 @@ object HorizonManager {
         stopRunningGame(context, grace = 4000)
         GameDefaults.apply(context)
         archiveLog(com.wanderstest3.pojarush.controls.ControlSettings(context).cleanLogs)
-        // From the launcher's loading screen to the game's, which look the same.
         val fade = android.app.ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out)
+        com.wanderstest3.pojarush.ui.Openings.leave()
+        com.wanderstest3.pojarush.music.MusicOnScreen.giveWay(context)
         context.startActivity(launchIntent(context, profile), fade.toBundle())
         return true
     }

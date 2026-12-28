@@ -27,4 +27,12 @@ class MusicOnScreen(context: Context) {
         seen = false
         MusicPlayer.of(app).release()
     }
+
+    companion object {
+        /** A game starts: its music is what is heard from now on. */
+        fun giveWay(context: Context) {
+            val app = context.applicationContext
+            Handler(Looper.getMainLooper()).post { MusicPlayer.of(app).giveWay() }
+        }
+    }
 }

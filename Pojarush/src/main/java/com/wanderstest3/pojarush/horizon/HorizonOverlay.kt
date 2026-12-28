@@ -274,6 +274,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
         Graphics(R.string.nav_graphics, R.drawable.ic_px_graphics),
         Music(R.string.nav_music, R.drawable.ic_px_music),
         Download(R.string.registry_tab_download, R.drawable.ic_px_packs),
+        Discord(R.string.discord_title, R.drawable.ic_px_message),
     }
 
     @Composable
@@ -329,7 +330,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                     modifier = Modifier.width(118.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Tab.entries.forEach { t -> TabItem(t, tab == t) { tab = t } }
+                    Tab.entries.filter { it != Tab.Discord || com.wanderstest3.pojarush.discord.Discord.available }.forEach { t -> TabItem(t, tab == t) { tab = t } }
                 }
                 Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -380,6 +381,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                             }
                             Tab.Mouse -> MouseSettings(settings, ::apply)
                             Tab.Music, Tab.Download -> {}
+                            Tab.Discord -> com.wanderstest3.pojarush.ui.DiscordCall(activity)
                             Tab.Graphics -> ResolutionSettings(settings, ::apply)
                         }
                     }

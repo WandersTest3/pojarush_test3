@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +66,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +77,8 @@ import com.wanderstest3.pojarush.Pictures
 import com.wanderstest3.pojarush.PojarushApp
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.controls.ControlSettings
+import com.wanderstest3.pojarush.music.Lyrics
+import com.wanderstest3.pojarush.music.LyricsFinder
 import com.wanderstest3.pojarush.music.MusicLibrary
 import com.wanderstest3.pojarush.music.MusicPlayer
 import com.wanderstest3.pojarush.music.Playlist
@@ -83,6 +88,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private val pictures = android.util.LruCache<String, ImageBitmap>(48)
 
@@ -161,30 +167,40 @@ private fun NowPlaying(player: MusicPlayer, modifier: Modifier) {
         OneLine(track?.title ?: stringResource(R.string.music_empty), Modifier.padding(top = 4.dp), MaterialTheme.typography.titleSmall, Color.White, FontWeight.Bold)
         if (!track?.artist.isNullOrEmpty()) OneLine(track!!.artist, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
         Progress(player)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Tap(R.drawable.ic_px_shuffle, stringResource(R.string.music_shuffle), on = player.shuffle) { player.changeShuffle() }
-            Tap(R.drawable.ic_px_previous, stringResource(R.string.music_previous), tint = Color.White) { player.previous() }
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).background(Strong).clickable(enabled = track != null) { player.toggle() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(if (player.playing) R.drawable.ic_px_pause else R.drawable.ic_px_play), tint = Color.White, modifier = Modifier.size(22.dp),
-                    contentDescription = stringResource(if (player.playing) R.string.music_pause else R.string.music_play),
-                )
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // As large as there is room for, so that the middle one is always in the middle.
+            val side = ((maxWidth - 60.dp) / 4).coerceIn(24.dp, 40.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Tap(R.drawable.ic_px_shuffle, stringResource(R.string.music_shuffle), on = player.shuffle, size = side) { player.changeShuffle() }
+                Tap(R.drawable.ic_px_previous, stringResource(R.string.music_previous), size = side, tint = Color.White) { player.previous() }
+                val icon = pixels(22.dp)
+                val room = LocalDensity.current.run { 11.dp.roundToPx().toDp() }
+                Box(
+                    Modifier.clip(CircleShape).background(Strong).clickable(enabled = track != null) { player.toggle() }.padding(room),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(if (player.playing) R.drawable.ic_px_pause else R.drawable.ic_px_play), tint = Color.White, modifier = Modifier.size(icon),
+                        contentDescription = stringResource(if (player.playing) R.string.music_pause else R.string.music_play),
+                    )
+                }
+                Tap(R.drawable.ic_px_next, stringResource(R.string.music_next), size = side, tint = Color.White) { player.next() }
+                val one = player.repeat == Repeat.ONE
+                Tap(if (one) R.drawable.ic_px_repeat_one else R.drawable.ic_px_repeat, stringResource(if (one) R.string.music_repeat_one else R.string.music_repeat), on = player.repeat != Repeat.OFF, size = side) { player.changeRepeat() }
             }
-            Tap(R.drawable.ic_px_next, stringResource(R.string.music_next), tint = Color.White) { player.next() }
-            val one = player.repeat == Repeat.ONE
-            Tap(if (one) R.drawable.ic_px_repeat_one else R.drawable.ic_px_repeat, stringResource(if (one) R.string.music_repeat_one else R.string.music_repeat), on = player.repeat != Repeat.OFF) { player.changeRepeat() }
         }
     }
 }
+
+/** About [size], so that each of an icon's 16 pixels takes whole ones of the screen: any other size draws one side of it thicker. */
+@Composable
+private fun pixels(size: Dp): Dp = LocalDensity.current.run { (maxOf(1, (size.toPx() / 16f).roundToInt()) * 16).toDp() }
 
 /** An icon to press; [on] says that what it does is active. */
 @Composable
 private fun Tap(icon: Int, label: String, on: Boolean = true, size: Dp = 34.dp, tint: Color = if (on) AccentText else Color.White.copy(alpha = 0.45f), onClick: () -> Unit) {
     Box(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(size * 0.55f))
+        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(pixels(size * 0.55f)))
     }
 }
 
@@ -218,7 +234,7 @@ private fun Progress(player: MusicPlayer) {
     }
 }
 
-private enum class Tab(val label: Int) { Songs(R.string.music_songs), Favorites(R.string.music_favorites), Playlists(R.string.music_playlists), Sound(R.string.music_sound) }
+private enum class Tab(val label: Int) { Songs(R.string.music_songs), Favorites(R.string.music_favorites), Playlists(R.string.music_playlists), Words(R.string.music_words), Sound(R.string.music_sound) }
 
 @Composable
 private fun Library(player: MusicPlayer, modifier: Modifier) {
@@ -254,6 +270,7 @@ private fun Library(player: MusicPlayer, modifier: Modifier) {
             Tab.Songs -> Songs(player, "", ::change) { picker.launch(arrayOf("audio/*")) }
             Tab.Favorites -> Songs(player, MusicLibrary.FAVORITES, ::change)
             Tab.Playlists -> if (list == null) Playlists(::change) { open = it } else PlaylistPage(player, list, ::change) { open = null }
+            Tab.Words -> WordsPage(player)
             Tab.Sound -> SoundPage(player)
         }
     }
@@ -466,6 +483,78 @@ private fun PlaylistPage(player: MusicPlayer, list: Playlist, change: (() -> Uni
     }
 }
 
+/** The words of what plays: the line being sung is lit and stays in the middle, and one touched plays from there. */
+@Composable
+private fun WordsPage(player: MusicPlayer) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings = remember { ControlSettings(player.app) }
+    val track = player.track
+    var online by remember { mutableStateOf(settings.musicWordsOnline) }
+    var changes by remember { mutableIntStateOf(0) }
+    var looking by remember(track?.id) { mutableStateOf(true) }
+    var words by remember(track?.id) { mutableStateOf<Lyrics?>(null) }
+    LaunchedEffect(track?.id, online, changes) {
+        looking = true
+        words = track?.let { withContext(Dispatchers.IO) { runCatching { LyricsFinder.find(it, online) }.getOrNull() } }
+        looking = false
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null && track != null) scope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.toString(Charsets.UTF_8).orEmpty()
+                    LyricsFinder.keep(track, requireNotNull(Lyrics.parse(text.take(200_000))).let { text })
+                }
+            }.onFailure { Toast.makeText(context, R.string.music_words_bad, Toast.LENGTH_LONG).show() }
+            changes++
+        }
+    }
+    val found = words
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (found != null) Words(player, found)
+            else if (looking && track != null) Hint(stringResource(R.string.music_words_looking))
+            else Hint(stringResource(if (track == null) R.string.music_empty else R.string.music_words_none))
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) {
+                SettingSwitch(stringResource(R.string.music_words_online, "lrclib.net"), online) {
+                    online = it
+                    settings.musicWordsOnline = it
+                }
+            }
+            if (track != null) IconAction(R.drawable.ic_px_add, stringResource(R.string.music_words_add), size = 32.dp) { picker.launch(arrayOf("*/*")) }
+        }
+    }
+}
+
+@Composable
+private fun Words(player: MusicPlayer, words: Lyrics) {
+    val list = rememberLazyListState()
+    var line by remember(words) { mutableIntStateOf(-1) }
+    LaunchedEffect(words, player.playing) {
+        do {
+            line = words.current(player.position + 150)
+            delay(120)
+        } while (words.timed)
+    }
+    LaunchedEffect(line) {
+        if (line < 0 || list.isScrollInProgress) return@LaunchedEffect
+        list.animateScrollToItem(line, -list.layoutInfo.viewportSize.height / 3)
+    }
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(words.lines) { i, one ->
+            val now = i == line
+            Text(
+                one.text.ifEmpty { "♪" }, Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = one.at >= 0) { player.seek(one.at) }.padding(horizontal = 8.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.titleSmall, fontWeight = if (now) FontWeight.Bold else null,
+                color = if (now) AccentText else if (words.timed) Color.White.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.90f),
+            )
+        }
+    }
+}
+
 @Composable
 private fun SoundPage(player: MusicPlayer) {
     val settings = remember { ControlSettings(player.app) }
@@ -506,6 +595,7 @@ private fun SoundPage(player: MusicPlayer) {
                 settings.gameMusic = it
                 player.refresh()
             }
+            SettingSwitch(stringResource(R.string.music_behind), settings.musicBehind) { settings.musicBehind = it }
         }
     }
 }

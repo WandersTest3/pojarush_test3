@@ -1140,9 +1140,10 @@ fn join(
         }
     }
     c.send(
-        &configuration::Serverbound::ClientInformation(configuration::ClientInformation::new(
-            o.view_distance,
-        ))
+        &configuration::Serverbound::ClientInformation(configuration::ClientInformation {
+            model_customisation: std::env::var("BOT_PARTS").ok().and_then(|p| p.parse().ok()).unwrap_or(0x7F),
+            ..configuration::ClientInformation::new(o.view_distance)
+        })
         .encode(),
     )
     .map_err(err)?;
