@@ -151,13 +151,6 @@ fun launcherTypeface(context: Context): android.graphics.Typeface? {
 @Composable
 fun PeakTheme(content: @Composable () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    fun systemMotionAllowed() = runCatching {
-        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
-    }.getOrDefault(true)
-    var systemMotion by remember { mutableStateOf(systemMotionAllowed()) }
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-        systemMotion = systemMotionAllowed()
-    }
     val custom = UiPrefs.customFont
     val mode = UiPrefs.fontMode
     val family = remember(custom, mode) {
@@ -176,7 +169,6 @@ fun PeakTheme(content: @Composable () -> Unit) {
     val colors = remember(UiPrefs.accent) { peakColors(UiPrefs.accent) }
     MaterialTheme(colorScheme = colors, typography = typography) {
         androidx.compose.runtime.CompositionLocalProvider(
-            LocalSystemMotionAllowed provides systemMotion,
             androidx.compose.material3.LocalContentColor provides colors.onSurface,
             androidx.compose.ui.platform.LocalDensity provides density,
         ) {

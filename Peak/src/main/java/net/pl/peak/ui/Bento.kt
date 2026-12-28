@@ -18,15 +18,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import net.pl.peak.R
 import net.pl.peak.controls.ControlSettings
 
-/** Read once by the theme, refreshed on resume, rather than querying Settings for every button. */
-val LocalSystemMotionAllowed = staticCompositionLocalOf { true }
-
-/** No timer loops: springs run only during entry or a press. */
+/** The launcher's Reduce motion preference is independent of Android animation settings. */
 @Composable
-fun launcherMotionEnabled(): Boolean = !UiPrefs.reduceMotion && LocalSystemMotionAllowed.current
+fun launcherMotionEnabled(): Boolean = !UiPrefs.reduceMotion
 
 fun Modifier.jellyClick(enabled: Boolean = true, role: Role? = Role.Button, onClick: () -> Unit): Modifier = composed {
     val interactions = remember { MutableInteractionSource() }
@@ -92,33 +92,85 @@ fun MotionSettings(settings: ControlSettings) {
     }
 }
 
-/** A brief logo reveal, once per activity creation; never delays account or game preparation. */
+/** A short, skippable cold-open; saved state avoids replay on rotation or activity restore. */
 @Composable
 fun LauncherOpening(content: @Composable () -> Unit) {
     val enabled = launcherMotionEnabled() && UiPrefs.openingAnimation
-    var finished by remember { mutableStateOf(!enabled) }
-    val reveal = remember { Animatable(if (enabled) 0f else 1f) }
+    var finished by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(!enabled) }
+    val progress = remember { Animatable(if (finished || !enabled) 1f else 0f) }
     LaunchedEffect(enabled) {
-        if (enabled && !finished) reveal.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 180f))
+        if (enabled && !finished) {
+            progress.animateTo(
+                1f,
+                androidx.compose.animation.core.tween(
+                    LauncherIntroTimeline.DURATION_MS,
+                    easing = androidx.compose.animation.core.LinearEasing,
+                ),
+            )
+        } else progress.snapTo(1f)
         finished = true
     }
+    val showing = enabled && !finished
+    androidx.activity.compose.BackHandler(enabled = showing) { finished = true }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            alpha = if (finished) 1f else reveal.value.coerceIn(0f, 1f)
-            scaleX = if (finished) 1f else 0.93f + reveal.value * 0.07f
-            scaleY = scaleX
-        }) { content() }
-        if (!finished) {
-            Column(
-                Modifier.align(Alignment.Center).graphicsLayer {
-                    alpha = (1f - reveal.value).coerceIn(0f, 1f)
-                    scaleX = 0.8f + reveal.value * 0.3f; scaleY = scaleX
-                }, horizontalAlignment = Alignment.CenterHorizontally,
+        // Compose the launcher immediately so account/storage work isn't delayed by the intro.
+        Box(Modifier.fillMaxSize()
+            .then(if (showing) Modifier.clearAndSetSemantics { } else Modifier)
+            .graphicsLayer {
+                val reveal = if (showing) LauncherIntroTimeline.contentAlpha(progress.value) else 1f
+                alpha = reveal
+                scaleX = 0.975f + reveal * 0.025f
+                scaleY = scaleX
+            }) { content() }
+        if (showing) {
+            val skipLabel = stringResource(R.string.launcher_intro_skip)
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { alpha = LauncherIntroTimeline.coverAlpha(progress.value) }
+                    .background(peakBackgroundBrush())
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClickLabel = skipLabel,
+                    ) { finished = true },
+                contentAlignment = Alignment.Center,
             ) {
-                androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(R.drawable.ic_peak_logo), null, Modifier.size(80.dp),
+                Column(
+                    Modifier.graphicsLayer {
+                        alpha = LauncherIntroTimeline.logoAlpha(progress.value)
+                        scaleX = LauncherIntroTimeline.logoScale(progress.value)
+                        scaleY = scaleX
+                        translationY = (1f - LauncherIntroTimeline.logoAlpha(progress.value)) * 16.dp.toPx()
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.res.painterResource(R.drawable.ic_peak_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(100.dp),
+                    )
+                    Text(
+                        stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        letterSpacing = 6.sp,
+                    )
+                    Text(
+                        stringResource(R.string.minecraft_rust_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Box(Modifier.width(64.dp).height(3.dp).graphicsLayer {
+                        scaleX = progress.value.coerceIn(0f, 1f)
+                    }.background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+                }
+                Text(
+                    skipLabel,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text("PEAK", style = MaterialTheme.typography.headlineMedium)
             }
         }
     }

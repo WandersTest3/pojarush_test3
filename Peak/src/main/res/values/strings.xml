@@ -532,7 +532,7 @@
     <string name="bento_jelly">Jelly bounce</string>
     <string name="bento_opening">Opening animation</string>
     <string name="bento_reduce_motion">Reduce motion</string>
-    <string name="bento_motion_hint">Animations also respect Android system animation settings.</string>
+    <string name="bento_motion_hint">Launcher animations use their own timing, independent of Android animation settings. Use Reduce motion here to disable launcher effects.</string>
     <string name="bento_manage_accounts">Manage accounts</string>
     <string name="bento_powered_horizon">Powered by Horizon · Native on Android</string>
     <string name="bento_tune">Tune performance</string>
@@ -550,4 +550,5 @@
     <string name="perf_uncapped_hint">Disables the game FPS cap, VSync and preset battery limits on the next launch. The driver may still synchronize frames to the display. Menu/background throttling remains. Uses more power and may increase heat.</string>
     <string name="pack_apply_hint">After downloading, check Installed and enable the pack. Restart the game if it was already running so the saved selection can load.</string>
     <string name="shader_compatibility_hint">Supports Horizon WGSL and OptiFine/Iris-style shader archives, including nested folders. Select one shader in Installed. Not every GLSL extension, shader feature or GPU is supported; lighter packs are recommended.</string>
+    <string name="launcher_intro_skip">Tap to skip intro</string>
 </resources>

@@ -21,6 +21,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -158,7 +159,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Fullscreen.apply(this)
         net.pl.peak.ui.UiPrefs.load(this)
-        setContent {
+        // Supply a fixed scale to Compose itself: animate*AsState, transitions and springs
+        // otherwise inherit Android's animator duration scale, even without our own checks.
+        val launcherRecomposer = window.decorView.createLifecycleAwareWindowRecomposer(
+            coroutineContext = net.pl.peak.ui.LauncherMotionDurationScale,
+            lifecycle = lifecycle,
+        )
+        setContent(parent = launcherRecomposer) {
             PeakTheme {
                 Box(modifier = Modifier.fillMaxSize().background(net.pl.peak.ui.peakBackgroundBrush())) {
                     net.pl.peak.ui.WallpaperBackground()
