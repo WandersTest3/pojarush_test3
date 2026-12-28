@@ -11,7 +11,10 @@ plugins {
 fun secret(env: String, file: String): String =
     System.getenv(env) ?: rootProject.file(file).takeIf { it.isFile }?.readText()?.trim() ?: ""
 
+val discord = rootProject.file("discord/discord_partner_sdk.aar").takeIf { it.isFile && rootProject.file("discord/jniLibs").isDirectory }
+
 android {
+    if (discord != null) sourceSets["main"].jniLibs.directories.add(rootProject.file("discord/jniLibs").path)
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -29,6 +32,8 @@ android {
         versionCode = (project.property("pojarush_version_code") as String).toInt()
         versionName = project.property("pojarush_version_name") as String
         // The engine the compiled mods are for: their release is mods-<this> (.github/workflows/mods.yml).
+        // Without Discord's library (discord/README.md) the launcher is built without its pages.
+        buildConfigField("boolean", "DISCORD", "${discord != null}")
         buildConfigField("String", "ENGINE", "\"${rootProject.file("horizon/ENGINE").readText().trim().take(7)}\"")
     }
 
@@ -159,10 +164,47 @@ val packModSdk = tasks.register<PackModSdk>("packModSdk") {
     })
 }
 
+/** What Minecraft Java is started with to show the other players (java-agent/): a jar for the game's own Java, from version 8 on. */
+abstract class BuildAgent : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val classes = temporaryDir.resolve("classes").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val compiler = checkNotNull(javax.tools.ToolProvider.getSystemJavaCompiler()) { "java-agent/ needs a JDK" }
+        val arguments = listOf("-nowarn", "-Xlint:-options", "--release", "8", "-encoding", "UTF-8", "-d", classes.path) + sources.files.map { it.path }.sorted()
+        check(compiler.run(null, null, null, *arguments.toTypedArray()) == 0) { "java-agent/ did not compile" }
+        val target = output.get().asFile.resolve("java/agent.jar")
+        target.parentFile.mkdirs()
+        ZipOutputStream(target.outputStream().buffered()).use { zip ->
+            fun put(name: String, bytes: ByteArray) {
+                zip.putNextEntry(ZipEntry(name).apply { time = 315_532_800_000L })
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            put("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nPremain-Class: com.wanderstest3.pojarush.agent.Agent\r\nCan-Redefine-Classes: true\r\n\r\n".toByteArray())
+            classes.walkTopDown().filter { it.isFile }.sortedBy { it.path }.forEach { put(it.relativeTo(classes).invariantSeparatorsPath, it.readBytes()) }
+        }
+    }
+}
+
+val buildAgent = tasks.register<BuildAgent>("buildAgent") {
+    sources.from(rootProject.fileTree("java-agent/src") { include("**/*.java") })
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(stageLicenses, StageLicenses::output)
         variant.sources.assets?.addGeneratedSourceDirectory(packModSdk, PackModSdk::output)
+        variant.sources.assets?.addGeneratedSourceDirectory(buildAgent, BuildAgent::output)
         val base = (project.property("pojarush_version_code") as String).toInt()
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }?.identifier
@@ -195,6 +237,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.xz)
+    if (discord != null) {
+        implementation(files(discord))
+        implementation("androidx.browser:browser:1.8.0")
+    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

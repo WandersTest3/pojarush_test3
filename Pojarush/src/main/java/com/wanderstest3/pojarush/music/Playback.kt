@@ -38,6 +38,19 @@ internal class Playback(private val file: File, from: Long, private val onEnd: (
         get() = wanted ?: (start + (runCatching { speaker?.playbackHeadPosition }.getOrNull()?.toLong()?.and(0xFFFFFFFFL) ?: 0L) * 1000 / rate)
 
     fun hold(on: Boolean) = change { paused = on }
+
+    /** Goes on from silence, up to the whole volume in [ms]. */
+    fun fadeIn(ms: Long) = change {
+        // What waits in the speaker is at the whole volume: it is written again.
+        wanted = position
+        fade = ms
+        paused = false
+    }
+
+    /** How long the next sound takes to come up, until the thread sees it. */
+    @Volatile private var fade = 0L
+    private var fadeAll = 0L
+    private var fadeLeft = 0L
     fun seek(to: Long) = change { wanted = to.coerceAtLeast(0) }
     fun close() = change { closed = true }
 
@@ -184,6 +197,19 @@ internal class Playback(private val file: File, from: Long, private val onEnd: (
         sound.effects.muffle = muffle
         sound.effects.bass = bass
         sound.effects.process(sound.samples, frames)
+        if (fade > 0) {
+            fadeAll = fade * rate / 1000
+            fadeLeft = fadeAll
+            fade = 0
+        }
+        if (fadeLeft > 0) {
+            val out = minOf(sound.channels, 2)
+            for (frame in 0 until frames) {
+                val gain = 1f - fadeLeft.toFloat() / fadeAll
+                for (c in 0 until out) sound.samples[frame * out + c] *= gain * gain
+                if (fadeLeft > 0) fadeLeft--
+            }
+        }
         written += send(sound.samples, frames * minOf(sound.channels, 2)) / minOf(sound.channels, 2)
     }
 

@@ -144,6 +144,8 @@ def prefs(name, **values):
             return f'<boolean name="{k}" value="{str(v).lower()}" />'
         if isinstance(v, int):
             return f'<int name="{k}" value="{v}" />'
+        if isinstance(v, float):
+            return f'<float name="{k}" value="{v}" />'
         text = str(v).replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
         return f'<string name="{k}">{text}</string>'
     body = "\n".join(row(k, v) for k, v in values.items())
@@ -173,7 +175,8 @@ def install(apk):
     sh("settings put global hide_error_dialogs 1")
     account = {"name": "Wanders_Test3", "microsoft": False, "ely": False}
     prefs("pojarush_accounts", list=json.dumps([account]), active="offline:wanders_test3")
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE)
+    # The name is somebody's: this launcher doesn't tell the others that it is its own.
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, show_to_players=False)
     prefs("pojarush_tutorial", done=True)
     prefs("pojarush_donation", button_visible=True, stage=9)
     prefs("pojarush_birthday", **{f"{k}_{y}": True for k in ("soon", "today", "late") for y in (2025, 2026, 2027)})
@@ -1111,7 +1114,7 @@ def as_a_player():
 
 def game(apk, resources):
     install(apk)
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, show_to_players=False, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
     root = PREPARED
     sh(f"mkdir -p {root}")
     if VERSION == "26.3":

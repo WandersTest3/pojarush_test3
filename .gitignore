@@ -38,6 +38,10 @@ horizon/mods/horizon/src/test/
 horizon/tests/java/
 horizon/tools/JfrSummary.java
 
+# Discord's library, which may only be given out inside an app, and what is built with it (discord/README.md).
+discord/*.aar
+discord/jniLibs/
+
 # Python
 __pycache__/
 

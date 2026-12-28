@@ -3,9 +3,11 @@ package com.wanderstest3.pojarush.controls
 import android.app.Activity
 import android.os.Build
 import android.os.PowerManager
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.WindowManager
 import com.wanderstest3.pojarush.horizon.HorizonBridge
+import java.io.File
 
 /** What the touch controls ask of a running game, Rust's or Java's. */
 interface GameLink {
@@ -24,7 +26,36 @@ interface GameLink {
     fun hudDragStart(x: Float, y: Float): Boolean
     fun hudDragMove(x: Float, y: Float, done: Boolean)
     fun isReady(): Boolean
+    /** Whether the game turns the key's action on and off at each press, instead of while it is down. */
+    fun keeps(keyCode: Int): Boolean
     fun compilingMod(): String?
+}
+
+/** What the controls need to know of a game's `options.txt`, read again when it changes. */
+class GameOptions(private val file: () -> File) {
+    private var read = 0L
+    private var values = emptyMap<String, String>()
+
+    operator fun get(name: String): String? {
+        val now = file()
+        val changed = now.lastModified()
+        if (changed != read) {
+            read = changed
+            values = runCatching { now.useLines { lines -> lines.filter { line -> NAMES.any { line.startsWith("$it:") } }.associate { it.substringBefore(':') to it.substringAfter(':').trim() } } }.getOrDefault(emptyMap())
+        }
+        return values[name]
+    }
+
+    /** Whether running or sneaking, with their usual keys, stays on after one press. */
+    fun keeps(keyCode: Int): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_CTRL_LEFT -> this["toggleSprint"] == "true" && this["key_key.sprint"].let { it == null || it.startsWith("key.keyboard.left.control") }
+        KeyEvent.KEYCODE_SHIFT_LEFT -> this["toggleCrouch"] == "true" && this["key_key.sneak"].let { it == null || it.startsWith("key.keyboard.left.shift") }
+        else -> false
+    }
+
+    private companion object {
+        val NAMES = listOf("guiScale", "toggleSprint", "toggleCrouch", "key_key.sprint", "key_key.sneak")
+    }
 }
 
 /** The game this process runs: each has a process of its own. */
@@ -41,6 +72,11 @@ interface GameHost {
     fun tapKey(keyCode: Int)
     fun dispatchKeyToGame(event: KeyEvent)
 }
+
+/** Android turns a mouse's right button into Back; with the pointer captured some phones say so of a device that only moves. */
+val KeyEvent.fromMouse: Boolean
+    get() = isFromSource(InputDevice.SOURCE_MOUSE) || isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE) ||
+        device?.let { !it.isVirtual && it.keyboardType != InputDevice.KEYBOARD_TYPE_ALPHABETIC && (it.supportsSource(InputDevice.SOURCE_MOUSE) || it.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE)) } == true
 
 /** Gives a game's window what the player chose for it. */
 fun Activity.prepareGameWindow(settings: ControlSettings) {

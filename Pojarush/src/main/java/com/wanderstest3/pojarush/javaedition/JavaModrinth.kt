@@ -129,6 +129,9 @@ object JavaModrinth {
 
     fun release(id: String): Release? = release(JSONObject(Fetcher.text("$API/version/$id")))
 
+    /** The release a file is of, by its SHA-1. */
+    fun releaseOf(sha1: String): Release? = release(JSONObject(Fetcher.text("$API/version_file/$sha1?algorithm=sha1")))
+
     private fun release(o: JSONObject): Release? {
         val files = o.optJSONArray("files").objects()
         val file = files.firstOrNull { it.optBoolean("primary") } ?: files.firstOrNull() ?: return null

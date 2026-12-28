@@ -151,6 +151,7 @@ pub mod shader_options;
 pub mod shader_pack_list;
 pub mod shader_ui;
 pub mod signs;
+pub mod players;
 pub mod skins;
 pub mod social;
 pub mod sound_engine;

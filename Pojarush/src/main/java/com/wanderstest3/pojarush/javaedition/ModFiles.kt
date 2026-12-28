@@ -20,12 +20,16 @@ data class ModFile(
     val icon: String,
     /** What it says of Minecraft's version, by loader, as the loader writes it. */
     val games: Map<Loader, String>,
-    /** The ids it can't go without, by loader. */
-    val needs: Map<Loader, List<String>>,
+    /** The ids it can't go without and the versions of them, by loader. */
+    val needs: Map<Loader, Map<String, String>>,
     /** Its own id and those of the mods inside it. */
     val ids: Set<String>,
     /** What `mcmod.info`, all that Forge read until 1.12, says of Minecraft's version. */
     val old: String? = null,
+    /** The ids it doesn't go with and the versions of them, by loader. */
+    val breaks: Map<Loader, Map<String, String>> = emptyMap(),
+    /** The version of each of [ids], where it says one. */
+    val versions: Map<String, String> = emptyMap(),
 ) {
     val on: Boolean get() = !file.name.endsWith(ModFiles.OFF)
 }
@@ -95,11 +99,15 @@ object ModFiles {
         else -> "*"
     }
 
+    private fun requirements(o: JSONObject): Map<String, String> = o.keys().asSequence().associateWith { requirement(o.opt(it)) }
+
     internal fun describe(file: File, depth: Int = 0, entry: (String) -> ByteArray?): ModFile {
         val loaders = LinkedHashSet<Loader>()
         val games = HashMap<Loader, String>()
-        val needs = HashMap<Loader, List<String>>()
+        val needs = HashMap<Loader, Map<String, String>>()
+        val breaks = HashMap<Loader, Map<String, String>>()
         val ids = LinkedHashSet<String>()
+        val versions = HashMap<String, String>()
         var id = ""
         var name = ""
         var version = ""
@@ -114,6 +122,7 @@ object ModFiles {
             if (summary.isEmpty()) summary = s
             if (icon.isEmpty()) icon = p
             if (i.isNotEmpty()) ids += i
+            if (i.isNotEmpty() && v.firstOrNull()?.isDigit() == true) versions[i] = v
         }
         fun inside(paths: List<String>): List<ModFile> = if (depth >= 2) emptyList() else paths.mapNotNull { path ->
             val bytes = entry(path) ?: return@mapNotNull null
@@ -125,7 +134,10 @@ object ModFiles {
                         if (e.name in DESCRIPTIONS || e.name.endsWith(".jar") && (e.name.startsWith("META-INF/jars/") || e.name.startsWith("META-INF/jarjar/"))) wanted[e.name] = zip.readBytes()
                     }
                 }
-                describe(file, depth + 1) { wanted[it] }.also { ids += it.ids }
+                describe(file, depth + 1) { wanted[it] }.also { one ->
+                    ids += one.ids
+                    one.versions.forEach { (inner, v) -> versions.merge(inner, v) { a, b -> if (GameRange.newer(b, a)) b else a } }
+                }
             }.getOrNull()
         }
 
@@ -140,10 +152,14 @@ object ModFiles {
                     else -> ""
                 }
                 tell(o.optString("id"), o.optString("name"), o.optString("version"), o.optJSONArray("authors").words().joinToString(", "), o.optString("description"), picture)
-                ids += o.optJSONArray("provides").words()
+                o.optJSONArray("provides").words().forEach { other ->
+                    ids += other
+                    versions[o.optString("id")]?.let { versions[other] = it }
+                }
                 val depends = o.optJSONObject("depends") ?: JSONObject()
                 games[Loader.FABRIC] = if (depends.has("minecraft")) requirement(depends.opt("minecraft")) else "*"
-                needs[Loader.FABRIC] = depends.keys().asSequence().toList()
+                needs[Loader.FABRIC] = requirements(depends)
+                breaks[Loader.FABRIC] = requirements(o.optJSONObject("breaks") ?: JSONObject())
                 inside(o.optJSONArray("jars").objects().map { it.optString("file") })
             }
         }
@@ -161,7 +177,10 @@ object ModFiles {
                     }
                 }
                 games[Loader.QUILT] = depends["minecraft"] ?: "*"
-                needs[Loader.QUILT] = depends.keys.toList()
+                needs[Loader.QUILT] = depends
+                o.optJSONArray("provides")?.let { all ->
+                    for (i in 0 until all.length()) (all.optJSONObject(i)?.optString("id") ?: all.optString(i)).substringAfter(':').takeIf { it.isNotEmpty() }?.let { ids += it }
+                }
                 inside(o.optJSONArray("jars").words())
             }
         }
@@ -177,7 +196,8 @@ object ModFiles {
                 val wants = mods.flatMap { m -> (Toml.table(toml["dependencies"])[m["modId"]?.toString().orEmpty()] as? List<*>).orEmpty().map(Toml::table) }
                 fun needed(d: Map<String, Any>) = d["mandatory"]?.toString()?.toBoolean() ?: (d["type"]?.toString()?.lowercase() ?: "required").let { it == "required" }
                 games[loader] = wants.firstOrNull { it["modId"] == "minecraft" && needed(it) }?.get("versionRange")?.toString() ?: "*"
-                needs[loader] = wants.filter { needed(it) && it["side"]?.toString()?.uppercase() != "SERVER" }.mapNotNull { it["modId"]?.toString() }
+                needs[loader] = wants.filter { needed(it) && it["side"]?.toString()?.uppercase() != "SERVER" }.mapNotNull { d -> d["modId"]?.toString()?.let { it to d["versionRange"]?.toString().orEmpty() } }.toMap()
+                breaks[loader] = wants.filter { it["type"]?.toString()?.lowercase() == "incompatible" }.mapNotNull { d -> d["modId"]?.toString()?.let { it to d["versionRange"]?.toString().orEmpty() } }.toMap()
             }
         }
         val packed = entry("META-INF/jarjar/metadata.json")?.let { j ->
@@ -218,7 +238,7 @@ object ModFiles {
                 if (old == null) old = ""
             }
         }
-        return ModFile(file, loaders, id, name.ifEmpty { plain(file.name).substringBeforeLast('.') }, version, authors, summary, icon, games, needs, ids, old)
+        return ModFile(file, loaders, id, name.ifEmpty { plain(file.name).substringBeforeLast('.') }, version, authors, summary, icon, games, needs, ids, old, breaks, versions)
     }
 
     private const val UNTIL_1_12 = "[1,1.13)"
@@ -238,9 +258,17 @@ object ModFiles {
 
 /** What is wrong with the mods of a version, looked at before the game starts. */
 object ModCheck {
-    enum class Kind { LOADER, GAME, MISSING, TWICE, PHONE, UNKNOWN }
+    enum class Kind { LOADER, GAME, MISSING, VERSION, CONFLICT, JAVA, TWICE, PHONE, UNKNOWN }
 
-    data class Issue(val kind: Kind, val mod: ModFile, /** The loaders it is for, the version it wants, the mod it lacks or the other file. */ val detail: String)
+    data class Issue(
+        val kind: Kind, val mod: ModFile,
+        /** The loaders it is for, the version it wants, the mod it lacks, needs in another version or doesn't go with, or the other file. */
+        val detail: String,
+        /** The version it wants of [detail], as the loader writes it, and the one that is there. */
+        val wanted: String = "", val present: String = "",
+        /** The mod [detail] is, when it is there. */
+        val other: ModFile? = null,
+    )
 
     /** Mods that let a loader run another's. */
     private val BRIDGES = setOf("connector", "connectormod")
@@ -252,10 +280,15 @@ object ModCheck {
 
     fun of(version: InstalledVersion): List<Issue> {
         if (!version.loader.mods) return emptyList()
-        return check(version.loader, version.game, ModFiles.list(version).filter { it.on }, version.takes)
+        val java = version.settings.java.takeIf { it > 0 } ?: runCatching { Components.javaFor(VersionJson.read(version.id).javaMajor) }.getOrDefault(0)
+        return check(version.loader, version.game, ModFiles.list(version).filter { it.on }, version.takes, version.loaderVersion, java)
     }
 
-    internal fun check(loader: Loader, game: String, mods: List<ModFile>, takes: List<Loader> = runs(loader, game)): List<Issue> {
+    private val FABRIC_LOADER = setOf("fabricloader", "fabric-loader")
+
+    internal fun check(
+        loader: Loader, game: String, mods: List<ModFile>, takes: List<Loader> = runs(loader, game), loaderVersion: String = "", java: Int = 0,
+    ): List<Issue> {
         val out = mutableListOf<Issue>()
         val here = mods.flatMapTo(HashSet()) { it.ids }
         val bridged = BRIDGES.any { it in here }
@@ -278,7 +311,25 @@ object ModCheck {
             }
             val wanted = mod.games[runs].orEmpty()
             if (wanted.isNotEmpty() && (listOf(game) + taken(runs, game)).none { GameRange.has(wanted, it) }) out += Issue(Kind.GAME, mod, wanted)
-            mod.needs[runs].orEmpty().filter { it !in BUILT_IN && it !in here && !(it == "fabric" && "fabric-api" in here) }.forEach { out += Issue(Kind.MISSING, mod, it) }
+            mod.needs[runs].orEmpty().keys.filter { it !in BUILT_IN && it !in here && !(it == "fabric" && "fabric-api" in here) }.forEach { out += Issue(Kind.MISSING, mod, it, mod.needs[runs]!![it].orEmpty()) }
+            if (runs == Loader.NYX) continue
+            for ((id, wanted) in mod.needs[runs].orEmpty()) {
+                if (id in FABRIC_LOADER && loader == Loader.FABRIC) {
+                    if (GameRange.misses(wanted, loaderVersion)) out += Issue(Kind.VERSION, mod, Loader.FABRIC.title, wanted, loaderVersion)
+                } else if (id == "java" && runs == Loader.FABRIC) {
+                    if (java > 0 && GameRange.misses(wanted, java.toString())) out += Issue(Kind.JAVA, mod, GameRange.words(wanted), wanted, java.toString())
+                } else {
+                    if (id in BUILT_IN || id in mod.ids) continue
+                    val there = mods.filter { id in it.ids }
+                    if (there.isNotEmpty() && there.all { one -> one.versions[id]?.let { GameRange.misses(wanted, it) } == true })
+                        out += Issue(Kind.VERSION, mod, there[0].takeIf { it.id == id }?.name ?: id, wanted, there[0].versions[id].orEmpty(), there[0])
+                }
+            }
+            for ((id, broken) in mod.breaks[runs].orEmpty()) {
+                val other = mods.firstOrNull { it !== mod && it.id == id } ?: continue
+                val version = other.versions[id]
+                if (broken == "*" || broken.isEmpty() || version != null && !GameRange.misses(broken, version)) out += Issue(Kind.CONFLICT, mod, other.name, broken, version.orEmpty(), other)
+            }
         }
         mods.filter { it.id.isNotEmpty() && it.loaders.isNotEmpty() }.groupBy { it.id }.values.filter { it.size > 1 }.forEach { same ->
             same.drop(1).forEach { out += Issue(Kind.TWICE, it, ModFiles.plain(same[0].file.name)) }
@@ -320,13 +371,43 @@ object ModCheck {
  * `~1.21`, `1.20.x`, and Forge's `[1.20,1.21)`. */
 object GameRange {
     fun has(range: String, game: String): Boolean {
-        val text = range.trim()
+        val text = signs(range.trim()).replace(Regex("([<>=~^])\\s+"), "$1")
         if (text.isEmpty() || text == "*") return true
         val version = numbers(game)
         if (version.isEmpty()) return true
         return runCatching {
             if (text.startsWith("[") || text.startsWith("(")) maven(text, version) else text.split("||").any { any -> any.trim().split(Regex("[\\s,]+(?=[<>=~^\\d*])")).all { term(it.trim(), version) } }
         }.getOrDefault(true)
+    }
+
+    /** Whether [version] is clearly out of [range]: what can't be told is taken for right. */
+    fun misses(range: String, version: String): Boolean {
+        if (version.firstOrNull()?.isDigit() != true || range.isBlank()) return false
+        // Before and after a release there are others, whose order only the loader knows.
+        if ('-' in version.substringBefore('+') && numbers(version).let { v -> Regex("\\d+(?:\\.\\d+)*").findAll(range).any { compare(numbers(it.value), v) == 0 } }) return false
+        return !has(range, version)
+    }
+
+    fun newer(a: String, b: String): Boolean = compare(numbers(a), numbers(b)) > 0
+
+    /** What [words] wrote, back as a requirement. */
+    private fun signs(text: String): String = if (WORDS.none { it in text } && !text.endsWith("+")) text
+    else text.replace(Regex("(\\S+) – (\\S+)"), ">=$1 <$2").replace(Regex("([\\w.-]+)\\+(?=\\s|$)"), ">=$1").replace("≤ ", "<=").replace(" / ", "||")
+
+    private val WORDS = listOf(" – ", "+ ", "≤ ", " / ")
+
+    /** A requirement for people: `0.8.x`, `25+`, `2.0 – 3`. */
+    fun words(range: String): String {
+        val text = range.trim()
+        if (text.isEmpty() || text == "*") return ""
+        Regex("[\\[(]([^,\\])]*),([^\\])]*)[\\])]").matchEntire(text)?.let { m ->
+            val low = m.groupValues[1].trim().trim('?', '-')
+            val high = m.groupValues[2].trim().trim('?', '-')
+            return if (low.isEmpty() && high.isEmpty()) "" else if (high.isEmpty()) "$low+" else if (low.isEmpty()) "< $high" else if (low == high) low else "$low – $high"
+        }
+        return text.split("||").joinToString(" / ") { any ->
+            any.trim().trim('[', ']').split(Regex("[\\s,]+(?=[<>=~^])")).joinToString(" ") { one -> if (one.startsWith(">=")) one.drop(2).trim().trimEnd('-') + "+" else one.trimEnd('-') }
+        }
     }
 
     /** The same for `mcmod.info`, which no loader checked and mods filled in as they liked: `1.12`, `1.8-1.12.2`. */

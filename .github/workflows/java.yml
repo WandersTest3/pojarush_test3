@@ -44,6 +44,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             Pojarush
+            java-agent
             gradle
             java-engine
             tools

@@ -244,6 +244,22 @@ class ControlSettings(context: Context) {
     var musicBass: Float
         get() = prefs.getFloat("music_bass", 0.60f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("music_bass", v.coerceIn(0f, 1f)).apply()
+    /** Whether other players of Pojarush see this one's skin, cape and icon (Players). */
+    var showToPlayers: Boolean
+        get() = prefs.getBoolean("show_to_players", true)
+        set(v) = prefs.edit().putBoolean("show_to_players", v).apply()
+    /** Whether the music goes on when the launcher or the game isn't on the screen. */
+    var musicBehind: Boolean
+        get() = prefs.getBoolean("music_behind", true)
+        set(v) = prefs.edit().putBoolean("music_behind", v).apply()
+    /** Whether a song's words are looked for on the internet. */
+    var musicWordsOnline: Boolean
+        get() = prefs.getBoolean("music_words_online", true)
+        set(v) = prefs.edit().putBoolean("music_words_online", v).apply()
+    /** How the player comes to the play page (Openings). */
+    var opening: String
+        get() = prefs.getString("opening", "none").orEmpty()
+        set(v) = prefs.edit().putString("opening", v).apply()
     var musicInMenu: Boolean
         get() = prefs.getBoolean("music_in_menu", true)
         set(v) = prefs.edit().putBoolean("music_in_menu", v).apply()

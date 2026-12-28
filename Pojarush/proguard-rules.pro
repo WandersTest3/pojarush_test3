@@ -6,6 +6,8 @@
 -keep class com.wanderstest3.pojarush.javaedition.JavaBridge { *; }
 -keep class com.wanderstest3.pojarush.horizon.HorizonBridge { *; }
 -keep class com.google.androidgamesdk.** { *; }
+-keep class com.wanderstest3.pojarush.discord.DiscordNative { *; }
+-dontwarn com.discord.**
 
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**

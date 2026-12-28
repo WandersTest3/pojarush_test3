@@ -12,6 +12,7 @@ import android.view.Surface
 import com.wanderstest3.pojarush.LinkOpener
 import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.controls.GameLink
+import com.wanderstest3.pojarush.controls.GameOptions
 import com.wanderstest3.pojarush.controls.Keycodes
 import java.io.File
 
@@ -189,16 +190,11 @@ class JavaLink(private val gameDir: File, private val guesses: Boolean, private 
         return ((px - scale) / (20 * scale)).toInt().coerceIn(0, 8)
     }
 
-    private var optionsRead = 0L
-    private var wanted = 0
+    private val options = GameOptions { File(gameDir, "options.txt") }
+    override fun keeps(keyCode: Int): Boolean = options.keeps(keyCode)
 
     private fun guiScale(): Int {
-        val options = File(gameDir, "options.txt")
-        val changed = options.lastModified()
-        if (changed != optionsRead) {
-            optionsRead = changed
-            wanted = runCatching { options.useLines { lines -> lines.firstOrNull { it.startsWith("guiScale:") }?.substringAfter(':')?.trim()?.toIntOrNull() } }.getOrNull() ?: 0
-        }
+        val wanted = options["guiScale"]?.toIntOrNull() ?: 0
         var scale = 1
         while (scale != wanted && scale < width && scale < height && width / (scale + 1) >= 320 && height / (scale + 1) >= 240) scale++
         return scale

@@ -22,9 +22,10 @@ Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and
 | `Pojarush/src/main/assets/horizon-26.3/` | The same for Minecraft 26.3. Its engine is in the branch [`engine-26.3`](https://github.com/WandersTest3/Pojarush_Test3/tree/engine-26.3), and the launcher downloads it as the part `rust-26.3` |
 | `Pojarush/src/main/assets/java/index.json` | The parts of the Java area (runtimes, LWJGL, renderers): a copy of the list in the branch [`java`](https://github.com/WandersTest3/Pojarush_Test3/tree/java), for when it can't be read |
 | `java-engine/` | The native side of the Java area ([java-engine/README.md](../java-engine/README.md)) |
+| `java-agent/` | What shows the other players' skins and icons in Minecraft Java ([java-agent/README.md](../java-agent/README.md)); the launcher's build compiles it (`buildAgent`) |
+| `discord/` | The launcher's side of Discord's library, which isn't in the repository ([discord/README.md](../discord/README.md)); without it the launcher is built without its Discord pages |
 | `Pojarush/src/main/assets/controls/` | Default controls |
 | `Pojarush/licenses/` | The licenses of the app's libraries, which the APK carries with the engine's (`stageLicenses` in `Pojarush/build.gradle.kts`) |
-| `tools/font/` | The launcher's letters: `glyphs.txt` has their pixels, and `make.py` makes `res/font/pixel.ttf` and `pixel_bold.ttf` of them |
 | `Pojarush/src/main/assets/horizon-wasm-std.wasm` | The standard library the game links WebAssembly mods with, made for one engine: `cargo-horizon-mod horizon-mod wasm-std <file>` |
 | `runtimes/jre-25/` | Java 25 for arm64 and 32-bit arm (from Zalith Launcher 2), downloaded by the app on the first preparation. The 32-bit one is corrected when it is unpacked (`JavaRuntime.fixMath`) |
 | `horizon/` | Horizon's code with the Android port (`crates/horizon-android`, `horizon-client/src/android.rs`); `horizon/ENGINE` is the commit of Horizon it is based on |
@@ -37,7 +38,7 @@ Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and
 | `.github/workflows/engine.yml` | **Engine for phones**: builds the game's libraries for both ABIs on GitHub, as `horizon/android/build-android.sh` does on a computer |
 | `.github/workflows/phone.yml` | **Phone build test** (pushes to `ci/phone`): plays with the arm64-v8a library of the last **Engine for phones** run, in an emulator that translates ARM code |
 | `.github/workflows/prepare.yml` | **Preparation test** (pushes to `ci/prepare*`): prepares Minecraft on an ARM machine with the APK's own programs, the Java the app downloads and Android's C library, for 64 and 32 bits, and compares the result with a computer's |
-| `backend/worker/` | The Cloudflare Worker for problem reports and supporter cards ([backend/README.md](../backend/README.md)) |
+| `backend/worker/` | The Cloudflare Worker for problem reports, supporter cards, messages and the players' skins ([backend/README.md](../backend/README.md)) |
 | `tools/donors.py` | Grants donations and manages the supporter cards on the `donors` branch |
 | `horizon/crates/horizon-client/src/game/pojarush/own.rs` | Pojarush's zoom, FPS counter and Mods button; what they are set to is in `horizon-client-render/src/pojarush.rs` |
 | `horizon/mods/pojarush-lib/` | What Pojarush's mods of Horizon's mod API share |

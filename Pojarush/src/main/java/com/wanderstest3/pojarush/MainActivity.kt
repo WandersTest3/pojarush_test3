@@ -120,8 +120,6 @@ private object PlayRequest {
 }
 
 class MainActivity : ComponentActivity() {
-    val opening by lazy { com.wanderstest3.pojarush.horizon.OpeningCover(this) }
-
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(com.wanderstest3.pojarush.Locales.wrap(newBase))
     }
@@ -138,6 +136,8 @@ class MainActivity : ComponentActivity() {
         com.wanderstest3.pojarush.ui.Areas.load(this)
         GithubAccount.load(this)
         com.wanderstest3.pojarush.ui.Tutorial.load(this, setUpBefore = ControlSettings(this).wallpaperOnboardingDone)
+        com.wanderstest3.pojarush.ui.Openings.load(this)
+        if (savedInstanceState == null) com.wanderstest3.pojarush.ui.Openings.arrive()
         setContent {
             PojarushTheme {
                 Box(modifier = Modifier.fillMaxSize().background(com.wanderstest3.pojarush.ui.pojarushBackgroundBrush())) {
@@ -160,10 +160,9 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("com.wanderstest3.pojarush.PLAY", false) != true) return
         intent.removeExtra("com.wanderstest3.pojarush.PLAY")
         if (!HorizonManager.isSupported() || !HorizonManager.isPrepared()) return
-        opening.show()
         Thread {
-            val started = runCatching { HorizonManager.play(this, Accounts.profile.value) }
-            runOnUiThread { opening.asked(started) }
+            runCatching { HorizonManager.play(this, Accounts.profile.value) }
+                .onFailure { runOnUiThread { Toast.makeText(this, it.message ?: it.toString(), Toast.LENGTH_LONG).show() } }
         }.start()
     }
 
@@ -186,7 +185,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         music.onResume()
-        Thread { runCatching { Donors.refresh(applicationContext) } }.start()
+        com.wanderstest3.pojarush.ui.Openings.back()
+        Thread {
+            runCatching { Donors.refresh(applicationContext) }
+            runOnUiThread { com.wanderstest3.pojarush.ui.Openings.load(this) }
+        }.start()
     }
 }
 
@@ -282,6 +285,8 @@ private fun PojarushScreen() {
     val donation = com.wanderstest3.pojarush.ui.rememberDonation()
     if (!touring) {
         com.wanderstest3.pojarush.ui.DonationHost(donation)
+        val account by Accounts.profile.collectAsStateWithLifecycle()
+        LaunchedEffect(account?.key, account?.accessToken, com.wanderstest3.pojarush.ui.SkinState.version) { Players.tell(context) }
         com.wanderstest3.pojarush.ui.MessageHost(messagesOpen, onOpen = { messagesOpen = true }, onClose = { messagesOpen = false })
         CrashHost {
             crashed = it
@@ -299,7 +304,11 @@ private fun PojarushScreen() {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             // As wide on both sides, for the areas to be in the middle of the screen.
-            Box(Modifier.weight(1f)) { Header() }
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Header()
+                Spacer(Modifier.weight(1f))
+                com.wanderstest3.pojarush.ui.OpeningButton()
+            }
             com.wanderstest3.pojarush.ui.AreaSwitch(Modifier.padding(horizontal = 10.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { profile?.let { com.wanderstest3.pojarush.ui.PlayerBadge(it) } }
         }
@@ -368,6 +377,7 @@ private fun PojarushScreen() {
                                 val settings = remember { ControlSettings(context) }
                                 com.wanderstest3.pojarush.ui.ExtrasSettings(settings)
                                 com.wanderstest3.pojarush.ui.LauncherIdCard()
+                                (context as? android.app.Activity)?.let { com.wanderstest3.pojarush.ui.DiscordCard(it) }
                                 PojarushCard {
                                     com.wanderstest3.pojarush.ui.AreaButton(stringResource(R.string.tut_again)) {
                                         section = Section.Home
@@ -647,15 +657,13 @@ private fun PlayButton(modifier: Modifier, onNeedAccount: () -> Unit) {
                 launching = false
                 return@launch
             }
-            val opening = (context as? MainActivity)?.opening
-            opening?.show()
             // A login server that doesn't answer never holds the game back for long.
             val current = runCatching { withTimeoutOrNull(15_000) { runInterruptible(Dispatchers.IO) { MicrosoftAuth.refresh(p) } } ?: p }
                 .onSuccess { if (it !== p) Accounts.save(it) }
                 .onFailure { e -> Toast.makeText(context, e.message, Toast.LENGTH_LONG).show() }
                 .getOrDefault(p)
-            val started = runCatching { withContext(Dispatchers.IO) { HorizonManager.play(context, current) } }
-            opening?.asked(started)
+            runCatching { withContext(Dispatchers.IO) { HorizonManager.play(context, current) } }
+                .onFailure { if (it !is kotlinx.coroutines.CancellationException) Toast.makeText(context, it.message ?: it.toString(), Toast.LENGTH_LONG).show() }
             kotlinx.coroutines.delay(2500)
             launching = false
         }
@@ -680,7 +688,7 @@ private fun PlayButton(modifier: Modifier, onNeedAccount: () -> Unit) {
     }
     val label = when (val st = state) {
         is HorizonManager.State.Running -> st.progress?.let { stringResource(R.string.play_preparing_percent, Math.round(it * 100)) } ?: stringResource(R.string.play_preparing)
-        else -> stringResource(R.string.play)
+        else -> stringResource(if (launching) R.string.java_opening else R.string.play)
     }
     fun press() {
         when {
@@ -747,8 +755,15 @@ private fun JavaPlayButton(onNeedAccount: () -> Unit, onVersions: () -> Unit) {
             if (issues.isEmpty()) open()
         }
     }
+    val installing = stringResource(R.string.java_fix_install)
     if (issues.isNotEmpty() && version != null) com.wanderstest3.pojarush.ui.ModIssuesDialog(
-        issues, version, onCancel = { issues = emptyList() }, onTurnOff = { mods -> look(version) { mods.forEach { com.wanderstest3.pojarush.javaedition.ModFiles.setOn(it, false) } } },
+        issues, version, onCancel = { issues = emptyList() },
+        onFix = {
+            val wanted = issues
+            issues = emptyList()
+            com.wanderstest3.pojarush.javaedition.Work.start(context, installing, then = { look(version) }) { com.wanderstest3.pojarush.javaedition.ModFix.install(wanted, version) }
+        },
+        onTurnOff = { mods -> look(version) { mods.forEach { com.wanderstest3.pojarush.javaedition.ModFiles.setOn(it, false) } } },
     ) {
         issues = emptyList()
         open()
@@ -928,6 +943,8 @@ private fun CrashHost(onReport: (com.wanderstest3.pojarush.ui.ReportAbout) -> Un
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var crash by remember { mutableStateOf<Pair<com.wanderstest3.pojarush.horizon.ExitWatch, com.wanderstest3.pojarush.horizon.ExitWatch.Crash>?>(null) }
+    var why by remember { mutableStateOf<List<com.wanderstest3.pojarush.javaedition.JavaDoctor.Finding>>(emptyList()) }
+    var java by remember { mutableStateOf<com.wanderstest3.pojarush.javaedition.InstalledVersion?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         // The game's process may take a moment to go after its window did.
         scope.launch {
@@ -937,18 +954,36 @@ private fun CrashHost(onReport: (com.wanderstest3.pojarush.ui.ReportAbout) -> Un
             }
             crash = withContext(Dispatchers.IO) {
                 listOf(com.wanderstest3.pojarush.horizon.GameExit, com.wanderstest3.pojarush.javaedition.JavaExit)
-                    .firstNotNullOfOrNull { watch -> watch.unseen(context)?.let { watch to it } }
+                    .firstNotNullOfOrNull { watch -> watch.unseen(context)?.let { watch to it } }?.also { (watch, ended) ->
+                        java = if (watch === com.wanderstest3.pojarush.javaedition.JavaExit) com.wanderstest3.pojarush.javaedition.JavaLaunch.last() else null
+                        why = java?.let { runCatching { com.wanderstest3.pojarush.javaedition.JavaDoctor.look(it, ended.started) }.getOrNull() }.orEmpty()
+                    }
             }
         }
     }
     val (watch, ended) = crash ?: return
     val reason = ended.reason
+    val version = java
+    val installing = stringResource(R.string.java_fix_install)
+    val lacking = why.mapNotNull { it.issue }.filter(com.wanderstest3.pojarush.javaedition.ModFix::can)
+    val guilty = why.firstNotNullOfOrNull { found -> found.mod.takeIf { found.cause == com.wanderstest3.pojarush.javaedition.JavaDoctor.Cause.MOD } }
     com.wanderstest3.pojarush.ui.PojarushAlert(
         onDismissRequest = {},
         properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
         title = { Text(stringResource(R.string.crash_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                why.take(8).forEach { Text("• " + com.wanderstest3.pojarush.ui.findingText(it, version), color = com.wanderstest3.pojarush.ui.AccentText) }
+                if (version != null && lacking.isNotEmpty()) com.wanderstest3.pojarush.ui.AreaButton(installing) {
+                    watch.seen()
+                    crash = null
+                    com.wanderstest3.pojarush.javaedition.Work.start(context, installing) { com.wanderstest3.pojarush.javaedition.ModFix.install(lacking, version) }
+                }
+                if (guilty != null && guilty.file.isFile) com.wanderstest3.pojarush.ui.AreaButton(stringResource(R.string.java_why_off, guilty.name)) {
+                    watch.seen()
+                    crash = null
+                    com.wanderstest3.pojarush.javaedition.ModFiles.setOn(guilty, false)
+                }
                 Text(stringResource(R.string.crash_question))
                 if (reason.isNotBlank()) Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 8)
             }
