@@ -190,6 +190,8 @@ jobs:
           mkdir -p nightly
           aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           test -x "$aapt"
+          expected_version="$(sed -n 's/^peak_version_name=//p' Peak/gradle.properties)"
+          test -n "$expected_version"
           apks=()
           for abi in arm64-v8a armeabi-v7a; do
             apk="Peak/build/outputs/apk/release/Peak-${abi}-release.apk"
@@ -202,6 +204,10 @@ jobs:
             badging="$("$aapt" dump badging "$apk")"
             if ! grep -q "^package: name='net.pl.peak'" <<<"$badging"; then
               echo "::error::APK does not have the Peak application ID"
+              exit 1
+            fi
+            if ! grep -Fq "versionName='$expected_version'" <<<"$badging"; then
+              echo "::error::APK versionName does not match $expected_version"
               exit 1
             fi
             listing="$(unzip -Z1 "$apk")"
