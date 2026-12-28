@@ -23,6 +23,7 @@ const DAY = 24 * 3600 * 1000;
 /** The SHA-256 of the owner's launcher ID: it reports without limits and may open the developer window. */
 const OWNER = "e14b45b2df862e5eb4578cbed5d083ff9cb8fe3f65b4d486c923073729cc7aa4";
 const CODE_LIFE = 10 * 60 * 1000;
+const CODES_PER_HOUR = 6;
 
 /** The times of one launcher's reports in the last 24 hours. One object for each launcher ID and
  * each connection, both kept only as a hash; it forgets everything a day after the last report. */
@@ -82,6 +83,9 @@ export class Inbox {
   async fetch(request) {
     const { op, hash, thread, code } = await request.json();
     if (op === "newCode") {
+      const asked = ((await this.storage.get("codesAsked")) || []).filter((t) => Date.now() - t < 3600 * 1000);
+      if (asked.length >= CODES_PER_HOUR) return Response.json({});
+      await this.storage.put("codesAsked", [...asked, Date.now()]);
       const fresh = String(100000000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000000));
       await this.storage.put("code", { hash: await sha256hex("code:" + fresh), until: Date.now() + CODE_LIFE, tries: 0 });
       return Response.json({ code: fresh, thread: (await this.storage.get("codeThread")) || "" });
@@ -174,6 +178,104 @@ export class Inbox {
   }
 }
 
+const NAME_KEPT = 30 * DAY;
+const PLAYING = 12 * 60 * 1000;
+const NAMES_EACH = 6;
+const CHANGES_PER_DAY = 60;
+/** Whose word counts more about a name: the launcher's own author's, a Microsoft account's, an Ely.by account's, then who came first. */
+const RANK = { owner: 3, ms: 2, ely: 1, offline: 0 };
+const PLAYER_NAME = /^[A-Za-z0-9_]{2,16}$/;
+
+/** Who plays with Pojarush, by the player's name: the skin and the cape the others see, and when they last played.
+ * One object for everybody. A name is its launcher's while it is used, by the hash of the launcher's ID. */
+export class Players {
+  constructor(state) {
+    this.storage = state.storage;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (request.method === "GET") {
+      const kept = await this.storage.get("x:" + url.pathname.slice(1));
+      return kept ? new Response(kept.png) : new Response(null, { status: 404 });
+    }
+    const body = await request.json();
+    if (body.op === "find") return Response.json(await this.find(body));
+    if (body.op === "leave") return Response.json(await this.leave(body.owner));
+    return Response.json(await this.enter(body));
+  }
+
+  async find({ names, me, owner, playing }) {
+    const now = Date.now();
+    if (me) {
+      const mine = await this.storage.get("n:" + me.toLowerCase());
+      if (mine && mine.owner === owner) await this.storage.put("n:" + me.toLowerCase(), { ...mine, seen: playing ? now : 0, used: now });
+    }
+    const players = {};
+    const kept = await this.storage.get(names.map(([name]) => "n:" + name.toLowerCase()));
+    for (const [name, uuid] of names) {
+      const one = kept.get("n:" + name.toLowerCase());
+      if (!one || one.name !== name || now - one.used > NAME_KEPT) continue;
+      // On a server that asks Mojang who the players are, only the account itself is that player.
+      const known = uuid.length === 32 && uuid[12] === "4";
+      if (known && one.uuid !== uuid) continue;
+      players[name] = { playing: now - one.seen < PLAYING, skin: one.skin, cape: one.cape, slim: one.slim };
+    }
+    return { players };
+  }
+
+  async enter({ owner, name, uuid, rank, skin, cape, slim }) {
+    const now = Date.now();
+    const key = "n:" + name.toLowerCase();
+    const before = await this.storage.get(key);
+    const theirs = before && before.owner !== owner && now - before.used < NAME_KEPT;
+    if (theirs && before.rank >= rank && !(rank > 0 && uuid && before.uuid === uuid)) return { taken: true };
+    const names = ((await this.storage.get("o:" + owner)) || []).filter((n) => n !== key);
+    while (names.length >= NAMES_EACH) await this.forget(names.shift());
+    if (theirs) await this.disown(before.owner, key);
+    const next = { name, owner, uuid, rank, slim, skin: "", cape: "", seen: 0, used: now };
+    for (const [what, png] of [["skin", skin], ["cape", cape]]) if (png) next[what] = await this.keep(png);
+    await this.storage.put({ [key]: next, ["o:" + owner]: [...names, key] });
+    if (before) for (const hash of [before.skin, before.cape]) await this.release(hash);
+    return { skin: next.skin, cape: next.cape };
+  }
+
+  async keep(base64) {
+    const png = base64ToBytes(base64);
+    const digest = await crypto.subtle.digest("SHA-256", png);
+    const hash = [...new Uint8Array(digest)].slice(0, 20).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const kept = await this.storage.get("x:" + hash);
+    await this.storage.put("x:" + hash, { png: kept ? kept.png : png, uses: (kept ? kept.uses : 0) + 1 });
+    return hash;
+  }
+
+  async release(hash) {
+    const kept = hash && (await this.storage.get("x:" + hash));
+    if (!kept) return;
+    if (kept.uses > 1) await this.storage.put("x:" + hash, { ...kept, uses: kept.uses - 1 });
+    else await this.storage.delete("x:" + hash);
+  }
+
+  async disown(owner, key) {
+    const names = ((await this.storage.get("o:" + owner)) || []).filter((n) => n !== key);
+    if (names.length) await this.storage.put("o:" + owner, names);
+    else await this.storage.delete("o:" + owner);
+  }
+
+  async forget(key) {
+    const one = await this.storage.get(key);
+    if (!one) return;
+    await this.storage.delete(key);
+    for (const hash of [one.skin, one.cape]) await this.release(hash);
+  }
+
+  async leave(owner) {
+    for (const key of (await this.storage.get("o:" + owner)) || []) await this.forget(key);
+    await this.storage.delete("o:" + owner);
+    return { ok: true };
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -185,6 +287,7 @@ export default {
           reports: Boolean(env.DISCORD_REPORTS_WEBHOOK),
           donors: Boolean(env.DONORS_TOKEN),
           messages: canTalk(env),
+          players: Boolean(env.PLAYERS),
         });
       }
       if (request.method === "POST" && url.pathname === "/report") return await createReport(request, env);
@@ -192,6 +295,10 @@ export default {
       if (request.method === "POST" && file) return await addFile(request, env, ctx, file[1], url);
       if (request.method === "POST" && url.pathname === "/inbox") return await readInbox(request, env);
       if (request.method === "POST" && url.pathname === "/reply") return await sendReply(request, env);
+      if (request.method === "POST" && url.pathname === "/players") return await findPlayers(request, env);
+      if (request.method === "POST" && url.pathname === "/players/me") return await enterPlayer(request, env);
+      const texture = url.pathname.match(/^\/textures\/([0-9a-f]{40})(?:\.png)?$/);
+      if (request.method === "GET" && texture) return await sendTexture(request, env, ctx, texture[1]);
       if (request.method === "POST" && url.pathname === "/donor") return await publishDonor(request, env);
       if (request.method === "POST" && url.pathname === "/dev/code") return await sendCode(request, env);
       if (request.method === "POST" && url.pathname === "/dev/login") return await developerLogin(request, env);
@@ -721,6 +828,98 @@ async function publishDonor(request, env) {
   return json({ donor: entry });
 }
 
+function players(env) {
+  return env.PLAYERS.get(env.PLAYERS.idFromName("players"));
+}
+
+async function playersCall(env, body) {
+  return (await players(env).fetch("https://players/", { method: "POST", body: JSON.stringify(body) })).json();
+}
+
+/** Which of the [names] of a server's list play with Pojarush, and what they look like. With `me`, the launcher of `id`
+ * says at the same time that this player of its is in the game. Anyone may ask, without `me` and `id`: Cryogenic
+ * Launcher, for example. */
+async function findPlayers(request, env) {
+  if (!env.PLAYERS) return json({ error: "not set up yet" }, 503);
+  if (limited(request, "players", 600, 3600 * 1000)) return json({ error: "too many tries, try again in an hour" }, 429);
+  const body = await readJson(request, 16 * 1024).catch(() => null);
+  if (!body || !Array.isArray(body.names)) return json({ error: "bad request" }, 400);
+  const names = body.names
+    .slice(0, 100)
+    .map((one) => (Array.isArray(one) ? one : [one, ""]))
+    .map(([name, uuid]) => [String(name), String(uuid || "").replace(/-/g, "").toLowerCase()])
+    .filter(([name]) => PLAYER_NAME.test(name));
+  const id = normalizeId(body.id);
+  const me = /^PJ[0-9A-Z]{16}$/.test(id) && PLAYER_NAME.test(String(body.me || "")) ? String(body.me) : "";
+  const found = await playersCall(env, { op: "find", names, me, owner: me ? await idHash(id) : "", playing: body.playing !== false });
+  if (body.text !== true) return json(found);
+  // A line for each, which the game's side reads without a JSON library.
+  const lines = Object.entries(found.players).map(([name, one]) => [name, one.playing ? 1 : 0, one.skin, one.cape, one.slim ? 1 : 0].join("\t") + "\n");
+  return new Response(lines.join(""), { headers: { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" } });
+}
+
+/** Whether a Microsoft or Ely.by account is who it says: its launcher joined a server that doesn't exist, of a name only
+ * it knows, and Mojang or Ely.by tells who did. No password or token comes here. */
+async function rankOf(body, name, uuid) {
+  const proof = String(body.proof || "");
+  const site = { ms: "https://sessionserver.mojang.com/session/minecraft", ely: "https://authserver.ely.by/session" }[body.kind];
+  if (!site || !/^[0-9a-f]{32,40}$/.test(proof)) return 0;
+  try {
+    const res = await fetch(`${site}/hasJoined?username=${encodeURIComponent(name)}&serverId=${proof}`, { headers: { "user-agent": "pojarush-backend" } });
+    if (res.status !== 200) return 0;
+    const who = await res.json();
+    return who.name === name && String(who.id).replace(/-/g, "").toLowerCase() === uuid ? RANK[body.kind] : 0;
+  } catch (e) {
+    console.error("account: " + e);
+    return 0;
+  }
+}
+
+/** A launcher's player as the others see it, or with `off` nothing of that launcher's any more. */
+async function enterPlayer(request, env) {
+  if (!env.PLAYERS) return json({ error: "not set up yet" }, 503);
+  if (limited(request, "player", 60, 3600 * 1000)) return json({ error: "too many tries, try again in an hour" }, 429);
+  const body = await readJson(request, 400 * 1024).catch(() => null);
+  if (!body) return json({ error: "bad request" }, 400);
+  const id = normalizeId(body.id);
+  if (!/^PJ[0-9A-Z]{16}$/.test(id)) return json({ error: "bad id" }, 400);
+  const owner = await idHash(id);
+  if (body.off === true) return json(await playersCall(env, { op: "leave", owner }));
+  const name = String(body.name || "");
+  if (!PLAYER_NAME.test(name)) return json({ error: "bad name" }, 400);
+  for (const [what, sizes] of [["skin", [[64, 64], [64, 32]]], ["cape", [[64, 32], [128, 64], [256, 128], [512, 256]]]]) {
+    if (!body[what]) continue;
+    let png = null;
+    try {
+      png = base64ToBytes(body[what]);
+    } catch {}
+    const size = png && pngSize(png);
+    if (!size || png.length > 96 * 1024 || !sizes.some(([w, h]) => w === size.width && h === size.height)) return json({ error: `the ${what} must be a small PNG` }, 400);
+  }
+  if (env.REPORT_LIMIT) {
+    const count = await limitCall(env, "player:" + owner, { max: CHANGES_PER_DAY }).catch(() => ({ ok: true }));
+    if (!count.ok) return json({ error: "too many changes today", code: "daily_limit", next: count.next }, 429);
+  }
+  const uuid = String(body.uuid || "").replace(/-/g, "").toLowerCase();
+  const answer = await playersCall(env, {
+    op: "enter", owner, name, uuid: /^[0-9a-f]{32}$/.test(uuid) ? uuid : "", rank: (await sha256hex(id)) === OWNER ? RANK.owner : await rankOf(body, name, uuid),
+    skin: body.skin || "", cape: body.cape || "", slim: body.slim === true,
+  });
+  return answer.taken ? json({ error: "another launcher uses this name", code: "name_taken" }, 409) : json(answer);
+}
+
+async function sendTexture(request, env, ctx, hash) {
+  if (!env.PLAYERS) return json({ error: "not set up yet" }, 503);
+  const cache = typeof caches === "undefined" ? null : caches.default;
+  const known = cache && (await cache.match(request));
+  if (known) return known;
+  const found = await players(env).fetch("https://players/" + hash);
+  if (!found.ok) return json({ error: "not found" }, 404);
+  const res = new Response(await found.arrayBuffer(), { headers: { "content-type": "image/png", "cache-control": "public, max-age=31536000, immutable" } });
+  if (cache) ctx.waitUntil(cache.put(request, res.clone()));
+  return res;
+}
+
 async function ownerCall(env, body) {
   const stub = env.INBOX.get(env.INBOX.idFromName("owner"));
   const res = await stub.fetch("https://inbox/", { method: "POST", body: JSON.stringify(body) });
@@ -739,6 +938,7 @@ async function developer(request, env) {
 async function sendCode(request, env) {
   if (!(await developer(request, env))) return json({ error: "not found" }, 404);
   const { code, thread } = await ownerCall(env, { op: "newCode" });
+  if (!code) return json({ error: "too many codes, try again in an hour" }, 403);
   const text = { content: `Developer window code: **${code}** (10 minutes). If you didn't ask for it, ignore it.`, allowed_mentions: { parse: [] } };
   if (thread) {
     const hook = new URL(env.DISCORD_REPORTS_WEBHOOK);
