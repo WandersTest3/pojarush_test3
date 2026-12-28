@@ -37,6 +37,19 @@
       "slim": false,
       "start": "2026-12-27T05:59:48Z",
       "end": "2027-01-27T05:59:48Z"
+    },
+    {
+      "id": "russoviller-20261228",
+      "grant": "g-20261228-a604b4",
+      "name": "RussoViller",
+      "message": "AARRRR IIIRRRIIIRRAAA",
+      "amountUsd": 1.77,
+      "amount": "R$ 10,00",
+      "amountBrl": 10,
+      "skin": "skins/54f8d304ed46-my6ppg1g.png",
+      "slim": false,
+      "start": "2026-12-28T03:23:04Z",
+      "end": "2027-01-28T03:23:04Z"
     }
   ]
 }
