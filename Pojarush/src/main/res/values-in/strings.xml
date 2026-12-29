@@ -756,6 +756,7 @@
     <string name="discord_link_desc">Temanmu melihat apa yang kamu mainkan, dan kamu bisa mengobrol dengan pemain Pojarush lain di dalam game. Kamu menyetujuinya di halaman Discord sendiri: launcher tidak pernah melihat kata sandimu.</string>
     <string name="discord_waiting">Menunggu Discord…</string>
     <string name="discord_linked">Tertaut sebagai %1$s</string>
+    <string name="discord_linked_only">Discord tertaut</string>
     <string name="discord_presence">Tampilkan di Discord apa yang kumainkan</string>
     <string name="discord_unlink">Lepas tautan</string>
     <string name="discord_link_first">Tautkan Discord-mu dulu di launcher: %1$s.</string>

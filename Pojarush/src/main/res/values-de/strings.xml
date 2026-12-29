@@ -756,6 +756,7 @@
     <string name="discord_link_desc">Deine Freunde sehen, was du spielst, und du kannst im Spiel mit anderen Pojarush-Spielern sprechen. Du stimmst auf der Seite von Discord zu: Der Launcher sieht dein Passwort nie.</string>
     <string name="discord_waiting">Warten auf Discord…</string>
     <string name="discord_linked">Verknüpft als %1$s</string>
+    <string name="discord_linked_only">Discord verknüpft</string>
     <string name="discord_presence">Auf Discord zeigen, was ich spiele</string>
     <string name="discord_unlink">Verknüpfung lösen</string>
     <string name="discord_link_first">Verknüpfe zuerst dein Discord im Launcher: %1$s.</string>

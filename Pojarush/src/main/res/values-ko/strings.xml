@@ -567,6 +567,7 @@
     <string name="discord_link_desc">친구가 무엇을 플레이하는지 볼 수 있고, 게임 안에서 다른 Pojarush 플레이어와 대화할 수 있습니다. 동의는 Discord 페이지에서 하며 런처는 비밀번호를 절대 보지 않습니다.</string>
     <string name="discord_waiting">Discord를 기다리는 중…</string>
     <string name="discord_linked">%1$s(으)로 연결됨</string>
+    <string name="discord_linked_only">Discord 연결됨</string>
     <string name="discord_presence">플레이 중인 것을 Discord에 표시</string>
     <string name="discord_unlink">연결 해제</string>
     <string name="discord_link_first">먼저 런처의 %1$s에서 Discord를 연결하세요.</string>

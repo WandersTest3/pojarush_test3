@@ -39,7 +39,6 @@ private val Talking = Color(0xFF58D68D)
 fun DiscordCard(activity: Activity) {
     if (!Discord.available) return
     remember { Discord.look(activity) }
-    var shown by remember { mutableStateOf(Discord.presence) }
     PojarushCard {
         CardTitle("Discord")
         val name = Discord.name
@@ -47,13 +46,7 @@ fun DiscordCard(activity: Activity) {
             Hint(stringResource(R.string.discord_link_desc))
             AreaButton(stringResource(if (Discord.link == Discord.Link.OFF) R.string.discord_link else R.string.discord_waiting), enabled = Discord.link != Discord.Link.CONNECTING) { Discord.link(activity) }
         } else {
-            Text(stringResource(R.string.discord_linked, name), fontWeight = FontWeight.Bold, color = AccentText)
-            SettingSwitch(stringResource(R.string.discord_presence), shown) {
-                shown = it
-                Discord.presence = it
-            }
-            Hint(stringResource(R.string.discord_call_where))
-            AreaButton(stringResource(R.string.discord_unlink)) { Discord.unlink() }
+            Text(stringResource(R.string.discord_linked_only), fontWeight = FontWeight.Bold, color = AccentText)
         }
         Problem()
     }

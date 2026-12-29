@@ -567,6 +567,7 @@
     <string name="discord_link_desc">يرى أصدقاؤك ما تلعبه، ويمكنك التحدث مع لاعبي Pojarush آخرين داخل اللعبة. توافق على صفحة Discord نفسها، ولا يرى المشغّل كلمة مرورك أبدًا.</string>
     <string name="discord_waiting">في انتظار Discord…</string>
     <string name="discord_linked">مرتبط باسم %1$s</string>
+    <string name="discord_linked_only">تم ربط Discord</string>
     <string name="discord_presence">إظهار ما ألعبه على Discord</string>
     <string name="discord_unlink">إلغاء الربط</string>
     <string name="discord_link_first">اربط Discord أولًا في المشغّل: %1$s.</string>

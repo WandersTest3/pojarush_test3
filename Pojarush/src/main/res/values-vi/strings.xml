@@ -567,6 +567,7 @@
     <string name="discord_link_desc">Bạn bè thấy bạn đang chơi gì, và bạn có thể nói chuyện với người chơi Pojarush khác ngay trong game. Bạn đồng ý trên trang của Discord: launcher không bao giờ thấy mật khẩu của bạn.</string>
     <string name="discord_waiting">Đang chờ Discord…</string>
     <string name="discord_linked">Đã liên kết: %1$s</string>
+    <string name="discord_linked_only">Đã liên kết Discord</string>
     <string name="discord_presence">Hiện trên Discord tôi đang chơi gì</string>
     <string name="discord_unlink">Hủy liên kết</string>
     <string name="discord_link_first">Hãy liên kết Discord trong launcher trước: %1$s.</string>

@@ -756,6 +756,7 @@
     <string name="discord_link_desc">Znajomi widzą, w co grasz, i możesz rozmawiać w grze z innymi graczami Pojarush. Zgodę dajesz na stronie Discorda: launcher nigdy nie widzi twojego hasła.</string>
     <string name="discord_waiting">Czekam na Discorda…</string>
     <string name="discord_linked">Połączono jako %1$s</string>
+    <string name="discord_linked_only">Połączono z Discordem</string>
     <string name="discord_presence">Pokazuj na Discordzie, w co gram</string>
     <string name="discord_unlink">Odłącz</string>
     <string name="discord_link_first">Najpierw połącz Discorda w launcherze: %1$s.</string>

@@ -756,6 +756,7 @@
     <string name="discord_link_desc">Arkadaşların ne oynadığını görür ve oyunun içinde diğer Pojarush oyuncularıyla konuşabilirsin. İzni Discord\'un kendi sayfasında verirsin: başlatıcı parolanı asla görmez.</string>
     <string name="discord_waiting">Discord bekleniyor…</string>
     <string name="discord_linked">%1$s olarak bağlı</string>
+    <string name="discord_linked_only">Discord bağlandı</string>
     <string name="discord_presence">Ne oynadığımı Discord\'da göster</string>
     <string name="discord_unlink">Bağlantıyı kaldır</string>
     <string name="discord_link_first">Önce başlatıcıda Discord\'unu bağla: %1$s.</string>

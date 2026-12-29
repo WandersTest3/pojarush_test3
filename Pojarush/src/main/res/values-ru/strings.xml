@@ -756,6 +756,7 @@
     <string name="discord_link_desc">Друзья видят, во что вы играете, а в игре можно говорить с другими игроками Pojarush. Вы соглашаетесь на странице самого Discord: лаунчер никогда не видит ваш пароль.</string>
     <string name="discord_waiting">Ожидание Discord…</string>
     <string name="discord_linked">Привязан как %1$s</string>
+    <string name="discord_linked_only">Discord привязан</string>
     <string name="discord_presence">Показывать в Discord, во что я играю</string>
     <string name="discord_unlink">Отвязать</string>
     <string name="discord_link_first">Сначала привяжите Discord в лаунчере: %1$s.</string>

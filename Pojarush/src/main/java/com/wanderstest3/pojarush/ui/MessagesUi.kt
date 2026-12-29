@@ -87,7 +87,7 @@ private fun MessagesDialog(onClose: () -> Unit) {
                 Column(Modifier.heightIn(max = 220.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     messages.forEach { Bubble(it) }
                 }
-                if (messages.isNotEmpty()) {
+                if (messages.any { !it.mine && it.thread != "0" }) {
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it.take(Messages.MAX_TEXT) },
@@ -102,7 +102,7 @@ private fun MessagesDialog(onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            val last = messages.lastOrNull { !it.mine }
+            val last = messages.lastOrNull { !it.mine && it.thread != "0" }
             if (last != null) Button(
                 enabled = !sending && text.isNotBlank(),
                 onClick = {

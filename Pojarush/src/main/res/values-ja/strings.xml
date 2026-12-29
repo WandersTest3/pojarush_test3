@@ -567,6 +567,7 @@
     <string name="discord_link_desc">友だちに何を遊んでいるかが見え、ゲーム内でほかの Pojarush プレイヤーと話せます。許可は Discord のページで行い、ランチャーがパスワードを見ることはありません。</string>
     <string name="discord_waiting">Discord を待っています…</string>
     <string name="discord_linked">%1$s として連携中</string>
+    <string name="discord_linked_only">Discordを連携済み</string>
     <string name="discord_presence">遊んでいるものを Discord に表示</string>
     <string name="discord_unlink">連携を解除</string>
     <string name="discord_link_first">先にランチャーの「%1$s」で Discord を連携してください。</string>

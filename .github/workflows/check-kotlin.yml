@@ -1,0 +1,30 @@
+name: Kotlin check
+on:
+  push:
+    branches: [build/check-kotlin]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle.kts <<'M'
+          beforeSettings {
+              val mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+              pluginManagement.repositories { maven(mirror) }
+              dependencyResolutionManagement.repositories { maven(mirror) }
+          }
+          M
+          set -o pipefail
+          ./gradlew :Pojarush:compileReleaseKotlin -x verifyPrepareBundle --console=plain 2>&1 | tee build.log || { grep -E "^e:|What went wrong" -A3 build.log | head -20 | while read -r l; do echo "::error::$l"; done; exit 1; }

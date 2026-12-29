@@ -567,6 +567,7 @@
     <string name="discord_link_desc">好友能看到你在玩什麼，你還可以在遊戲內與其他 Pojarush 玩家通話。授權在 Discord 自己的頁面上進行：啟動器永遠看不到你的密碼。</string>
     <string name="discord_waiting">正在等待 Discord…</string>
     <string name="discord_linked">已連結：%1$s</string>
+    <string name="discord_linked_only">Discord 已連結</string>
     <string name="discord_presence">在 Discord 上顯示我在玩什麼</string>
     <string name="discord_unlink">取消連結</string>
     <string name="discord_link_first">請先在啟動器的「%1$s」中連結 Discord。</string>
