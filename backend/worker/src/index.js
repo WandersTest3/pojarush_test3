@@ -56,6 +56,7 @@ const DISCORD = "https://discord.com/api/v10";
 const ID = /PJ-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/i;
 const SYNC_EVERY = 5 * 60 * 1000;
 const REPLIES_PER_DAY = 20;
+const SAID_KEPT = 30 * 24 * 3600 * 1000;
 
 async function idHash(id) {
   return sha256hex("id:" + id);
@@ -81,7 +82,7 @@ export class Inbox {
   }
 
   async fetch(request) {
-    const { op, hash, thread, code } = await request.json();
+    const { op, hash, thread, code, text } = await request.json();
     if (op === "newCode") {
       const asked = ((await this.storage.get("codesAsked")) || []).filter((t) => Date.now() - t < 3600 * 1000);
       if (asked.length >= CODES_PER_HOUR) return Response.json({});
@@ -110,6 +111,15 @@ export class Inbox {
       const kept = await this.storage.get("token");
       return Response.json({ ok: Boolean(kept) && kept === (await sha256hex("token:" + code)) });
     }
+    if (op === "say") {
+      const key = "d:" + (hash || "*");
+      const random = crypto.getRandomValues(new Uint32Array(1))[0] % 4194304;
+      const now = Date.now();
+      const id = String(((BigInt(now) - 1420070400000n) << 22n) + BigInt(random));
+      const kept = ((await this.storage.get(key)) || []).filter((m) => now - m.time < SAID_KEPT);
+      await this.storage.put(key, [...kept, { id, thread, text, time: now }].slice(-20));
+      return Response.json({ ok: true });
+    }
     if (op === "add") {
       await this.link(thread, hash);
       return Response.json({ ok: true });
@@ -124,7 +134,8 @@ export class Inbox {
       console.error("inbox: " + e);
     }
     const forum = (await this.storage.get("forum")) || {};
-    return Response.json({ threads: (await this.storage.get("h:" + hash)) || [], owner: forum.owner || "", bot: forum.bot || "" });
+    const said = [...((await this.storage.get("d:*")) || []), ...((await this.storage.get("d:" + hash)) || [])].filter((m) => Date.now() - m.time < SAID_KEPT);
+    return Response.json({ threads: (await this.storage.get("h:" + hash)) || [], owner: forum.owner || "", bot: forum.bot || "", said });
   }
 
   async link(thread, hash) {
@@ -303,6 +314,7 @@ export default {
       if (request.method === "POST" && url.pathname === "/dev/code") return await sendCode(request, env);
       if (request.method === "POST" && url.pathname === "/dev/login") return await developerLogin(request, env);
       if (request.method === "POST" && url.pathname === "/dev/grant") return await grantDonation(request, env);
+      if (request.method === "POST" && url.pathname === "/dev/message") return await sendMessage(request, env);
       return json({ error: "not found" }, 404);
     } catch (e) {
       return json({ error: String((e && e.message) || e) }, 500);
@@ -577,9 +589,9 @@ async function readInbox(request, env) {
   const id = normalizeId(body.id);
   if (!/^PJ[0-9A-Z]{16}$/.test(id)) return json({ error: "bad id" }, 400);
   const after = snowflake(body.after);
-  const { threads, owner, bot } = await inboxCall(env, { op: "threads", hash: await idHash(id) });
+  const { threads, owner, bot, said: direct = [] } = await inboxCall(env, { op: "threads", hash: await idHash(id) });
   const authors = new Set([owner, bot, ...String(env.MESSAGE_AUTHORS || "").split(/[\s,]+/)].filter(Boolean));
-  const messages = [];
+  const messages = direct.filter((m) => !after || BigInt(m.id) > BigInt(after));
   for (const thread of threads) {
     const found = await discordGet(env, `/channels/${thread}/messages?limit=100` + (after ? "&after=" + after : ""));
     if (!found) {
@@ -927,10 +939,10 @@ async function ownerCall(env, body) {
 }
 
 /** The body of a request for the developer window, or null when it doesn't come from the owner's launcher. */
-async function developer(request, env) {
+async function developer(request, env, bytes = 4096) {
   if (!env.INBOX || !env.DISCORD_REPORTS_WEBHOOK) return null;
   if (limited(request, "dev", 30, 3600 * 1000)) return null;
-  const body = await readJson(request, 4096).catch(() => null);
+  const body = await readJson(request, bytes).catch(() => null);
   return body && (await sha256hex(normalizeId(body.id))) === OWNER ? body : null;
 }
 
@@ -957,6 +969,30 @@ async function developerLogin(request, env) {
   if (!body) return json({ error: "not found" }, 404);
   const answer = await ownerCall(env, { op: "login", code: String(body.code || "").replace(/\D/g, "") });
   return answer.ok ? json({ token: answer.token }) : json({ error: "wrong or expired code" }, 403);
+}
+
+async function sendMessage(request, env) {
+  const body = await developer(request, env, 16 * 1024);
+  if (!body) return json({ error: "not found" }, 404);
+  if (!(await ownerCall(env, { op: "isOwner", code: String(body.token || "") })).ok) return json({ error: "sign in again", code: "login" }, 403);
+  if (!canTalk(env)) return json({ error: "messages are not set up yet" }, 503);
+  const text = block(body.text, 1800);
+  if (!text) return json({ error: "the message is empty" }, 400);
+  if (body.all === true) {
+    await inboxCall(env, { op: "say", thread: "0", text });
+    return json({ ok: true });
+  }
+  const target = normalizeId(body.target);
+  if (!/^PJ[0-9A-Z]{16}$/.test(target)) return json({ error: "invalid launcher ID" }, 400);
+  const shown = "PJ-" + target.slice(2).match(/.{4}/g).join("-");
+  const res = await discordJson(env.DISCORD_REPORTS_WEBHOOK, { thread_name: "\u2709\ufe0f " + shown, content: text, allowed_mentions: { parse: [] } });
+  if (!res.ok) return json({ error: "discord " + res.status }, 502);
+  const thread = snowflake((await res.json()).channel_id);
+  if (!thread) return json({ error: "discord gave no post" }, 502);
+  const hash = await idHash(target);
+  await inboxCall(env, { op: "add", thread, hash });
+  await inboxCall(env, { op: "say", hash, thread, text });
+  return json({ ok: true });
 }
 
 async function reaisPerDollar() {
