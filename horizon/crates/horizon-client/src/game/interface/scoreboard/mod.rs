@@ -107,6 +107,7 @@ pub(super) struct ScoreState {
     loaded: bool,
     recorded: Recorded,
     entity_holders: EntityHolderCache,
+    sidebar_layout: std::cell::RefCell<hud_overlays::SidebarLayoutCache>,
 }
 
 impl ScoreState {
@@ -1079,6 +1080,9 @@ impl Game<'_> {
     pub(super) fn draw_scoreboard(&self, batch: &mut HudBatch) {
         let board = &self.score.board;
         let Some(objective) = self.sidebar_objective() else {
+            if let Ok(mut cache) = self.score.sidebar_layout.try_borrow_mut() {
+                cache.clear();
+            }
             return;
         };
         let mut contents = hud_overlays::sidebar_contents(board, objective);
@@ -1090,15 +1094,18 @@ impl Game<'_> {
                 self.drawn_text(Kind::SidebarScore, &mut line.score);
             }
         }
-        let draws = hud_overlays::sidebar_draws(
-            batch.width as i32,
-            batch.height as i32,
-            contents,
-            &self.gui.atlas.font,
-            self.settings.text_background(0.3),
-            self.settings.text_background(0.4),
-        );
-        hud_layout::paint(batch, &self.gui.atlas, &draws);
+        let (w, h) = (batch.width as i32, batch.height as i32);
+        let font = &self.gui.atlas.font;
+        let background = self.settings.text_background(0.3);
+        let header = self.settings.text_background(0.4);
+        if let Ok(mut cache) = self.score.sidebar_layout.try_borrow_mut() {
+            let draws = cache.draws(w, h, contents, font, background, header);
+            hud_layout::paint(batch, &self.gui.atlas, draws.as_ref());
+        } else {
+            // Never keep a temporary borrow across a reentrant render.
+            let draws = hud_overlays::sidebar_draws(w, h, contents, font, background, header);
+            hud_layout::paint(batch, &self.gui.atlas, &draws);
+        }
     }
 }
 
