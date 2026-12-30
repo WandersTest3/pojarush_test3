@@ -21,12 +21,12 @@ exported and a migration plan is agreed.
 
 In GitHub repository Settings > Secrets and variables > Actions, configure:
 
-- `POJARUSH_KEYSTORE_B64`: one-line base64 of the backed-up Peak release keystore.
-- `POJARUSH_STORE_PASSWORD`: its store password.
-- `POJARUSH_KEY_PASSWORD`: the private key password (the same as the store password for this key).
-- `POJARUSH_KEY_ALIAS`: `pojarush`.
+- `PEAK_KEYSTORE_B64`: one-line base64 of the backed-up Peak release keystore.
+- `PEAK_STORE_PASSWORD`: its store password.
+- `PEAK_KEY_PASSWORD`: the private key password (the same as the store password for this key).
+- `PEAK_KEY_ALIAS`: `peak`.
 
-These legacy secret names are retained for compatibility. Never put the keystore
+The release workflow reads these Peak-named secrets only. Never put the keystore
 or passwords in Git, issues, public release assets or chat. Back up the keystore
 and password securely outside CI; an Actions secret cannot be recovered later.
 The owner has approved a fresh start because the prior temporary signing key was
@@ -52,9 +52,12 @@ and ABI, especially when moving between 32-bit and 64-bit builds.
 
 ## Restore the already backed-up key to Actions
 
-The new key and its password were created once, with alias `pojarush`, and backed up
-in an owner-only private location. **Do not generate another key** or use
-`setup_release_signing.sh`: that helper refuses to rotate a pinned identity.
+The new key and its password were created once and backed up in an owner-only
+private location. The keystore now uses alias `peak`; changing that label did
+**not** change the private key or its pinned public certificate. If you downloaded
+the backup before the Peak alias update, download `peak-release.jks` again.
+**Do not generate another key** or use `setup_release_signing.sh`: that helper
+refuses to rotate a pinned identity.
 The password is a single 64-character hex line with no trailing newline. From an
 owner-authenticated Linux terminal with GitHub CLI, a JDK (`keytool`, `jar`,
 `jarsigner`) and OpenSSL, download BOTH backup files into a private directory

@@ -29,7 +29,7 @@ if ! names="$(gh api --paginate "repos/$repo/actions/secrets?per_page=100" --jq 
   echo 'configure signing. Granting permission in chat does not change GitHub access.' >&2
   exit 1
 fi
-if grep -Eq '^POJARUSH_(KEYSTORE_B64|STORE_PASSWORD|KEY_PASSWORD|KEY_ALIAS)$' <<<"$names"; then
+if grep -Eq '^PEAK_(KEYSTORE_B64|STORE_PASSWORD|KEY_PASSWORD|KEY_ALIAS)$' <<<"$names"; then
   echo 'Signing secrets already exist. Refusing to rotate or partially overwrite an identity.' >&2
   exit 1
 fi
@@ -46,11 +46,11 @@ export PEAK_SIGNING_PASSWORD="$(cat "$backup/password")"
 trap 'unset PEAK_SIGNING_PASSWORD' EXIT
 keytool -genkeypair -keystore "$backup/peak-release.jks" -storetype PKCS12 \
   -storepass:env PEAK_SIGNING_PASSWORD -keypass:env PEAK_SIGNING_PASSWORD \
-  -alias pojarush -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Peak Release'
-base64 < "$backup/peak-release.jks" | gh secret set POJARUSH_KEYSTORE_B64 --repo "$repo"
-gh secret set POJARUSH_STORE_PASSWORD --repo "$repo" < "$backup/password"
-gh secret set POJARUSH_KEY_PASSWORD --repo "$repo" < "$backup/password"
-printf '%s' pojarush | gh secret set POJARUSH_KEY_ALIAS --repo "$repo"
+  -alias peak -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Peak Release'
+base64 < "$backup/peak-release.jks" | tr -d '\r\n' | gh secret set PEAK_KEYSTORE_B64 --repo "$repo"
+gh secret set PEAK_STORE_PASSWORD --repo "$repo" < "$backup/password"
+gh secret set PEAK_KEY_PASSWORD --repo "$repo" < "$backup/password"
+printf '%s' peak | gh secret set PEAK_KEY_ALIAS --repo "$repo"
 echo "Permanent signing identity configured. Keep a secure, durable backup of: $backup"
 echo 'Never share these files in chat or commit them. Do not delete them when the terminal session ends.'
 echo 'If any upload failed, restore the SAME saved files manually; do not generate a different key.'

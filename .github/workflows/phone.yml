@@ -86,8 +86,8 @@ jobs:
           cp engine/horizon-wasm-std.wasm Peak/src/main/assets/
           python3 tools/ci/translated_environment.py
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
-          keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
+          export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=peak
+          keytool -genkeypair -keystore peak-release.jks -storepass emulator -keypass emulator -alias peak \
             -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
           for i in 1 2 3; do
             ./gradlew :Peak:assembleRelease -Ppeak_abis=arm64-v8a -x verifyPrepareBundle --console=plain -q && { ./gradlew --stop -q; exit 0; }

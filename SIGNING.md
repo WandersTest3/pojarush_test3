@@ -8,7 +8,7 @@ listed below is for a different package and is **not** Peak's newly backed-up ke
 
 The release APK must always be signed with the same private keystore. Losing it means Android cannot install future updates over builds signed with that key.
 
-## Create the keystore (Termux)
+## Legacy Pojarush keystore (Termux; not for Peak)
 
 Run from the repository root:
 
@@ -34,9 +34,9 @@ printf '%s' 'pojarush' > .key_alias.txt
 
 Alternatively, provide `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` as environment variables.
 
-## Current release certificate
+## Original Pojarush release certificate (not Peak)
 
-The following public certificate identifies the current Pojarush release signing key. Do not publish the keystore or its passwords.
+The following public certificate identifies the original Pojarush release signing key. Do not publish the keystore or its passwords.
 
 | Field | Value |
 |---|---|
@@ -56,7 +56,7 @@ Verify the certificate locally with:
 keytool -list -v -keystore pojarush.jks -alias pojarush
 ```
 
-## Build a signed release
+## Build the original signed release (not Peak)
 
 ```sh
 ./gradlew :Pojarush:assembleRelease

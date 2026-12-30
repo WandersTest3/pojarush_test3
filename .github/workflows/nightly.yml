@@ -40,10 +40,10 @@ jobs:
       # Never publish another APK signed with a per-run throwaway key.
       - name: Signing key
         env:
-          KEYSTORE_B64: ${{ secrets.POJARUSH_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.POJARUSH_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.POJARUSH_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.POJARUSH_KEY_ALIAS }}
+          KEYSTORE_B64: ${{ secrets.PEAK_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.PEAK_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.PEAK_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PEAK_KEY_ALIAS }}
         run: bash tools/ci/release_signing.sh
 
       - name: Game files

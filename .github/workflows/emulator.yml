@@ -62,8 +62,8 @@ jobs:
       - name: Build
         run: |
           # As a release is built, signed with a key made for this run.
-          export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
-          keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
+          export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=peak
+          keytool -genkeypair -keystore peak-release.jks -storepass emulator -keypass emulator -alias peak \
             -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
           for i in 1 2 3; do
             # Gradle's memory is the emulator's afterwards.
@@ -219,8 +219,8 @@ jobs:
           cp engine/horizon-wasm-std.wasm Peak/src/main/assets/
           export JAVA_HOME="$JAVA_HOME_21_X64"
           # As a release is built, signed with a key made for this run.
-          export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=pojarush
-          keytool -genkeypair -keystore pojarush.jks -storepass emulator -keypass emulator -alias pojarush \
+          export STORE_PASSWORD=emulator KEY_PASSWORD=emulator KEY_ALIAS=peak
+          keytool -genkeypair -keystore peak-release.jks -storepass emulator -keypass emulator -alias peak \
             -keyalg RSA -keysize 2048 -validity 30 -dname CN=Emulator
           for i in 1 2 3; do
             # Gradle's memory is the emulator's afterwards.

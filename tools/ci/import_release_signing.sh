@@ -26,7 +26,7 @@ if ! names="$(gh api --paginate "repos/$repo/actions/secrets?per_page=100" --jq 
   echo 'Cannot read Actions secrets; use an owner-authenticated gh with Secrets read/write permission.' >&2
   exit 1
 fi
-if grep -Eq '^POJARUSH_(KEYSTORE_B64|STORE_PASSWORD|KEY_PASSWORD|KEY_ALIAS)$' <<<"$names"; then
+if grep -Eq '^PEAK_(KEYSTORE_B64|STORE_PASSWORD|KEY_PASSWORD|KEY_ALIAS)$' <<<"$names"; then
   echo 'Signing secrets already exist. Refusing to rotate or partially overwrite them.' >&2
   exit 1
 fi
@@ -39,16 +39,16 @@ if [[ ! "$PEAK_SIGNING_PASSWORD" =~ ^[0-9A-Fa-f]{64}$ ]] ||
   exit 1
 fi
 if ! listing="$(keytool -list -v -storetype PKCS12 -keystore "$keystore" \
-  -storepass:env PEAK_SIGNING_PASSWORD -alias pojarush 2>/dev/null)"; then
-  echo 'The backed-up keystore or password could not be opened with alias pojarush.' >&2
+  -storepass:env PEAK_SIGNING_PASSWORD -alias peak 2>/dev/null)"; then
+  echo 'The backed-up keystore or password could not be opened with alias peak.' >&2
   exit 1
 fi
 if ! grep -q 'Entry type: PrivateKeyEntry' <<<"$listing"; then
-  echo 'Alias pojarush is not a private key entry.' >&2
+  echo 'Alias peak is not a private key entry.' >&2
   exit 1
 fi
 if ! actual_cert="$(keytool -exportcert -rfc -keystore "$keystore" \
-  -storepass:env PEAK_SIGNING_PASSWORD -alias pojarush 2>/dev/null \
+  -storepass:env PEAK_SIGNING_PASSWORD -alias peak 2>/dev/null \
   | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')"; then
   echo 'Could not verify the backup certificate.' >&2
   exit 1
@@ -63,16 +63,16 @@ trap 'rm -rf "$tmp"; unset PEAK_SIGNING_PASSWORD' EXIT
 : > "$tmp/empty.txt"
 jar cf "$tmp/check.jar" -C "$tmp" empty.txt
 if ! jarsigner -keystore "$keystore" -storepass:env PEAK_SIGNING_PASSWORD \
-  -keypass:env PEAK_SIGNING_PASSWORD "$tmp/check.jar" pojarush >/dev/null 2>&1; then
+  -keypass:env PEAK_SIGNING_PASSWORD "$tmp/check.jar" peak >/dev/null 2>&1; then
   echo 'The backed-up password does not unlock the private key.' >&2
   exit 1
 fi
 
 # gh encrypts locally with the repository's public key before uploading each value.
-base64 < "$keystore" | tr -d '\r\n' | gh secret set POJARUSH_KEYSTORE_B64 --repo "$repo"
-printf '%s' "$PEAK_SIGNING_PASSWORD" | gh secret set POJARUSH_STORE_PASSWORD --repo "$repo"
-printf '%s' "$PEAK_SIGNING_PASSWORD" | gh secret set POJARUSH_KEY_PASSWORD --repo "$repo"
-printf '%s' pojarush | gh secret set POJARUSH_KEY_ALIAS --repo "$repo"
+base64 < "$keystore" | tr -d '\r\n' | gh secret set PEAK_KEYSTORE_B64 --repo "$repo"
+printf '%s' "$PEAK_SIGNING_PASSWORD" | gh secret set PEAK_STORE_PASSWORD --repo "$repo"
+printf '%s' "$PEAK_SIGNING_PASSWORD" | gh secret set PEAK_KEY_PASSWORD --repo "$repo"
+printf '%s' peak | gh secret set PEAK_KEY_ALIAS --repo "$repo"
 
 echo 'Pinned Peak release signing identity configured; preserve BOTH private backup files.'
 echo 'If any upload failed, restore the SAME identity manually; NEVER generate a replacement key.'

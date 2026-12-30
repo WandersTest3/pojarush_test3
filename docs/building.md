@@ -9,8 +9,8 @@ Gradle makes `Peak-arm64-v8a-release.apk` and `Peak-armeabi-v7a-release.apk` in
 `Peak/build/outputs/apk/release/`. Each APK's `versionCode` is `peak_version_code` × 10, plus 2 for the 64-bit
 one and 1 for the 32-bit one; raise `peak_version_code` in `Peak/gradle.properties` for every version.
 
-Signing reads `pojarush.jks` with `.store_password.txt`, `.key_password.txt` and `.key_alias.txt` (or
-`STORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`); see `SIGNING.md`. Microsoft sign-in needs an Azure OAuth client ID in
+Signing reads `peak-release.jks` with `.store_password.txt`, `.key_password.txt` and `.key_alias.txt` (or
+`STORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`); see [Peak release signing](release-signing.md). Microsoft sign-in needs an Azure OAuth client ID in
 `.oauth_client_id.txt` or `OAUTH_CLIENT_ID`; without it the app plays offline.
 
 ## Layout

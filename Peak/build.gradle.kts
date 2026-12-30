@@ -39,11 +39,11 @@ android {
 
     signingConfigs {
         create("release") {
-            val store = rootProject.file("pojarush.jks")
+            val store = rootProject.file("peak-release.jks")
             if (store.isFile) {
                 storeFile = store
                 storePassword = secret("STORE_PASSWORD", ".store_password.txt")
-                keyAlias = secret("KEY_ALIAS", ".key_alias.txt").ifEmpty { "pojarush" }
+                keyAlias = secret("KEY_ALIAS", ".key_alias.txt").ifEmpty { "peak" }
                 keyPassword = secret("KEY_PASSWORD", ".key_password.txt")
             }
         }
