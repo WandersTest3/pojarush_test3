@@ -1,6 +1,7 @@
 {
   "tag": "v1.0.1",
   "version": "1.0.1",
-  "commit": "342872e392006f903c958fee2dfb859ae3bba0b0",
-  "run_id": 52693175183
+  "commit": "b8b9ecd89e11b30b5405a66bff3a606482eb278c",
+  "run_id": 52784637351,
+  "reissue_existing_assets": true
 }

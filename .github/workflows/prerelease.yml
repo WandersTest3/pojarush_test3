@@ -39,7 +39,15 @@ jobs:
           [[ "$tag" == "v$version" ]]
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
           [[ "$run" =~ ^[0-9]+$ ]]
-          if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+          jq -e '(.reissue_existing_assets // false) | type == "boolean"' "$manifest" >/dev/null
+          reissue="$(jq -r '.reissue_existing_assets // false' "$manifest")"
+          if [[ "$reissue" == true ]]; then
+            # Explicit one-time owner request: replace only v1.0.1 APK assets.
+            # Never generalize this exception to other tags or move the existing tag.
+            [[ "$tag" == v1.0.1 ]] || { echo '::error::Only v1.0.1 is approved for an asset reissue'; exit 1; }
+            bash tools/ci/test_reissue_prerelease_assets.sh
+            git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null
+          elif git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
             echo "::error::$tag already exists; publish a new version instead of replacing old APKs"
             exit 1
           fi
@@ -48,6 +56,10 @@ jobs:
           grep -Fx "peak_version_name=$version" <<<"$properties"
           base_version="$(sed -n 's/^peak_version_code=//p' <<<"$properties")"
           [[ "$base_version" =~ ^[0-9]+$ ]]
+          if [[ "$reissue" == true ]] && (( base_version <= 114 )); then
+            echo '::error::Reissued v1.0.1 must have higher version codes than the original APKs'
+            exit 1
+          fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > /tmp/build.json
           jq -e --arg sha "$commit" --arg repo "$GITHUB_REPOSITORY" \
             '.head_sha == $sha and .status == "completed" and .conclusion == "success" and .path == ".github/workflows/nightly.yml" and .repository.full_name == $repo' /tmp/build.json
@@ -76,7 +88,11 @@ jobs:
             fi
             signer="$cert"
           done
-          # Existing numbered releases are immutable: never clobber their APKs or move tags.
-          gh release create "$tag" release-apks/Peak-arm64-v8a-release.apk release-apks/Peak-armeabi-v7a-release.apk \
-            --repo "$GITHUB_REPOSITORY" --target "$commit" --title "Peak $version" \
-            --prerelease --latest=false --notes-file "docs/releases/$version.md"
+          if [[ "$reissue" == true ]]; then
+            bash tools/ci/reissue_prerelease_assets.sh "$version" "$commit" "$run" "$manifest" release-apks
+          else
+            # Outside the one-time v1.0.1 exception, numbered releases are immutable.
+            gh release create "$tag" release-apks/Peak-arm64-v8a-release.apk release-apks/Peak-armeabi-v7a-release.apk \
+              --repo "$GITHUB_REPOSITORY" --target "$commit" --title "Peak $version" \
+              --prerelease --latest=false --notes-file "docs/releases/$version.md"
+          fi
