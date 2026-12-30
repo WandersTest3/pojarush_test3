@@ -112,11 +112,17 @@ jobs:
             echo "::error::Minecraft download smoke: ${message:-unknown error}"
             exit 1
           fi
-          test -s "$server"
-          python3 tools/ci/verify_game_bundle.py horizon/research-lock.json \
+          if [ ! -s "$server" ]; then
+            echo "::error::Minecraft download returned no server jar: $server"
+            exit 1
+          fi
+          if ! result="$(python3 tools/ci/verify_game_bundle.py horizon/research-lock.json \
             Peak/src/main/assets/horizon/research-lock.json \
             Peak/src/main/java/net/pl/peak/horizon/HorizonManager.kt \
-            "$RUNNER_TEMP/minecraft-smoke/versions/26.3/26.3.json"
+            "$RUNNER_TEMP/minecraft-smoke/versions/26.3/26.3.json" 2>&1)"; then
+            echo "::error::Minecraft manifest verification: $(tail -1 <<<"$result" | cut -c1-240)"
+            exit 1
+          fi
           echo 'Verified Minecraft 26.3 download from Mojang (no sounds)'
 
       - name: CurseForge key and API check
