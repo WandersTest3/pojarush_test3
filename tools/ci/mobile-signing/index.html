@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Peak · signing setup for Android</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #11131c; color: #f5f4ff; }
+    * { box-sizing: border-box; }
+    body { max-width: 660px; margin: 0 auto; padding: 24px 18px 80px; line-height: 1.5; }
+    h1 { font-size: 1.7rem; margin: 0 0 10px; }
+    h2 { font-size: 1.1rem; margin: 0 0 12px; }
+    p { margin: 8px 0 14px; }
+    a { color: #c8b9ff; }
+    .eyebrow { color: #b9a7fa; font-size: .83rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .muted { color: #c8c7d8; }
+    .card { margin-top: 18px; padding: 20px; border: 1px solid #39364e; border-radius: 18px; background: #1e2030; }
+    .badge { display: inline-block; padding: 4px 9px; border-radius: 999px; background: #2f3a38; color: #b8ecd7; font-size: .84rem; }
+    code { overflow-wrap: anywhere; color: #e0d5ff; }
+    input[type=file] { display: block; width: 100%; margin: 14px 0; padding: 12px; border-radius: 10px; border: 1px solid #626079; color: #fff; background: #181a27; }
+    button, .link { display: inline-block; width: 100%; padding: 13px 15px; border-radius: 10px; border: 0; background: #b8a7ff; color: #191424; font: inherit; font-weight: 700; text-align: center; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    button.secondary { background: #353748; color: #fff; }
+    .status { min-height: 1.5em; margin-top: 9px; color: #b9e7d6; }
+    .status.error { color: #ffb6b9; }
+    textarea { width: 100%; min-height: 90px; margin-top: 10px; background: #11131c; color: #f5f4ff; border: 1px solid #777; border-radius: 9px; padding: 10px; font-size: 12px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="eyebrow">Peak · Private setup</div>
+  <h1>Put your Peak signing backup into GitHub Secrets</h1>
+  <p><span class="badge">Files stay on this phone</span></p>
+  <p class="muted">Download <code>peak-release.jks</code> and <code>password.txt</code> from your owner-only Drive backup first. This page reads files <strong>in your browser only</strong>. After loading, it does not send either file anywhere or save them in browser storage. Do not use an online base64 converter.</p>
+  <p><a class="link" href="https://github.com/kushaladhikari982648-lgtm/Peak/settings/secrets/actions" rel="noopener noreferrer" target="_blank">Open GitHub Actions secrets</a></p>
+
+  <section class="card" aria-labelledby="key-title">
+    <h2 id="key-title">1 · Keystore secret</h2>
+    <p>Create a new repository secret named <code>PEAK_KEYSTORE_B64</code>. Then select the <em>current</em> <code>peak-release.jks</code> file below and copy its base64 text into GitHub's <strong>Secret</strong> box. Do not try to paste the binary file itself.</p>
+    <label for="keystore">Choose peak-release.jks from your phone</label>
+    <input id="keystore" type="file" accept=".jks,.p12,application/octet-stream">
+    <button id="copy-keystore" type="button" disabled>Copy PEAK_KEYSTORE_B64 value</button>
+    <p id="keystore-status" class="status" role="status" aria-live="polite">No file selected.</p>
+  </section>
+
+  <section class="card" aria-labelledby="password-title">
+    <h2 id="password-title">2 · Password secrets</h2>
+    <p>Create <strong>two</strong> repository secrets: <code>PEAK_STORE_PASSWORD</code> and <code>PEAK_KEY_PASSWORD</code>. Both use the same value from <code>password.txt</code>. Paste the value separately into each secret's <strong>Secret</strong> box.</p>
+    <label for="password">Choose password.txt from your phone</label>
+    <input id="password" type="file" accept=".txt,text/plain">
+    <button id="copy-password" type="button" disabled>Copy password value</button>
+    <p id="password-status" class="status" role="status" aria-live="polite">No file selected.</p>
+  </section>
+
+  <section class="card" aria-labelledby="alias-title">
+    <h2 id="alias-title">3 · Alias secret</h2>
+    <p>Create the fourth repository secret <code>PEAK_KEY_ALIAS</code> with the value <code>peak</code>. This matches the backed-up keystore.</p>
+    <button id="copy-alias" class="secondary" type="button">Copy “peak”</button>
+    <p id="alias-status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" aria-labelledby="finish-title">
+    <h2 id="finish-title">When finished</h2>
+    <p>Make a second, offline backup of your files. Clear your phone clipboard. Do not paste the key or password into chat, a commit, an issue or a release. Tell the assistant only that the four Peak secrets have been set; the signed <code>v1.0.2</code> build can then start.</p>
+    <button id="clear" class="secondary" type="button">Clear this page and clipboard</button>
+  </section>
+
+  <div id="manual" class="card" hidden>
+    <h2>Clipboard was blocked by this browser</h2>
+    <p>This text is still on your phone only. Long-press it, select all, copy, then paste it into the matching GitHub secret. Do not share or screenshot it.</p>
+    <textarea id="manual-value" readonly aria-label="Secret value to copy manually"></textarea>
+  </div>
+
+  <script>
+    'use strict';
+    // SHA-256 of the *encrypted keystore file*, not the private key or its password.
+    // This rejects a stale backup with the old alias without reading anything from a server.
+    const BACKUP_SHA256 = '2870ed7a2f9c056c650516a347d3ab5be436559dcfc17c2e195786fda2a0620e';
+    const $ = id => document.getElementById(id);
+    let keyText = null;
+    let passwordText = null;
+    const status = (id, message, error = false) => {
+      const node = $(id);
+      node.textContent = message;
+      node.classList.toggle('error', error);
+    };
+    const hideManual = () => { $('manual-value').value = ''; $('manual').hidden = true; };
+
+    $('keystore').addEventListener('change', async () => {
+      keyText = null;
+      $('copy-keystore').disabled = true;
+      hideManual();
+      const file = $('keystore').files[0];
+      if (!file) return status('keystore-status', 'No file selected.');
+      if (file.size !== 3420) {
+        return status('keystore-status', 'Choose the latest peak-release.jks from the private Drive backup (3420 bytes).', true);
+      }
+      try {
+        const bytes = await file.arrayBuffer();
+        const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
+          .map(b => b.toString(16).padStart(2, '0')).join('');
+        if (hash !== BACKUP_SHA256) {
+          return status('keystore-status', 'This is not the current Peak backup. Download peak-release.jks from Drive again.', true);
+        }
+        keyText = btoa(String.fromCharCode(...new Uint8Array(bytes)));
+        $('copy-keystore').disabled = false;
+        status('keystore-status', 'Verified current Peak backup. Ready to copy.');
+      } catch {
+        status('keystore-status', 'Could not read the file on this phone. Try downloading it to Files first.', true);
+      }
+    });
+
+    $('password').addEventListener('change', async () => {
+      passwordText = null;
+      $('copy-password').disabled = true;
+      hideManual();
+      const file = $('password').files[0];
+      if (!file) return status('password-status', 'No file selected.');
+      if (file.size !== 64) {
+        return status('password-status', 'Choose password.txt from the same private Drive backup (64 bytes).', true);
+      }
+      try {
+        const text = await file.text();
+        if (!/^[0-9a-fA-F]{64}$/.test(text)) {
+          return status('password-status', 'This is not the 64-character Peak backup password.', true);
+        }
+        passwordText = text;
+        $('copy-password').disabled = false;
+        status('password-status', 'Password file loaded. Ready to copy into both secrets.');
+      } catch {
+        status('password-status', 'Could not read the file on this phone. Try downloading it to Files first.', true);
+      }
+    });
+
+    async function copy(value, statusId, label) {
+      if (!value) return;
+      hideManual();
+      try {
+        if (!navigator.clipboard || !window.isSecureContext) throw new Error('Clipboard unavailable');
+        await navigator.clipboard.writeText(value);
+      } catch {
+        const box = document.createElement('textarea');
+        box.value = value;
+        box.setAttribute('readonly', '');
+        box.style.position = 'fixed';
+        box.style.left = '-10000px';
+        document.body.appendChild(box);
+        box.select();
+        box.setSelectionRange(0, value.length);
+        let copied = false;
+        try { copied = document.execCommand('copy'); } catch { /* show manual selection below */ }
+        box.remove();
+        if (!copied) {
+          $('manual-value').value = value;
+          $('manual').hidden = false;
+          status(statusId, 'Clipboard access blocked. Select and copy the text below on your phone.', true);
+          return;
+        }
+      }
+      status(statusId, `Copied. Paste into GitHub's ${label} Secret box.`);
+    }
+    $('copy-keystore').addEventListener('click', () => copy(keyText, 'keystore-status', 'PEAK_KEYSTORE_B64'));
+    $('copy-password').addEventListener('click', () => copy(passwordText, 'password-status', 'PEAK_STORE_PASSWORD or PEAK_KEY_PASSWORD'));
+    $('copy-alias').addEventListener('click', () => copy('peak', 'alias-status', 'PEAK_KEY_ALIAS'));
+    $('clear').addEventListener('click', async () => {
+      keyText = null;
+      passwordText = null;
+      $('keystore').value = '';
+      $('password').value = '';
+      $('copy-keystore').disabled = true;
+      $('copy-password').disabled = true;
+      hideManual();
+      status('keystore-status', 'Cleared from this page.');
+      status('password-status', 'Cleared from this page.');
+      status('alias-status', '');
+      try { if (navigator.clipboard) await navigator.clipboard.writeText(''); } catch { /* user can clear it manually */ }
+    });
+  </script>
+</body>
+</html>

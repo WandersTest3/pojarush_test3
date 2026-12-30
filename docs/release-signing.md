@@ -58,10 +58,35 @@ private location. The keystore now uses alias `peak`; changing that label did
 the backup before the Peak alias update, download `peak-release.jks` again.
 **Do not generate another key** or use `setup_release_signing.sh`: that helper
 refuses to rotate a pinned identity.
-The password is a single 64-character hex line with no trailing newline. From an
-owner-authenticated Linux terminal with GitHub CLI, a JDK (`keytool`, `jar`,
-`jarsigner`) and OpenSSL, download BOTH backup files into a private directory
-outside the Git checkout and run:
+The password is a single 64-character hex line with no trailing newline.
+
+### Android phone only
+
+Download **both** `peak-release.jks` and `password.txt` from the owner-only Drive
+backup to Files / Downloads (Drive's three-dot menu > Download). Open the local
+HTML helper at `tools/ci/mobile-signing/index.html` through the trusted HTTPS
+preview, not an online base64 converter. It runs entirely in the phone's browser:
+it does not upload either file or save them in browser storage. It checks the
+current encrypted keystore file's SHA-256 before enabling Copy. If Android gives
+the downloaded file a suffix like `(1)`, the content check still works.
+
+In Chrome, open the repository's **Settings > Secrets and variables > Actions >
+New repository secret**. If the Settings tab is hidden on mobile, enable
+Chrome's **Desktop site** (use the browser rather than the GitHub app). Using
+the helper, select the keystore and copy its one-line base64 text into
+`PEAK_KEYSTORE_B64`. Select `password.txt` and copy its text into
+`PEAK_STORE_PASSWORD`, then copy it again into `PEAK_KEY_PASSWORD`. Set the
+fourth secret `PEAK_KEY_ALIAS` to `peak` (the workflow also defaults to that alias).
+Save each secret separately. Never paste the binary keystore itself, use an
+untrusted converter, or share the secret values in chat. Afterward, clear the
+clipboard and keep an offline copy of **both** backup files before removing
+unprotected downloads from the phone.
+
+### Linux terminal
+
+From an owner-authenticated Linux terminal with GitHub CLI, a JDK (`keytool`,
+`jar`, `jarsigner`) and OpenSSL, download BOTH backup files into a private
+directory outside the Git checkout and run:
 
 ```sh
 bash tools/ci/import_release_signing.sh /private/peak-release.jks /private/password.txt
