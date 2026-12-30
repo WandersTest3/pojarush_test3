@@ -11,7 +11,7 @@ directly on the phone, without Java while you play.
 
 ## Download
 
-Get the latest version on the [Releases](https://github.com/WandersTest3/Peak/releases) page and install
+Get the latest version on the [Releases](https://github.com/kushaladhikari982648-lgtm/Peak/releases) page and install
 the APK for your device:
 
 | APK | For | Code mods |
@@ -19,7 +19,44 @@ the APK for your device:
 | `Peak-arm64-v8a` | 64-bit phones (almost every recent phone) | Yes |
 | `Peak-armeabi-v7a` | Older 32-bit phones | No (content mods only) |
 
-Both APKs update each other, so you can switch at any time.
+Updates require the same Android package ID and signing certificate, a compatible device ABI,
+and a non-decreasing internal version code. Earlier prereleases may not update in place;
+see the signing plan below before uninstalling or clearing any data.
+
+## Current release issue and next steps
+
+**Status: permanent release signing is not configured or verified. A newly signed replacement
+APK has not been published.**
+
+Earlier builds could generate a temporary signing key on every CI run. APKs signed with
+different keys cannot update each other, even when the name and package ID are identical.
+The workflow now refuses to publish with a temporary key.
+
+### What we are going to do
+
+1. **Enable secure signing setup.** The current Arena GitHub connection receives HTTP 403
+   when accessing repository Actions secrets. The repository owner needs a connection with
+   repository **Secrets read/write** permission, or an owner-authenticated terminal to run
+   the setup helper. Permission given in chat alone does not change GitHub access. If Arena
+   does not offer that permission, ask Arena support whether it can be enabled.
+2. **Create and securely back up one permanent signing identity.** The owner has approved
+   starting fresh because only their test installation is affected. Configure the key through
+   Actions secrets, never through a public commit, release asset, issue or chat.
+3. **Build and test both APKs**, confirm package/version information and signatures, then
+   publish a new prerelease. All subsequent releases must keep the same signing identity.
+4. **Perform one test-install migration if needed.** If the old temporary key is lost, a new
+   key cannot update that installation in place. Export any wanted worlds and settings
+   before uninstalling. After the one-time reinstall, future updates should work without
+   uninstalling, provided signing identity and version-code rules are preserved.
+5. **Verify on the phone** that Minecraft preparation/downloads complete and that the next
+   APK installs as an update without removing the app or its data.
+
+Do not uninstall or clear app data just to troubleshoot the current error. Keep the old
+installation until backups and the replacement build are ready. Existing download fixes
+have passed CI, but the reported phone/network failure still needs device verification.
+
+For owner setup instructions and the helper, see [Release signing](docs/release-signing.md).
+No GitHub token, keystore or password should be sent in chat.
 
 ## Getting started
 
@@ -47,8 +84,9 @@ Both APKs update each other, so you can switch at any time.
 ## Peak launcher interface
 
 This branch adds a rounded bento dashboard, labeled navigation, spring/jelly press feedback,
-and an opening logo reveal. Motion can be disabled in Interface or Other and follows the
-Android animation-scale setting. Existing player customization is preserved; new installs
+and a short, skippable opening logo reveal. Launcher motion uses its own timing, independent
+of Android animation-scale settings, and can be disabled with the launcher's Reduce motion
+or Opening animation settings. Android system splash/window transitions remain system-controlled. Existing player customization is preserved; new installs
 use a lavender/mint palette and the system font.
 
 Choose an image, GIF or video in **Interface → Wallpaper**. Video wallpapers loop and can be
