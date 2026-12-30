@@ -17,7 +17,7 @@ Obtain an application key and the necessary approval from CurseForge. Supply it 
 
 **A key compiled into an APK is extractable, not a confidential server secret.** Only use an application credential explicitly approved for this distribution model. If your agreement requires a server-held secret, leave this build option unset and use an authorized backend integration in a separate change. Never commit a key or put one in chat.
 
-This environment has no configured key, Java installation, or Android runtime, so live API access and installation have not been exercised here.
+The approved application key is supplied as an Actions secret, not committed. The nightly build checks the official games endpoint and both resource-pack and shader search endpoints before building; successful run `52792643763` exercised those API calls. The key is still extractable from any public APK, as noted above. Installation of an actual pack on a phone has not yet been exercised here.
 
 ## Tests
 
