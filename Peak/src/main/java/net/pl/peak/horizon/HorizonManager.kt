@@ -23,7 +23,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -442,13 +441,18 @@ object HorizonManager {
         }
         if (!(manifestFile.isFile && sha1(manifestFile) in accepted)) {
             var fetched = false
-            for (sha in accepted) {
-                if (runCatching { download("https://piston-meta.mojang.com/v1/packages/$sha/$VERSION.json", manifestFile, sha) }.isSuccess) {
+            var failure: Throwable? = null
+            for (sha in accepted.distinct()) {
+                val result = runCatching { download("https://piston-meta.mojang.com/v1/packages/$sha/$VERSION.json", manifestFile, sha) }
+                if (result.isSuccess) {
                     fetched = true
                     break
                 }
+                failure = result.exceptionOrNull()
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                appendLog("Version file: ${failure?.message}")
             }
-            if (!fetched) throw IOException("Mojang's $VERSION version file could not be downloaded")
+            if (!fetched) throw IOException("Mojang's $VERSION version file could not be downloaded: ${failure?.message}", failure)
         }
         val manifest = JSONObject(manifestFile.readText())
         val downloads = manifest.getJSONObject("downloads")
@@ -482,15 +486,22 @@ object HorizonManager {
         val jobs = all.distinctBy { it.file.absolutePath }
         val total = jobs.sumOf { it.size }.coerceAtLeast(1)
         val done = AtomicLong()
-        val gate = Semaphore(8)
+        val gate = Semaphore(4)
+        val active = java.util.concurrent.ConcurrentHashMap<String, Long>()
         step("Downloading $what", 0f)
         jobs.map { fetch ->
             async {
                 gate.withPermit {
                     ensureActive()
                     if (!(fetch.file.isFile && fetch.file.length() == fetch.size && sha1(fetch.file) == fetch.sha1)) {
-                        download(fetch.url, fetch.file, fetch.sha1)
+                        download(fetch.url, fetch.file, fetch.sha1, fetch.size) { bytes ->
+                            active[fetch.file.absolutePath] = bytes
+                            val shown = done.get() + active.values.sum()
+                            step("Downloading $what (${shown / 1_048_576} / ${total / 1_048_576} MB) — ${fetch.file.name}",
+                                (shown.toFloat() / total).coerceIn(0f, 1f))
+                        }
                     }
+                    active.remove(fetch.file.absolutePath)
                     val now = done.addAndGet(fetch.size)
                     step("Downloading $what (${now / 1_048_576} / ${total / 1_048_576} MB)", now.toFloat() / total)
                 }
@@ -502,42 +513,8 @@ object HorizonManager {
     /** Downloads [url] to [target], checked against [sha1]. A dropped connection resumes where
      * it stopped (HTTP Range), on a later try or a later Prepare, so a slow or unstable
      * connection gets there in the end instead of starting over. */
-    private fun download(url: String, target: File, sha1: String) {
-        target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, "${target.name}.part")
-        var last: Exception? = null
-        repeat(8) { attempt ->
-            if (attempt > 0) Thread.sleep((1500L * attempt * attempt).coerceAtMost(20_000L))
-            try {
-                val have = if (temp.isFile) temp.length() else 0L
-                val request = Request.Builder().url(url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
-                Http.downloads.newCall(request).execute().use { response ->
-                    val append = have > 0 && response.code == 206
-                    if (!response.isSuccessful) {
-                        if (response.code == 416) temp.delete()
-                        throw IOException("HTTP ${response.code} for $url")
-                    }
-                    response.body.byteStream().use { input ->
-                        java.io.FileOutputStream(temp, append).use { input.copyTo(it, 1 shl 16) }
-                    }
-                }
-                val got = sha1(temp)
-                if (got != sha1) {
-                    temp.delete()
-                    throw IOException("Checksum mismatch for $url ($got)")
-                }
-                if (!temp.renameTo(target)) {
-                    temp.copyTo(target, overwrite = true)
-                    temp.delete()
-                }
-                return
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                last = e
-            }
-        }
-        throw last ?: IOException("Download failed: $url")
+    private fun download(url: String, target: File, sha1: String, size: Long = -1, progress: (Long) -> Unit = {}) {
+        net.pl.peak.VerifiedDownload.fetch(Http.downloads, url, target, "SHA-1", sha1, size, progress = progress)
     }
 
     private fun sha1(file: File): String {

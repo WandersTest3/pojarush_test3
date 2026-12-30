@@ -2,7 +2,6 @@ package net.pl.peak
 
 import android.content.Context
 import android.system.Os
-import okhttp3.Request
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.File
@@ -90,43 +89,9 @@ object JavaRuntime {
         downloads.mkdirs()
         val target = File(downloads, part.name)
         if (target.isFile && target.length() == part.size && sha256(target) == part.sha256) return target
-        val temp = File(downloads, part.name + ".part")
-        var last: Exception? = null
-        repeat(3) {
-            try {
-                Http.client.newCall(Request.Builder().url("$SOURCE/${part.name}").build()).execute().use { response ->
-                    if (!response.isSuccessful) throw IOException("HTTP ${response.code} for Java $MAJOR (${part.name})")
-                    response.body.byteStream().use { input ->
-                        temp.outputStream().use { out ->
-                            val buffer = ByteArray(1 shl 16)
-                            var read = 0L
-                            var shown = 0L
-                            while (true) {
-                                val n = input.read(buffer)
-                                if (n < 0) break
-                                out.write(buffer, 0, n)
-                                read += n
-                                if (read - shown >= 1_048_576) {
-                                    shown = read
-                                    progress(read)
-                                }
-                            }
-                        }
-                    }
-                }
-                val got = sha256(temp)
-                if (got != part.sha256) throw IOException("Checksum mismatch for Java $MAJOR (${part.name})")
-                if (!temp.renameTo(target)) {
-                    temp.copyTo(target, overwrite = true)
-                    temp.delete()
-                }
-                return target
-            } catch (e: Exception) {
-                last = e
-                temp.delete()
-            }
-        }
-        throw IOException("Java $MAJOR could not be downloaded: ${last?.message}", last)
+        VerifiedDownload.fetch(Http.downloads, "$SOURCE/${part.name}", target,
+            "SHA-256", part.sha256, part.size, progress = progress)
+        return target
     }
 
     private fun sha256(file: File): String {
