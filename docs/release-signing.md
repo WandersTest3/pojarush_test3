@@ -112,18 +112,20 @@ one-time reinstall after backing up worlds and settings. Do not uninstall or
 clear data until the signed replacement APK is ready and a backup is secure.
 
 The owner requested a one-time **reissue of the two APK assets on the existing
-`v1.0.1` prerelease**, rather than a new `v1.0.2` release. The reissued APKs must
+`v1.0.1` prerelease**, rather than a new `v1.0.2` release. The reissued APKs
 retain Android version name 1.0.1 but have version codes **1152** and **1151**,
-above the original 1.0.1 codes. Run the build workflow on the current branch and
-publish *only after* tests and both APK signature/version checks pass. Its rolling
-`nightly` release is not the numbered replacement users should install.
+above the original 1.0.1 codes. Both passed tests, signature and version checks
+in successful build run `52784637351` at commit
+`b8b9ecd89e11b30b5405a66bff3a606482eb278c`; publishing run `52785625385`
+replaced only those two APK assets. The rolling `nightly` release is not the
+numbered replacement users should install.
 
 The original `v1.0.1` tag stays on its original source commit per the owner's
-request; therefore, the release description must identify the **exact successful
-build commit SHA and run ID** for the replacement APKs. Do not use the ordinary
-new-tag publishing workflow to overwrite an existing version without an explicit,
-verified reissue path. Check both assets on the prerelease and test installation
-on a phone before recommending it as an update; prior APKs may have a different
-signer and may require a one-time reinstall *after* backing up data. Future
-releases should use new tags, starting with `v1.0.2`, and keep this same signing
-identity unchanged.
+request; the [numbered prerelease](https://github.com/kushaladhikari982648-lgtm/Peak/releases/tag/v1.0.1)
+description records the exact verified build commit/run for its *replacement
+APKs*. The reissue script only permits this specific tag, original release ID
+and branch, and checks both old and new asset SHA-256 digests. Future releases
+should use new tags, starting with `v1.0.2`, and keep this same signing identity.
+Phone installation is still untested: prior APKs may have a different signer and
+may require a one-time reinstall *after* backing up data. Do not uninstall or
+clear app data merely to troubleshoot.
