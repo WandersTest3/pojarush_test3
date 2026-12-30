@@ -59,7 +59,7 @@ class VerifiedDownloadTest {
     @Test fun serverIgnoringRangeReplacesRatherThanAppends() = temporary { file ->
         File(file.path + ".part").writeText("old")
         val updates = mutableListOf<Long>()
-        fetch(client(200, data), file) { updates += it }
+        fetch(client(200, data), file, progress = { updates.add(it) })
         assertArrayEquals(data, file.readBytes())
         assertEquals(data.size.toLong(), updates.last())
     }
