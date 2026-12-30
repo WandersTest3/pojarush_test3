@@ -20,17 +20,32 @@ class VerifiedDownloadTest {
         try { body(File(root, "game.jar")) } finally { root.deleteRecursively() }
     }
 
-    private fun client(code: Int, bytes: ByteArray, range: String? = null, inspect: (okhttp3.Request) -> Unit = {}): OkHttpClient =
+    private fun client(
+        code: Int,
+        bytes: ByteArray,
+        range: String? = null,
+        headers: Map<String, String> = emptyMap(),
+        inspect: (okhttp3.Request) -> Unit = {},
+    ): OkHttpClient =
         OkHttpClient.Builder().addInterceptor { chain ->
             inspect(chain.request())
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                 .code(code).message("test").body(bytes.toResponseBody())
-                .apply { if (range != null) header("Content-Range", range) }.build()
+                .apply {
+                    if (range != null) header("Content-Range", range)
+                    headers.forEach { (k, v) -> header(k, v) }
+                }.build()
         }.build()
 
-    private fun fetch(client: OkHttpClient, file: File, progress: (Long) -> Unit = {}) =
-        VerifiedDownload.fetch(client, "https://example.com/game.jar", file, "SHA-256", digest,
-            data.size.toLong(), attempts = 1, pause = {}, progress = progress)
+    private fun fetch(
+        client: OkHttpClient,
+        file: File,
+        progress: (Long) -> Unit = {},
+        isActive: () -> Boolean = { true },
+        onCall: (okhttp3.Call) -> Unit = {},
+    ) = VerifiedDownload.fetch(client, "https://example.com/game.jar", file, "SHA-256", digest,
+        data.size.toLong(), attempts = 1, pause = {}, progress = progress,
+        isActive = isActive, onCall = onCall)
 
     @Test fun resumesAtTheVerifiedRangeOffset() = temporary { file ->
         File(file.path + ".part").writeBytes(data.take(5).toByteArray())
@@ -72,5 +87,55 @@ class VerifiedDownloadTest {
         File(file.path + ".part").writeBytes(data)
         fetch(client(500, byteArrayOf()) { fail("Network should not be used") }, file)
         assertArrayEquals(data, file.readBytes())
+    }
+
+    @Test fun proxyAnswering206WithWholeFileRestartsFromZero() = temporary { file ->
+        val part = File(file.path + ".part").apply { writeBytes(data.take(5).toByteArray()) }
+        fetch(client(206, data, "bytes 0-${data.lastIndex}/${data.size}") {
+            assertEquals("bytes=5-", it.header("Range"))
+        }, file)
+        assertArrayEquals(data, file.readBytes())
+        assertFalse(part.exists())
+    }
+
+    @Test fun contentRangeHeaderIsMatchedIgnoringCaseAndWhitespace() = temporary { file ->
+        File(file.path + ".part").writeBytes(data.take(5).toByteArray())
+        fetch(client(206, data.drop(5).toByteArray(), " BYTES 5-${data.lastIndex}/${data.size} "), file)
+        assertArrayEquals(data, file.readBytes())
+    }
+
+    @Test fun compressedResponseIsRejectedRatherThanHashed() = temporary { file ->
+        val gzipped = java.io.ByteArrayOutputStream().use { out ->
+            java.util.zip.GZIPOutputStream(out).use { it.write(data) }
+            out.toByteArray()
+        }
+        val error = assertThrows(IOException::class.java) {
+            fetch(client(200, gzipped, headers = mapOf("Content-Encoding" to "gzip")), file)
+        }
+        assertTrue(error.message.orEmpty().contains("Content-Encoding"))
+        assertFalse(file.exists())
+        assertFalse(File(file.path + ".part").exists())
+    }
+
+    @Test fun cancellationStopsTheRegisteredCallBeforeWriting() = temporary { file ->
+        var registered = false
+        var checks = 0
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            fetch(client(200, data), file,
+                isActive = { ++checks != 2 }, onCall = { registered = true })
+        }
+        assertTrue(registered)
+        assertFalse(file.exists())
+    }
+
+    @Test fun completedPartIsNotPromotedAfterCancellation() = temporary { file ->
+        val part = File(file.path + ".part").apply { writeBytes(data) }
+        var checks = 0
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            fetch(client(500, byteArrayOf()) { fail("Network should not be used") }, file,
+                isActive = { ++checks < 2 })
+        }
+        assertFalse(file.exists())
+        assertArrayEquals(data, part.readBytes())
     }
 }

@@ -33,8 +33,11 @@ permanent key; this only establishes compatibility for subsequent builds, not
 with APKs signed by lost keys. Do not rotate keys casually.
 
 The nightly workflow now fails before downloading game files if the persistent
-identity is missing, validates the store/alias, and never generates a replacement.
-Numbered releases reuse exact tested nightly artifacts, preserving their signer.
+identity is missing, validates the store, alias, private key entry and key password,
+never generates a replacement, and verifies each built APK with `apksigner` (both APKs
+must share one signer certificate and a non-decreasing version code). Numbered
+releases verify the APK signatures again before reusing exact tested nightly
+artifacts, preserving their signer.
 
 For device diagnosis, obtain the actual Package Installer/ADB error. To compare
 APKs locally with Android SDK build-tools, use `apksigner verify --print-certs`
@@ -63,5 +66,13 @@ key generation, retain the files and configure the same identity manually.
 A temporary cloud terminal is not a durable backup: securely preserve these files
 before deleting the terminal. Never paste keys or passwords into chat.
 
-After configuring secrets, rerun the failed Nightly release workflow in Actions.
+After configuring secrets, run the build workflow on the current branch to build/test
+**1.0.2** and save both signed APKs as one CI artifact. Its rolling `nightly` release is
+not the replacement users should install. Once that build succeeds, update
+`docs/releases/prerelease.json` to `v1.0.2` / `1.0.2` with the **exact successful
+build commit SHA and run ID**, and push it on this same branch to publish the numbered
+prerelease. The publishing workflow re-verifies the APK signatures and will not
+clobber the existing `v1.0.1` release/tag. Check both APKs on the new release and
+test installation on the phone before recommending it as an update.
+
 The new signing identity must then be kept unchanged for all subsequent releases.

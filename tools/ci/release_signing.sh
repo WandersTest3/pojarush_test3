@@ -8,7 +8,7 @@ fi
 : "${GITHUB_ENV:?This script must run in GitHub Actions}"
 export KEY_ALIAS="${KEY_ALIAS:-pojarush}"
 # These values are written to the runner environment using single-line syntax.
-for value in "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS"; do
+for value in "$KEYSTORE_B64" "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS"; do
   if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
     echo '::error::Signing configuration must not contain line breaks.'
     exit 1
@@ -16,8 +16,29 @@ for value in "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS"; do
 done
 umask 077
 printf '%s' "$KEYSTORE_B64" | base64 --decode > pojarush.jks
-# Validate the store and alias without echoing credentials or putting passwords in argv.
-keytool -list -keystore pojarush.jks -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" > /dev/null
+if [ ! -s pojarush.jks ]; then
+  echo '::error::POJARUSH_KEYSTORE_B64 did not decode to a keystore.'
+  exit 1
+fi
+# Validate the store, store password and alias without echoing credentials or putting passwords in argv.
+if ! listing="$(keytool -list -v -keystore pojarush.jks -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" 2>/dev/null)"; then
+  echo "::error::The release keystore could not be opened with alias '$KEY_ALIAS' and POJARUSH_STORE_PASSWORD."
+  exit 1
+fi
+if ! grep -q 'Entry type: PrivateKeyEntry' <<<"$listing"; then
+  echo "::error::Alias '$KEY_ALIAS' is not a private key entry."
+  exit 1
+fi
+# Validate the key password before spending minutes building both APKs.
+mkdir -p "$RUNNER_TEMP/signing-check"
+: > "$RUNNER_TEMP/signing-check/empty.txt"
+jar cf "$RUNNER_TEMP/signing-check/check.jar" -C "$RUNNER_TEMP/signing-check" empty.txt
+if ! jarsigner -keystore pojarush.jks -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD \
+  "$RUNNER_TEMP/signing-check/check.jar" "$KEY_ALIAS" >/dev/null 2>&1; then
+  echo '::error::POJARUSH_KEY_PASSWORD does not unlock the release key.'
+  exit 1
+fi
+rm -rf "$RUNNER_TEMP/signing-check"
 {
   printf 'STORE_PASSWORD=%s\n' "$STORE_PASSWORD"
   printf 'KEY_PASSWORD=%s\n' "$KEY_PASSWORD"

@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
-            Pojarush
+            Peak
             gradle
             tools
             horizon/LICENSES

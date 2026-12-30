@@ -33,6 +33,9 @@ jobs:
             25
             21
 
+      - name: APK signature verifier tests
+        run: bash tools/ci/test_verify_apk_signer.sh
+
       # Fail before downloading/building if a persistent release identity is not configured.
       # Never publish another APK signed with a per-run throwaway key.
       - name: Signing key
@@ -164,6 +167,8 @@ jobs:
           fi
 
       - name: Check APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -171,7 +176,20 @@ jobs:
           aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
           test -x "$aapt"
           expected_version="$(sed -n 's/^peak_version_name=//p' Peak/gradle.properties)"
+          base_version="$(sed -n 's/^peak_version_code=//p' Peak/gradle.properties)"
           test -n "$expected_version"
+          [[ "$base_version" =~ ^[0-9]+$ ]]
+          # Android refuses an update whose versionCode is lower than the installed one.
+          # Read published tags through the API so a shallow checkout is enough.
+          for tag in $(gh api "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name' | grep '^v[0-9]' || true); do
+            old="$(gh api "repos/$GITHUB_REPOSITORY/contents/Peak/gradle.properties?ref=$tag" \
+              --jq '.content' 2>/dev/null | base64 -d 2>/dev/null | sed -n 's/^peak_version_code=//p' || true)"
+            if [[ "$old" =~ ^[0-9]+$ ]] && (( old > base_version )); then
+              echo "::error::peak_version_code $base_version is lower than $tag ($old)"
+              exit 1
+            fi
+          done
+          declare -A signers=()
           apks=()
           for abi in arm64-v8a armeabi-v7a; do
             apk="Peak/build/outputs/apk/release/Peak-${abi}-release.apk"
@@ -190,10 +208,27 @@ jobs:
               echo "::error::APK versionName does not match $expected_version"
               exit 1
             fi
+            case "$abi" in
+              arm64-v8a) offset=2;;
+              armeabi-v7a) offset=1;;
+              *) echo "::error::Unexpected ABI $abi"; exit 1;;
+            esac
+            expected_code=$((base_version * 10 + offset))
+            if ! grep -Fq "versionCode='$expected_code'" <<<"$badging"; then
+              echo "::error::APK versionCode does not match $expected_code"
+              exit 1
+            fi
+            cert="$(bash tools/ci/verify_apk_signer.sh "$apk")"
+            signers["$abi"]="$cert"
+            echo "Verified $abi: versionCode=$expected_code signer=$cert"
             listing="$(unzip -Z1 "$apk")"
             grep -E "^lib/${abi}/libhorizon_android\\.so$" <<<"$listing" >/dev/null
             cp "$apk" nightly/
           done
+          if [ "${signers[arm64-v8a]}" != "${signers[armeabi-v7a]}" ]; then
+            echo "::error::The two APKs are signed with different certificates"
+            exit 1
+          fi
           if compgen -G 'Peak/build/outputs/apk/release/Pojarush-*-release.apk' >/dev/null; then
             echo "::error::Gradle left an APK with the old Pojarush filename"
             exit 1

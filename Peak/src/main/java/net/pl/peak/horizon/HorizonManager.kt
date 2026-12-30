@@ -17,6 +17,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -27,6 +28,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import okhttp3.Call
 import java.util.concurrent.atomic.AtomicLong
 
 object HorizonManager {
@@ -443,6 +445,9 @@ object HorizonManager {
             var fetched = false
             var failure: Throwable? = null
             for (sha in accepted.distinct()) {
+                // Each accepted version JSON is a different file at one path: a partial download of
+                // one must never be resumed against the URL of another.
+                File(manifestFile.path + ".part").delete()
                 val result = runCatching { download("https://piston-meta.mojang.com/v1/packages/$sha/$VERSION.json", manifestFile, sha) }
                 if (result.isSuccess) {
                     fetched = true
@@ -486,22 +491,37 @@ object HorizonManager {
         val jobs = all.distinctBy { it.file.absolutePath }
         val total = jobs.sumOf { it.size }.coerceAtLeast(1)
         val done = AtomicLong()
+        val lastShown = AtomicLong(-1)
         val gate = Semaphore(4)
         val active = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        val calls = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Call, Boolean>())
+        coroutineContext[Job]?.invokeOnCompletion { calls.forEach { call -> call.cancel() } }
         step("Downloading $what", 0f)
         jobs.map { fetch ->
             async {
                 gate.withPermit {
                     ensureActive()
                     if (!(fetch.file.isFile && fetch.file.length() == fetch.size && sha1(fetch.file) == fetch.sha1)) {
-                        download(fetch.url, fetch.file, fetch.sha1, fetch.size) { bytes ->
-                            active[fetch.file.absolutePath] = bytes
-                            val shown = done.get() + active.values.sum()
-                            step("Downloading $what (${shown / 1_048_576} / ${total / 1_048_576} MB) — ${fetch.file.name}",
-                                (shown.toFloat() / total).coerceIn(0f, 1f))
+                        var currentCall: Call? = null
+                        try {
+                            download(fetch.url, fetch.file, fetch.sha1, fetch.size,
+                                isActive = { isActive },
+                                onCall = { currentCall = it; calls += it },
+                                progress = { bytes ->
+                                    active[fetch.file.absolutePath] = bytes
+                                    val shown = done.get() + active.values.sum()
+                                    // A 256 KB update per file is too many UI recompositions on a phone.
+                                    if (shown - lastShown.get() >= 1_048_576) {
+                                        lastShown.set(shown)
+                                        step("Downloading $what (${shown / 1_048_576} / ${total / 1_048_576} MB) — ${fetch.file.name}",
+                                            (shown.toFloat() / total).coerceIn(0f, 1f))
+                                    }
+                                })
+                        } finally {
+                            currentCall?.let(calls::remove)
+                            active.remove(fetch.file.absolutePath)
                         }
                     }
-                    active.remove(fetch.file.absolutePath)
                     val now = done.addAndGet(fetch.size)
                     step("Downloading $what (${now / 1_048_576} / ${total / 1_048_576} MB)", now.toFloat() / total)
                 }
@@ -513,8 +533,17 @@ object HorizonManager {
     /** Downloads [url] to [target], checked against [sha1]. A dropped connection resumes where
      * it stopped (HTTP Range), on a later try or a later Prepare, so a slow or unstable
      * connection gets there in the end instead of starting over. */
-    private fun download(url: String, target: File, sha1: String, size: Long = -1, progress: (Long) -> Unit = {}) {
-        net.pl.peak.VerifiedDownload.fetch(Http.downloads, url, target, "SHA-1", sha1, size, progress = progress)
+    private fun download(
+        url: String,
+        target: File,
+        sha1: String,
+        size: Long = -1,
+        progress: (Long) -> Unit = {},
+        isActive: () -> Boolean = { true },
+        onCall: (Call) -> Unit = {},
+    ) {
+        net.pl.peak.VerifiedDownload.fetch(Http.downloads, url, target, "SHA-1", sha1, size,
+            progress = progress, isActive = isActive, onCall = onCall)
     }
 
     private fun sha1(file: File): String {

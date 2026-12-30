@@ -207,7 +207,7 @@ def put_mod(name, needs):
         z.writestr(f"data/{name}/recipe/none.json", "{}")
     sh(f"mkdir -p {GAME_PUBLIC}/mods")
     adb("push", str(path), f"{GAME_PUBLIC}/mods/{name}.hmod")
-    sh("chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
+    sh("chown -R media_rw:media_rw /data/media/0/Peak")
 
 
 def put_mods(variable):
@@ -217,7 +217,7 @@ def put_mods(variable):
         sh(f"mkdir -p {GAME_PUBLIC}/mods")
         for f in sorted(Path(folder).glob("*.hmod")):
             adb("push", str(f), f"{GAME_PUBLIC}/mods/{f.name}")
-        sh("chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
+        sh("chown -R media_rw:media_rw /data/media/0/Peak")
 
 
 def installed_mods():
@@ -535,7 +535,7 @@ def first_frame(name, limit=600, restless=False, last=""):
     look(f"{name}-title")
 
 
-GAME_PUBLIC = "/data/media/0/Pojarush_Test3/horizon/game"
+GAME_PUBLIC = "/data/media/0/Peak/horizon/game"
 
 
 def labels(menu):
@@ -601,7 +601,7 @@ def by_hand():
 # Android's key codes of the default layout, as the game names them.
 KEY_NAMES = {29: "a", 31: "c", 32: "d", 33: "e", 47: "s", 48: "t", 51: "w", 59: "left.shift", 61: "tab",
              62: "space", 111: "escape", 113: "left.control", 131: "f1", 132: "f2", 133: "f3", 135: "f5"}
-LAYOUT = "Peak/src/main/assets/controls/Pojarush_Default_V1.0.json"
+LAYOUT = "Peak/src/main/assets/controls/Peak_Default_V1.0.json"
 
 
 def places():
@@ -856,7 +856,7 @@ def game(apk, resources):
         sh(f"mkdir -p {GAME_PUBLIC}/shaderpacks")
         for f in sorted(Path(packs).glob("*.zip")):
             adb("push", str(f), f"{GAME_PUBLIC}/shaderpacks/{f.name}")
-    sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
+    sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Peak")
     own()
     start()
     if where("Close app"):
@@ -926,11 +926,11 @@ def game(apk, resources):
     # A world, with the control socket.
     endpoint = f"{GAME}/control.json"
     sh(f"rm -f {endpoint}")
-    args = ",".join(["--resources", f"{GAME}/prepare/.local/horizon-client/26.3", "--game-dir", "/storage/emulated/0/Pojarush_Test3/horizon/game",
+    args = ",".join(["--resources", f"{GAME}/prepare/.local/horizon-client/26.3", "--game-dir", "/storage/emulated/0/Peak/horizon/game",
                      "--home", f"{GAME}/home", "--name", "Wanders_Test3", "--control-socket", endpoint])
     extras = {
-        "horizon_game_dir": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_home": f"{GAME}/home",
-        "horizon_logs": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_cache": f"{GAME}/cache",
+        "horizon_game_dir": "/storage/emulated/0/Peak/horizon/game", "horizon_home": f"{GAME}/home",
+        "horizon_logs": "/storage/emulated/0/Peak/horizon/game", "horizon_cache": f"{GAME}/cache",
         "horizon_wasm_std": f"{GAME}/horizon-wasm-std.wasm", "horizon_graphics_api": os.environ.get("POJARUSH_GRAPHICS", "auto"),
         "horizon_skin_model": "slim", "horizon_date": "",
         "horizon_skin_path": f"/storage/emulated/0/Android/data/{PKG}/files/skins/offline_wanders_test3.png",

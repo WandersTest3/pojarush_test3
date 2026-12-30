@@ -25,12 +25,20 @@ see the signing plan below before uninstalling or clearing any data.
 
 ## Current release issue and next steps
 
-**Status: permanent release signing is not configured or verified. A newly signed replacement
-APK has not been published.**
+**Status: Peak 1.0.2 is prepared as the replacement numbered prerelease, but permanent release
+signing is not configured or verified. The replacement APKs have not been published.**
 
 Earlier builds could generate a temporary signing key on every CI run. APKs signed with
 different keys cannot update each other, even when the name and package ID are identical.
-The workflow now refuses to publish with a temporary key.
+The workflow now refuses to publish with a temporary key, checks the keystore (store, alias
+and key password) before building, verifies both APKs' signatures and shared certificate,
+and checks that the internal version code never goes backwards from a published tag.
+
+The launcher's download handling was also hardened for unstable phone connections: cancelled
+prepares stop their in-flight transfers so a retry cannot write the same partial file
+concurrently, partial files are reset when trying another accepted Mojang version manifest,
+and resumable transfers reject compressed or invalid resume responses. These fixes do not
+replace a permanently signed build or a device test.
 
 ### What we are going to do
 
@@ -42,8 +50,11 @@ The workflow now refuses to publish with a temporary key.
 2. **Create and securely back up one permanent signing identity.** The owner has approved
    starting fresh because only their test installation is affected. Configure the key through
    Actions secrets, never through a public commit, release asset, issue or chat.
-3. **Build and test both APKs**, confirm package/version information and signatures, then
-   publish a new prerelease. All subsequent releases must keep the same signing identity.
+3. **Build and test both 1.0.2 APKs**, confirm package/version information and signatures, then
+   publish them as a new numbered prerelease (`v1.0.2`). Do not overwrite the existing
+   `v1.0.1` APKs or publish the rolling `nightly` build as the replacement. The build workflow
+   supplies tested APK artifacts to the separate prerelease publishing workflow. All subsequent
+   releases must keep the same signing identity.
 4. **Perform one test-install migration if needed.** If the old temporary key is lost, a new
    key cannot update that installation in place. Export any wanted worlds and settings
    before uninstalling. After the one-time reinstall, future updates should work without
@@ -52,8 +63,9 @@ The workflow now refuses to publish with a temporary key.
    APK installs as an update without removing the app or its data.
 
 Do not uninstall or clear app data just to troubleshoot the current error. Keep the old
-installation until backups and the replacement build are ready. Existing download fixes
-have passed CI, but the reported phone/network failure still needs device verification.
+installation until backups and the replacement build are ready. Earlier download fixes
+passed CI, but the 1.0.2 changes still need a signed CI build and the reported phone/network
+failure still needs device verification.
 
 For owner setup instructions and the helper, see [Release signing](docs/release-signing.md).
 No GitHub token, keystore or password should be sent in chat.

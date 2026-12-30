@@ -112,27 +112,21 @@ object Http {
         client.newBuilder().cache(null).callTimeout(0, TimeUnit.MILLISECONDS).retryOnConnectionFailure(true).build()
     }
 
-    /** Writes [url] to [out] and checks it against [expected], a digest in hex, when there is one. */
+    /** Writes [url] to [out], checking every byte against [expected] and resuming dropped
+     * transfers through the same verified transport as the game and Java downloads. */
     fun download(url: String, out: java.io.OutputStream, size: Long, algorithm: String, expected: String, progress: (Float) -> Unit) {
         if (!url.startsWith("https://")) throw java.io.IOException("Invalid download URL")
-        val digest = java.security.MessageDigest.getInstance(algorithm)
-        downloads.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r ->
-            if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
-            val total = r.body.contentLength().takeIf { it > 0 } ?: size
-            r.body.byteStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                var done = 0L
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    out.write(buffer, 0, n)
-                    digest.update(buffer, 0, n)
-                    done += n
-                    if (total > 0) progress((done.toFloat() / total).coerceIn(0f, 1f))
-                }
-            }
+        if (expected.isBlank()) throw java.io.IOException("Missing $algorithm checksum for download")
+        val temp = File.createTempFile("peak-download-", ".bin", Paths.cache)
+        try {
+            VerifiedDownload.fetch(downloads, url, temp, algorithm, expected, size.takeIf { it > 0 } ?: -1,
+                progress = { bytes ->
+                    if (size > 0) progress((bytes.toFloat() / size).coerceIn(0f, 1f))
+                })
+            temp.inputStream().use { it.copyTo(out) }
+        } finally {
+            temp.delete()
+            File(temp.path + ".part").delete()
         }
-        val hex = digest.digest().joinToString("") { "%02x".format(it) }
-        if (expected.isNotEmpty() && !hex.equals(expected, ignoreCase = true)) throw java.io.IOException("$algorithm mismatch")
     }
 }

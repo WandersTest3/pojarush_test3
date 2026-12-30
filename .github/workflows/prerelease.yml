@@ -3,8 +3,9 @@ name: Publish numbered prerelease
 on:
   push:
     paths:
+      # A version is published only when its tested build SHA and run ID are recorded.
+      # Updating this workflow alone must not try to republish an existing version.
       - docs/releases/prerelease.json
-      - .github/workflows/prerelease.yml
   workflow_dispatch:
 
 permissions:
@@ -38,15 +39,38 @@ jobs:
           [[ "$tag" == "v$version" ]]
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
           [[ "$run" =~ ^[0-9]+$ ]]
+          if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+            echo "::error::$tag already exists; publish a new version instead of replacing old APKs"
+            exit 1
+          fi
           git merge-base --is-ancestor "$commit" HEAD
-          git show "$commit:Peak/gradle.properties" | grep -Fx "peak_version_name=$version"
+          properties="$(git show "$commit:Peak/gradle.properties")"
+          grep -Fx "peak_version_name=$version" <<<"$properties"
+          base_version="$(sed -n 's/^peak_version_code=//p' <<<"$properties")"
+          [[ "$base_version" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > /tmp/build.json
           jq -e --arg sha "$commit" --arg repo "$GITHUB_REPOSITORY" \
             '.head_sha == $sha and .status == "completed" and .conclusion == "success" and .path == ".github/workflows/nightly.yml" and .repository.full_name == $repo' /tmp/build.json
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name nightly-apks --dir release-apks
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+          test -x "$aapt"
+          signer=
           for abi in arm64-v8a armeabi-v7a; do
-            test -s "release-apks/Peak-$abi-release.apk"
-            unzip -tqq "release-apks/Peak-$abi-release.apk"
+            apk="release-apks/Peak-$abi-release.apk"
+            test -s "$apk"
+            unzip -tqq "$apk"
+            badging="$("$aapt" dump badging "$apk")"
+            grep -q "^package: name='net.pl.peak'" <<<"$badging"
+            grep -Fq "versionName='$version'" <<<"$badging"
+            if [ "$abi" = arm64-v8a ]; then offset=2; else offset=1; fi
+            expected_code=$((base_version * 10 + offset))
+            grep -Fq "versionCode='$expected_code'" <<<"$badging"
+            cert="$(bash tools/ci/verify_apk_signer.sh "$apk")"
+            if [ -n "$signer" ] && [ "$signer" != "$cert" ]; then
+              echo "::error::The two APKs have different signing certificates"
+              exit 1
+            fi
+            signer="$cert"
           done
           # Existing numbered releases are immutable: never clobber their APKs or move tags.
           gh release create "$tag" release-apks/Peak-arm64-v8a-release.apk release-apks/Peak-armeabi-v7a-release.apk \

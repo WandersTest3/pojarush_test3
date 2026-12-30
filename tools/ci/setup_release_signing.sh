@@ -18,7 +18,12 @@ if [[ "$backup" == "$root" || "$backup" == "$root/"* ]]; then
   exit 1
 fi
 # Check authorization before creating private key material. Do not print secret values.
-names="$(gh secret list --repo "$repo" --json name --jq '.[].name')"
+if ! names="$(gh secret list --repo "$repo" --json name --jq '.[].name')"; then
+  echo 'Cannot read Actions secrets. Run this helper from an owner-authenticated terminal' >&2
+  echo 'with repository Secrets read/write permission; a 403 integration token cannot' >&2
+  echo 'configure signing. Granting permission in chat does not change GitHub access.' >&2
+  exit 1
+fi
 if grep -Eq '^POJARUSH_(KEYSTORE_B64|STORE_PASSWORD|KEY_PASSWORD|KEY_ALIAS)$' <<<"$names"; then
   echo 'Signing secrets already exist. Refusing to rotate or partially overwrite an identity.' >&2
   exit 1
