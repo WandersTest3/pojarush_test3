@@ -62,25 +62,32 @@ The password is a single 64-character hex line with no trailing newline.
 
 ### Android phone only
 
-Download **both** `peak-release.jks` and `password.txt` from the owner-only Drive
-backup to Files / Downloads (Drive's three-dot menu > Download). Open the local
-HTML helper at `tools/ci/mobile-signing/index.html` through the trusted HTTPS
-preview, not an online base64 converter. It runs entirely in the phone's browser:
-it does not upload either file or save them in browser storage. It checks the
-current encrypted keystore file's SHA-256 before enabling Copy. If Android gives
-the downloaded file a suffix like `(1)`, the content check still works.
+For the browser helper, download **both** `peak-release.jks` and `password.txt`
+from the owner-only Drive backup to Files / Downloads (Drive's three-dot menu >
+Download). Open the local HTML helper at `tools/ci/mobile-signing/index.html`
+through the trusted HTTPS preview, not an online base64 converter. It runs
+entirely in the phone's browser: it does not upload either file or save them in
+browser storage. It checks the current encrypted keystore file's SHA-256 before
+enabling Copy. If Android gives the downloaded file a suffix like `(1)`, the
+content check still works.
+
+**Low-memory alternative:** The same owner-only Drive folder also has
+`peak-release-base64.txt`, containing the one-line base64 of the *existing*
+encrypted keystore. Open it in the Drive app and Select all > Copy. This skips
+the browser helper and file picker; it does not create a new signing key. Handle
+this text as a secret, just like the original keystore. Copy the password from
+`password.txt` in the same private folder.
 
 In Chrome, open the repository's **Settings > Secrets and variables > Actions >
 New repository secret**. If the Settings tab is hidden on mobile, enable
-Chrome's **Desktop site** (use the browser rather than the GitHub app). Using
-the helper, select the keystore and copy its one-line base64 text into
-`PEAK_KEYSTORE_B64`. Select `password.txt` and copy its text into
-`PEAK_STORE_PASSWORD`, then copy it again into `PEAK_KEY_PASSWORD`. Set the
-fourth secret `PEAK_KEY_ALIAS` to `peak` (the workflow also defaults to that alias).
-Save each secret separately. Never paste the binary keystore itself, use an
-untrusted converter, or share the secret values in chat. Afterward, clear the
-clipboard and keep an offline copy of **both** backup files before removing
-unprotected downloads from the phone.
+Chrome's **Desktop site** (use the browser rather than the GitHub app). Copy the
+one-line base64 from either the helper or the private Drive text copy into
+`PEAK_KEYSTORE_B64`. Copy the password into `PEAK_STORE_PASSWORD`, then copy it
+again into `PEAK_KEY_PASSWORD`. Set the fourth secret `PEAK_KEY_ALIAS` to `peak`
+(the workflow also defaults to that alias). Save each secret separately. Never
+paste the binary keystore itself, use an untrusted converter, or share the secret
+values in chat. Afterward, clear the clipboard and keep an offline copy of
+**both** original backup files before removing unprotected downloads from the phone.
 
 ### Linux terminal
 
