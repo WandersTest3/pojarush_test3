@@ -97,6 +97,7 @@ fun PerformancePresetsPage() {
             SettingSwitch(stringResource(R.string.perf_dynamic_resolution), values[PerfKeys.DYNAMIC_RESOLUTION] == "true") {
                 set(PerfKeys.DYNAMIC_RESOLUTION, if (it) "true" else "false")
             }
+            Hint(stringResource(R.string.perf_adaptive_hint))
             SettingSwitch(stringResource(R.string.perf_uncapped), uncapped) {
                 uncapped = it
                 settings.uncappedFps = it
@@ -105,14 +106,17 @@ fun PerformancePresetsPage() {
             if (!uncapped) SettingSwitch(stringResource(R.string.perf_battery), values[PerfKeys.BATTERY_MODE] == "true") {
                 set(PerfKeys.BATTERY_MODE, if (it) "true" else "false")
             }
-            val fps = (values[PerfKeys.TARGET_FPS]?.toFloatOrNull() ?: 60f).coerceIn(30f, 240f)
-            SettingSlider(
-                stringResource(R.string.perf_target_fps),
-                fps, 30f..240f, 5f,
-                { "${it.toInt()} FPS" },
-                default = 60f,
-            ) { set(PerfKeys.TARGET_FPS, it.toInt().toString()) }
+            if (values[PerfKeys.DYNAMIC_RESOLUTION] == "true") {
+                val fps = (values[PerfKeys.TARGET_FPS]?.toFloatOrNull() ?: 60f).coerceIn(30f, 240f)
+                SettingSlider(
+                    stringResource(R.string.perf_target_fps),
+                    fps, 30f..240f, 5f,
+                    { "${it.toInt()} FPS" },
+                    default = 60f,
+                ) { set(PerfKeys.TARGET_FPS, it.toInt().toString()) }
+            }
             UpscalingRow(values[PerfKeys.UPSCALING] ?: "native") { set(PerfKeys.UPSCALING, it) }
+            Hint(stringResource(R.string.perf_upscaling_hint))
         }
 
         TextButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {

@@ -491,17 +491,17 @@
     <!-- Performance presets -->
     <string name="nav_performance">Performance</string>
     <string name="perf_title">Performance Presets</string>
-    <string name="perf_desc">Pick a mode, or tune the culling and FPS boost yourself. Changes apply the next time you launch the game.</string>
+    <string name="perf_desc">Pick a mode or tune your own FPS boost. All presets keep native resolution and full visual quality; frame pacing and safe culling reduce work.</string>
     <string name="perf_in_game_desc">Switch presets without restarting; the selection is saved for the next launch.</string>
     <string name="perf_custom_note">Custom — your own mix of the options below.</string>
     <string name="perf_preset_balanced">Balanced</string>
-    <string name="perf_preset_balanced_desc">Smooth visuals with good framerate for everyday play.</string>
+    <string name="perf_preset_balanced_desc">Safe culling and model caches with a clear, native image.</string>
     <string name="perf_preset_fps">FPS</string>
-    <string name="perf_preset_fps_desc">Prioritize framerate with dynamic resolution and lower image quality.</string>
+    <string name="perf_preset_fps_desc">Smoother frames and native pixels; new chunks may load more slowly.</string>
     <string name="perf_preset_pvp">PvP</string>
-    <string name="perf_preset_pvp_desc">Lower image quality and disable entity culling for competitive play.</string>
+    <string name="perf_preset_pvp_desc">Precise pacing and smooth uploads without hiding visible mobs.</string>
     <string name="perf_preset_survival">Survival</string>
-    <string name="perf_preset_survival_desc">Long sessions: battery saver on, pretty enough.</string>
+    <string name="perf_preset_survival_desc">Efficient pacing and steady frames for long sessions.</string>
     <string name="perf_culling_title">Culling &amp; FPS Boost</string>
     <string name="perf_culling_desc">Sodium-style options that skip work the game does not need to show.</string>
     <string name="perf_entity_culling">Entity culling</string>
@@ -511,8 +511,10 @@
     <string name="perf_particle_culling">Particle culling</string>
     <string name="perf_opaque_ice">Opaque ice</string>
     <string name="perf_fps_title">Framerate</string>
-    <string name="perf_fps_desc">How the game spends its frame budget.</string>
+    <string name="perf_fps_desc">Culling, caching and bounded chunk uploads can help frame times without lowering detail.</string>
     <string name="perf_dynamic_resolution">Dynamic resolution</string>
+    <string name="perf_adaptive_hint">Optional: only changes pixels if the game’s Resolution Scale is below 100%. Turn it off for a crisp image.</string>
+    <string name="perf_upscaling_hint">Upscaling needs TAA enabled in the game; non-native modes trade detail for speed.</string>
     <string name="perf_battery">Battery saver</string>
     <string name="perf_target_fps">Dynamic resolution target</string>
     <string name="perf_upscaling">Upscaling</string>
@@ -521,7 +523,7 @@
     <string name="perf_custom_label">Custom</string>
     <string name="perf_summary_dynamic">Adaptive resolution · %1$s FPS target</string>
     <string name="perf_summary_fixed">Dynamic resolution off · fixed render scale</string>
-    <string name="perf_measure_note">The target guides dynamic resolution, not an FPS cap or a guarantee. Performance depends on your device, world, shaders and temperature.</string>
+    <string name="perf_measure_note">No preset guarantees an FPS number. Compare in the same world with the game’s FPS overlay; your device, shaders and temperature matter.</string>
     <string name="perf_show_advanced">Show advanced culling controls</string>
     <string name="perf_hide_advanced">Hide advanced culling controls</string>
     <string name="perf_scale_native">Native</string>

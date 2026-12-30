@@ -92,7 +92,7 @@ fun MotionSettings(settings: ControlSettings) {
     }
 }
 
-/** A short, skippable cold-open; saved state avoids replay on rotation or activity restore. */
+/** A skippable 2.8-second cold-open; saved state avoids replay on rotation or restore. */
 @Composable
 fun LauncherOpening(content: @Composable () -> Unit) {
     val enabled = launcherMotionEnabled() && UiPrefs.openingAnimation
@@ -140,7 +140,8 @@ fun LauncherOpening(content: @Composable () -> Unit) {
                         alpha = LauncherIntroTimeline.logoAlpha(progress.value)
                         scaleX = LauncherIntroTimeline.logoScale(progress.value)
                         scaleY = scaleX
-                        translationY = (1f - LauncherIntroTimeline.logoAlpha(progress.value)) * 16.dp.toPx()
+                        // Overshoot the center with the logo rather than only fading it in.
+                        translationY = (1f - LauncherIntroTimeline.logoScale(progress.value)) * 52.dp.toPx()
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -148,7 +149,7 @@ fun LauncherOpening(content: @Composable () -> Unit) {
                     androidx.compose.foundation.Image(
                         androidx.compose.ui.res.painterResource(R.drawable.ic_peak_logo),
                         contentDescription = null,
-                        modifier = Modifier.size(100.dp),
+                        modifier = Modifier.size(120.dp),
                     )
                     Text(
                         stringResource(R.string.app_name),
@@ -161,7 +162,7 @@ fun LauncherOpening(content: @Composable () -> Unit) {
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Box(Modifier.width(64.dp).height(3.dp).graphicsLayer {
+                    Box(Modifier.width(96.dp).height(3.dp).graphicsLayer {
                         scaleX = progress.value.coerceIn(0f, 1f)
                     }.background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
                 }

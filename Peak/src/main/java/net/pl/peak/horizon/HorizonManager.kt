@@ -433,8 +433,9 @@ object HorizonManager {
     private val serverJar: File get() = File(staging, "server-$VERSION.jar")
 
     private suspend fun downloadGame(withSounds: Boolean) {
-        step("Downloading Minecraft $VERSION's version file")
         val lock = lock()
+        MinecraftLock.requireVersion(lock, VERSION)
+        step("Downloading Minecraft $VERSION's version file")
         val versionDir = File(staging, "versions/$VERSION")
         val manifestFile = File(versionDir, "$VERSION.json")
         val accepted = buildList {
@@ -460,6 +461,7 @@ object HorizonManager {
             if (!fetched) throw IOException("Mojang's $VERSION version file could not be downloaded: ${failure?.message}", failure)
         }
         val manifest = JSONObject(manifestFile.readText())
+        MinecraftLock.requireManifest(lock, manifest)
         val downloads = manifest.getJSONObject("downloads")
         val jobs = mutableListOf<Fetch>()
         downloads.getJSONObject("client").let { jobs += Fetch(it.getString("url"), File(versionDir, "$VERSION.jar"), it.getString("sha1"), it.getLong("size")) }

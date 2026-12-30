@@ -183,26 +183,28 @@ fun peakBackgroundBrush(): androidx.compose.ui.graphics.Brush =
     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(BackgroundTop, BackgroundBottom))
 
 fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(26.dp), tint: Color = Color.Black, selected: Boolean = false): Modifier {
-    // Keep the wallpaper visible through the panel. The existing menu-background slider now
-    // controls a restrained glass tint instead of turning the cards into opaque blocks.
+    // A dark translucent backplate keeps text legible over light wallpapers. The
+    // angled reflection and lit rim are Compose gradients, NOT RenderEffect blur;
+    // they work on our Android 8 (API 26) minimum and low-end GPUs as well.
     val strength = UiPrefs.menuBackground.coerceIn(0f, 1f)
-    val opacity = if (selected) 0.28f + strength * 0.24f else 0.30f + strength * 0.45f
+    val opacity = if (selected) 0.50f + strength * 0.20f else 0.54f + strength * 0.26f
     val base = if (selected) Purple else mix(tint, Color(0xFF17212E), 0.8f)
     val body = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(base.copy(alpha = opacity), base.copy(alpha = opacity * 0.72f)),
+        listOf(base.copy(alpha = opacity), base.copy(alpha = (opacity + 0.10f).coerceAtMost(0.95f))),
     )
-    val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.04f + strength * 0.10f),
-        0.42f to Color.White.copy(alpha = 0.015f + strength * 0.025f),
-        1f to Color.Transparent,
+    val sheen = androidx.compose.ui.graphics.Brush.linearGradient(
+        0f to Color.White.copy(alpha = 0.06f + strength * 0.10f),
+        0.28f to Color.White.copy(alpha = 0.02f + strength * 0.035f),
+        0.62f to Color.Transparent,
+        1f to Color.White.copy(alpha = 0.02f),
     )
     val edge = mix(UiPrefs.accent, Color.White, 0.35f)
-    val rimStrength = 0.20f + strength * 0.35f
+    val rimStrength = 0.26f + strength * 0.38f
     val rim = androidx.compose.ui.graphics.Brush.linearGradient(
-        0f to edge.copy(alpha = rimStrength),
-        0.35f to edge.copy(alpha = rimStrength * 0.35f),
-        0.7f to edge.copy(alpha = rimStrength * 0.25f),
-        1f to edge.copy(alpha = rimStrength * 0.70f),
+        0f to Color.White.copy(alpha = rimStrength * 0.72f),
+        0.30f to edge.copy(alpha = rimStrength * 0.45f),
+        0.70f to edge.copy(alpha = rimStrength * 0.20f),
+        1f to edge.copy(alpha = rimStrength),
     )
     return this
         .glassShadow(shape, strength)
@@ -212,15 +214,19 @@ fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCorn
         .border(1.dp, rim, shape)
 }
 
-private fun Modifier.glassShadow(shape: androidx.compose.ui.graphics.Shape, strength: Float): Modifier =
-    if (strength <= 0.02f) this
-    else this.shadow(
+private fun Modifier.glassShadow(shape: androidx.compose.ui.graphics.Shape, strength: Float): Modifier = when {
+    strength <= 0.02f -> this
+    // Colored elevation shadows are supported from API 28; keep a plain shadow
+    // on Android 8, with exactly the same backplate/reflection/rim above.
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.P -> this.shadow((6 * strength).dp, shape, clip = false)
+    else -> this.shadow(
         (10 * strength).dp,
         shape,
         clip = false,
         ambientColor = Color.Black.copy(alpha = 0.5f),
         spotColor = Color.Black.copy(alpha = 0.5f),
     )
+}
 
 @Composable
 fun PeakCard(content: @Composable () -> Unit) {

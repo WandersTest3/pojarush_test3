@@ -1,9 +1,9 @@
 name: Nightly release
 
 # Build both phone APKs on every push and update the rolling `nightly` prerelease.
-# The game binaries are taken from this repository's Engine/Emulator runs when they are
-# available. On a fresh fork (or after those short-lived artifacts expire), the same files
-# are read from the upstream release APK instead, so a nightly never needs a manual bootstrap.
+# The engine and preparation bundle are pinned to a compatible upstream 26.3
+# release and checked against the launcher's downloader. Never copy the latest
+# upstream APK: newer upstream releases use a different game version.
 
 on:
   push:
@@ -47,87 +47,91 @@ jobs:
         run: bash tools/ci/release_signing.sh
 
       - name: Game files
-        id: files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          last() {
-            gh run list -R "$GITHUB_REPOSITORY" --workflow "$1" --status success -L 1 \
-              --json databaseId -q '.[0].databaseId // empty'
-          }
-          libs="$(last engine.yml)"
-          engine="$(last emulator.yml)"
-          source=upstream
-          rm -rf phones engine
-          if [ -n "$libs" ] && [ -n "$engine" ]; then
-            # A run can contain only the emulator's screenshots; require the actual engine
-            # artifact and both phone libraries before choosing this source.
-            if gh run download "$libs" -R "$GITHUB_REPOSITORY" -D phones >/dev/null 2>&1 \
-              && gh run download "$engine" -R "$GITHUB_REPOSITORY" -n engine -D engine >/dev/null 2>&1 \
-              && [ -f phones/arm64-v8a/libhorizon_android.so ] \
-              && [ -f phones/armeabi-v7a/libhorizon_android.so ] \
-              && [ -f engine/horizon-wasm-std.wasm ] \
-              && [ -f engine/horizon-prepare ]; then
-              cp phones/arm64-v8a/libhorizon_android.so Peak/src/main/jniLibs/arm64-v8a/
-              cp phones/armeabi-v7a/libhorizon_android.so Peak/src/main/jniLibs/armeabi-v7a/
-              cp engine/horizon-wasm-std.wasm Peak/src/main/assets/
-              source=repo
-            fi
-          fi
-          if [ "$source" = upstream ]; then
-            echo "No usable repository engine run; reading game files from the upstream release"
-            rel="$(gh api repos/WandersTest3/Pojarush_Test3/releases --jq \
-              '[.[] | select(.draft == false) | select(.assets | map(.name) | (any(contains("arm64")) and any(contains("armeabi"))))][0]')"
-            if [ -z "$rel" ] || [ "$rel" = "null" ]; then
-              echo "::error::No upstream release with both ABIs' APKs is available."
-              exit 1
-            fi
-            tag="$(jq -r .tag_name <<<"$rel")"
-            arm64="$(jq -r '.assets[] | select(.name | contains("arm64")) | .browser_download_url' <<<"$rel")"
-            v7a="$(jq -r '.assets[] | select(.name | contains("armeabi")) | .browser_download_url' <<<"$rel")"
-            echo "Game files: upstream release $tag"
-            mkdir -p "$RUNNER_TEMP/up"
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/up/arm64.apk" "$arm64"
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/up/v7a.apk" "$v7a"
-            unzip -q -o "$RUNNER_TEMP/up/arm64.apk" \
-              'lib/arm64-v8a/*' 'assets/horizon/*' 'assets/horizon-wasm-std.wasm' -d "$RUNNER_TEMP/up/x64"
-            unzip -q -o "$RUNNER_TEMP/up/v7a.apk" 'lib/armeabi-v7a/*' -d "$RUNNER_TEMP/up/x32"
-            cp "$RUNNER_TEMP/up/x64/lib/arm64-v8a/"*.so Peak/src/main/jniLibs/arm64-v8a/
-            cp "$RUNNER_TEMP/up/x32/lib/armeabi-v7a/"*.so Peak/src/main/jniLibs/armeabi-v7a/
-            cp "$RUNNER_TEMP/up/x64/assets/horizon-wasm-std.wasm" Peak/src/main/assets/
-            rm -rf Peak/src/main/assets/horizon
-            cp -r "$RUNNER_TEMP/up/x64/assets/horizon" Peak/src/main/assets/horizon
-          fi
-          echo "source=$source" >> "$GITHUB_OUTPUT"
+          # Use one pinned engine/bundle source for both ABIs. A build must not
+          # accidentally pick up a newer, incompatible engine artifact.
+          # This native engine is pinned to c666da0 (Minecraft 26.3). The latest
+          # Pojarush APK now bundles 26.4.1, which made Peak request a 26.3
+          # manifest under a 26.4.1 checksum and fail every fresh download.
+          # Pin both the upstream tag commit and the two APK bytes instead.
+          upstream_repo=WandersTest3/Pojarush_Test3
+          upstream_tag=Pojarush-V3.0.2
+          expected_tag=53df4a4a959f1d161e19d4fe921e79c176a00d70
+          expected_arm64=917cf04d285c23bc04966fcf67f9b12e89dd7897fd86cd361854669553edee42
+          expected_v7a=188d9f8aeff314c7dc7888d33325be555a9d92a2ead2e988749a54b013ef1e4c
+          actual_tag="$(gh api "repos/$upstream_repo/git/ref/tags/$upstream_tag" --jq .object.sha)"
+          test "$actual_tag" = "$expected_tag" || { echo '::error::Upstream 26.3 tag moved'; exit 1; }
+          rel="$(gh api "repos/$upstream_repo/releases/tags/$upstream_tag")"
+          jq -e --arg tag "$upstream_tag" '.tag_name == $tag and .draft == false' <<<"$rel" >/dev/null
+          arm64="$(jq -er --arg sha "sha256:$expected_arm64" \
+            '.assets[] | select(.name == "Pojarush-3.0.2-arm64-v8a.apk" and .digest == $sha) | .browser_download_url' <<<"$rel")"
+          v7a="$(jq -er --arg sha "sha256:$expected_v7a" \
+            '.assets[] | select(.name == "Pojarush-3.0.2-armeabi-v7a.apk" and .digest == $sha) | .browser_download_url' <<<"$rel")"
+          echo "Game files: pinned upstream 26.3 release $upstream_tag"
+          mkdir -p "$RUNNER_TEMP/up"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/up/arm64.apk" "$arm64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/up/v7a.apk" "$v7a"
+          printf '%s  %s\n' "$expected_arm64" "$RUNNER_TEMP/up/arm64.apk" \
+            "$expected_v7a" "$RUNNER_TEMP/up/v7a.apk" | sha256sum -c -
+          unzip -q -o "$RUNNER_TEMP/up/arm64.apk" \
+            'lib/arm64-v8a/*' 'assets/horizon/*' 'assets/horizon-wasm-std.wasm' -d "$RUNNER_TEMP/up/x64"
+          unzip -q -o "$RUNNER_TEMP/up/v7a.apk" 'lib/armeabi-v7a/*' -d "$RUNNER_TEMP/up/x32"
+          cp "$RUNNER_TEMP/up/x64/lib/arm64-v8a/"*.so Peak/src/main/jniLibs/arm64-v8a/
+          cp "$RUNNER_TEMP/up/x32/lib/armeabi-v7a/"*.so Peak/src/main/jniLibs/armeabi-v7a/
+          cp "$RUNNER_TEMP/up/x64/assets/horizon-wasm-std.wasm" Peak/src/main/assets/
+          rm -rf Peak/src/main/assets/horizon
+          cp -r "$RUNNER_TEMP/up/x64/assets/horizon" Peak/src/main/assets/horizon
           test -f Peak/src/main/jniLibs/arm64-v8a/libhorizon_android.so
           test -f Peak/src/main/jniLibs/armeabi-v7a/libhorizon_android.so
           test -f Peak/src/main/assets/horizon/exporters/manifest.json
 
-      # Only needed when the files came from this repository's own engine run. The upstream
-      # APK already contains a complete, verified preparation bundle.
-      - name: Preparation bundle
-        if: steps.files.outputs.source == 'repo'
+      - name: Bundle compatibility tests
         run: |
           set -euo pipefail
-          root="$RUNNER_TEMP/root"
-          mkdir -p "$root/crates/horizon-prepare/src" "$RUNNER_TEMP/upstream"
-          cp horizon/research-lock.json "$root/"
-          cp horizon/crates/horizon-prepare/src/exporters.rs "$root/crates/horizon-prepare/src/"
-          cd "$RUNNER_TEMP/upstream"
-          git init -q .
-          git remote add origin https://github.com/horizon-rust/horizon
-          git sparse-checkout set mods/horizon/src/test/java
-          git fetch -q --depth 1 --filter=blob:none origin "$(cat "$GITHUB_WORKSPACE/horizon/ENGINE")"
-          git checkout -q FETCH_HEAD
-          cp -r mods "$root/"
-          cd "$GITHUB_WORKSPACE"
-          server="$(python3 tools/ci/fetch_minecraft.py horizon/research-lock.json "$RUNNER_TEMP/minecraft")"
-          chmod +x engine/horizon-prepare
-          export JAVA_HOME="$JAVA_HOME_25_X64"
-          engine/horizon-prepare --prepare --root "$root" \
-            --minecraft-dir "$RUNNER_TEMP/minecraft" --server-jar "$server"
-          python3 tools/prepare_bundle.py "$root"
+          python3 tools/ci/test_verify_game_bundle.py
+          python3 tools/ci/verify_game_bundle.py horizon/research-lock.json \
+            Peak/src/main/assets/horizon/research-lock.json \
+            Peak/src/main/java/net/pl/peak/horizon/HorizonManager.kt
+          test "$(cat horizon/ENGINE)" = c666da0ce8ba97d5542e9d321d40f9df10455e29
+
+      # Fetch the actual Mojang 26.3 manifest, both jars, libraries and every
+      # non-sound asset, checking each SHA-1. This runs before signing/publication
+      # so a successful build has exercised the fresh-download path, not just a mock.
+      - name: Minecraft download smoke test
+        run: |
+          set -euo pipefail
+          server="$(python3 tools/ci/fetch_minecraft.py \
+            Peak/src/main/assets/horizon/research-lock.json "$RUNNER_TEMP/minecraft-smoke")"
+          test -s "$server"
+          python3 tools/ci/verify_game_bundle.py horizon/research-lock.json \
+            Peak/src/main/assets/horizon/research-lock.json \
+            Peak/src/main/java/net/pl/peak/horizon/HorizonManager.kt \
+            "$RUNNER_TEMP/minecraft-smoke/versions/26.3/26.3.json"
+          echo 'Verified Minecraft 26.3 download from Mojang (no sounds)'
+
+      - name: CurseForge key and API check
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CURSEFORGE_API_KEY:-}" ]; then
+            echo '::error::Approved CURSEFORGE_API_KEY secret is missing; refusing to publish a build without CurseForge.'
+            exit 1
+          fi
+          response="$(curl -fsS --retry 2 --max-time 30 \
+            -H "x-api-key: $CURSEFORGE_API_KEY" \
+            https://api.curseforge.com/v1/games/432)"
+          jq -e '.data.id == 432' <<<"$response" >/dev/null
+          for class_id in 12 6552; do
+            response="$(curl -fsS --retry 2 --max-time 30 \
+              -H "x-api-key: $CURSEFORGE_API_KEY" \
+              "https://api.curseforge.com/v1/mods/search?gameId=432&classId=$class_id&searchFilter=&sortField=6&sortOrder=desc&index=0&pageSize=1")"
+            jq -e '(.data | type) == "array"' <<<"$response" >/dev/null
+          done
+          echo 'CurseForge resource-pack and shader searches accepted by the official API'
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -226,7 +230,16 @@ jobs:
             signers["$abi"]="$cert"
             echo "Verified $abi: versionCode=$expected_code signer=$cert"
             listing="$(unzip -Z1 "$apk")"
-            grep -E "^lib/${abi}/libhorizon_android\\.so$" <<<"$listing" >/dev/null
+            for lib in libhorizon_android.so libhorizon_prepare.so libpojajava.so; do
+              grep -Fx "lib/$abi/$lib" <<<"$listing" >/dev/null || {
+                echo "::error::$apk has no $lib for $abi"
+                exit 1
+              }
+            done
+            if ! unzip -p "$apk" assets/horizon/research-lock.json | cmp -s - horizon/research-lock.json; then
+              echo "::error::$apk has a game lock different from the tested 26.3 download"
+              exit 1
+            fi
             cp "$apk" nightly/
           done
           if [ "${signers[arm64-v8a]}" != "${signers[armeabi-v7a]}" ]; then
