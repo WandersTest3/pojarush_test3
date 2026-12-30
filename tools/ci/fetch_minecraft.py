@@ -22,9 +22,9 @@ def get(url, path, sha1):
         try:
             data = urllib.request.urlopen(url, timeout=120).read()
             break
-        except OSError:
+        except OSError as error:
             if attempt == 3:
-                raise
+                raise OSError(f"Could not fetch {path.name} from {url}: {error}") from error
     if hashlib.sha1(data).hexdigest() != sha1:
         raise SystemExit(f"wrong SHA-1: {url}")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -34,14 +34,15 @@ def get(url, path, sha1):
 
 version = lock["version"] if "version" in lock else "26.3"
 folder = out / "versions" / version
+last_failure = None
 for sha in [lock["manifest_sha1"], *lock.get("accepted_manifest_sha1", [])]:
     try:
         manifest = get(f"https://piston-meta.mojang.com/v1/packages/{sha}/{version}.json", folder / f"{version}.json", sha)
         break
-    except OSError:
-        continue
+    except OSError as error:
+        last_failure = error
 else:
-    raise SystemExit("no version file")
+    raise SystemExit(f"No Minecraft {version} version file: {last_failure}")
 info = json.loads(manifest.read_text())
 downloads = info["downloads"]
 jobs = [(downloads["client"]["url"], folder / f"{version}.jar", downloads["client"]["sha1"])]

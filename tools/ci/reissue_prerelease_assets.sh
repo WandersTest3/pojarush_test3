@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# One-time, owner-requested reissue of the two APK assets on the existing v1.0.1
-# prerelease. Never move its tag, publish from another branch, or rotate its key.
-# The caller must first validate the successful build run, version and both APK signers.
+# Owner-requested follow-up replacement of the two APK assets on existing v1.0.1.
+# Never move its tag, publish from another branch, or rotate its key. The caller
+# must first validate a new successful build run, version and both APK signers.
+# Guard against the exact *currently published* first-reissue assets, not the
+# original prerelease APKs that have already been replaced.
 set -euo pipefail
 
 if [[ $# -ne 5 ]]; then
@@ -26,21 +28,24 @@ fail() { echo "::error::$*" >&2; exit 1; }
 [[ "$(jq -er '.tag' "$manifest")" == 'v1.0.1' ]] || fail 'Manifest does not name the approved tag.'
 [[ "$(jq -er '.reissue_existing_assets' "$manifest")" == 'true' ]] || fail 'Asset reissue was not explicitly enabled in the manifest.'
 
-# These public IDs/digests pin the exact old prerelease. A tag move, a different
-# release, or unrecognized asset changes must stop the workflow rather than
-# silently clobbering someone else's APKs.
+# These public IDs/digests pin the exact currently published first replacement.
+# A tag move, a different release, or unrecognized asset changes must stop the
+# workflow rather than silently clobbering someone else's APKs.
 tag='v1.0.1'
 original_tag_sha='342872e392006f903c958fee2dfb859ae3bba0b0'
 original_release_id=503513059
 arm64='Peak-arm64-v8a-release.apk'
 v7a='Peak-armeabi-v7a-release.apk'
-old_arm64='sha256:e3de200f0e89e90f8c2408e8b0339b49817a7f591d2a9faa5e38b35bea14409d'
-old_v7a='sha256:10f1a3b4eddfd1ce1580d5c3eb8bc5a8901b531447e5d4bf16cd2007b69142aa'
+old_arm64='sha256:6e19f6ad339cae67bcf8e43c19abb17fd49789c6ce9ebe62f4b0389c54f102cd'
+old_v7a='sha256:865a3554c14e6b76eb401ebb87bc073e88631626e93d64baff52290d3f556acb'
+old_arm64_id=972594241
+old_v7a_id=972594773
 
 remote_tag_sha="$(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)"
 [[ "$remote_tag_sha" == "$original_tag_sha" ]] || fail 'The existing v1.0.1 tag has moved; refusing to replace assets.'
 
 declare -A old_digests=(["$arm64"]="$old_arm64" ["$v7a"]="$old_v7a")
+declare -A old_ids=(["$arm64"]="$old_arm64_id" ["$v7a"]="$old_v7a_id")
 declare -A new_digests=()
 declare -A new_sizes=()
 for name in "$arm64" "$v7a"; do
@@ -59,6 +64,9 @@ get_release() {
   jq -e --arg tag "$tag" --arg sha "$original_tag_sha" --argjson id "$original_release_id" \
     '.id == $id and .tag_name == $tag and .target_commitish == $sha and
      (.prerelease == true or .draft == true) and
+     (.assets | length <= 2) and
+     (.draft == true or (.assets | length == 2)) and
+     (([.assets[].name] | length) == ([.assets[].name] | unique | length)) and
      ([.assets[].name] | all(. == "Peak-arm64-v8a-release.apk" or . == "Peak-armeabi-v7a-release.apk"))' \
     "$release_json" >/dev/null || fail 'The existing v1.0.1 release changed unexpectedly.'
 }
@@ -66,7 +74,7 @@ digest_for() {
   jq -r --arg name "$1" '.assets[] | select(.name == $name) | .digest // empty' "$release_json"
 }
 validate_assets() {
-  local name found
+  local name found id
   for name in "$arm64" "$v7a"; do
     found="$(digest_for "$name")"
     if [[ -z "$found" && "$(jq -r .draft "$release_json")" == 'true' ]]; then
@@ -74,6 +82,10 @@ validate_assets() {
     fi
     [[ "$found" == "${old_digests[$name]}" || "$found" == "${new_digests[$name]}" ]] ||
       fail "Unexpected digest or missing published APK for $name; no assets were changed by this attempt."
+    if [[ "$found" == "${old_digests[$name]}" ]]; then
+      id="$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .id' "$release_json")"
+      [[ "$id" == "${old_ids[$name]}" ]] || fail "Unexpected old asset ID for $name."
+    fi
   done
 }
 get_release

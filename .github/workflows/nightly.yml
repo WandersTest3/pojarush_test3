@@ -103,8 +103,15 @@ jobs:
       - name: Minecraft download smoke test
         run: |
           set -euo pipefail
-          server="$(python3 tools/ci/fetch_minecraft.py \
-            Peak/src/main/assets/horizon/research-lock.json "$RUNNER_TEMP/minecraft-smoke")"
+          log="$RUNNER_TEMP/minecraft-download-smoke.log"
+          if ! server="$(python3 tools/ci/fetch_minecraft.py \
+            Peak/src/main/assets/horizon/research-lock.json "$RUNNER_TEMP/minecraft-smoke" 2>"$log")"; then
+            # Actions logs can be inaccessible outside the runner; put the actual
+            # failure in a check-run annotation without leaking any secret values.
+            message="$(tail -1 "$log" | tr -d '\r\n' | cut -c1-240)"
+            echo "::error::Minecraft download smoke: ${message:-unknown error}"
+            exit 1
+          fi
           test -s "$server"
           python3 tools/ci/verify_game_bundle.py horizon/research-lock.json \
             Peak/src/main/assets/horizon/research-lock.json \
