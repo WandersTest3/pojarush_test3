@@ -11,6 +11,11 @@ if [[ $# -ne 1 ]]; then
   echo 'Use a private, durable directory OUTSIDE this Git repository.' >&2
   exit 1
 fi
+if [[ -s tools/ci/release_cert_sha256.txt ]]; then
+  echo 'A permanent release certificate is already pinned. Do not create a second key.' >&2
+  echo 'Restore its keystore and password, then run tools/ci/import_release_signing.sh instead.' >&2
+  exit 1
+fi
 root="$(git rev-parse --show-toplevel)"
 backup="$(realpath -m "$1")"
 if [[ "$backup" == "$root" || "$backup" == "$root/"* ]]; then
@@ -35,7 +40,8 @@ if [[ -e "$backup/peak-release.jks" || -e "$backup/password" ]]; then
   echo 'A signing backup already exists here. Restore that identity; do not generate another.' >&2
   exit 1
 fi
-openssl rand -hex 32 > "$backup/password"
+# Store a single line without a trailing newline (Actions secrets reject line breaks).
+printf '%s' "$(openssl rand -hex 32)" > "$backup/password"
 export PEAK_SIGNING_PASSWORD="$(cat "$backup/password")"
 trap 'unset PEAK_SIGNING_PASSWORD' EXIT
 keytool -genkeypair -keystore "$backup/peak-release.jks" -storetype PKCS12 \

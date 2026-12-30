@@ -29,6 +29,16 @@ if ! grep -q 'Entry type: PrivateKeyEntry' <<<"$listing"; then
   echo "::error::Alias '$KEY_ALIAS' is not a private key entry."
   exit 1
 fi
+# This public fingerprint is pinned so changing Actions secrets cannot silently rotate the
+# identity and make later APKs incompatible with the first permanently signed prerelease.
+expected_cert="$(cat tools/ci/release_cert_sha256.txt)"
+actual_cert="$(keytool -exportcert -rfc -keystore pojarush.jks \
+  -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" 2>/dev/null \
+  | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')"
+if [[ "$actual_cert" != "$expected_cert" ]]; then
+  echo '::error::The release keystore does not match the pinned Peak signing certificate. Restore the same backed-up key; never rotate it silently.'
+  exit 1
+fi
 # Validate the key password before spending minutes building both APKs.
 mkdir -p "$RUNNER_TEMP/signing-check"
 : > "$RUNNER_TEMP/signing-check/empty.txt"

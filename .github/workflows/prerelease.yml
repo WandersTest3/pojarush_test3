@@ -66,6 +66,10 @@ jobs:
             expected_code=$((base_version * 10 + offset))
             grep -Fq "versionCode='$expected_code'" <<<"$badging"
             cert="$(bash tools/ci/verify_apk_signer.sh "$apk")"
+            if [ "$cert" != "$(cat tools/ci/release_cert_sha256.txt)" ]; then
+              echo "::error::$apk was not signed by the pinned Peak release certificate"
+              exit 1
+            fi
             if [ -n "$signer" ] && [ "$signer" != "$cert" ]; then
               echo "::error::The two APKs have different signing certificates"
               exit 1

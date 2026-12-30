@@ -25,14 +25,16 @@ see the signing plan below before uninstalling or clearing any data.
 
 ## Current release issue and next steps
 
-**Status: Peak 1.0.2 is prepared as the replacement numbered prerelease, but permanent release
-signing is not configured or verified. The replacement APKs have not been published.**
+**Status: Peak 1.0.2 is prepared as the replacement numbered prerelease. A new permanent
+signing key has been created and backed up privately, but Actions secrets are not configured;
+no signed replacement APKs or 1.0.2 prerelease have been published.**
 
 Earlier builds could generate a temporary signing key on every CI run. APKs signed with
 different keys cannot update each other, even when the name and package ID are identical.
-The workflow now refuses to publish with a temporary key, checks the keystore (store, alias
-and key password) before building, verifies both APKs' signatures and shared certificate,
-and checks that the internal version code never goes backwards from a published tag.
+The workflow now refuses to publish with a temporary key, checks the keystore (store, alias,
+key password and pinned public certificate) before building, verifies both APKs' signatures
+and shared certificate, and checks that the internal version code never goes backwards from
+a published tag.
 
 The launcher's download handling was also hardened for unstable phone connections: cancelled
 prepares stop their in-flight transfers so a retry cannot write the same partial file
@@ -42,14 +44,17 @@ replace a permanently signed build or a device test.
 
 ### What we are going to do
 
-1. **Enable secure signing setup.** The current Arena GitHub connection receives HTTP 403
-   when accessing repository Actions secrets. The repository owner needs a connection with
-   repository **Secrets read/write** permission, or an owner-authenticated terminal to run
-   the setup helper. Permission given in chat alone does not change GitHub access. If Arena
-   does not offer that permission, ask Arena support whether it can be enabled.
-2. **Create and securely back up one permanent signing identity.** The owner has approved
-   starting fresh because only their test installation is affected. Configure the key through
-   Actions secrets, never through a public commit, release asset, issue or chat.
+1. **Configure the EXISTING backed-up signing identity.** The current Arena GitHub connection
+   still receives HTTP 403 when accessing repository Actions secrets, even after chat approval.
+   It needs repository **Secrets read/write** permission; otherwise, the owner can download
+   their private signing backup and run `tools/ci/import_release_signing.sh` from an
+   owner-authenticated terminal. Do **not** run the key-generation helper: it would create a
+   different identity and is now blocked by the pinned certificate. If Arena cannot grant
+   the needed GitHub permission, ask Arena support whether it can be enabled.
+2. **Safeguard the identity.** The owner approved a fresh start because only their test
+   installation is affected. The new key and password are in an owner-only private backup;
+   keep an additional offline copy. Never put either in a public commit, release asset,
+   issue or chat. The public certificate digest is pinned in the repo for future releases.
 3. **Build and test both 1.0.2 APKs**, confirm package/version information and signatures, then
    publish them as a new numbered prerelease (`v1.0.2`). Do not overwrite the existing
    `v1.0.1` APKs or publish the rolling `nightly` build as the replacement. The build workflow

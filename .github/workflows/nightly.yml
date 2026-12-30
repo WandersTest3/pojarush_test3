@@ -219,6 +219,10 @@ jobs:
               exit 1
             fi
             cert="$(bash tools/ci/verify_apk_signer.sh "$apk")"
+            if [ "$cert" != "$(cat tools/ci/release_cert_sha256.txt)" ]; then
+              echo "::error::$apk was not signed by the pinned Peak release certificate"
+              exit 1
+            fi
             signers["$abi"]="$cert"
             echo "Verified $abi: versionCode=$expected_code signer=$cert"
             listing="$(unzip -Z1 "$apk")"

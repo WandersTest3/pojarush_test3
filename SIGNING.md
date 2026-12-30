@@ -1,5 +1,11 @@
 # Release signing
 
+**Peak (`net.pl.peak`) now has its own pinned release certificate and owner-only
+private backup.** For Peak's signing identity, the import helper and prerelease
+workflow, see [docs/release-signing.md](docs/release-signing.md). Do not regenerate
+Peak's key from the legacy instructions below. The public Pojarush certificate
+listed below is for a different package and is **not** Peak's newly backed-up key.
+
 The release APK must always be signed with the same private keystore. Losing it means Android cannot install future updates over builds signed with that key.
 
 ## Create the keystore (Termux)

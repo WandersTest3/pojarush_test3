@@ -21,23 +21,28 @@ exported and a migration plan is agreed.
 
 In GitHub repository Settings > Secrets and variables > Actions, configure:
 
-- `POJARUSH_KEYSTORE_B64`: base64 of the original release keystore.
+- `POJARUSH_KEYSTORE_B64`: one-line base64 of the backed-up Peak release keystore.
 - `POJARUSH_STORE_PASSWORD`: its store password.
-- `POJARUSH_KEY_PASSWORD`: the private key password.
-- `POJARUSH_KEY_ALIAS`: the existing alias (defaults to `pojarush`).
+- `POJARUSH_KEY_PASSWORD`: the private key password (the same as the store password for this key).
+- `POJARUSH_KEY_ALIAS`: `pojarush`.
 
 These legacy secret names are retained for compatibility. Never put the keystore
-or passwords in Git, issues or chat. Back up the keystore securely outside CI.
-If the original is unavailable, the owner must provision and back up a new
-permanent key; this only establishes compatibility for subsequent builds, not
-with APKs signed by lost keys. Do not rotate keys casually.
+or passwords in Git, issues, public release assets or chat. Back up the keystore
+and password securely outside CI; an Actions secret cannot be recovered later.
+The owner has approved a fresh start because the prior temporary signing key was
+not preserved. A new permanent **Peak** identity is already generated and stored
+in an owner-only private backup outside Git. Its public certificate SHA-256 is
+`E3:3F:75:9F:F3:42:70:47:51:A4:82:82:8F:F2:9F:2A:B3:1C:C7:BC:A9:EC:E6:6C:4B:1A:C6:CD:FB:0D:B7:BB`
+(pinned without colons in `tools/ci/release_cert_sha256.txt`). A new key cannot
+update APKs signed by lost keys. Keep a second offline copy in a password manager
+and secure storage; do not rotate this identity.
 
-The nightly workflow now fails before downloading game files if the persistent
-identity is missing, validates the store, alias, private key entry and key password,
-never generates a replacement, and verifies each built APK with `apksigner` (both APKs
-must share one signer certificate and a non-decreasing version code). Numbered
-releases verify the APK signatures again before reusing exact tested nightly
-artifacts, preserving their signer.
+The build workflow now fails before downloading game files if the persistent
+identity is missing, validates the store, alias, private key entry, key password and
+pinned certificate, never generates a replacement, and verifies each built APK with
+`apksigner` (both APKs must share the pinned signer certificate and a non-decreasing
+version code). Numbered releases verify the APK signatures again before reusing
+exact tested build artifacts.
 
 For device diagnosis, obtain the actual Package Installer/ADB error. To compare
 APKs locally with Android SDK build-tools, use `apksigner verify --print-certs`
@@ -45,26 +50,31 @@ on each APK and compare signer certificate SHA-256 digests. Different certificat
 confirm that the files cannot update each other normally. Also check versionCode
 and ABI, especially when moving between 32-bit and 64-bit builds.
 
-## Fresh start when no other users need the old identity
+## Restore the already backed-up key to Actions
 
-The owner can authorize a new permanent identity when the previous key is lost.
-This requires a one-time reinstall for the old app; it does not bypass Android's
-signature check. Back up anything still needed before that reinstall.
-
-A one-time setup helper is available for an owner-authenticated Linux terminal
-with GitHub CLI, a JDK (`keytool`) and OpenSSL installed:
+The new key and its password were created once, with alias `pojarush`, and backed up
+in an owner-only private location. **Do not generate another key** or use
+`setup_release_signing.sh`: that helper refuses to rotate a pinned identity.
+The password is a single 64-character hex line with no trailing newline. From an
+owner-authenticated Linux terminal with GitHub CLI, a JDK (`keytool`, `jar`,
+`jarsigner`) and OpenSSL, download BOTH backup files into a private directory
+outside the Git checkout and run:
 
 ```sh
-bash tools/ci/setup_release_signing.sh /path/to/private-durable-backup/peak
+bash tools/ci/import_release_signing.sh /private/peak-release.jks /private/password.txt
 ```
 
-Use a durable private backup location outside the checkout. The helper checks
-GitHub secrets access first, refuses to overwrite existing signing secrets,
-generates a permanent keystore and strong random password, and uploads them
-directly to Actions secrets without printing their values. If upload fails after
-key generation, retain the files and configure the same identity manually.
-A temporary cloud terminal is not a durable backup: securely preserve these files
-before deleting the terminal. Never paste keys or passwords into chat.
+The import helper checks GitHub Actions Secrets read/write access, refuses to
+overwrite existing secrets, validates the keystore, key password and pinned public
+certificate, and encrypts values locally before uploading them to Actions secrets.
+If any secret upload fails, do not regenerate the key: finish configuring the
+SAME identity from the existing backup. Never paste files or passwords into chat.
+Keep an additional offline backup so a Drive account or connection problem does
+not permanently prevent future updates.
+
+The previous temporary key is lost, so installing with this key may require a
+one-time reinstall after backing up worlds and settings. Do not uninstall or
+clear data until the signed replacement APK is ready and a backup is secure.
 
 After configuring secrets, run the build workflow on the current branch to build/test
 **1.0.2** and save both signed APKs as one CI artifact. Its rolling `nightly` release is
