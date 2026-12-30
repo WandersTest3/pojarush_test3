@@ -33,6 +33,16 @@ jobs:
             25
             21
 
+      # Fail before downloading/building if a persistent release identity is not configured.
+      # Never publish another APK signed with a per-run throwaway key.
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.POJARUSH_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.POJARUSH_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.POJARUSH_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.POJARUSH_KEY_ALIAS }}
+        run: bash tools/ci/release_signing.sh
+
       - name: Game files
         id: files
         env:
@@ -128,36 +138,6 @@ jobs:
               dependencyResolutionManagement.repositories { maven(mirror) }
           }
           E
-
-      - name: Signing key
-        env:
-          KEYSTORE_B64: ${{ secrets.POJARUSH_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.POJARUSH_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.POJARUSH_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.POJARUSH_KEY_ALIAS }}
-        run: |
-          set -euo pipefail
-          if [ -n "$KEYSTORE_B64" ]; then
-            # Optional real release key. Never print or commit the keystore or its passwords.
-            echo "$KEYSTORE_B64" | base64 -d > pojarush.jks
-            : "${STORE_PASSWORD:?POJARUSH_STORE_PASSWORD is required with POJARUSH_KEYSTORE_B64}"
-            : "${KEY_PASSWORD:?POJARUSH_KEY_PASSWORD is required with POJARUSH_KEYSTORE_B64}"
-            {
-              echo "STORE_PASSWORD=$STORE_PASSWORD"
-              echo "KEY_PASSWORD=$KEY_PASSWORD"
-              echo "KEY_ALIAS=${KEY_ALIAS:-pojarush}"
-            } >> "$GITHUB_ENV"
-          else
-            # A throwaway key keeps the nightly build self-contained. Add the four secrets
-            # above to sign nightlies with the same key as real releases and install updates.
-            keytool -genkeypair -keystore pojarush.jks -storepass nightly -keypass nightly \
-              -alias pojarush -keyalg RSA -keysize 2048 -validity 365 -dname CN=Nightly
-            {
-              echo "STORE_PASSWORD=nightly"
-              echo "KEY_PASSWORD=nightly"
-              echo "KEY_ALIAS=pojarush"
-            } >> "$GITHUB_ENV"
-          fi
 
       - name: Build
         env:
