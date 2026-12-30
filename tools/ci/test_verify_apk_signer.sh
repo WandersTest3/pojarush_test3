@@ -40,6 +40,7 @@ expect_failure
 sed -i 's/Number of signers: 2/Number of signers: 1/' "$MOCK_OUTPUT"
 sed -i "s/Signer #1 certificate SHA-256 digest: $hex/Signer #1 certificate SHA-256 digest: 123/" "$MOCK_OUTPUT"
 expect_failure
+grep -Fq '::error::apksigner signer: Signer #1 certificate SHA-256 digest: 123' "$tmp/stderr"
 sed -i "s/Signer #1 certificate SHA-256 digest: 123/Signer #1 certificate SHA-256 digest: $(printf 'cd%.0s' {1..32})/" "$MOCK_OUTPUT"
 expect_failure  # Key rotation across SDK ranges must not slip through.
 cat > "$MOCK_OUTPUT" <<EOF

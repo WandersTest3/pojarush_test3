@@ -111,13 +111,19 @@ The previous temporary key is lost, so installing with this key may require a
 one-time reinstall after backing up worlds and settings. Do not uninstall or
 clear data until the signed replacement APK is ready and a backup is secure.
 
-After configuring secrets, run the build workflow on the current branch to build/test
-**1.0.2** and save both signed APKs as one CI artifact. Its rolling `nightly` release is
-not the replacement users should install. Once that build succeeds, update
-`docs/releases/prerelease.json` to `v1.0.2` / `1.0.2` with the **exact successful
-build commit SHA and run ID**, and push it on this same branch to publish the numbered
-prerelease. The publishing workflow re-verifies the APK signatures and will not
-clobber the existing `v1.0.1` release/tag. Check both APKs on the new release and
-test installation on the phone before recommending it as an update.
+The owner requested a one-time **reissue of the two APK assets on the existing
+`v1.0.1` prerelease**, rather than a new `v1.0.2` release. The reissued APKs must
+retain Android version name 1.0.1 but have version codes **1152** and **1151**,
+above the original 1.0.1 codes. Run the build workflow on the current branch and
+publish *only after* tests and both APK signature/version checks pass. Its rolling
+`nightly` release is not the numbered replacement users should install.
 
-The new signing identity must then be kept unchanged for all subsequent releases.
+The original `v1.0.1` tag stays on its original source commit per the owner's
+request; therefore, the release description must identify the **exact successful
+build commit SHA and run ID** for the replacement APKs. Do not use the ordinary
+new-tag publishing workflow to overwrite an existing version without an explicit,
+verified reissue path. Check both assets on the prerelease and test installation
+on a phone before recommending it as an update; prior APKs may have a different
+signer and may require a one-time reinstall *after* backing up data. Future
+releases should use new tags, starting with `v1.0.2`, and keep this same signing
+identity unchanged.

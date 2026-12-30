@@ -25,9 +25,10 @@ see the signing plan below before uninstalling or clearing any data.
 
 ## Current release issue and next steps
 
-**Status: Peak 1.0.2 is prepared as the replacement numbered prerelease. A new permanent
-signing key has been created and backed up privately, but Actions secrets are not configured;
-no signed replacement APKs or 1.0.2 prerelease have been published.**
+**Status: An owner-requested reissue of the existing Peak 1.0.1 prerelease is being
+verified. The permanent signing identity is backed up privately and the Actions
+signing check passes, but the existing v1.0.1 APK assets have not yet been replaced.
+Do not treat a CI build as published until both replacement APKs pass verification.**
 
 Earlier builds could generate a temporary signing key on every CI run. APKs signed with
 different keys cannot update each other, even when the name and package ID are identical.
@@ -44,33 +45,33 @@ replace a permanently signed build or a device test.
 
 ### What we are going to do
 
-1. **Configure the EXISTING backed-up signing identity.** The current Arena GitHub connection
-   still receives HTTP 403 when accessing repository Actions secrets, even after chat approval.
-   It needs repository **Secrets read/write** permission; otherwise, the owner can download
-   their private signing backup and run `tools/ci/import_release_signing.sh` from an
-   owner-authenticated terminal. Do **not** run the key-generation helper: it would create a
-   different identity and is now blocked by the pinned certificate. If Arena cannot grant
-   the needed GitHub permission, ask Arena support whether it can be enabled.
+1. **Keep using the EXISTING backed-up signing identity.** The owner configured the
+   Peak-named Actions secrets and the CI signing check has validated the store, alias,
+   key password and pinned certificate. The current Arena GitHub connection still
+   receives HTTP 403 when *listing* Actions secrets; CI verifies them without reading
+   their values back. Do **not** run the key-generation helper or rotate this identity.
 2. **Safeguard the identity.** The owner approved a fresh start because only their test
    installation is affected. The new key and password are in an owner-only private backup;
    keep an additional offline copy. Never put either in a public commit, release asset,
    issue or chat. The public certificate digest is pinned in the repo for future releases.
-3. **Build and test both 1.0.2 APKs**, confirm package/version information and signatures, then
-   publish them as a new numbered prerelease (`v1.0.2`). Do not overwrite the existing
-   `v1.0.1` APKs or publish the rolling `nightly` build as the replacement. The build workflow
-   supplies tested APK artifacts to the separate prerelease publishing workflow. All subsequent
-   releases must keep the same signing identity.
+3. **Build and test both reissued 1.0.1 APKs**, confirm package/version information and
+   signatures, then replace *only* the two APK assets of the existing `v1.0.1` prerelease,
+   as the owner requested. Keep its tag on the original source commit, but record the
+   **exact tested build commit and run ID** in the release description so the asset
+   provenance is clear. The rolling `nightly` build is not the numbered release. Future
+   updates should use new version tags and must keep the same signing identity.
 4. **Perform one test-install migration if needed.** If the old temporary key is lost, a new
    key cannot update that installation in place. Export any wanted worlds and settings
    before uninstalling. After the one-time reinstall, future updates should work without
    uninstalling, provided signing identity and version-code rules are preserved.
-5. **Verify on the phone** that Minecraft preparation/downloads complete and that the next
-   APK installs as an update without removing the app or its data.
+5. **Verify on the phone** that Minecraft preparation/downloads complete. Test whether
+   the replacement APK can update the installed app; if Android rejects a different
+   signing certificate, back up data before considering a one-time reinstall.
 
 Do not uninstall or clear app data just to troubleshoot the current error. Keep the old
 installation until backups and the replacement build are ready. Earlier download fixes
-passed CI, but the 1.0.2 changes still need a signed CI build and the reported phone/network
-failure still needs device verification.
+passed CI, but the reissued 1.0.1 APKs still need to pass both signed CI build and APK
+verification gates, and the reported phone/network failure still needs device verification.
 
 For owner setup instructions and the helper, see [Release signing](docs/release-signing.md).
 No GitHub token, keystore or password should be sent in chat.

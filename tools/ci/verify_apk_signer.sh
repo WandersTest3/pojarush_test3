@@ -38,17 +38,23 @@ fi
 cert="$(sed -nE 's/^Signer .* certificate SHA-256 digest: ([[:xdigit:]:]+)$/\1/p' <<<"$signature" | tr -d ':' | tr 'A-F' 'a-f' | sort -u)"
 if [[ ! "$cert" =~ ^[0-9a-f]{64}$ ]]; then
   echo "::error::Could not read exactly one SHA-256 signing certificate from $apk" >&2
-  # Some CI environments do not expose the full Actions log. Add the public
-  # apksigner certificate metadata as annotations, so an unexpected output format
-  # can be diagnosed without weakening the single-signer/fingerprint gate.
+  # Actions shows at most ten annotations per step. Prioritize the public signer
+  # metadata over scheme lines so CI can diagnose a new output format even if
+  # the full log cannot be downloaded. Never print passwords or key material.
+  shown=0
   while IFS= read -r line; do
     case "$line" in
-      *Signer*|*signer*|*certificate*|*Verified*|*Verifies*)
+      *Signer*|*signer*|*certificate*|*Certificate*)
         line="${line//%/%25}"
-        printf '::error::apksigner output: %s\n' "${line:0:240}" >&2
+        printf '::error::apksigner signer: %s\n' "${line:0:240}" >&2
+        ((shown += 1))
+        if (( shown >= 6 )); then break; fi
         ;;
     esac
   done <<<"$signature"
+  if (( shown == 0 )); then
+    printf '::error::apksigner tail: %s\n' "$(tail -n 12 <<<"$signature" | tr '\n' ';' | cut -c 1-700)" >&2
+  fi
   echo "$signature" >&2
   exit 1
 fi
