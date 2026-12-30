@@ -38,6 +38,17 @@ fi
 cert="$(sed -nE 's/^Signer .* certificate SHA-256 digest: ([[:xdigit:]:]+)$/\1/p' <<<"$signature" | tr -d ':' | tr 'A-F' 'a-f' | sort -u)"
 if [[ ! "$cert" =~ ^[0-9a-f]{64}$ ]]; then
   echo "::error::Could not read exactly one SHA-256 signing certificate from $apk" >&2
+  # Some CI environments do not expose the full Actions log. Add the public
+  # apksigner certificate metadata as annotations, so an unexpected output format
+  # can be diagnosed without weakening the single-signer/fingerprint gate.
+  while IFS= read -r line; do
+    case "$line" in
+      *Signer*|*signer*|*certificate*|*Verified*|*Verifies*)
+        line="${line//%/%25}"
+        printf '::error::apksigner output: %s\n' "${line:0:240}" >&2
+        ;;
+    esac
+  done <<<"$signature"
   echo "$signature" >&2
   exit 1
 fi
