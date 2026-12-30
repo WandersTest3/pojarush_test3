@@ -53,4 +53,15 @@ EOF
 [[ "$(bash tools/ci/verify_apk_signer.sh "$tmp/test.apk")" == "$hex" ]]
 sed -i 's/Verified using v3 scheme (APK Signature Scheme v3): true/Verified using v3 scheme (APK Signature Scheme v3): false/' "$MOCK_OUTPUT"
 expect_failure
+# Current Android build-tools prefixes certificate lines with the signature scheme.
+cat > "$MOCK_OUTPUT" <<EOF
+Verifies
+Verified using v2 scheme (APK Signature Scheme v2): true
+Number of signers: 1
+V2 Signer: certificate DN: CN=Peak Release
+V2 Signer: certificate SHA-256 digest: $hex
+EOF
+[[ "$(bash tools/ci/verify_apk_signer.sh "$tmp/test.apk")" == "$hex" ]]
+printf 'V3 Signer: certificate SHA-256 digest: %s\n' "$(printf 'cd%.0s' {1..32})" >> "$MOCK_OUTPUT"
+expect_failure  # Different certificates across schemes must not slip through.
 printf 'APK signer gate tests passed\n'

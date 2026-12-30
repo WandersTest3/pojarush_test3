@@ -32,10 +32,14 @@ if ! grep -Fxq 'Number of signers: 1' <<<"$signature"; then
   echo "$signature" >&2
   exit 1
 fi
-# apksigner usually prints 64 lowercase hex digits; keytool prints colon-separated
-# upper-case fingerprints. Accept either, but reject no digest or multiple distinct
-# digests (for example, rotated signing keys across SDK ranges).
-cert="$(sed -nE 's/^Signer .* certificate SHA-256 digest: ([[:xdigit:]:]+)$/\1/p' <<<"$signature" | tr -d ':' | tr 'A-F' 'a-f' | sort -u)"
+# Build-tools versions print either "Signer #1 certificate ..." or
+# "V2 Signer: certificate ..." (and likewise V3). Keytool may use colon-separated
+# upper-case fingerprints. Reject no digest or multiple distinct digests, including
+# rotated signing keys across SDK ranges.
+cert="$(sed -nE '
+  s/^Signer .* certificate SHA-256 digest: ([[:xdigit:]:]+)[[:space:]]*$/\1/p
+  s/^V[0-9]+(\.[0-9]+)? Signer: certificate SHA-256 digest: ([[:xdigit:]:]+)[[:space:]]*$/\2/p
+' <<<"$signature" | tr -d ':' | tr 'A-F' 'a-f' | sort -u)"
 if [[ ! "$cert" =~ ^[0-9a-f]{64}$ ]]; then
   echo "::error::Could not read exactly one SHA-256 signing certificate from $apk" >&2
   # Actions shows at most ten annotations per step. Prioritize the public signer
