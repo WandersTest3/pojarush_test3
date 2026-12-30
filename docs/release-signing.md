@@ -41,3 +41,27 @@ APKs locally with Android SDK build-tools, use `apksigner verify --print-certs`
 on each APK and compare signer certificate SHA-256 digests. Different certificates
 confirm that the files cannot update each other normally. Also check versionCode
 and ABI, especially when moving between 32-bit and 64-bit builds.
+
+## Fresh start when no other users need the old identity
+
+The owner can authorize a new permanent identity when the previous key is lost.
+This requires a one-time reinstall for the old app; it does not bypass Android's
+signature check. Back up anything still needed before that reinstall.
+
+A one-time setup helper is available for an owner-authenticated Linux terminal
+with GitHub CLI, a JDK (`keytool`) and OpenSSL installed:
+
+```sh
+bash tools/ci/setup_release_signing.sh /path/to/private-durable-backup/peak
+```
+
+Use a durable private backup location outside the checkout. The helper checks
+GitHub secrets access first, refuses to overwrite existing signing secrets,
+generates a permanent keystore and strong random password, and uploads them
+directly to Actions secrets without printing their values. If upload fails after
+key generation, retain the files and configure the same identity manually.
+A temporary cloud terminal is not a durable backup: securely preserve these files
+before deleting the terminal. Never paste keys or passwords into chat.
+
+After configuring secrets, rerun the failed Nightly release workflow in Actions.
+The new signing identity must then be kept unchanged for all subsequent releases.
