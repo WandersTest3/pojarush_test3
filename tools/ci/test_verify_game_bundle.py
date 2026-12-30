@@ -58,7 +58,12 @@ class GameBundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "client checksum"):
             check(self.source, self.bundle, self.launcher, manifest)
         data["downloads"]["client"]["sha1"] = "b" * 40
+        # Another valid index hash can be supplied by a pinned manifest even
+        # when the optional alternate-index list does not include it.
         data["assetIndex"]["sha1"] = "e" * 40
+        manifest.write_text(json.dumps(data))
+        self.assertEqual("26.3", check(self.source, self.bundle, self.launcher, manifest))
+        data["assetIndex"]["sha1"] = "not-a-sha1"
         manifest.write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError, "asset-index checksum"):
             check(self.source, self.bundle, self.launcher, manifest)

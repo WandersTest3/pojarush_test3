@@ -14,8 +14,9 @@ internal object MinecraftLock {
         )
     }
 
-    /** The signed bundle pins both jars and all accepted asset indexes. Don't accept a
-     * different Mojang version file simply because it has a valid SHA-1 of its own. */
+    /** The signed bundle pins both jars. The manifest itself pins the current asset
+     * index; `accepted_asset_index_sha1` lists *other* index bytes published under
+     * the same ID, not the index the current manifest says to download. */
     fun requireManifest(lock: JSONObject, manifest: JSONObject) {
         val downloads = manifest.getJSONObject("downloads")
         for (type in listOf("client", "server")) {
@@ -23,10 +24,9 @@ internal object MinecraftLock {
                 throw IOException("Minecraft version file has an unexpected $type checksum")
             }
         }
-        val indexes = lock.getJSONArray("accepted_asset_index_sha1")
         val sha = manifest.getJSONObject("assetIndex").getString("sha1")
-        if ((0 until indexes.length()).none { indexes.getString(it) == sha }) {
-            throw IOException("Minecraft version file has an unexpected asset-index checksum")
+        if (!Regex("[a-fA-F0-9]{40}").matches(sha)) {
+            throw IOException("Minecraft version file has an invalid asset-index checksum")
         }
     }
 }

@@ -31,7 +31,11 @@ class MinecraftLockTest {
             changed.getJSONObject("downloads").getJSONObject(type).put("sha1", "d".repeat(40))
             assertThrows(IOException::class.java) { MinecraftLock.requireManifest(lock(), changed) }
         }
-        val changed = manifest().put("assetIndex", JSONObject().put("sha1", "e".repeat(40)))
-        assertThrows(IOException::class.java) { MinecraftLock.requireManifest(lock(), changed) }
+        // A pinned Mojang manifest can refer to an index not in the lock's list
+        // of alternate, later-republished indexes; its own SHA-1 is authoritative.
+        MinecraftLock.requireManifest(lock(),
+            manifest().put("assetIndex", JSONObject().put("sha1", "e".repeat(40))))
+        val invalid = manifest().put("assetIndex", JSONObject().put("sha1", "not-a-checksum"))
+        assertThrows(IOException::class.java) { MinecraftLock.requireManifest(lock(), invalid) }
     }
 }

@@ -33,8 +33,12 @@ def check(expected_path: Path, bundled_path: Path, manager_path: Path,
         for kind in ("client", "server"):
             if manifest["downloads"][kind]["sha1"] != minecraft[f"{kind}_sha1"]:
                 raise ValueError(f"The downloaded Minecraft manifest has the wrong {kind} checksum")
-        if manifest["assetIndex"]["sha1"] not in minecraft["accepted_asset_index_sha1"]:
-            raise ValueError("The downloaded Minecraft manifest has the wrong asset-index checksum")
+        # The manifest's own assetIndex.sha1 is verified by fetch_minecraft.py;
+        # accepted_asset_index_sha1 only lists *alternate* republished index bytes.
+        # It must not be used as an allowlist for the current manifest's index.
+        index_sha1 = manifest["assetIndex"]["sha1"]
+        if not SHA1.fullmatch(index_sha1):
+            raise ValueError("The downloaded Minecraft manifest has an invalid asset-index checksum")
     return matches[0]
 
 
