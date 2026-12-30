@@ -18,7 +18,7 @@ if [[ "$backup" == "$root" || "$backup" == "$root/"* ]]; then
   exit 1
 fi
 # Check authorization before creating private key material. Do not print secret values.
-if ! names="$(gh secret list --repo "$repo" --json name --jq '.[].name')"; then
+if ! names="$(gh api --paginate "repos/$repo/actions/secrets?per_page=100" --jq '.secrets[].name')"; then
   echo 'Cannot read Actions secrets. Run this helper from an owner-authenticated terminal' >&2
   echo 'with repository Secrets read/write permission; a 403 integration token cannot' >&2
   echo 'configure signing. Granting permission in chat does not change GitHub access.' >&2
