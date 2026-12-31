@@ -3,6 +3,9 @@ name: Graphics source checks
 # Diagnose the in-tree GLSL translator with public shader sources, without
 # publishing an APK or putting third-party packs in the repository.
 on:
+  workflow_call:
+  # A new workflow cannot be dispatched until it exists on the default branch;
+  # engine.yml (already registered) also calls it from this branch.
   workflow_dispatch:
 
 permissions:

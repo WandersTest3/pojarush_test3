@@ -7,6 +7,12 @@ on:
   push:
     branches: [ci/engine]
   workflow_dispatch:
+    inputs:
+      checks_only:
+        description: Run shader diagnostics without building Android libraries
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -16,7 +22,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  shader-probe:
+    uses: ./.github/workflows/graphics-check.yml
+
   build:
+    needs: shader-probe
+    if: ${{ !inputs.checks_only }}
     strategy:
       fail-fast: false
       matrix:
