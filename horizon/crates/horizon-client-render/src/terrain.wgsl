@@ -773,7 +773,7 @@ struct TerrainMsaa {
 // 4x MSAA's solid terrain (gfx/msaa.rs): `solid_color` with its cutout as sample coverage.
 @fragment fn fs_solid_msaa(wire: TerrainWire) -> TerrainMsaa {
     let in = from_wire(wire);
-    let s = solid_uncut(in);
+    let s = solid_uncut(in, false);
     let mask = cutout_coverage(s.color.a, (in.layer & 0x8000u) != 0u);
     return TerrainMsaa(solid_finish(in, s.texel, s.color, s.du, s.dv), mask);
 }
@@ -795,26 +795,29 @@ struct TerrainMsaa {
     return solid_color(in);
 }
 fn solid_color(in: TerrainOut) -> vec4<f32> {
-    let s = solid_uncut(in);
-    // Bit 15 of the layer marks opaque leaves (forceOpaque): no alpha cutout.
-    if s.color.a < 0.5 && (in.layer & 0x8000u) == 0u { discard; }
+    let s = solid_uncut(in, true);
     return solid_finish(in, s.texel, s.color, s.du, s.dv);
 }
-// A solid pixel's sprite texel, colour and UV screen gradients before its cutout, which
-// `solid_color` discards below half alpha and `fs_solid_msaa` turns into coverage.
+// A solid pixel's sprite texel, colour and UV screen gradients. A single-sample
+// cutout exits before applying lighting/fog to the transparent holes in leaves;
+// MSAA keeps its alpha to compute sample coverage instead.
 struct SolidUncut {
     texel: vec4<f32>,
     color: vec4<f32>,
     du: vec2<f32>,
     dv: vec2<f32>,
 }
-fn solid_uncut(in: TerrainOut) -> SolidUncut {
+fn solid_uncut(in: TerrainOut, single_sample: bool) -> SolidUncut {
     let dx = dpdx(in.local);
     let dy = dpdy(in.local);
     if faded(in.fade, in.local, dx, dy) { discard; }
     let du = dpdx(in.uv);
     let dv = dpdy(in.uv);
     let texel = sprite_at(in.uv, in.layer & 0x7fffu, du, dv);
+    // Bit 15 marks opaque leaves (forceOpaque). Fog only mixes RGB and
+    // preserves alpha, so test the identical texel * tint alpha here before
+    // multiplying the RGB and fogging the many discarded leaf pixels.
+    if single_sample && (in.layer & 0x8000u) == 0u && texel.a * in.color.a < 0.5 { discard; }
     var color = texel * in.color;
     // terrain.fsh: the fade-in mixes toward the fog colour.
     color = mix(globals.fog_color * vec4(1.0, 1.0, 1.0, color.a), color, in.visibility);

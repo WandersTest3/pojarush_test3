@@ -408,13 +408,31 @@ fn translucent_pulled(info: &wgpu::AdapterInfo, multi_draw: bool, flat_page_grou
     info.backend == wgpu::Backend::Gl && !multi_draw && flat_page_groups
 }
 
-/// Whether the adapter is one of Apple's tiled GPUs: the only ones where a
-/// discard costs hidden-surface removal enough to split solid terrain into
-/// opaque and cutout passes. Metal is just the API on a Mac — Intel and AMD
-/// Macs use it too, with no tiled-memory discard penalty. Metal reports no PCI
-/// vendor, so the name is what tells Apple's GPUs apart.
-fn tiled_solid_gpu(info: &wgpu::AdapterInfo) -> bool {
+/// Metal is also used by Intel and AMD Macs: its name, not just its backend,
+/// identifies Apple's tiled GPU. Keep the existing occlusion-culling threshold
+/// specific to those devices, independent of Android's split-surface trial.
+fn apple_tiled_gpu(info: &wgpu::AdapterInfo) -> bool {
     info.backend == wgpu::Backend::Metal && info.name.starts_with("Apple")
+}
+
+/// On Apple's tiled GPUs a discard prevents hidden-surface removal, so solid
+/// terrain has a no-discard opaque pass before the cutout one. Try the same
+/// ordering on Android's stock Qualcomm Vulkan driver: it too shades a great
+/// many masked leaves in forests, and it cannot use GPU culling (its driver
+/// drops frames with changed section records). Do not split Mesa Turnip,
+/// desktop adapters or GLES; those can take other rendering paths, and the
+/// extra pass/draws could cost more than the saved masked fragments.
+/// `android` is explicit so host tests can check the phone-only policy.
+fn split_solid_for(info: &wgpu::AdapterInfo, android: bool) -> bool {
+    apple_tiled_gpu(info)
+        || (android
+            && info.backend == wgpu::Backend::Vulkan
+            && info.device_type == wgpu::DeviceType::IntegratedGpu
+            && gpu_culling::drops_changed_frames(info))
+}
+
+fn tiled_solid_gpu(info: &wgpu::AdapterInfo) -> bool {
+    split_solid_for(info, cfg!(target_os = "android"))
 }
 
 /// The vertices flat draws bind for a call's page key: a page of the section arena, or of
@@ -5254,9 +5272,9 @@ impl Renderer {
             .flags
             .contains(wgpu::DownlevelFlags::INDIRECT_EXECUTION);
         let flat_wanted = flat::wanted(&adapter, &device);
-        // Apple's tiled GPUs draw solid terrain in two passes (`split_solid`):
-        // meshes put all their opaque quads first, so each pass draws its part
-        // in a run or two. Other Metal devices (Intel, AMD) draw one pass.
+        // On the tiled GPUs selected by `tiled_solid_gpu`, meshes put all
+        // their opaque quads before cutout quads. Each terrain pass then draws
+        // its part in a run or two; all other devices draw one pass.
         crate::mesher::group_parts(tiled_solid_gpu(&adapter.get_info()));
         // Section draws can read the same page even without flat-list compute support.
         let mut arena = arena::Arena::new(
@@ -5470,7 +5488,7 @@ impl Renderer {
             .and_then(|depth_test| {
                 let mut cull = cull::Cull::pick(&adapter, &device, frame_format, depth_test)?;
                 cull.always = cull_env.as_deref() == Ok("all");
-                if !cull.always && tiled_solid_gpu(&adapter_info) {
+                if !cull.always && apple_tiled_gpu(&adapter_info) {
                     cull.min_sections = cull::TILED_MIN_SECTIONS;
                 }
                 Some(cull)
@@ -11268,8 +11286,8 @@ impl Renderer {
         self.phase2_pages.clear();
         self.solid_runs.clear();
         self.phase2_runs.clear();
-        // On Apple's tiled GPUs, phase 1 goes the opaque quads of every list,
-        // then the cutout ones (`Part`), each solid pass drawing its own:
+        // On selected tiled GPUs (Apple or stock Qualcomm on Android), phase 1
+        // draws opaque quads of every list before cutout ones (`Part`):
         // `[..opaque_draws]`, then the rest; phase 2 likewise. A fading list's
         // quads all draw in the cutout pass.
         let split_solid = tiled_solid_gpu(&self.info) && !msaa_on;
@@ -13596,9 +13614,8 @@ impl Renderer {
             let multisampled = m.msaa.filter(|_| msaa.is_some());
             multisampled.map_or(m.solid, |(solid, _)| solid)
         });
-        // Two solid passes only where a discard costs the GPU its hidden surface
-        // removal: Apple's tiled GPUs, behind Metal. Elsewhere the second pass
-        // would double the solid draw calls and vertex work for nothing.
+        // Keep the no-discard opaque pass ahead of cutout on selected tiled
+        // GPUs. Elsewhere the extra draw calls could cost more than they save.
         let split_solid = tiled_solid_gpu(&self.info) && !msaa_on;
         let translucent_pipeline = material.map_or(&self.translucent, |m| m.translucent);
         let pack_flat = material.and_then(|m| m.flat);
@@ -17114,26 +17131,42 @@ mod tests {
         assert!(!batchable(&gl, true));
     }
 
-    /// The two solid passes and the tiled culling gate are for Apple's GPUs only:
-    /// Metal is merely the API on an Intel or AMD Mac, which has no tiled-memory
-    /// discard penalty. The name is the discriminator Metal leaves us.
+    /// The trial is Android-only and only where Qualcomm's native Vulkan
+    /// driver already prevents GPU culling. Turnip, GLES and desktop Vulkan
+    /// retain their previous ordering. Apple's Metal path stays as before.
     #[test]
-    fn tiled_solid_passes_are_for_apple_gpus_on_metal_only() {
+    fn two_solid_passes_select_only_apple_and_stock_adreno_on_android() {
         let metal = |name: &str| {
             let mut info = adapter(wgpu::DeviceType::IntegratedGpu);
             info.backend = wgpu::Backend::Metal;
             info.name = name.into();
             info
         };
-        let tiled = super::tiled_solid_gpu;
-        assert!(tiled(&metal("Apple M4 Pro")));
-        assert!(tiled(&metal("Apple M1")));
-        assert!(!tiled(&metal("Intel(R) Iris(R) Pro Graphics 655")));
-        assert!(!tiled(&metal("Intel Iris Xe Graphics")));
-        assert!(!tiled(&metal("AMD Radeon Pro 560")));
-        let mut vulkan = metal("Apple M4 Pro");
-        vulkan.backend = wgpu::Backend::Vulkan;
-        assert!(!tiled(&vulkan));
+        let split = super::split_solid_for;
+        for android in [false, true] {
+            assert!(split(&metal("Apple M4 Pro"), android));
+            assert!(split(&metal("Apple M1"), android));
+            assert!(!split(&metal("Intel(R) Iris(R) Pro Graphics 655"), android));
+            assert!(!split(&metal("AMD Radeon Pro 560"), android));
+        }
+        let mut adreno = adapter(wgpu::DeviceType::IntegratedGpu);
+        adreno.vendor = super::cull::ADRENO;
+        adreno.name = "Adreno (TM) 640".into();
+        adreno.driver = "Qualcomm Technologies Inc. Adreno Vulkan Driver".into();
+        assert!(split(&adreno, true));
+        assert!(!split(&adreno, false));
+        adreno.driver = "turnip Mesa driver".into();
+        assert!(!split(&adreno, true));
+        adreno.driver = "Qualcomm Technologies Inc. Adreno Vulkan Driver".into();
+        adreno.backend = wgpu::Backend::Gl;
+        assert!(!split(&adreno, true));
+        adreno.backend = wgpu::Backend::Vulkan;
+        adreno.device_type = wgpu::DeviceType::DiscreteGpu;
+        assert!(!split(&adreno, true));
+        adreno.device_type = wgpu::DeviceType::IntegratedGpu;
+        adreno.vendor = 0x13b5; // ARM Mali, not a Qualcomm driver.
+        assert!(!split(&adreno, true));
+        assert!(!split(&adapter(wgpu::DeviceType::IntegratedGpu), true));
     }
 
     /// #18478: translucent sections read the arena page only on OpenGL without indirect

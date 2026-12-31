@@ -22,7 +22,7 @@
 //! block-cell order with the same overlap preservation.
 //!
 //! The opaque quads (`OPAQUE_LAYER`) and the cutout ones of each bucket are
-//! apart, so that each of Metal's two solid passes draws only its own quads
+//! apart, so that each selected tiled GPU's solid passes draw only their quads
 //! (`Part`). Where the renderer draws them in two passes (`group_parts`), all
 //! the opaque buckets come first, then all the cutout ones, so each part is
 //! one or two runs; elsewhere each bucket holds its opaque quads, then its
