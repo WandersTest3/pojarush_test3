@@ -1,0 +1,87 @@
+name: Graphics source checks
+
+# Diagnose the in-tree GLSL translator with public shader sources, without
+# publishing an APK or putting third-party packs in the repository.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shader-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            horizon
+
+      - name: Rust and shader regression tests
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: |
+          set -euo pipefail
+          rust="$(cat horizon/tools/ci/rust-version)"
+          rustup toolchain install "$rust" --profile minimal
+          rustup default "$rust"
+          cd horizon
+          cargo test --locked -p horizon-shaders --lib --test it -- --test-threads=2
+
+      - name: Download pinned public shader pack revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/shader-packs"
+          mkdir -p "$root"
+          cd "$RUNNER_TEMP"
+          # These are read-only diagnostic inputs, not bundled in the APK. Two
+          # are edits of Mellow 3.3 and Chocapic13, not their original releases.
+          gh api repos/lucasregnerfarinha-debug/mellow-gt610/contents/mellow-gt610.zip?ref=da7f7aee170ff6d42dfaa1445fdb39da30809374 --jq .content \
+            | base64 -d > mellow.zip
+          curl -fsSL --retry 3 -o chocapic.zip \
+            https://codeload.github.com/NoComment1105/YoFPS-Chocapic13-edit/zip/c6bb3824bce918d8ca4d186c337bf4aee248248f
+          curl -fsSL --retry 3 -o super-duper-vanilla.zip \
+            https://codeload.github.com/Eldeston/Super-Duper-Vanilla/zip/118270033a9e8d7c86222190abcf6691ce525790
+          curl -fsSL --retry 3 -o bliss.zip \
+            https://codeload.github.com/X0nk/Bliss-Shader/zip/a2421b88d81a8eb337ae50e49f1eaaa04d42de7b
+          sha256sum -c <<'HASHES'
+          2547066f8d82ff62c216334c623951f007426ca4df6db8c2afce3466b2c26050  mellow.zip
+          e6582f7e779725edbbebc37aa3f7b735f7ebb636a1f2622cbaf9ce68ad815372  chocapic.zip
+          cce56442c581894862473f86c29c9f49b4c2b0a38122cb4db2bb7597c8e0295a  super-duper-vanilla.zip
+          1ecc45c168e8bf038c7b5d11d66868afb072d590b9721e928ebacde1bfa3fd6c  bliss.zip
+          HASHES
+          mkdir -p "$root/Mellow-3.3-GT610-edit"
+          unzip -q mellow.zip -d "$root/Mellow-3.3-GT610-edit"
+          for entry in 'chocapic:YoFPS-Chocapic13-edit-c6bb3824bce918d8ca4d186c337bf4aee248248f' \
+                       'super-duper-vanilla:Super-Duper-Vanilla-118270033a9e8d7c86222190abcf6691ce525790' \
+                       'bliss:Bliss-Shader-a2421b88d81a8eb337ae50e49f1eaaa04d42de7b'; do
+            archive="${entry%%:*}"
+            source="${entry#*:}"
+            unzip -q "$archive.zip" -d "$root"
+            mv "$root/$source" "$root/$archive"
+          done
+          for name in Mellow-3.3-GT610-edit chocapic super-duper-vanilla bliss; do
+            test -d "$root/$name/shaders"
+          done
+
+      - name: Report translation diagnostics (diagnostic, not a support assertion)
+        env:
+          CARGO_INCREMENTAL: '0'
+          SHOW_ERRORS: '1'
+          HORIZON_TEST_SHADER_PACKS: ${{ runner.temp }}/shader-packs
+        run: |
+          set -o pipefail
+          cd horizon
+          cargo test --locked -p horizon-shaders --test it real_packs_read -- --ignored --nocapture \
+            | tee "$RUNNER_TEMP/pack-probe.log"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shader-diagnostics
+          path: ${{ runner.temp }}/pack-probe.log
+          retention-days: 5
