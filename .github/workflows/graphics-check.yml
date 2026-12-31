@@ -82,6 +82,46 @@ jobs:
           cargo test --locked -p horizon-shaders --test it real_packs_read -- --ignored --nocapture \
             | tee "$RUNNER_TEMP/pack-probe.log"
 
+      # Action log/artifact CDNs are not always reachable outside Actions;
+      # surface a bounded diagnostic summary through the GitHub check API too.
+      - name: Report pack probe results in check annotations
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          path = Path("${{ runner.temp }}/pack-probe.log")
+          if not path.is_file():
+              print("::warning::Shader pack probe did not produce a log")
+              raise SystemExit(0)
+          packs = {}
+          current = None
+          for raw in path.read_text(errors="replace").splitlines():
+              if ": shaders.properties " in raw and not raw.startswith(" "):
+                  current = raw.split(": shaders.properties ", 1)[0]
+                  packs[current] = {"programs": "", "skipped": "", "errors": []}
+              if current is None:
+                  continue
+              record = packs[current]
+              line = raw.strip()
+              if line.startswith("composite-style programs:"):
+                  record["programs"] = line
+              elif line.startswith("SUMMARY "):
+                  record["skipped"] = line.split(" skipped=", 1)[-1][:200]
+              elif raw.startswith("    ") and re.search(r"\.(?:fsh|vsh|glsl):\d+:|: skipped$", line):
+                  if line not in record["errors"] and len(record["errors"]) < 5:
+                      record["errors"].append(line)
+          def clean(text):
+              return re.sub(r"[^ -~]", "?", text).replace("%", "pct")[:250]
+          for name, result in packs.items():
+              print(f"::notice::{clean(name)}: {clean(result['programs'])}; skipped={clean(result['skipped'])}")
+              for error in result["errors"]:
+                  print(f"::warning::{clean(name)}: {clean(error)}")
+          if not packs:
+              print("::warning::No shader packs were discovered in the probe log")
+          PY
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
