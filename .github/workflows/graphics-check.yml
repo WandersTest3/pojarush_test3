@@ -75,6 +75,7 @@ jobs:
         env:
           CARGO_INCREMENTAL: '0'
           SHOW_ERRORS: '1'
+          BACKENDS: 'spv'
           HORIZON_TEST_SHADER_PACKS: ${{ runner.temp }}/shader-packs
         run: |
           set -o pipefail
@@ -100,22 +101,28 @@ jobs:
           for raw in path.read_text(errors="replace").splitlines():
               if ": shaders.properties " in raw and not raw.startswith(" "):
                   current = raw.split(": shaders.properties ", 1)[0]
-                  packs[current] = {"programs": "", "skipped": "", "errors": []}
+                  packs[current] = {"programs": "", "skipped": "", "backends": [], "errors": []}
               if current is None:
                   continue
               record = packs[current]
               line = raw.strip()
               if line.startswith("composite-style programs:"):
                   record["programs"] = line
+              elif line.startswith("backends:"):
+                  record["backends"].append(line)
               elif line.startswith("SUMMARY "):
                   record["skipped"] = line.split(" skipped=", 1)[-1][:200]
-              elif raw.startswith("    ") and re.search(r"\.(?:fsh|vsh|glsl):\d+:|: skipped$", line):
+              elif raw.startswith("    ") and (
+                  line.startswith("spv error:") or line.startswith("spv PANIC:")
+                  or re.search(r"\.(?:fsh|vsh|glsl):\d+:|: skipped$", line)
+              ):
                   if line not in record["errors"] and len(record["errors"]) < 5:
                       record["errors"].append(line)
           def clean(text):
               return re.sub(r"[^ -~]", "?", text).replace("%", "pct")[:250]
           for name, result in packs.items():
-              print(f"::notice::{clean(name)}: {clean(result['programs'])}; skipped={clean(result['skipped'])}")
+              backend_checks = '; '.join(result['backends'])
+              print(f"::notice::{clean(name)}: {clean(result['programs'])}; skipped={clean(result['skipped'])}; {clean(backend_checks)}")
               for error in result["errors"]:
                   print(f"::warning::{clean(name)}: {clean(error)}")
           if not packs:

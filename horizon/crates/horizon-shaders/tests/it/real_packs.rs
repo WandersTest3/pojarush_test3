@@ -1,6 +1,7 @@
 //! Reads real packs as black boxes: `HORIZON_TEST_SHADER_PACKS=<folder> cargo test -p
 //! horizon-shaders --release -- --ignored --nocapture`. The folder (and its subfolders) holds
 //! pack zips or folders, which are never committed; this prints what was read and how long it took.
+//! `BACKENDS=spv` additionally tests Vulkan SPIR-V output, or `BACKENDS=1` all four writers.
 
 use std::path::Path;
 use std::time::Instant;
@@ -352,6 +353,7 @@ fn backends(post: &horizon_shaders::Post) {
         }
     }
     let (mut panics, mut errors) = (0, 0);
+    let requested = std::env::var("BACKENDS").ok();
     for (name, module) in &modules {
         let info = naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
@@ -440,6 +442,11 @@ fn backends(post: &horizon_shaders::Post) {
             }),
         ];
         for (backend, write) in writers {
+            if requested.as_deref().is_some_and(|selected| {
+                !matches!(selected, "1" | "all") && selected != backend
+            }) {
+                continue;
+            }
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(write)) {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) => {
