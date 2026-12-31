@@ -1,13 +1,24 @@
 name: Nightly release
 
-# Build both phone APKs on every push and update the rolling `nightly` prerelease.
-# The engine and preparation bundle are pinned to a compatible upstream 26.3
-# release and checked against the launcher's downloader. Never copy the latest
-# upstream APK: newer upstream releases use a different game version.
+# Build both phone APKs on launcher pushes and update the rolling `nightly`
+# prerelease. Renderer/shader source edits under horizon/ alone cannot affect
+# an APK until Engine for phones builds both ABIs: use the manual engine_run_id
+# input at the same commit for a source-built trial. The preparation bundle
+# stays pinned to the compatible upstream 26.3 release, never the latest APK.
 
 on:
   push:
+    paths-ignore:
+      - 'horizon/**'
+      - '.github/workflows/engine.yml'
+      - '.github/workflows/graphics-check.yml'
   workflow_dispatch:
+    inputs:
+      engine_run_id:
+        description: Successful Engine for phones run at this exact commit (both ABIs); empty uses pinned upstream engine
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -33,8 +44,11 @@ jobs:
             25
             21
 
-      - name: APK signature verifier tests
-        run: bash tools/ci/test_verify_apk_signer.sh
+      - name: APK signature verifier and native provenance tests
+        run: |
+          bash tools/ci/test_verify_apk_signer.sh
+          python3 tools/ci/test_verify_engine_artifacts.py
+          python3 tools/ci/test_verify_elf_text.py
 
       # Fail before downloading/building if a persistent release identity is not configured.
       # Never publish another APK signed with a per-run throwaway key.
@@ -49,14 +63,14 @@ jobs:
       - name: Game files
         env:
           GH_TOKEN: ${{ github.token }}
+          ENGINE_RUN_ID: ${{ inputs.engine_run_id }}
         run: |
           set -euo pipefail
-          # Use one pinned engine/bundle source for both ABIs. A build must not
-          # accidentally pick up a newer, incompatible engine artifact.
-          # This native engine is pinned to c666da0 (Minecraft 26.3). The latest
-          # Pojarush APK now bundles 26.4.1, which made Peak request a 26.3
-          # manifest under a 26.4.1 checksum and fail every fresh download.
-          # Pin both the upstream tag commit and the two APK bytes instead.
+          # The preparation assets are always from the checked upstream 26.3
+          # release. Its native libraries are used by default; a manual build
+          # instead takes both ABIs from an Engine for phones run at this exact
+          # SHA. The latest Pojarush APK is 26.4.1 and is incompatible.
+          # Pin both the upstream tag commit and the two APK bytes.
           upstream_repo=WandersTest3/Pojarush_Test3
           upstream_tag=Pojarush-V3.0.2
           expected_tag=53df4a4a959f1d161e19d4fe921e79c176a00d70
@@ -79,8 +93,14 @@ jobs:
           unzip -q -o "$RUNNER_TEMP/up/arm64.apk" \
             'lib/arm64-v8a/*' 'assets/horizon/*' 'assets/horizon-wasm-std.wasm' -d "$RUNNER_TEMP/up/x64"
           unzip -q -o "$RUNNER_TEMP/up/v7a.apk" 'lib/armeabi-v7a/*' -d "$RUNNER_TEMP/up/x32"
-          cp "$RUNNER_TEMP/up/x64/lib/arm64-v8a/"*.so Peak/src/main/jniLibs/arm64-v8a/
-          cp "$RUNNER_TEMP/up/x32/lib/armeabi-v7a/"*.so Peak/src/main/jniLibs/armeabi-v7a/
+          if [ -n "$ENGINE_RUN_ID" ]; then
+            bash tools/ci/install_engine_artifacts.sh "$ENGINE_RUN_ID"
+            echo "Using native Android engine built from Peak commit $GITHUB_SHA"
+          else
+            cp "$RUNNER_TEMP/up/x64/lib/arm64-v8a/"*.so Peak/src/main/jniLibs/arm64-v8a/
+            cp "$RUNNER_TEMP/up/x32/lib/armeabi-v7a/"*.so Peak/src/main/jniLibs/armeabi-v7a/
+            echo 'Using pinned upstream 26.3 native engine (not in-tree renderer changes)'
+          fi
           cp "$RUNNER_TEMP/up/x64/assets/horizon-wasm-std.wasm" Peak/src/main/assets/
           rm -rf Peak/src/main/assets/horizon
           cp -r "$RUNNER_TEMP/up/x64/assets/horizon" Peak/src/main/assets/horizon
@@ -248,6 +268,11 @@ jobs:
                 echo "::error::$apk has no $lib for $abi"
                 exit 1
               }
+              packaged="$RUNNER_TEMP/packaged-$abi-$lib"
+              unzip -p "$apk" "lib/$abi/$lib" > "$packaged"
+              python3 tools/ci/verify_elf_text.py \
+                "Peak/src/main/jniLibs/$abi/$lib" "$packaged" "$abi"
+              rm -f "$packaged"
             done
             if ! unzip -p "$apk" assets/horizon/research-lock.json | cmp -s - horizon/research-lock.json; then
               echo "::error::$apk has a game lock different from the tested 26.3 download"
@@ -268,6 +293,7 @@ jobs:
       - name: Publish nightly release
         env:
           GH_TOKEN: ${{ github.token }}
+          ENGINE_RUN_ID: ${{ inputs.engine_run_id }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -277,11 +303,18 @@ jobs:
             exit 1
           fi
           subject="$(git log -1 --pretty=%s)"
+          if [ -n "$ENGINE_RUN_ID" ]; then
+            engine="Native renderer built from this commit by [Engine for phones]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$ENGINE_RUN_ID), both ABIs. Device FPS and untested shader versions still need player testing."
+          else
+            engine='Pinned upstream 26.3 native engine; in-tree Horizon renderer/shader changes are not included.'
+          fi
           notes="Rolling nightly of \`${GITHUB_SHA:0:7}\` — $subject
+
+          $engine
 
           [The run that built it]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
 
-          Prerelease, rebuilt on every push. Stable releases are made separately."
+          Prerelease. The numbered v1.0.1 release is unchanged."
           if gh release view nightly >/dev/null 2>&1; then
             gh release upload nightly "${apks[@]}" --clobber
             # Remove APKs left by the old Pojarush filename; keep the release and its tag.

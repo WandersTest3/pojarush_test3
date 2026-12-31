@@ -25,8 +25,36 @@ jobs:
   shader-probe:
     uses: ./.github/workflows/graphics-check.yml
 
+  renderer-tests:
+    if: ${{ !inputs.checks_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            horizon
+      - name: Test two-pass selection, grouped meshes and terrain WGSL
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libudev-dev
+          rust="$(cat horizon/tools/ci/rust-version)"
+          rustup toolchain install "$rust" --profile minimal
+          rustup default "$rust"
+          cd horizon
+          for test in \
+            two_solid_passes_select_only_apple_and_stock_adreno_on_android \
+            each_part_draws_its_own_quads_facing_the_eye \
+            plain_solid_shaders_translate_for_every_backend; do
+            cargo test --locked -p horizon-client-render --lib "$test"
+          done
+
   build:
-    needs: shader-probe
+    needs: [shader-probe, renderer-tests]
     if: ${{ !inputs.checks_only }}
     strategy:
       fail-fast: false
