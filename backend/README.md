@@ -1,6 +1,6 @@
 # Pojarush backend
 
-A small Cloudflare Worker (`backend/worker`) that the launcher talks to for four things:
+A small Cloudflare Worker (`backend/worker`) that the launcher talks to for five things:
 
 | Feature | What the launcher sends | Where it ends up |
 |---|---|---|
@@ -8,6 +8,7 @@ A small Cloudflare Worker (`backend/worker`) that the launcher talks to for four
 | **Supporter cards** (loading screen) | A donor's name, message (up to 32 characters) and skin | `donors.json` and `skins/` on the `donors` branch of this repository |
 | **Messages** (Play page) | Its ID, to ask for what was written to it, and the player's answers with their logs | The answers go into the post of the report |
 | **Players** (in the games) | The player's name, skin and cape, and that they are playing | The worker's own storage (`Players`, a Durable Object), where the games of the others ask for them |
+| **Google sign-in** (asked when Minecraft in Rust begins to download) | Its ID, and which Google account the player signed in with, by Google's number for it | The worker's own storage (`Accounts`), so that the account has one launcher ID on any phone |
 
 The launcher reads everything else straight from the `donors` branch on GitHub
 (`https://raw.githubusercontent.com/WandersTest3/Pojarush_Test3/donors/...`):
@@ -41,6 +42,7 @@ Changes to the branch reach every launcher within about 5 minutes (GitHub's cach
    | `DONORS_TOKEN` | the GitHub token |
    | `DISCORD_DONORS_WEBHOOK` | optional: a webhook that is told when a donor publishes a card |
    | `DISCORD_BOT_TOKEN` | optional: the bot's token, for writing to players |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional: what Google gave for the sign-in (below). Without them no launcher asks for it |
 
 5. Actions → **Deploy backend** → Run workflow. It deploys the worker, gives it the secrets and writes its address
    to `config.json`. Opening that address in a browser shows `"reports": true, "donors": true` when it all works.
@@ -79,6 +81,23 @@ in `wrangler.toml`. It needs a bot in your server that can see the forum channel
 its token in the repository secret `DISCORD_BOT_TOKEN`. The worker keeps which post belongs to which launcher by the
 SHA-256 of the ID (`Inbox`, a Durable Object). A launcher from before 3.0.3 shows no messages.
 
+## Signing in with Google
+
+It gives each Google account one launcher ID, kept by the server instead of a file that anyone with the phone can open. The
+launcher asks for it when Minecraft in Rust begins to download, and offers it under Others → Launcher ID. To turn it on:
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → create a project → **APIs & Services** → **OAuth consent screen**:
+   *External*, the name Pojarush and your e-mail. Publish it (*In production*): with only the scope `openid` Google asks for no review.
+2. **Credentials** → Create credentials → **OAuth client ID** → *Web application*. Under **Authorized redirect URIs**:
+   `https://pojarush-backend.wanderstest3.workers.dev/google/back`
+3. Put the client ID and the secret in the repository secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and run **Deploy backend**.
+
+- The player signs in at Google, in their browser. The worker is told only Google's number for the account, which it keeps as a
+  hash; the ID is closed with a key that only that number gives. No e-mail, name or password.
+- An account's first sign-in takes the ID the launcher already has, with its donations and names. If that one is already another
+  account's, the account gets a new one.
+- The sign-in ends only in the launcher that began it, with the code its own browser was given.
+
 ## The players
 
 Who has no account from Mojang has no skin that the others can see. So the launcher sends what its player looks like, and in
@@ -116,7 +135,7 @@ The flow, once someone donates and sends you their launcher ID (Others → Launc
    next month, at the same time.
 
 The owner's launcher does the first step by itself: **Developer**, on the Play page, takes the donor's launcher ID and the
-amount. Its ID only shows the button. The first time, the worker sends a code to the report forum, which has to be typed
+amount. There it also writes to one launcher, or to all of them. Its ID only shows the button. The first time, the worker sends a code to the report forum, which has to be typed
 in the launcher within 10 minutes; the token given for it stays on that phone, and signing in on another one replaces it.
 
 Other commands:

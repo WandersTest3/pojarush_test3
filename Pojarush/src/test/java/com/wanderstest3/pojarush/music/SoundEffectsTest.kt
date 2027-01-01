@@ -42,17 +42,27 @@ class SoundEffectsTest {
     }
 
     @Test
-    fun bassIsLouderAndTheRestIsNot() {
-        val low = change(50.0) { bass = 1f }
-        val high = change(3000.0) { bass = 1f }
-        assertTrue("$low", low > 7)
-        assertTrue("$high", high < 0.5)
-        assertTrue("${low - high}", low - high > 12)
+    fun bassIsTheLoudestAndQuietSoundsComeUp() {
+        val low = change(50.0) { bass = 0.6f }
+        val high = change(3000.0) { bass = 0.6f }
+        assertTrue("$low", low > 10)
+        assertTrue("$high", high > 5)
+        assertTrue("${low - high}", low - high > 1)
     }
 
     @Test
-    fun aLoudSongIsTurnedDownInsteadOfCut() {
+    fun aLoudSongStaysAsLoud() {
         val change = change(60.0, 0.98f) { bass = 1f }
-        assertTrue("$change", change in -1.0..0.5)
+        assertTrue("$change", change in -6.0..3.0)
+    }
+
+    @Test
+    fun aRoomIsHeardAfterTheSongStops() {
+        val effects = SoundEffects(rate, 2).apply { reverb = 1f }
+        val tone = FloatArray(rate * 2) { if (it < rate) sin(2 * PI * 440 * (it / 2) / rate).toFloat() * 0.5f else 0f }
+        effects.process(tone, rate)
+        val after = tone.copyOfRange(rate + rate / 5, rate * 2)
+        assertTrue(after.any { abs(it) > 0.001f })
+        assertTrue(after.all { abs(it) <= 1f })
     }
 }

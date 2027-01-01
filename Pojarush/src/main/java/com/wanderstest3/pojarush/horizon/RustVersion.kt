@@ -25,7 +25,7 @@ enum class RustVersion(
     val build: String = BuildConfig.ENGINE,
 ) {
     V26_4_1("26.4.1", "horizon", "libhorizon_prepare.so", "prepare-26.4.1", "game", 6),
-    V26_3("26.3", "horizon-26.3", "libhorizon_prepare_263.so", "prepare", "game-26.3", 5, "rust-26.3", "c666da0");
+    V26_3("26.3", "horizon-26.3", "libhorizon_prepare_263.so", "prepare", "game-26.3", 5, "rust-26.3-5", "c666da0");
 
     private val component get() = Components.find(engine)
     val gameDir: File get() = File(HorizonManager.publicRoot, gameFolder)
@@ -46,6 +46,8 @@ enum class RustVersion(
         Components.refresh(context)
         val part = component ?: if (engineReady) return else throw java.io.IOException("Minecraft $game's engine could not be found: is there internet?")
         if (!part.installed) runCatching { Components.install(part) { progress(it, part.size) } }.onFailure { if (!engineReady) throw it }
+        // An engine the launcher can't talk to any more, or that has a newer one, has another id.
+        com.wanderstest3.pojarush.javaedition.JavaFiles.components.listFiles { f -> f.name.startsWith("rust-") && entries.none { it.engine == f.name } }.orEmpty().forEach { it.deleteRecursively() }
     }
 
     companion object {

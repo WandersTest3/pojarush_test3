@@ -295,6 +295,13 @@ fun RustManagePage(onDownload: () -> Unit) {
                 onDelete = { deleting = entry.name to { GameFiles.delete(kind, entry) } },
             )
         }
+        if (content == null) item(key = "sounds") {
+            HorizonManager.state.collectAsStateWithLifecycle().value
+            if (HorizonManager.isPrepared() && HorizonManager.lastSounds(context) == HorizonManager.Sounds.NONE && !HorizonManager.isBusy()) PojarushCard {
+                Hint(stringResource(R.string.sounds_missing))
+                AreaButton(stringResource(R.string.sounds_get)) { HorizonManager.prepare(context.applicationContext, HorizonManager.Sounds.NO_MUSIC, again = true) }
+            }
+        }
         if (content == null) item(key = "graphics") { GraphicsApiSettings(remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }) }
         items(worlds.orEmpty(), key = { it.file.path }) { world ->
             EntryRow(world, onEdit = { editing = world.file }, onCopy = { copying = world.file }, onToggle = {}) { deleting = world.title to { world.file.deleteRecursively() } }

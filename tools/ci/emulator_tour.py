@@ -260,9 +260,32 @@ def music():
     expect("the playlist has its songs", has("Nether Sunrise") and has("Deep Slate"), True)
     back()
     look(word("music_songs"), "29-music-songs")
+    press("Deep Slate", last=True)
+    look(word("music_words"), "29-music-words", wait=6)
+    expect("its words", has("Home before the night"), True)
+    press("Follow the light", exact=False)
+    time.sleep(1)
+    shot("29-music-words-tapped")
+    sh("input keyevent 3")
+    time.sleep(4)
+    expect("it goes on behind", playing_music(), True)
+    sh("cmd statusbar expand-notifications")
+    time.sleep(3)
+    shot("29-music-behind")
+    sh("cmd statusbar collapse")
+    start()
+    time.sleep(3)
+    expect("and in the launcher again", playing_music(), True)
+    press(word("nav_music"))
+    time.sleep(2)
     press(word("music_pause"))
     time.sleep(1)
     expect("it pauses", playing_music(), False)
+    shot("29-music-paused")
+    sh("input keyevent 3; sleep 2")
+    start()
+    time.sleep(3)
+    expect("paused, it stays so", playing_music(), False)
 
 
 def java():
@@ -434,7 +457,7 @@ def colours():
     """The text can be read on the brightest and on the darkest color."""
     for name, value in (("white", -1), ("yellow", 0xFFFFE000 - (1 << 32)), ("black", 0xFF000000 - (1 << 32))):
         sh(f"am force-stop {PKG}")
-        prefs("pojarush_controls", wallpaper_onboarding_done=True, language=e.LANGUAGE, accent_color=value)
+        prefs("pojarush_controls", wallpaper_onboarding_done=True, language=e.LANGUAGE, show_to_players=False, accent_color=value)
         own()
         start()
         shot(f"80-colour-{name}")
@@ -443,7 +466,52 @@ def colours():
         shot(f"81-colour-{name}-controls")
 
 
-PARTS = (rust, reports, music, java, downloads, manage, play, colours)
+def filmed(name, what, seconds=12):
+    """A film of what [what] sets off."""
+    film = e.subprocess.Popen(["adb", "shell", f"screenrecord --size {WIDTH // 2}x{HEIGHT // 2} --time-limit {seconds} /data/local/tmp/{name}.mp4"])
+    time.sleep(1)
+    what()
+    film.wait(timeout=seconds + 60)
+    adb("pull", f"/data/local/tmp/{name}.mp4", str(e.OUT / f"{name}.mp4"))
+
+
+def opening():
+    """The player's arrivals, for a launcher that donated enough for both; the windows of the licenses and of the openings."""
+    sh(f"am force-stop {PKG}")
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=e.LANGUAGE, show_to_players=False, opening="mlg")
+    prefs("pojarush_donors", reais=60.0)
+    own()
+    filmed("89-opening-mlg", start)
+    shot("89-opened-mlg")
+    sh(f"am force-stop {PKG}")
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=e.LANGUAGE, show_to_players=False, opening="cave")
+    prefs("pojarush_donors", reais=20.0)
+    own()
+    filmed("90-opening", start)
+    shot("90-opened")
+    look(word("opening_title"), "91-opening-window")
+    cancel()
+    back()
+    home("92-home")
+    look(word("nav_graphics"), "92-graphics")
+    press("16:9")
+    time.sleep(1)
+    shot("92-graphics-16-9")
+    home("92-home-again")
+    look(word("info_short"), "93-info", wait=4)
+    look(word("third_party_licenses"), "94-licenses", wait=4)
+    name = next((t for t in texts() if t.startswith("Monocraft")), None)
+    if name:
+        look(name, "95-license", wait=4)
+        press("OK")
+    press("OK")
+    home("95-home")
+    look(word("nav_others"), "96-others")
+    scroll()
+    shot("97-others-below")
+
+
+PARTS = (rust, reports, music, java, downloads, manage, play, colours, opening)
 
 
 def main():
@@ -453,7 +521,7 @@ def main():
     e.OUT.mkdir(parents=True, exist_ok=True)
     adb("wait-for-device")
     e.install(sys.argv[1])
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=e.LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=WIDTH // 2, fixed_height=HEIGHT // 2)
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=e.LANGUAGE, show_to_players=False, virtual_mouse=False, fixed_resolution=True, fixed_width=WIDTH // 2, fixed_height=HEIGHT // 2)
     fake_rust()
     shared_folder()
     if SONGS.is_dir():

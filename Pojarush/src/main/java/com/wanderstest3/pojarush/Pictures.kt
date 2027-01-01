@@ -11,6 +11,16 @@ import java.io.File
 
 /** Opens pictures no bigger than they are shown: a photo picked as an icon takes tens of megabytes in full. */
 object Pictures {
+    /** Starts or stops a picture that moves. Before Android 9 there are none, nor the class they have. */
+    fun move(picture: android.graphics.drawable.Drawable?, on: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P || picture == null) return
+        (picture as? android.graphics.drawable.AnimatedImageDrawable)?.run {
+            if (!on) return stop()
+            repeatCount = android.graphics.drawable.AnimatedImageDrawable.REPEAT_INFINITE
+            start()
+        }
+    }
+
     /** By how much a picture [longest] pixels long is divided, in halves, to be still [side] pixels or more. */
     fun sample(longest: Int, side: Int): Int {
         var sample = 1

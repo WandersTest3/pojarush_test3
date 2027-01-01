@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.wanderstest3.pojarush.Developer
 import com.wanderstest3.pojarush.LauncherId
+import com.wanderstest3.pojarush.Messages
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,6 +45,10 @@ fun DeveloperPage() {
     var busy by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf("") }
+    var recipient by remember { mutableStateOf("") }
+    var everyone by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(false) }
     fun run(work: () -> Unit, then: () -> Unit) {
         busy = true
         done = null
@@ -83,6 +88,27 @@ fun DeveloperPage() {
                     value = ""
                 }
             }) { Text(say("Liberar", "Give")) }
+        }
+        if (signedIn) {
+            CardTitle(say("Enviar mensagem", "Send a message"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !everyone, onClick = { everyone = false; confirming = false }, label = { Text(say("Um launcher", "One launcher")) })
+                FilterChip(selected = everyone, onClick = { everyone = true; confirming = false }, label = { Text(say("Todos", "Everyone")) })
+            }
+            if (!everyone) OutlinedTextField(recipient, { recipient = it.trim().take(32) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("PJ-XXXX-XXXX-XXXX-XXXX") })
+            OutlinedTextField(message, { message = it.take(Messages.MAX_TEXT); confirming = false }, Modifier.fillMaxWidth(), maxLines = 6, label = { Text(say("Mensagem", "Message")) })
+            Button(enabled = !busy && message.isNotBlank() && (everyone || LauncherId.normalize(recipient).length == 18), onClick = {
+                if (everyone && !confirming) {
+                    confirming = true
+                } else {
+                    val to = if (everyone) null else recipient
+                    run({ Developer.message(context, to, message) }) {
+                        done = say("Mensagem enviada", "Message sent")
+                        message = ""
+                        confirming = false
+                    }
+                }
+            }) { Text(if (confirming) say("Toque de novo para enviar a todos", "Tap again to send to everyone") else say("Enviar", "Send")) }
         }
         done?.let { Text(it, color = AccentText) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

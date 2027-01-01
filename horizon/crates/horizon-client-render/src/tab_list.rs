@@ -75,6 +75,11 @@ pub fn set_own(uuid: u128) {
     *OWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(uuid);
 }
 
+/// Whether a profile is the local player's.
+pub fn is_own(uuid: u128) -> bool {
+    *OWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) == Some(uuid)
+}
+
 /// The default skin [`own_model`] picks: Alex's or Steve's.
 pub fn own_default_skin(slim: bool) -> &'static str {
     if slim { "entity/player/slim/alex" } else { "entity/player/wide/steve" }
@@ -596,7 +601,7 @@ impl TabList {
             .iter()
             .map(|id| {
                 let p = by_id[id];
-                let name = name_for_display(p, i.board).resolve_legacy();
+                let name = crate::players::decorated(&p.name, p.uuid, name_for_display(p, i.board).resolve_legacy());
                 let number = i
                     .objective
                     .filter(|o| o.render_type != RenderType::Hearts)

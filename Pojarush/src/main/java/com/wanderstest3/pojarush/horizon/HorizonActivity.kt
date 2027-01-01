@@ -28,6 +28,7 @@ import com.google.androidgamesdk.GameActivity
 import com.wanderstest3.pojarush.GameKeepAliveService
 import com.wanderstest3.pojarush.KeepAliveService
 import com.wanderstest3.pojarush.controls.ControlSettings
+import com.wanderstest3.pojarush.controls.fromMouse
 import com.wanderstest3.pojarush.controls.prepareGameWindow
 import java.io.File
 
@@ -118,6 +119,9 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         Process.killProcess(Process.myPid())
     }
 
+    private var player: String? = null
+    private var beat: kotlinx.coroutines.Job? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState != null || !intent.hasExtra(EXTRA_ARGS)) backToLauncher()
         val args = intent.getStringArrayListExtra(EXTRA_ARGS).orEmpty()
@@ -152,6 +156,14 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         (intent.getStringExtra(EXTRA_GRAPHICS_API) ?: settings.graphicsApi).let {
             if (it == "auto") Os.unsetenv("HORIZON_GRAPHICS_API") else Os.setenv("HORIZON_GRAPHICS_API", it, true)
         }
+        player = com.wanderstest3.pojarush.Accounts.profile.value?.name
+        runCatching {
+            val resources = args.getOrNull(args.indexOf("--resources") + 1)?.let(::File)
+            if (resources != null && com.wanderstest3.pojarush.Players.letters(this, resources)) Os.setenv("POJARUSH_PLAYER_ICONS", "1", true)
+            com.wanderstest3.pojarush.Backend.api(this)?.let { Os.setenv("POJARUSH_PLAYERS", it, true) }
+        }
+        beat = player?.let { com.wanderstest3.pojarush.Players.beat(this, it) }
+        com.wanderstest3.pojarush.discord.Discord.play(this, "Minecraft ${HorizonManager.version.game} · Rust")
         if (PackGuard.holdsShaders(this)) Os.setenv("POJARUSH_NO_PACK_SHADERS", "1", true)
         Os.setenv("HOME", home, true)
         com.wanderstest3.pojarush.LinkOpener.start(this, File(home))
@@ -251,7 +263,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         val vh = surface.height
         if (vw <= 0 || vh <= 0) return
         val settings = ControlSettings(this)
-        val full = !settings.fixedResolution && settings.renderScale >= 0.995f
+        val full = !settings.fixedResolution && settings.aspectRatio.isEmpty() && settings.renderScale >= 0.995f
         if (full) {
             surface.holder.setSizeFromLayout()
             HorizonBridge.setScale(1f, 1f)
@@ -264,7 +276,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
+            if (event.fromMouse) {
                 if (event.repeatCount == 0) overlay?.mouseButton(1, true)
                 return true
             }
@@ -279,7 +291,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
+            if (event.fromMouse) {
                 overlay?.mouseButton(1, false)
                 return true
             }
@@ -351,6 +363,9 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
 
     override fun onDestroy() {
         micHandler.removeCallbacks(micPoll)
+        beat?.cancel()
+        com.wanderstest3.pojarush.discord.Discord.close()
+        player?.let { com.wanderstest3.pojarush.Players.gone(this, it) }
         music.release()
         KeepAliveService.stop(this, GameKeepAliveService::class.java)
         GameExit.closed()

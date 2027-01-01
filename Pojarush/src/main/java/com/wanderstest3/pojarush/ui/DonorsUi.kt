@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -69,7 +68,7 @@ fun usd(amount: Double): String = NumberFormat.getNumberInstance().apply {
 @Composable
 fun LauncherIdRow() {
     val context = LocalContext.current
-    val id = remember { LauncherId.get(context) }
+    val id = remember(com.wanderstest3.pojarush.GoogleAccount.signedIn) { LauncherId.get(context) }
     Row(
         modifier = Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
@@ -78,7 +77,7 @@ fun LauncherIdRow() {
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(id, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+        Text(id, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
         TextButton(onClick = { LauncherId.copy(context) }) { Text(stringResource(R.string.launcher_id_copy)) }
     }
 }
@@ -89,6 +88,7 @@ fun LauncherIdCard() {
         CardTitle(stringResource(R.string.launcher_id_title))
         LauncherIdRow()
         Hint(stringResource(R.string.launcher_id_hint))
+        GoogleRow()
     }
 }
 
@@ -169,7 +169,8 @@ private fun DonorForm(grant: Grant, onDismiss: () -> Unit, onPublished: (Donor) 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val bitmap = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false }) }
+            val bytes = Skins.skinOf(context, context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inScaled = false })
         }.getOrNull()
         if (bitmap != null && validSkin(bitmap)) {
             skin = bitmap
@@ -193,7 +194,7 @@ private fun DonorForm(grant: Grant, onDismiss: () -> Unit, onPublished: (Donor) 
                         if (bitmap != null) SkinViewer(SkinData(bitmap, null, slim), Modifier.size(150.dp))
                         else Hint(stringResource(R.string.donor_no_skin))
                     }
-                    OutlinedButton(enabled = !busy, onClick = { picker.launch(arrayOf("image/png")) }) { Text(stringResource(R.string.skin_choose)) }
+                    OutlinedButton(enabled = !busy, onClick = { picker.launch(arrayOf("image/*")) }) { Text(stringResource(R.string.skin_choose)) }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilterChip(selected = !slim, onClick = { slim = false }, label = { Text(stringResource(R.string.skin_arms_steve)) })
                         FilterChip(selected = slim, onClick = { slim = true }, label = { Text(stringResource(R.string.skin_arms_alex)) })

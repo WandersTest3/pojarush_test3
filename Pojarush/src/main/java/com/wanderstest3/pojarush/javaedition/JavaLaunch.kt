@@ -101,6 +101,7 @@ object JavaLaunch {
     /** Downloads what is missing and writes the plan. Not on the main thread. */
     suspend fun prepare(context: Context, installed: InstalledVersion, profile: Profile): Plan {
         Components.refresh(context)
+        if (installed.loader == Loader.NYX) Nyx.fit(installed)
         val version = VersionJson.read(installed.id)
         val major = installed.settings.java.takeIf { it > 0 } ?: Components.javaFor(version.javaMajor)
         val home = JavaProgram.home(major)
@@ -129,7 +130,8 @@ object JavaLaunch {
             file.writeText((lines + "enabled=false").joinToString("\n", postfix = "\n"))
         }
         if (GraphicsApi.hasChoice(version.game)) setOption(installed, "preferredGraphicsBackend", "\"${installed.settings.api.replace("auto", "default")}\"")
-        val plan = build(context, installed, version, profile, major, home, engine, natives, renderer)
+        val agent = runCatching { com.wanderstest3.pojarush.Players.agent(context, version, profile) }.onFailure { android.util.Log.w("PojarushJava", "The other players", it) }.getOrNull()
+        val plan = build(context, installed, version, profile, major, home, engine, natives, renderer, agent)
         JavaFiles.home.mkdirs()
         planFile.writeText(plan.json().toString())
         lastFile.writeText(installed.id)
@@ -168,7 +170,7 @@ object JavaLaunch {
     }
 
     private fun build(
-        context: Context, installed: InstalledVersion, version: VersionJson, profile: Profile, major: Int, home: File, engine: File, natives: String, renderer: Renderer,
+        context: Context, installed: InstalledVersion, version: VersionJson, profile: Profile, major: Int, home: File, engine: File, natives: String, renderer: Renderer, agent: String?,
     ): Plan {
         val lwjgl = File(engine, natives)
         val temp = JavaFiles.temp.apply { mkdirs() }
@@ -183,7 +185,7 @@ object JavaLaunch {
         val token = if (online) profile.accessToken else "0"
         val values = mapOf(
             "auth_player_name" to profile.name, "version_name" to installed.id, "game_directory" to installed.gameDir.absolutePath,
-            "assets_root" to JavaFiles.assets.absolutePath, "assets_index_name" to version.assets, "auth_uuid" to uuid, "auth_access_token" to token,
+            "assets_root" to JavaFiles.assets.absolutePath, "assets_index_name" to if (agent != null) com.wanderstest3.pojarush.Players.assets(context, version) else version.assets, "auth_uuid" to uuid, "auth_access_token" to token,
             "clientid" to "", "auth_xuid" to profile.xuid, "user_type" to if (profile.microsoft) "msa" else if (profile.ely) "mojang" else "legacy",
             "version_type" to "Pojarush", "user_properties" to "{}", "game_assets" to Installer.legacyAssets(version.assets).absolutePath,
             "auth_session" to if (online) "token:$token:$uuid" else "-", "natives_directory" to lwjgl.absolutePath, "launcher_name" to "Pojarush",
@@ -208,7 +210,9 @@ object JavaLaunch {
             // LWJGL 2 takes it for one folder.
             "-Dorg.lwjgl.librarypath=$lwjgl" + if (natives == "lwjgl-2") "" else ":$engine",
             "-Dorg.lwjgl.glfw.libname=${File(engine, "libglfw.so")}", "-Dorg.lwjgl.sdl.libname=${File(engine, "libSDL3.so")}",
-            "-Dorg.lwjgl.openal.libname=${File(engine, "libopenal.so")}", "-Dorg.lwjgl.opengl.libname=$glLibrary", "-Dorg.lwjgl.vulkan.libname=libvulkan.so",
+            "-Dorg.lwjgl.openal.libname=${File(engine, "libopenal.so")}", "-Dorg.lwjgl.opengl.libname=$glLibrary",
+            // By way of the bridge, which keeps the picture the right way up (java-engine/bridge/swapchain.c).
+            "-Dorg.lwjgl.vulkan.libname=${File(Paths.nativeDir, "libpojarush_java.so")}",
             "-Dorg.lwjgl.system.allocator=system", "-Dorg.lwjgl.util.NoHashChecks=true",
             "-Dminecraft.launcher.brand=Pojarush", "-Dminecraft.launcher.version=${BuildConfig.VERSION_NAME}",
             "-Dlog4j2.formatMsgNoLookups=true", "-Dfml.ignoreInvalidMinecraftCertificates=true", "-Dfml.ignorePatchDiscrepancies=true",
@@ -254,6 +258,7 @@ object JavaLaunch {
             options += "-javaagent:$it=ely.by"
             options += "-Dauthlibinjector.side=client"
         }
+        agent?.let { options += it }
         // These two turn multiplayer off when Mojang refuses an account without a session, but not when it can't be asked.
         if (!online && version.game in setOf("1.16.4", "1.16.5"))
             options += listOf("auth", "account", "session", "services").map { "-Dminecraft.api.$it.host=https://invalid.invalid" }
@@ -372,6 +377,8 @@ object JavaLaunch {
     fun start(context: Context) {
         stopRunning(context)
         JavaExit.started()
+        com.wanderstest3.pojarush.ui.Openings.leave()
+        com.wanderstest3.pojarush.music.MusicOnScreen.giveWay(context)
         val fade = android.app.ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out)
         context.startActivity(Intent(context, JavaGameActivity::class.java), fade.toBundle())
     }

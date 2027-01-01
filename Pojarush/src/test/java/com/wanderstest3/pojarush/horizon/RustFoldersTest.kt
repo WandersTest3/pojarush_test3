@@ -75,6 +75,55 @@ class RustFoldersTest {
         assertEquals("old", list("game-26.3"))
     }
 
+    @Test fun beforeThereWereTwoTheModsWereTheOldOnes() {
+        File(root, "game/mods-26.3").deleteRecursively()
+        file("game/horizon-mods.txt", "old")
+        RustFolders.split(root, old, listOf(old))
+        assertEquals(emptyList<String>(), files("game"))
+        assertEquals(
+            listOf("horizon-mods.txt", "logs/latest.log", "mods/new.hmod", "options.txt", "resourcepacks/pack.zip", "saves/New/level.dat", "saves/Old/level.dat"),
+            files("game-26.3"),
+        )
+        assertEquals("old", list("game-26.3"))
+    }
+
+    @Test fun whatWasInTheOneFolderIsForBoth() {
+        File(root, "game/mods-26.3").deleteRecursively()
+        RustFolders.split(root, now, listOf(old, now))
+        assertEquals(listOf("mods/new.hmod"), files("game").filter { it.startsWith("mods") })
+        assertEquals(listOf("mods/new.hmod"), files("game-26.3").filter { it.startsWith("mods") })
+    }
+
+    /** What 3.0.6 left. */
+    private fun left(vararg mods: String) {
+        File(root, "game").deleteRecursively()
+        for (id in mods) {
+            file("game/mods/$id/horizon-mod.toml", "id = \"$id\"")
+            File(root, "game/mods/$id").setLastModified(1_000_000)
+        }
+        file(".pojarush-folders", "1")
+        File(root, ".pojarush-folders").setLastModified(2_000_000)
+        file("game-26.3/horizon-mods.txt", "mod.first:true\n")
+    }
+
+    @Test fun whoLostTheModsHasThemBack() {
+        left("first", "second")
+        file("game/mods/after.hmod")
+        RustFolders.split(root, old, listOf(old))
+        assertEquals(listOf("mods/after.hmod"), files("game"))
+        assertEquals(listOf("horizon-mods.txt", "mods/first/horizon-mod.toml", "mods/second/horizon-mod.toml"), files("game-26.3"))
+        file("game/mods/later.hmod")
+        RustFolders.split(root, old, listOf(old))
+        assertEquals(listOf("mods/after.hmod", "mods/later.hmod"), files("game"))
+    }
+
+    @Test fun withBothInUseOnlyTheListedOnesComeBack() {
+        left("first", "second")
+        RustFolders.split(root, old, listOf(old, now))
+        assertEquals(2, files("game").size)
+        assertEquals(listOf("horizon-mods.txt", "mods/first/horizon-mod.toml"), files("game-26.3"))
+    }
+
     @Test fun whoNeverPlayedTheOldOneIsLeftAlone() {
         File(root, "game/mods-26.3").deleteRecursively()
         val before = files("game")

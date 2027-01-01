@@ -150,7 +150,9 @@ lwjgl_natives() { # version
   for file in "$core"/main/c/*.c "$core"/generated/c/*.c "$core"/generated/c/linux/*.c; do
     case "$file" in *liburing*) ;; *) files+=("$file") ;; esac
   done
-  "$CC" "${CFLAGS[@]}" "${flags[@]}" "${include[@]}" -include pojarush_bionic.h -I"$core/main/c/libffi" -I"$core/main/c/libffi/$ffi" \
+  # Until Android 10 who calls dlopen decides which files it may open, and what Java compiles may open none: the call has to
+  # come from this library, and not be handed on by it.
+  "$CC" "${CFLAGS[@]}" -fno-optimize-sibling-calls "${flags[@]}" "${include[@]}" -include pojarush_bionic.h -I"$core/main/c/libffi" -I"$core/main/c/libffi/$ffi" \
     "${files[@]}" "$FFI" "${LDFLAGS[@]}" -Wl,-soname,liblwjgl.so -o "$lib/liblwjgl.so" -ldl -llog
   local module
   for module in opengl stb tinyfd vma nanovg; do

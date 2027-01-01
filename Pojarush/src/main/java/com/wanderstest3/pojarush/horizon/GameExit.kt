@@ -15,6 +15,7 @@ import java.util.Locale
  * refused to start; one that died without a word is looked up in Android's own record of it. */
 object GameExit : ExitWatch(":horizon", { HorizonManager.homeDir }, { HorizonManager.crashDir }) {
     override fun blame(context: Context, info: ApplicationExitInfo?, trace: File?): String? = PackGuard.look(context, info, trace)
+    override fun blame(context: Context, said: String): String? = PackGuard.look(context, said)
 }
 
 /** The same for the game of any of the launcher's processes: [process] is the end of its name. */
@@ -52,7 +53,7 @@ open class ExitWatch(private val process: String, private val homeOf: () -> File
         }
         if (exit != null) {
             val why = refusal.takeIf { it.isFile }?.readText()?.trim().orEmpty().ifEmpty { reportReason(started).orEmpty() }
-            return Crash(started, why)
+            return Crash(started, listOfNotNull(why, blame(context, why)).joinToString("\n\n"))
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return Crash(started, reportReason(started) ?: context.getString(R.string.crash_silent))
         val info = exits(context).firstOrNull { it.timestamp >= started }
@@ -70,6 +71,8 @@ open class ExitWatch(private val process: String, private val homeOf: () -> File
 
     /** What made the game end that the launcher did something about, in the player's words. */
     protected open fun blame(context: Context, info: ApplicationExitInfo?, trace: File?): String? = null
+    /** The same for a game that ended by itself and [said] why. */
+    protected open fun blame(context: Context, said: String): String? = null
 
     private fun running(context: Context): Boolean {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

@@ -29,4 +29,22 @@ class ControlLayoutTest {
             assertEquals(original.layers, again.layers)
         }
     }
+
+    @Test
+    fun combosAskTheGameAndAreKept() {
+        fun button(json: String) = ControlLayout.parse("""{"pojarush":1,"name":"x","buttons":[$json]}""", "x").buttons.single()
+        val slam = button("""{"name":"A","stunSlam":true,"slamBreaker":3,"slamMace":5}""")
+        assertEquals("slam 3 5 1", slam.combo)
+        val pearl = button("""{"name":"B","pearlCatch":true,"pearlSlot":7,"windSlot":8}""")
+        assertEquals("pearl 7 8 4", pearl.combo)
+        assertEquals("pearl 7 8 9", pearl.copy(comboGap = 9).combo)
+        assertEquals(null, button("""{"name":"C"}""").combo)
+    }
+
+    @Test
+    fun theTabletLayoutForgivesAThumbAStickAway() {
+        val tablet = ControlLayout.parse(File("src/main/assets/controls/Bedrock_Default_V1.0_Tablet.json").readText(), "x")
+        assertTrue(tablet.sticks.isNotEmpty())
+        assertTrue(tablet.sticks.all { it.floatArea == 1f })
+    }
 }

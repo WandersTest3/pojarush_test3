@@ -658,6 +658,13 @@ fn packed_wanted(backend: wgpu::Backend, windows: bool, setting: Option<&str>) -
     }
 }
 
+/// Pojarush: Qualcomm's own Vulkan driver (Adreno 610, 619, 640 and 650) reads only every other
+/// 12-byte record right, so half the blocks' faces were missing and the rest black. Their 24-byte
+/// form is read right there.
+fn narrow_wanted(info: &wgpu::AdapterInfo) -> bool {
+    !gpu_culling::drops_changed_frames(info)
+}
+
 /// Whether a `shaders/` pack's shadow pass draws its solid list (draws `solid` of `draws`) with
 /// indirect multi-draws over the quad indices, each at its section's base vertex, rather than
 /// from the flat list (`flat::Flat::prepare`'s `skip`). Its program reads the arena page
@@ -2160,6 +2167,8 @@ pub struct Renderer {
     /// Their records are the 12-byte ones (`mesher::narrow`): nothing reads per-slot side
     /// data of them.
     narrow_quads: bool,
+    /// Whether the driver reads the 12-byte records right (`narrow_wanted`).
+    narrow_on: bool,
     /// Whether the last world frame had a pack to lay sections out for.
     pack_laid_out: bool,
     /// Translucent quads upload as records (`mesher::fluid_records`).
@@ -5779,7 +5788,8 @@ impl Renderer {
         let packed_quads = flat.is_some() && !pack_starts_wide && packed_on;
         packed::pack_quads(packed_quads);
         // The visibility buffer's ids name 24-byte records.
-        let narrow_quads = packed_quads && !visbuffer::wanted(&device);
+        let narrow_on = narrow_wanted(&adapter_info);
+        let narrow_quads = packed_quads && narrow_on && !visbuffer::wanted(&device);
         narrow::narrow_quads(narrow_quads);
         let far_narrow_quads = narrow_quads;
         crate::lod::packed::far_narrow_quads(far_narrow_quads);
@@ -6011,6 +6021,7 @@ impl Renderer {
             flat_on: flat.is_some(),
             packed_quads,
             narrow_quads,
+            narrow_on,
             pack_laid_out: false,
             water_records: false,
             far_narrow_quads,

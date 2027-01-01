@@ -147,6 +147,8 @@ object ModCompiler {
                 var offline = false
                 val code = run(context, "/sdk/target/mods/mod", listOf("/usr/local/bin/cargo-horizon-mod", "horizon-mod", "build", "--wasm"), jobs = jobs) { line ->
                     out.appendLine(line)
+                    // Android may end the launcher with it: the report has it all the same.
+                    out.flush()
                     tail.addLast(line)
                     if (tail.size > 6) tail.removeFirst()
                     val trimmed = line.trim()

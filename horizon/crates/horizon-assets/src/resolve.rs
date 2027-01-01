@@ -220,7 +220,11 @@ impl ModelLibrary {
     fn from_models(models: impl IntoIterator<Item = (String, Arc<CuboidModel>)>) -> Result<Self> {
         let mut decoded = BTreeMap::new();
         for (name, model) in models {
-            if decoded.insert(identifier(&name)?, model).is_some() {
+            // Pojarush: vanilla never lists a file whose name isn't an identifier, so a pack's is left out.
+            let Ok(name) = identifier(&name) else {
+                continue;
+            };
+            if decoded.insert(name, model).is_some() {
                 return Err(error("duplicate normalized model identifier"));
             }
         }

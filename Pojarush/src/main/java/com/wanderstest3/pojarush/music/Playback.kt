@@ -2,6 +2,7 @@ package com.wanderstest3.pojarush.music
 
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -23,6 +24,13 @@ internal class Playback(private val file: File, from: Long, private val onEnd: (
         }
     @Volatile var muffle = 0f
     @Volatile var bass = 0f
+    @Volatile var reverb = 0f
+    /** How fast it plays, and with it how high it sounds, as a record does. */
+    @Volatile var speed = 1f
+        set(value) {
+            field = value
+            runCatching { speaker?.let(::turn) }
+        }
     @Volatile private var paused = false
     @Volatile private var closed = false
     @Volatile private var wanted = from.takeIf { it > 0 }
@@ -38,6 +46,19 @@ internal class Playback(private val file: File, from: Long, private val onEnd: (
         get() = wanted ?: (start + (runCatching { speaker?.playbackHeadPosition }.getOrNull()?.toLong()?.and(0xFFFFFFFFL) ?: 0L) * 1000 / rate)
 
     fun hold(on: Boolean) = change { paused = on }
+
+    /** Goes on from silence, up to the whole volume in [ms]. */
+    fun fadeIn(ms: Long) = change {
+        // What waits in the speaker is at the whole volume: it is written again.
+        wanted = position
+        fade = ms
+        paused = false
+    }
+
+    /** How long the next sound takes to come up, until the thread sees it. */
+    @Volatile private var fade = 0L
+    private var fadeAll = 0L
+    private var fadeLeft = 0L
     fun seek(to: Long) = change { wanted = to.coerceAtLeast(0) }
     fun close() = change { closed = true }
 
@@ -129,6 +150,10 @@ internal class Playback(private val file: File, from: Long, private val onEnd: (
 
     private fun heard(): Long = speaker?.playbackHeadPosition?.toLong()?.and(0xFFFFFFFFL) ?: written
 
+    private fun turn(speaker: AudioTrack) {
+        speaker.playbackRate = (rate * speed.coerceIn(0.25f, 2f)).toInt().coerceAtMost(2 * AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC))
+    }
+
     /** Waits while the player has it paused. */
     private fun rest() {
         if (!paused) return
@@ -175,6 +200,7 @@ internal class Playback(private val file: File, from: Long, private val onEnd: (
             .build()
             .apply {
                 setVolume(volume)
+                turn(this)
                 if (!paused) play()
             }
         return Sound(channels, encoding, SoundEffects(rate, minOf(channels, 2)))
@@ -183,7 +209,21 @@ internal class Playback(private val file: File, from: Long, private val onEnd: (
     private fun write(sound: Sound, frames: Int) {
         sound.effects.muffle = muffle
         sound.effects.bass = bass
+        sound.effects.reverb = reverb
         sound.effects.process(sound.samples, frames)
+        if (fade > 0) {
+            fadeAll = fade * rate / 1000
+            fadeLeft = fadeAll
+            fade = 0
+        }
+        if (fadeLeft > 0) {
+            val out = minOf(sound.channels, 2)
+            for (frame in 0 until frames) {
+                val gain = 1f - fadeLeft.toFloat() / fadeAll
+                for (c in 0 until out) sound.samples[frame * out + c] *= gain * gain
+                if (fadeLeft > 0) fadeLeft--
+            }
+        }
         written += send(sound.samples, frames * minOf(sound.channels, 2)) / minOf(sound.channels, 2)
     }
 

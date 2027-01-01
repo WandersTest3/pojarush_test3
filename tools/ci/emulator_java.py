@@ -5,13 +5,14 @@ takes pictures (.github/workflows/java.yml).
     emulator_java.py APK OUT CASE
 
 CASE is a version, with a mod loader after a colon if it has one: 1.8.9, 1.20.1:Fabric, 26.4.1. After the loader,
-"/Forge" picks the first of its builds with that in its name (1.20.1:Nyx/Forge). After that, "+vulkan" asks for
-Minecraft's own Vulkan, "+renderer" for one of the launcher's (1.21.1:NeoForge+ltw) and "+driver" for another
+"/47.4" picks the first of its builds with that in its name (1.20.1:Forge/47.4). After that, "+vulkan" asks for
+Minecraft's own Vulkan and "+opengl" for its OpenGL, "+renderer" for one of the launcher's (1.21.1:NeoForge+ltw) and "+driver" for another
 Vulkan driver, the emulator's own drawing on the processor. Zink asks more of Vulkan than the emulator has. "+texture" plays on the alternative screen.
-"+mod-modmenu" adds what Modrinth finds with that name, and pack:adrenaline+1.21.11 plays a modpack of it.
+"+friends" opens the world to them with Terracotta and joins it. "+mod-modmenu" adds what Modrinth finds with that name, and pack:adrenaline+1.21.11 plays a modpack of it.
 "tour" goes through all the launcher's pages instead, or some of them, as in tour:java+downloads (emulator_tour.py).
 """
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -271,6 +272,75 @@ def driver():
     e.expect("the other driver answers", any(t.startswith("Imported ") for t, _, _ in nodes()), True)
 
 
+def overlay(tab):
+    """Opens the floating menu at [tab]."""
+    tap(*(where("Menu") or (WIDTH // 2, HEIGHT // 27)))
+    time.sleep(2)
+    need(tab)
+    time.sleep(1.5)
+
+
+def friends(scale):
+    """Makes a room for the open world, and joins it with another copy of the program, as another launcher would."""
+    sh("input keyevent 111")
+    time.sleep(3)
+    button(53, (HEIGHT / scale - 166) / 4 + 132, scale)
+    time.sleep(3)
+    shot("40-lan")
+    button(-80, -18, scale)
+    time.sleep(4)
+    shot("41-open")
+    print("the world's port:", re.findall(r"(?:Started serving on|hosted on port) \d+", log())[-1:], flush=True)
+    overlay(word("multiplayer_title"))
+    shot("42-friends")
+    need(word("multiplayer_host_button"))
+    room = None
+    for n in range(40):
+        time.sleep(5)
+        seen = [t for t, _, _ in nodes()]
+        room = next((t for t in seen if re.fullmatch(r"U/[0-9A-Z-]{19}", t)), None)
+        if room or any(t.startswith(word("multiplayer_failed")) for t in seen):
+            break
+    shot("43-room")
+    if not e.expect("the room has a code", bool(room), True):
+        return
+    home = f"{DATA}/files/pojarush/terracotta"
+    library = sh(f"ls {home}/*/libterracotta.so").split()[0]
+    guest = subprocess.Popen(["adb", "shell", f"CLASSPATH={home}/data/terracotta.jar app_process /system/bin com.wanderstest3.terracotta.Main {library} /data/local/tmp/guest"],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def ask(what):
+        if what:
+            guest.stdin.write(what + "\n")
+            guest.stdin.flush()
+        return next((line.strip()[1:] for line in guest.stdout if line.startswith(">")), "")
+    print("guest:", ask(""), ask(f"join\t{room}\tGuest"), flush=True)
+    said = ""
+    for _ in range(60):
+        said = ask("state")
+        if "guest-ok" in said or "exception" in said:
+            break
+        time.sleep(3)
+    print("guest:", said, flush=True)
+    if e.expect("the friend is in the room", "guest-ok" in said, True):
+        port = (re.findall(r"127\.0\.0\.1:(\d+)", said) or ["25565"])[0]
+        # Minecraft still answers how the clients before 1.7 asked for a server's name.
+        adb("forward", "tcp:45999", f"tcp:{port}")
+        answer = b""
+        try:
+            with socket.create_connection(("127.0.0.1", 45999), timeout=30) as wire:
+                wire.sendall(b"\xfe\x01")
+                answer = wire.recv(300)
+        except OSError as wrong:
+            print("the friend's connection:", wrong, flush=True)
+        print("the friend's Minecraft hears:", answer, flush=True)
+        e.expect("the world answers the friend", answer[:1] == b"\xff", True)
+        time.sleep(6)
+        shot("44-friend-there")
+    guest.stdin.close()
+    need(word("overlay_close"))
+
+
 def play(case):
     name, *wishes = case.split("+")
     game, _, loader = name.partition(":")
@@ -282,7 +352,7 @@ def play(case):
         sh(f"wm size {HEIGHT}x{WIDTH}; wm density 210")
     prefs("pojarush_launcher", asked_notifications=True)
     # A finger clicks where it touches; half the size is what these machines draw in time.
-    prefs("pojarush_controls", texture_view="texture" in wishes, wallpaper_onboarding_done=True, language=e.LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=WIDTH // 2, fixed_height=HEIGHT // 2)
+    prefs("pojarush_controls", texture_view="texture" in wishes, wallpaper_onboarding_done=True, language=e.LANGUAGE, show_to_players=False, virtual_mouse=False, fixed_resolution=True, fixed_width=WIDTH // 2, fixed_height=HEIGHT // 2)
     own()
     start()
     shot("00-first")
@@ -297,8 +367,8 @@ def play(case):
     moved = 8 if loader == "NeoForge" else 0
     if "driver" in wishes:
         driver()
-    wish = next((w for w in wishes if w not in ("driver", "texture")), "")
-    if wish and wish != "vulkan" and game != "pack" and not wish.startswith("mod-"):
+    wish = next((w for w in wishes if w not in ("driver", "texture", "friends")), "")
+    if wish and wish not in ("vulkan", "opengl") and game != "pack" and not wish.startswith("mod-"):
         renderer = {"mobileglues": "MobileGlues", "gl4es": "GL4ES", "krypton": "Krypton", "ltw": "LTW", "zink": "Zink"}[wish]
         print("asked for the renderer", renderer, flush=True)
     need(word("nav_mods"))
@@ -346,8 +416,8 @@ def play(case):
     if wish:
         need(word("nav_graphics"))
         time.sleep(3)
-        if wish == "vulkan":
-            need(word("graphics_api_vulkan"))
+        if wish in ("vulkan", "opengl"):
+            need(word(f"graphics_api_{wish}"))
         else:
             need(word("graphics_api_auto"))
             time.sleep(1)
@@ -425,6 +495,12 @@ def play(case):
     sh(f"input swipe {WIDTH * 3 // 4} {HEIGHT // 2} {WIDTH * 3 // 4 - 300} {HEIGHT // 2} 500")
     time.sleep(4)
     shot("24-turned")
+    # From the front, with the skin of the launcher and the icon beside the name in the list (java-agent/).
+    sh("input keyevent 135; input keyevent 135")
+    time.sleep(4)
+    shot("24-from-the-front")
+    sh("input keyevent 135; sleep 1; input keyevent --longpress 61")
+    shot("24-list")
     # A key of a real keyboard, as the emulator's is.
     sh("input keyevent 33")
     time.sleep(4)
@@ -442,6 +518,8 @@ def play(case):
     shot("28-chat-sent")
     text = log()
     print("chat:", [l for l in text.splitlines() if "hello" in l][:3], flush=True)
+    if "friends" in wishes:
+        friends(scale)
     sh("input keyevent 3")
     time.sleep(5)
     sh(f"am start -n {PKG}/com.wanderstest3.pojarush.MainActivity")

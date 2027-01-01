@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wanderstest3.pojarush.PojarushApp
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.controls.Games
 import com.wanderstest3.pojarush.horizon.HorizonManager
@@ -346,7 +347,7 @@ fun ProjectDialog(project: JavaModrinth.Project, c: ProjectCatalog, wanted: Java
                 when {
                     anyway -> JavaModrinth.releases(project.id)
                     pack -> JavaModrinth.releases(project.id, game)
-                    project.content == Content.MOD -> JavaModrinth.releases(project.id, target!!.game, target.java?.let(JavaModrinth::namesOf).orEmpty())
+                    project.content == Content.MOD -> target!!.java?.let { JavaModrinth.mods(project.id, it) } ?: JavaModrinth.releases(project.id, target.game)
                     else -> JavaModrinth.releases(project.id, target!!.game)
                 }
             }
@@ -475,7 +476,15 @@ fun ChoiceRow(selected: Boolean, title: String, detail: String, icon: (@Composab
 
 /** Resource packs and shaders for the game that is open, in its floating menu. */
 @Composable
-fun InGameDownloads() {
+fun InGameDownloads(settings: com.wanderstest3.pojarush.controls.ControlSettings, onLayout: () -> Unit) {
+    var controls by rememberSaveable { mutableStateOf(PojarushApp.process == "falcon") }
+    if (controls) return Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (PojarushApp.process != "falcon") AreaButton(stringResource(R.string.ingame_packs)) { controls = false }
+        HudCatalog(Modifier.weight(1f)) {
+            settings.layout = it
+            onLayout()
+        }
+    }
     val target by produceState<Target?>(null) {
         value = withContext(Dispatchers.IO) { if (Games.link is JavaLink) JavaLaunch.last()?.let { Target(java = it) } else Target(rust = HorizonManager.version) }
     }
@@ -505,6 +514,7 @@ fun InGameDownloads() {
                 PojarushCard {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         catalogs.forEachIndexed { i, c -> FilterChip(selected = tab == i, onClick = { tab = i }, label = { OneLine(stringResource(c.content.title)) }) }
+                        FilterChip(selected = false, onClick = { controls = true }, label = { OneLine(stringResource(R.string.nav_controls)) })
                         Text("Minecraft ${where.game}", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleSmall, color = AccentText)
                     }
                     ProjectControls(catalog)

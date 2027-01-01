@@ -4448,10 +4448,8 @@ fn replay_playback_keeps_columns_until_their_slot_is_reused() {
         spawn: play::SpawnInfo {
             dimension_type: 0,
             dimension: "minecraft:overworld".into(),
-            seed: 0,
             game_type: 0,
             previous_game_type: None,
-            debug: false,
             flat: false,
             last_death: None,
             portal_cooldown: 0,
@@ -8159,106 +8157,6 @@ fn world_snapshot_keeps_retained_columns_and_the_view_radius() {
         Some((20, 0)),
         "the cache's centre, not the player's"
     );
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-#[test]
-#[ignore = "daily"]
-fn world_snapshot_keeps_retained_columns_and_the_view_radius() {
-    use crate::game::{execution_role::ExecutionRole, native_entity_refs::tests::with_game};
-    use horizon_client::studio::{McprReader, Metadata, StudioRecorder};
-    use horizon_protocol::{
-        chunk::{ChunkData, LightData, Paletted, Section, Strategy},
-        connection::Pipe,
-        packets::play::{self, Clientbound as C},
-    };
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    let dir = std::env::temp_dir().join(format!(
-        "horizon_snapshot_window_{}_{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let mcpr_path = dir.join("snapshot.mcpr");
-
-    with_game(|game| {
-        game.options.execution_role = ExecutionRole::Client;
-        let (client, _server) = Pipe::pair();
-        game.connect_local(client, "SnapshotWindow").unwrap();
-        let air = game.res.facts().air.0 as i32;
-        let sections: Vec<_> = (0..24)
-            .map(|_| Section {
-                non_empty: 0,
-                fluids: 0,
-                states: Paletted::from_values(&vec![air; 4096], Strategy::Blocks, 16),
-                biomes: Paletted::from_values(&[0; 64], Strategy::Biomes, 2),
-            })
-            .collect();
-        let chunk_pkt = |x, z| {
-            C::LevelChunkWithLight(play::LevelChunkWithLight {
-                x,
-                z,
-                chunk: ChunkData {
-                    heightmaps: Vec::new(),
-                    buffer: ChunkData::from_sections(&sections),
-                    block_entities: Vec::new(),
-                },
-                light: LightData {
-                    sky_mask: Vec::new(),
-                    block_mask: Vec::new(),
-                    empty_sky_mask: Vec::new(),
-                    empty_block_mask: Vec::new(),
-                    sky: Vec::new(),
-                    block: Vec::new(),
-                },
-            })
-        };
-
-        game.handle_packet(C::SetChunkCacheRadius(play::Distance { distance: 2 }))
-            .unwrap();
-        game.handle_packet(C::SetChunkCacheCenter(play::SetChunkCacheCenter {
-            x: 0,
-            z: 0,
-        }))
-        .unwrap();
-        game.handle_packet(chunk_pkt(0, 0)).unwrap();
-        // (0, 0) is where the player is; (40, 0) is left behind. The centre then sits on
-        // (20, 0), as it briefly does on an old place during a proxy switch.
-        for x in [40, 20] {
-            game.handle_packet(C::SetChunkCacheCenter(play::SetChunkCacheCenter { x, z: 0 }))
-                .unwrap();
-            game.handle_packet(chunk_pkt(x, 0)).unwrap();
-        }
-        for x in [0, 40] {
-            assert!(game.world.chunks.contains_key(&(x, 0)));
-        }
-
-        let recorder = StudioRecorder::start(mcpr_path.clone(), Metadata::default()).unwrap();
-        game.dump_world_snapshot_to_recorder(&recorder);
-        recorder.stop().unwrap();
-    });
-
-    let mut reader = McprReader::open(&mcpr_path).unwrap();
-    let mut recorded_chunks = Vec::new();
-    let mut radius = None;
-    let mut center = None;
-    while let Some(packet) = reader.next_packet().unwrap() {
-        match C::decode(packet.id, &packet.payload) {
-            Ok(C::LevelChunkWithLight(chunk)) => recorded_chunks.push((chunk.x, chunk.z)),
-            // Playback evicts by the same ring as the live connection.
-            Ok(C::Login(login)) => radius = Some(login.chunk_radius),
-            Ok(C::SetChunkCacheCenter(p)) => center = Some((p.x, p.z)),
-            _ => {}
-        }
-    }
-    // The column in view goes first, then the retained ones.
-    assert_eq!(recorded_chunks, vec![(20, 0), (0, 0), (40, 0)]);
-    assert_eq!(radius, Some(2));
-    assert_eq!(center, Some((20, 0)), "the cache's centre, not the player's");
     let _ = std::fs::remove_dir_all(dir);
 }
 

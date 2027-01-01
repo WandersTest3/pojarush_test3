@@ -129,6 +129,9 @@ object JavaModrinth {
 
     fun release(id: String): Release? = release(JSONObject(Fetcher.text("$API/version/$id")))
 
+    /** The release a file is of, by its SHA-1. */
+    fun releaseOf(sha1: String): Release? = release(JSONObject(Fetcher.text("$API/version_file/$sha1?algorithm=sha1")))
+
     private fun release(o: JSONObject): Release? {
         val files = o.optJSONArray("files").objects()
         val file = files.firstOrNull { it.optBoolean("primary") } ?: files.firstOrNull() ?: return null
@@ -149,9 +152,18 @@ object JavaModrinth {
     fun fits(release: Release, version: InstalledVersion, content: Content): Boolean =
         version.game in release.games && (content != Content.MOD || namesOf(version).any { it in release.loaders })
 
-    /** The newest release for [version], a finished one when there is any. */
-    fun best(project: String, version: InstalledVersion, content: Content): Release? {
-        val all = releases(project, version.game, if (content == Content.MOD) namesOf(version) else emptyList())
+    /** [project]'s mods for [version], the best first: Nyx takes two loaders', and the ones of the loader it already has to be are. */
+    fun mods(project: String, version: InstalledVersion, loaders: List<String> = namesOf(version)): List<Release> {
+        val all = releases(project, version.game, loaders)
+        if (version.loader != Loader.NYX) return all
+        val first = if (Nyx.wantsForge(ModFiles.list(version))) Loader.FORGE else Loader.FABRIC
+        return all.sortedBy { first.modrinth !in it.loaders }
+    }
+
+    /** The newest release for [version], a finished one when there is any. With [asking], what that one needs, which is for the same loader. */
+    fun best(project: String, version: InstalledVersion, content: Content, asking: Release? = null): Release? {
+        val names = namesOf(version)
+        val all = if (content == Content.MOD) mods(project, version, names.filter { asking == null || it in asking.loaders }.ifEmpty { names }) else releases(project, version.game)
         return all.firstOrNull { it.channel == "release" } ?: all.firstOrNull()
     }
 
@@ -192,7 +204,7 @@ object JavaModrinth {
                 val project = dependency.project.ifEmpty { exact?.project.orEmpty() }
                 if (project.isEmpty() || !asked.add(project)) return@forEach
                 if (record.fileOf(project)?.let { File(folder, it).isFile } == true) return@forEach
-                (exact ?: best(project, version, content))?.let(::add)
+                (exact ?: best(project, version, content, one))?.let(::add)
             }
         }
         add(release)

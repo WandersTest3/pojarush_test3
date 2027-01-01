@@ -40,6 +40,14 @@ object PackGuard {
         null
     }.getOrNull()
 
+    /** The game gives up when the graphics driver stops twice: a shader pack that was on is turned off then too. */
+    fun look(context: Context, said: String): String? = runCatching {
+        if ("graphics device was lost" !in said) return null
+        val pack = shaderPack(HorizonManager.gameLog.takeIf { it.isFile }?.readLines() ?: return null) ?: return null
+        GameFiles.turnOffShaderPack()
+        context.getString(R.string.crash_shader_pack, pack)
+    }.getOrNull()
+
     /** The shader pack that was drawing when the log ends. */
     internal fun shaderPack(log: List<String>): String? {
         var on: String? = null

@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.foundation.Canvas
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -45,6 +43,7 @@ fun SkinViewer(
     headYaw: Float = 0f,
     headPitch: () -> Float = { 0f },
     pixels: Int = PPU,
+    smooth: Boolean = false,
 ) {
     var angle by remember { mutableFloatStateOf(startAngle) }
     var ticks by remember { mutableFloatStateOf(0f) }
@@ -53,20 +52,24 @@ fun SkinViewer(
     val aim by rememberUpdatedState(headPitch)
     // What a drag turned it by since the last picture.
     val turned = remember { floatArrayOf(0f) }
-    val crouch by animateFloatAsState(if (held && crouches) 1f else 0f, tween(72), label = "crouch")
+    var crouch by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(headOnly, spin) {
         var last = withFrameNanos { it }
         while (true) {
             if (headOnly && !spin) snapshotFlow { held }.first { it }
-            delay(Ticks.wait(Ticks.SKIN))
+            if (!smooth) delay(Ticks.wait(Ticks.SKIN))
             // No frame comes while the launcher isn't on the screen, and it waits here.
             val now = withFrameNanos { it }
+            if (smooth && now - last < SMOOTH_GAP) continue
             val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.2f)
             last = now
             if (!headOnly) ticks += dt * 20f
+            // In as few pictures as the rest of it: crouching isn't any smoother than walking around is.
+            val bend = if (smooth) dt * CROUCH_STEP * 1000f / Ticks.SKIN else CROUCH_STEP
+            crouch = (crouch + if (held && crouches) bend else -bend).coerceIn(0f, 1f)
             angle = (angle + turned[0] + if (spin && !held) dt * 37.5f else 0f) % 360f
             turned[0] = 0f
-            nod += (aim() - nod) * 0.4f
+            nod += (aim() - nod) * if (smooth) 1f - kotlin.math.exp(-dt * 8f) else 0.4f
         }
     }
     val paint = remember { Paint().apply { isFilterBitmap = false; isAntiAlias = false } }
@@ -108,7 +111,7 @@ class SkinPainter {
     }
 }
 
-private class Texels(bitmap: Bitmap) {
+internal class Texels(bitmap: Bitmap) {
     val w = bitmap.width
     val h = bitmap.height
     val px = IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
@@ -123,25 +126,29 @@ private class Texels(bitmap: Bitmap) {
 
 private val texelCache = java.util.WeakHashMap<Bitmap, Texels>()
 
-private fun texelsOf(b: Bitmap): Texels = synchronized(texelCache) { texelCache.getOrPut(b) { Texels(b) } }
+internal fun texelsOf(b: Bitmap): Texels = synchronized(texelCache) { texelCache.getOrPut(b) { Texels(b) } }
+
+/** Down in two pictures, and up in two. */
+private const val CROUCH_STEP = 0.5f
 
 private const val PPU = 6
-private const val HALF_SPAN = 16f
-private const val ABOVE = 6f
-private const val ROWS = 42
 
-/** The picture a skin is drawn into, [ppu] pixels for each of the skin's own. */
-private class Raster(val ppu: Int) {
-    val width = (HALF_SPAN * 2 * ppu).toInt()
-    val height = ROWS * ppu
+private const val SMOOTH_GAP = 15_500_000L
+
+/** The picture a skin is drawn into, [ppu] pixels for each of the skin's own: [span] of them on each side of the
+ * player, [above] over the head and [below] under the feet. */
+internal class Raster(val ppu: Int, val span: Float = 16f, val above: Float = 6f, below: Float = 4f) {
+    val width = (span * 2 * ppu).toInt()
+    val height = ((above + 32f + below) * ppu).toInt()
     val color = IntArray(width * height)
     val depth = FloatArray(width * height)
     val bitmap: Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
 }
 
-private class Part(var x: Float = 0f, var y: Float = 0f, var z: Float = 0f, var xRot: Float = 0f, var zRot: Float = 0f, var yRot: Float = 0f)
+internal class Part(var x: Float = 0f, var y: Float = 0f, var z: Float = 0f, var xRot: Float = 0f, var zRot: Float = 0f, var yRot: Float = 0f)
 
-private class View(angle: Float, pitch: Float, private val ppu: Int) {
+private class View(angle: Float, pitch: Float, private val r: Raster) {
+    private val ppu = r.ppu
     private val cs = cos(Math.toRadians(angle.toDouble())).toFloat()
     private val sn = sin(Math.toRadians(angle.toDouble())).toFloat()
     private val cp = cos(pitch)
@@ -151,8 +158,8 @@ private class View(angle: Float, pitch: Float, private val ppu: Int) {
     fun project(x: Float, y: Float, z: Float) {
         val sx = x * cs + z * sn
         val toward = x * sn - z * cs
-        out[0] = (sx + HALF_SPAN) * ppu
-        out[1] = (y * cp + toward * sp + 8f + ABOVE) * ppu
+        out[0] = (sx + r.span) * ppu
+        out[1] = (y * cp + toward * sp + 8f + r.above) * ppu
         out[2] = toward * cp - y * sp
     }
 }
@@ -232,6 +239,44 @@ private class Painter(val r: Raster, val view: View) {
         quad(ax, by, az, bx, by, az, bx, by, bz, ax, by, bz, u + d + w, v, u + d + 2 * w, v + d)
     }
 
+    /** A tool's picture, as thick as one of its pixels, with the bottom left of it in the hand. */
+    fun tool(x: Float, y: Float, z: Float, size: Float) {
+        for (row in 0 until tex.h) for (column in 0 until tex.w) {
+            if (tex.px[row * tex.w + column] ushr 24 < 128) continue
+            val u = column.toFloat()
+            val v = row.toFloat()
+            face(x - 0.5f, y - (tex.h - 1 - row - 2) * size, z - (column - 2) * size, 1f, size, size, u, v)
+        }
+    }
+
+    /** A box whose every side is the one pixel at [u], [v]. */
+    private fun face(x: Float, y: Float, z: Float, w: Float, h: Float, d: Float, u: Float, v: Float) {
+        val bx = x + w
+        val by = y + h
+        val bz = z + d
+        quad(x, y, z, bx, y, z, bx, by, z, x, by, z, u, v, u + 1, v + 1)
+        quad(bx, y, bz, x, y, bz, x, by, bz, bx, by, bz, u, v, u + 1, v + 1)
+        quad(x, y, bz, x, y, z, x, by, z, x, by, bz, u, v, u + 1, v + 1)
+        quad(bx, y, z, bx, y, bz, bx, by, bz, bx, by, z, u, v, u + 1, v + 1)
+        quad(x, y, bz, bx, y, bz, bx, y, z, x, y, z, u, v, u + 1, v + 1)
+        quad(x, by, z, bx, by, z, bx, by, bz, x, by, bz, u, v, u + 1, v + 1)
+    }
+
+    /** A block with the whole picture on every side. */
+    fun block(x: Float, y: Float, z: Float, size: Float) {
+        val bx = x + size
+        val by = y + size
+        val bz = z + size
+        val u = tex.w.toFloat()
+        val v = tex.h.toFloat()
+        quad(x, y, z, bx, y, z, bx, by, z, x, by, z, 0f, 0f, u, v)
+        quad(bx, y, bz, x, y, bz, x, by, bz, bx, by, bz, 0f, 0f, u, v)
+        quad(x, y, bz, x, y, z, x, by, z, x, by, bz, 0f, 0f, u, v)
+        quad(bx, y, z, bx, y, bz, bx, by, bz, bx, by, z, 0f, 0f, u, v)
+        quad(x, y, bz, bx, y, bz, bx, y, z, x, y, z, 0f, 0f, u, v)
+        quad(x, by, z, bx, by, z, bx, by, bz, x, by, bz, 0f, 0f, u, v)
+    }
+
     private fun quad(
         x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float,
         x2: Float, y2: Float, z2: Float, x3: Float, y3: Float, z3: Float,
@@ -296,6 +341,9 @@ private class Painter(val r: Raster, val view: View) {
     }
 }
 
+/** How much of the height it is given a player takes, from the head to the feet. */
+internal const val STANDS = 0.82f
+
 private class Rig {
     val head = Part()
     val body = Part()
@@ -312,25 +360,65 @@ private fun pose(rig: Rig, crouch: Float, ticks: Float, slim: Boolean) {
     val bob = cos(ticks * 0.09f) * 0.05f + 0.05f
     val sway = sin(ticks * 0.067f) * 0.05f
     rig.head.apply { x = 0f; y = 4.2f * crouch; z = 0f; xRot = 0f; zRot = 0f; yRot = 0f }
-    rig.body.apply { x = 0f; y = 3.2f * crouch; z = 0f; xRot = 0.5f * crouch; zRot = 0f }
-    rig.rightArm.apply { x = -5f; y = armY + 3.2f * crouch; z = 0f; xRot = sway + 0.4f * crouch; zRot = bob }
-    rig.leftArm.apply { x = 5f; y = armY + 3.2f * crouch; z = 0f; xRot = -sway + 0.4f * crouch; zRot = -bob }
+    rig.body.apply { x = 0f; y = 3.2f * crouch; z = 0f; xRot = 0.5f * crouch; zRot = 0f; yRot = 0f }
+    rig.rightArm.apply { x = -5f; y = armY + 3.2f * crouch; z = 0f; xRot = sway + 0.4f * crouch; zRot = bob; yRot = 0f }
+    rig.leftArm.apply { x = 5f; y = armY + 3.2f * crouch; z = 0f; xRot = -sway + 0.4f * crouch; zRot = -bob; yRot = 0f }
     rig.rightLeg.apply { x = -1.9f; y = 12f + 0.2f * crouch; z = 4f * crouch; xRot = 0f; zRot = 0f }
     rig.leftLeg.apply { x = 1.9f; y = 12f + 0.2f * crouch; z = 4f * crouch; xRot = 0f; zRot = 0f }
     rig.cape.apply { x = 0f; y = 3.2f * crouch; z = 2f; xRot = 0.1f + 0.5f * crouch; zRot = 0f }
 }
 
+/** What the player does besides standing: the game's own arm swing and steps. */
+internal class Act {
+    /** How far the arm's swing is, from 0 to 1, or less than 0 without any. */
+    var swing = -1f
+    /** The steps walked and how wide they are, from 0 to 1. */
+    var steps = 0f
+    var stride = 0f
+    /** What is in the right hand: a picture, held as a tool or as a block. */
+    var item: Texels? = null
+    var block = false
+    /** How far the air lifts the cape, in radians. */
+    var cape = 0f
+}
+
+private fun act(rig: Rig, act: Act) {
+    val step = cos(act.steps * 0.6662f) * 1.4f * act.stride
+    rig.rightLeg.xRot = step
+    rig.leftLeg.xRot = -step
+    rig.rightArm.xRot -= step * 0.7f
+    rig.leftArm.xRot += step * 0.7f
+    rig.cape.xRot += act.cape
+    if (act.item != null) rig.rightArm.xRot = rig.rightArm.xRot * 0.5f - 0.314f
+    if (act.swing < 0f) return
+    val turn = sin(kotlin.math.sqrt(act.swing) * 6.2832f) * 0.2f
+    rig.body.yRot = turn
+    rig.rightArm.z = sin(turn) * 5f
+    rig.rightArm.x = -cos(turn) * 5f
+    rig.leftArm.z = -sin(turn) * 5f
+    rig.leftArm.x = cos(turn) * 5f
+    rig.rightArm.yRot = turn
+    rig.leftArm.yRot = turn
+    rig.leftArm.xRot += turn
+    val rest = 1f - act.swing
+    val down = sin((1f - rest * rest * rest * rest) * 3.1416f)
+    rig.rightArm.xRot -= down * 1.2f + sin(act.swing * 3.1416f) * -(rig.head.xRot - 0.7f) * 0.75f
+    rig.rightArm.yRot += turn * 2f
+    rig.rightArm.zRot += sin(act.swing * 3.1416f) * -0.4f
+}
+
 private val rigs = java.util.WeakHashMap<Raster, Rig>()
 
-private fun drawModel(
+/** Draws the player [w] by [h] large. With [act], doing that. [light] is less than 1 in the dark. */
+internal fun drawModel(
     canvas: android.graphics.Canvas, w: Float, h: Float, data: SkinData, angle: Float, ticks: Float,
     crouch: Float, paint: Paint, headOnly: Boolean, r: Raster,
-    headYaw: Float = 0f, headPitch: Float = 0f,
+    headYaw: Float = 0f, headPitch: Float = 0f, act: Act? = null, light: Float = 1f,
 ) {
     val skin = data.skin ?: return
     java.util.Arrays.fill(r.color, 0)
     java.util.Arrays.fill(r.depth, Float.NEGATIVE_INFINITY)
-    val view = View(angle, if (headOnly) 0f else 0.14f, r.ppu)
+    val view = View(angle, if (headOnly) 0f else 0.14f, r)
     val p = Painter(r, view)
     val tex = texelsOf(skin)
     val full = skin.height == skin.width
@@ -339,6 +427,7 @@ private fun drawModel(
     pose(rig, crouch, ticks, data.slim)
     rig.head.xRot += headPitch
     rig.head.yRot += headYaw
+    if (act != null) act(rig, act)
     p.tex = tex
     p.k = skin.width / 64f
 
@@ -384,14 +473,24 @@ private fun drawModel(
         p.tex = tex
         p.k = skin.width / 64f
     }
+    act?.item?.let { item ->
+        p.tex = item
+        p.k = 1f
+        p.blend = false
+        p.part = rig.rightArm
+        if (act.block) p.block(-3.5f, 8f, -6f, 5f) else p.tool(-0.5f, 9.5f, 0f, 0.85f)
+        p.tex = tex
+        p.k = skin.width / 64f
+    }
     layer(blend = true, inf = 0.25f, overlay = true)
     r.bitmap.setPixels(r.color, 0, r.width, 0, 0, r.width, r.height)
     paint.isFilterBitmap = false
+    paint.colorFilter = if (light >= 1f) null else android.graphics.LightingColorFilter((255 * light).toInt() * 0x010101, 0)
     if (headOnly) {
-        val srcLeft = ((HALF_SPAN - 6.5f) * r.ppu).toInt()
-        val srcRight = ((HALF_SPAN + 6.5f) * r.ppu).toInt()
-        val srcTop = ((ABOVE - 0.5f) * r.ppu).toInt()
-        val srcBottom = ((ABOVE + 8.5f) * r.ppu).toInt()
+        val srcLeft = ((r.span - 6.5f) * r.ppu).toInt()
+        val srcRight = ((r.span + 6.5f) * r.ppu).toInt()
+        val srcTop = ((r.above - 0.5f) * r.ppu).toInt()
+        val srcBottom = ((r.above + 8.5f) * r.ppu).toInt()
         val headScale = min(w / (srcRight - srcLeft), h / (srcBottom - srcTop))
         val headW = (srcRight - srcLeft) * headScale
         val headH = (srcBottom - srcTop) * headScale
@@ -400,11 +499,11 @@ private fun drawModel(
         canvas.drawBitmap(r.bitmap, android.graphics.Rect(srcLeft, srcTop, srcRight, srcBottom), RectF(headLeft, headTop, headLeft + headW, headTop + headH), paint)
         return
     }
-    val scale = h * 0.82f / (32f * r.ppu)
+    val scale = h * STANDS / (32f * r.ppu)
     val dw = r.width * scale
     val dh = r.height * scale
     val left = (w - dw) / 2f
     val modelTop = (h - 32f * r.ppu * scale) / 2f
-    val top = modelTop - ABOVE * r.ppu * scale
+    val top = modelTop - r.above * r.ppu * scale
     canvas.drawBitmap(r.bitmap, null, RectF(left, top, left + dw, top + dh), paint)
 }
