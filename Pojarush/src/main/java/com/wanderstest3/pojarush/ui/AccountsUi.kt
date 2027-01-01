@@ -295,11 +295,19 @@ fun AccountsCard() {
 /** The skin and cape of an offline (or Ely.by) account: pick a file, remove it, Steve or Alex arms. */
 @Composable
 fun SkinOptions(profile: Profile) {
+    val context = LocalContext.current
+    val settings = remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }
+    var shown by remember { mutableStateOf(settings.showToPlayers) }
+    LaunchedEffect(shown, profile.key, SkinState.version) { com.wanderstest3.pojarush.Players.tell(context) }
+    SettingSwitch(stringResource(R.string.players_show), shown) {
+        shown = it
+        settings.showToPlayers = it
+    }
+    Hint(stringResource(R.string.players_show_desc))
     if (profile.microsoft) {
         Hint(stringResource(R.string.skin_microsoft_note))
         return
     }
-    val context = LocalContext.current
     val failed = stringResource(R.string.controls_import_failed, "%s")
     var hasLocal by remember(profile.key, SkinState.version) { mutableStateOf(Skins.localFile(profile).isFile) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -319,17 +327,16 @@ fun SkinOptions(profile: Profile) {
             .onSuccess { SkinState.version++ }
             .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
     }
-    val settings = remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }
     var model by remember { mutableStateOf(settings.skinModel) }
     Text(stringResource(R.string.skin_title, profile.name), style = MaterialTheme.typography.titleSmall, color = AccentText, fontWeight = FontWeight.Bold)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        AreaButton(stringResource(R.string.skin_choose)) { picker.launch(arrayOf("image/png")) }
+        AreaButton(stringResource(R.string.skin_choose)) { picker.launch(arrayOf("image/*")) }
         if (hasLocal) AreaButton(stringResource(R.string.skin_remove)) {
             Skins.clearLocal(profile)
             hasLocal = false
             SkinState.version++
         }
-        AreaButton(stringResource(R.string.cape_choose)) { capePicker.launch(arrayOf("image/png")) }
+        AreaButton(stringResource(R.string.cape_choose)) { capePicker.launch(arrayOf("image/*")) }
         if (hasCape) AreaButton(stringResource(R.string.cape_remove)) {
             Skins.clearCape(profile)
             hasCape = false
@@ -341,7 +348,6 @@ fun SkinOptions(profile: Profile) {
         FilterChip(selected = model == "wide", onClick = { model = "wide"; settings.skinModel = "wide"; Skins.writeModel(profile, "wide"); SkinState.version++ }, label = { OneLine(stringResource(R.string.skin_arms_steve)) })
         FilterChip(selected = model == "slim", onClick = { model = "slim"; settings.skinModel = "slim"; Skins.writeModel(profile, "slim"); SkinState.version++ }, label = { OneLine(stringResource(R.string.skin_arms_alex)) })
     }
-    Hint(stringResource(R.string.skin_offline_note))
 }
 
 /** The account's face, front on and still. */
@@ -352,12 +358,15 @@ fun StaticHead(profile: Profile, size: androidx.compose.ui.unit.Dp) {
     else Box(Modifier.size(size))
 }
 
-/** The player's whole skin, turning, on the play page; it crouches while it is held. */
+/** The player's whole skin on the play page, looking a little to the right; it crouches while it is held, and a drag turns it. */
 @Composable
 fun HomeSkin(profile: Profile?, modifier: Modifier = Modifier) {
     val data = rememberSkin(profile)
-    if (data?.skin != null) SkinViewer(data, modifier, crouches = true)
-    else Box(modifier)
+    if (data?.skin == null) return Box(modifier)
+    if (Openings.waiting) {
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Openings.waiting = false } }
+        PlayerOpening(data, modifier) { Openings.waiting = false }
+    } else SkinViewer(data, modifier, crouches = true, spin = false, startAngle = OpeningScene.LOOKS, smooth = true)
 }
 
 /** What each account's skin was last read as: several places show the same one at once. */

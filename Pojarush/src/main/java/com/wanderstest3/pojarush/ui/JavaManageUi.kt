@@ -58,7 +58,10 @@ import com.wanderstest3.pojarush.javaedition.JavaBridge
 import com.wanderstest3.pojarush.javaedition.JavaFiles
 import com.wanderstest3.pojarush.javaedition.JavaModrinth
 import com.wanderstest3.pojarush.javaedition.Loader
+import com.wanderstest3.pojarush.javaedition.GameRange
+import com.wanderstest3.pojarush.javaedition.JavaDoctor
 import com.wanderstest3.pojarush.javaedition.ModCheck
+import com.wanderstest3.pojarush.javaedition.ModFix
 import com.wanderstest3.pojarush.javaedition.ModFile
 import com.wanderstest3.pojarush.javaedition.ModFiles
 import com.wanderstest3.pojarush.javaedition.Mojang
@@ -368,16 +371,36 @@ internal fun EntryRow(entry: Entry, onEdit: (() -> Unit)? = null, onCopy: (() ->
 @Composable
 fun issueText(issue: ModCheck.Issue, version: InstalledVersion?): String = when (issue.kind) {
     ModCheck.Kind.LOADER -> stringResource(R.string.java_check_loader, issue.mod.name, issue.detail, version?.loader?.title.orEmpty())
+    ModCheck.Kind.MIXED -> stringResource(R.string.java_check_mixed, issue.mod.name, issue.detail, version?.game.orEmpty())
     ModCheck.Kind.GAME -> stringResource(R.string.java_check_game, issue.mod.name, issue.detail)
-    ModCheck.Kind.MISSING -> stringResource(R.string.java_check_missing, issue.mod.name, issue.detail)
+    ModCheck.Kind.MISSING -> stringResource(R.string.java_check_missing, issue.mod.name, "${issue.detail} ${wanted(issue)}".trim())
+    ModCheck.Kind.VERSION -> if (issue.present.isEmpty()) stringResource(R.string.java_check_version_any, issue.mod.name, "${issue.detail} ${wanted(issue)}".trim())
+    else stringResource(R.string.java_check_version, issue.mod.name, "${issue.detail} ${wanted(issue)}".trim(), issue.present)
+    ModCheck.Kind.CONFLICT -> stringResource(R.string.java_check_conflict, issue.mod.name, issue.detail)
+    ModCheck.Kind.JAVA -> stringResource(R.string.java_check_java, issue.mod.name, issue.detail)
     ModCheck.Kind.TWICE -> stringResource(R.string.java_check_twice, issue.mod.name, issue.detail)
     ModCheck.Kind.PHONE -> stringResource(R.string.java_check_phone, issue.mod.name)
     ModCheck.Kind.UNKNOWN -> issue.mod.name
 }
 
-/** Before the game opens: mods that shouldn't be there. The player closes it or opens the game all the same. */
+private fun wanted(issue: ModCheck.Issue) = GameRange.words(issue.wanted)
+
+/** What made the game close, and what to do about it. */
 @Composable
-fun ModIssuesDialog(issues: List<ModCheck.Issue>, version: InstalledVersion, onCancel: () -> Unit, onTurnOff: (List<ModFile>) -> Unit, onOpen: () -> Unit) {
+fun findingText(finding: JavaDoctor.Finding, version: InstalledVersion?): String = when (finding.cause) {
+    JavaDoctor.Cause.MODS -> issueText(finding.issue!!, version)
+    JavaDoctor.Cause.MOD -> stringResource(R.string.java_why_mod, finding.mod!!.name)
+    JavaDoctor.Cause.JAVA -> stringResource(R.string.java_check_java, finding.mod?.name ?: version?.label.orEmpty(), finding.detail)
+    JavaDoctor.Cause.MEMORY -> stringResource(R.string.java_why_memory)
+    JavaDoctor.Cause.FEW_MEMORY -> stringResource(R.string.java_why_few_memory)
+    JavaDoctor.Cause.BROKEN -> stringResource(R.string.java_why_broken, finding.detail)
+    JavaDoctor.Cause.GRAPHICS -> stringResource(R.string.java_why_graphics)
+    JavaDoctor.Cause.SPACE -> stringResource(R.string.java_why_space)
+}
+
+/** Before the game opens: mods that shouldn't be there, or lack others. The player closes it, has it put right or opens the game all the same. */
+@Composable
+fun ModIssuesDialog(issues: List<ModCheck.Issue>, version: InstalledVersion, onCancel: () -> Unit, onFix: () -> Unit, onTurnOff: (List<ModFile>) -> Unit, onOpen: () -> Unit) {
     PojarushAlert(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.java_check_title)) },
@@ -389,6 +412,7 @@ fun ModIssuesDialog(issues: List<ModCheck.Issue>, version: InstalledVersion, onC
         confirmButton = {
             val phoneless = issues.filter { it.kind == ModCheck.Kind.PHONE }.map { it.mod }
             if (phoneless.isNotEmpty()) TextButton(onClick = { onTurnOff(phoneless) }) { Text(stringResource(R.string.java_check_off)) }
+            if (issues.any(ModFix::can)) TextButton(onClick = onFix) { Text(stringResource(R.string.java_fix_install)) }
             TextButton(onClick = onOpen) { Text(stringResource(R.string.java_open_anyway)) }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.java_open_cancel)) } },

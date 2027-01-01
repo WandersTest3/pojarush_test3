@@ -287,6 +287,96 @@ export class Players {
   }
 }
 
+const SIGN_IN_LIFE = 15 * 60 * 1000;
+const ID_LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+function randomHex(bytes) {
+  return [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function newId() {
+  const letters = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => ID_LETTERS[b % 32]).join("");
+  return "PJ-" + letters.match(/.{4}/g).join("-");
+}
+
+/** An ID as the launcher writes it, from one without its dashes. */
+function writtenId(id) {
+  return "PJ-" + id.slice(2).match(/.{4}/g).join("-");
+}
+
+/** Which Google account has which launcher ID. One object for everybody. Google's number for the account is kept only as a
+ * hash, and the ID closed with a key that only that number gives: what is here tells nobody's ID. */
+export class Accounts {
+  constructor(state) {
+    this.state = state;
+    this.storage = state.storage;
+  }
+
+  async fetch(request) {
+    const body = await request.json();
+    const answer = await this.state.blockConcurrencyWhile(() => this[{ begin: "begin", bind: "bind", finish: "finish" }[body.op]](body));
+    return Response.json(answer);
+  }
+
+  async begin({ state, ticket, id }) {
+    await this.storage.put("s:" + state, { ticket, id, until: Date.now() + SIGN_IN_LIFE });
+    await this.storage.setAlarm(Date.now() + SIGN_IN_LIFE + 60 * 1000);
+    return { ok: true };
+  }
+
+  key(sub) {
+    return crypto.subtle
+      .digest("SHA-256", new TextEncoder().encode("pojarush-id:" + sub))
+      .then((raw) => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]));
+  }
+
+  /** The sign-in [state] is of the account [sub]: gives the code the browser takes back to the launcher. */
+  async bind({ state, sub }) {
+    const asked = await this.storage.get("s:" + state);
+    if (!asked || asked.account || Date.now() > asked.until) return {};
+    const account = "g:" + (await sha256hex("google:" + sub));
+    const key = await this.key(sub);
+    const kept = await this.storage.get(account);
+    let id;
+    if (kept) {
+      const open = await crypto.subtle.decrypt({ name: "AES-GCM", iv: base64ToBytes(kept.iv) }, key, base64ToBytes(kept.id));
+      id = new TextDecoder().decode(open);
+    } else {
+      // The launcher keeps the ID it has, unless that one is already another account's.
+      id = writtenId(asked.id);
+      if (await this.storage.get("i:" + (await idHash(normalizeId(id))))) id = newId();
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const closed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(id));
+      await this.storage.put({
+        [account]: { iv: bytesToBase64(iv), id: bytesToBase64(new Uint8Array(closed)) },
+        ["i:" + (await idHash(normalizeId(id)))]: account,
+      });
+    }
+    const code = randomHex(16);
+    await this.storage.put("s:" + state, { ...asked, id, account, code: await sha256hex("back:" + code) });
+    return { code };
+  }
+
+  /** Whoever began the sign-in, and has what its browser was given, gets the ID once. */
+  async finish({ state, ticket, code }) {
+    const asked = await this.storage.get("s:" + state);
+    if (!asked || !asked.account || Date.now() > asked.until) return {};
+    if (asked.ticket !== ticket || asked.code !== (await sha256hex("back:" + code))) return {};
+    await this.storage.delete("s:" + state);
+    return { id: asked.id };
+  }
+
+  async alarm() {
+    const now = Date.now();
+    let next = 0;
+    for (const [key, asked] of await this.storage.list({ prefix: "s:" })) {
+      if (asked.until <= now) await this.storage.delete(key);
+      else next = Math.max(next, asked.until);
+    }
+    if (next) await this.storage.setAlarm(next + 60 * 1000);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -299,6 +389,7 @@ export default {
           donors: Boolean(env.DONORS_TOKEN),
           messages: canTalk(env),
           players: Boolean(env.PLAYERS),
+          google: canSignIn(env),
         });
       }
       if (request.method === "POST" && url.pathname === "/report") return await createReport(request, env);
@@ -310,6 +401,9 @@ export default {
       if (request.method === "POST" && url.pathname === "/players/me") return await enterPlayer(request, env);
       const texture = url.pathname.match(/^\/textures\/([0-9a-f]{40})(?:\.png)?$/);
       if (request.method === "GET" && texture) return await sendTexture(request, env, ctx, texture[1]);
+      if (request.method === "POST" && url.pathname === "/google/begin") return await beginGoogle(request, env, url);
+      if (request.method === "GET" && url.pathname === "/google/back") return await backFromGoogle(request, env, url);
+      if (request.method === "POST" && url.pathname === "/google/finish") return await finishGoogle(request, env);
       if (request.method === "POST" && url.pathname === "/donor") return await publishDonor(request, env);
       if (request.method === "POST" && url.pathname === "/dev/code") return await sendCode(request, env);
       if (request.method === "POST" && url.pathname === "/dev/login") return await developerLogin(request, env);
@@ -559,6 +653,90 @@ async function postReport(env, hook, body, text) {
     await inboxCall(env, { op: "add", thread, hash: await idHash(id) }).catch((e) => console.error("inbox: " + e));
   }
   return json({ thread });
+}
+
+function canSignIn(env) {
+  return Boolean(env.ACCOUNTS && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+}
+
+async function accountsCall(env, body) {
+  const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName("google"));
+  const res = await stub.fetch("https://accounts/", { method: "POST", body: JSON.stringify(body) });
+  return res.json();
+}
+
+/** The page of Google's to sign in at, for a launcher that keeps what `finish` asks for. It asks Google only who the
+ * account is, by a number: neither its e-mail nor its name. */
+async function beginGoogle(request, env, url) {
+  if (!canSignIn(env)) return json({ error: "signing in is not set up yet" }, 503);
+  if (limited(request, "google", 20, 3600 * 1000)) return json({ error: "too many tries, try again in an hour" }, 403);
+  const body = await readJson(request, 4096).catch(() => ({}));
+  const id = normalizeId(body.id);
+  if (!/^PJ[0-9A-Z]{16}$/.test(id)) return json({ error: "bad id" }, 400);
+  const state = randomHex(24);
+  const ticket = randomHex(32);
+  await accountsCall(env, { op: "begin", state, ticket: await sha256hex("ticket:" + ticket), id });
+  const page = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  page.search = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID,
+    redirect_uri: url.origin + "/google/back",
+    response_type: "code",
+    scope: "openid",
+    state,
+    prompt: "select_account",
+  }).toString();
+  return json({ url: page.toString(), state, ticket });
+}
+
+async function backFromGoogle(request, env, url) {
+  if (!canSignIn(env) || limited(request, "back", 40, 3600 * 1000)) return backPage("");
+  const state = String(url.searchParams.get("state") || "");
+  const code = String(url.searchParams.get("code") || "");
+  if (!/^[0-9a-f]{48}$/.test(state) || !code) return backPage("");
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: url.origin + "/google/back",
+      grant_type: "authorization_code",
+    }),
+  });
+  if (!res.ok) return backPage("");
+  // It comes from Google itself, over HTTPS: its signature needs no check.
+  const said = JSON.parse(new TextDecoder().decode(base64ToBytes(String((await res.json()).id_token || "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))));
+  const google = said.iss === "https://accounts.google.com" || said.iss === "accounts.google.com";
+  if (!google || said.aud !== env.GOOGLE_CLIENT_ID || !said.sub || said.exp * 1000 < Date.now()) return backPage("");
+  const { code: back } = await accountsCall(env, { op: "bind", state, sub: String(said.sub) });
+  return backPage(back ? `?s=${state}&c=${back}` : "");
+}
+
+/** Takes the browser back to the launcher, by itself or with the button. */
+function backPage(answer) {
+  const link = `intent://google-login${answer}#Intent;scheme=pojarush;package=com.wanderstest3.pojarush;end`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pojarush</title>
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;background:#120a1c;color:#fff;font:18px system-ui,sans-serif;text-align:center}
+a{background:#57197f;color:#fff;text-decoration:none;padding:14px 28px;border-radius:14px;font-weight:700}</style></head>
+<body><h1>Pojarush</h1><a href="${link}">${answer ? "Open Pojarush" : "It didn't work. Back to Pojarush"}</a>${answer ? `<script>location.replace(${JSON.stringify(link)})</script>` : ""}</body></html>`;
+  return new Response(html, {
+    status: answer ? 200 : 400,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-frame-options": "DENY" },
+  });
+}
+
+async function finishGoogle(request, env) {
+  if (!canSignIn(env)) return json({ error: "signing in is not set up yet" }, 503);
+  if (limited(request, "google", 20, 3600 * 1000)) return json({ error: "too many tries, try again in an hour" }, 403);
+  const body = await readJson(request, 4096).catch(() => ({}));
+  const { id } = await accountsCall(env, {
+    op: "finish",
+    state: String(body.state || ""),
+    ticket: await sha256hex("ticket:" + String(body.ticket || "")),
+    code: String(body.code || ""),
+  });
+  return id ? json({ id }) : json({ error: "this sign-in is no longer valid, try again" }, 403);
 }
 
 function canTalk(env) {

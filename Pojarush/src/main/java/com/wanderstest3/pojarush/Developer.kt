@@ -39,6 +39,12 @@ object Developer {
         return money(context, grant.optDouble("amountUsd"), grant.optDouble("amountBrl"))
     }
 
+    fun message(context: Context, target: String?, text: String) {
+        val body = JSONObject().put("token", prefs(context).getString(TOKEN, "")).put("text", text.trim())
+        if (target == null) body.put("all", true) else body.put("target", target)
+        call(context, "message", body)
+    }
+
     private fun call(context: Context, what: String, body: JSONObject): JSONObject {
         val api = Backend.resolveApi(context) ?: throw IOException(context.getString(R.string.backend_unavailable))
         val request = Request.Builder().url("$api/dev/$what").header("User-Agent", "Pojarush/${BuildConfig.VERSION_NAME}")

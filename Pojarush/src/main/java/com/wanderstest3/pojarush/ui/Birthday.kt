@@ -294,6 +294,8 @@ private fun Licenses() {
     PojarushAlert(
         onDismissRequest = { shown = false },
         modifier = WideDialog,
+        // Android's own width for a window is another one, which this ran out of.
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         confirmButton = { TextButton(onClick = { shown = false }) { Text(stringResource(R.string.ok)) } },
         title = { Text(stringResource(R.string.third_party_licenses)) },
         text = {

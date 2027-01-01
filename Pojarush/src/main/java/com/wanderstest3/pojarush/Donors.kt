@@ -119,10 +119,28 @@ object Donors {
                 if (isPng(bytes)) replace(file, bytes)
             }
             replace(listFile, text.toByteArray())
+            Backend.fetchText(Backend.DATA + "grants.json")?.let { given(context, it) }
             val keep = donors.filter { now < it.end }.map { skinFile(it).name }.toSet()
             skinsDir.listFiles()?.forEach { if (it.name !in keep) it.delete() }
         }
     }
+
+    private const val PREFS = "pojarush_donors"
+    private const val REAIS = "reais"
+
+    /** Keeps what this launcher donated in all, for when there is no connection. */
+    private fun given(context: Context, grants: String) {
+        if (runCatching { JSONObject(grants).getJSONArray("grants") }.isFailure) return
+        val hash = LauncherId.hash(LauncherId.get(context))
+        val reais = parseGrants(grants).filter { it.hash == hash }.sumOf { if (it.amountBrl > 0) it.amountBrl else it.amountUsd * REAIS_PER_DOLLAR }
+        prefs(context).edit().putFloat(REAIS, reais.toFloat()).apply()
+    }
+
+    private const val REAIS_PER_DOLLAR = 5.5
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Whether what [reais] give is for this launcher: its player donated that much in all, or made it. */
+    fun opens(context: Context, reais: Int): Boolean = prefs(context).getFloat(REAIS, 0f) >= reais - 0.01 || Developer.isHere(context)
 
     fun parseGrants(text: String?): List<Grant> {
         val array = runCatching { JSONObject(text.orEmpty()).optJSONArray("grants") }.getOrNull() ?: return emptyList()

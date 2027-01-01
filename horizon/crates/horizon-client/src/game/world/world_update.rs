@@ -482,10 +482,9 @@ impl Game<'_> {
         self.ask_edited_light_emission();
         if let Some(p) = &self.player {
             let own = super::player_chunk(p.position);
-            self.streaming.center = self
-                .remote
-                .as_ref()
-                .map_or(own, |r| view_center(own, r.chunk_center));
+            self.streaming.center = self.remote.as_ref().map_or(own, |r| {
+                view_center(own, r.chunk_center, self.world.chunks.contains_key(&own))
+            });
         }
         horizon_client::spans::time("tick_pregen", || self.tick_pregen());
         // A headless game has nothing to draw sections with: like a server's, they aren't
@@ -1221,12 +1220,15 @@ impl Game<'_> {
 /// their chunk cache well away from them (a mod's view centre, horizon-rust/horizon#19219), where
 /// the chunks it sends are. Within two chunks it is the player's: the cache centre lags a move
 /// across a chunk border by a tick, and vanilla's view area follows the camera there anyway.
-pub(in crate::game) fn view_center(own: (i32, i32), cache: (i32, i32)) -> (i32, i32) {
+/// It is the player's too where the server sent the chunk they are in (`here`): ViaVersion, in front of
+/// a server older than 1.14, gives the first chunk it sends as the centre, and nothing around the
+/// player was drawn.
+pub(in crate::game) fn view_center(own: (i32, i32), cache: (i32, i32), here: bool) -> (i32, i32) {
     // A server may send any `i32` centre: measured in `i64`, which no pair of them overflows.
     let away = (i64::from(cache.0) - i64::from(own.0))
         .abs()
         .max((i64::from(cache.1) - i64::from(own.1)).abs());
-    if away > 2 { cache } else { own }
+    if away > 2 && !here { cache } else { own }
 }
 
 #[cfg(test)]
@@ -1300,19 +1302,21 @@ mod view_center_tests {
 
     #[test]
     fn follows_the_cache_centre_only_when_it_moved_away() {
-        assert_eq!(view_center((0, 0), (0, 0)), (0, 0));
+        assert_eq!(view_center((0, 0), (0, 0), false), (0, 0));
         // A border crossing the server has not answered yet.
-        assert_eq!(view_center((5, 5), (4, 5)), (5, 5));
-        assert_eq!(view_center((5, 5), (7, 3)), (5, 5));
+        assert_eq!(view_center((5, 5), (4, 5), false), (5, 5));
+        assert_eq!(view_center((5, 5), (7, 3), false), (5, 5));
         // A mod's view centre far from the player.
-        assert_eq!(view_center((5, 5), (8, 5)), (8, 5));
-        assert_eq!(view_center((0, 0), (-40, 120)), (-40, 120));
+        assert_eq!(view_center((5, 5), (8, 5), false), (8, 5));
+        assert_eq!(view_center((0, 0), (-40, 120), false), (-40, 120));
         // Any centre a server sends, however far, measures without overflowing.
-        assert_eq!(view_center((0, 0), (i32::MIN, 0)), (i32::MIN, 0));
+        assert_eq!(view_center((0, 0), (i32::MIN, 0), false), (i32::MIN, 0));
         assert_eq!(
-            view_center((-1, 0), (i32::MAX, i32::MIN)),
+            view_center((-1, 0), (i32::MAX, i32::MIN), false),
             (i32::MAX, i32::MIN)
         );
+        // ViaVersion's: the player's own chunk is there.
+        assert_eq!(view_center((0, 0), (8, 5), true), (0, 0));
     }
 }
 

@@ -142,26 +142,33 @@ object UiPrefs {
     }
 }
 
-/** The launcher's own pixel letters (tools/font). */
+/** Monocraft, by Idrees Hassan (OFL-1.1). It has no Vietnamese letters, and a word half in another font reads badly:
+ * that language gets the phone's. */
 private val PixelFont = androidx.compose.ui.text.font.FontFamily(
-    androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.pixel),
-    androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.pixel_bold, FontWeight.Bold),
+    androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.monocraft),
+    androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.monocraft_bold, FontWeight.Bold),
 )
 
-private fun androidx.compose.material3.Typography.withFont(f: androidx.compose.ui.text.font.FontFamily) = androidx.compose.material3.Typography(
-    displayLarge = displayLarge.copy(fontFamily = f), displayMedium = displayMedium.copy(fontFamily = f), displaySmall = displaySmall.copy(fontFamily = f),
-    headlineLarge = headlineLarge.copy(fontFamily = f), headlineMedium = headlineMedium.copy(fontFamily = f), headlineSmall = headlineSmall.copy(fontFamily = f),
-    titleLarge = titleLarge.copy(fontFamily = f), titleMedium = titleMedium.copy(fontFamily = f), titleSmall = titleSmall.copy(fontFamily = f),
-    bodyLarge = bodyLarge.copy(fontFamily = f), bodyMedium = bodyMedium.copy(fontFamily = f), bodySmall = bodySmall.copy(fontFamily = f),
-    labelLarge = labelLarge.copy(fontFamily = f), labelMedium = labelMedium.copy(fontFamily = f), labelSmall = labelSmall.copy(fontFamily = f),
-)
+private fun hasPixelLetters() = Locale.getDefault().language != "vi"
+
+private fun androidx.compose.material3.Typography.withFont(f: androidx.compose.ui.text.font.FontFamily): androidx.compose.material3.Typography {
+    // Its ligatures are for programs: here they would turn "->" and "..." into something else.
+    fun androidx.compose.ui.text.TextStyle.of() = copy(fontFamily = f, fontFeatureSettings = "liga 0, calt 0")
+    return androidx.compose.material3.Typography(
+        displayLarge = displayLarge.of(), displayMedium = displayMedium.of(), displaySmall = displaySmall.of(),
+        headlineLarge = headlineLarge.of(), headlineMedium = headlineMedium.of(), headlineSmall = headlineSmall.of(),
+        titleLarge = titleLarge.of(), titleMedium = titleMedium.of(), titleSmall = titleSmall.of(),
+        bodyLarge = bodyLarge.of(), bodyMedium = bodyMedium.of(), bodySmall = bodySmall.of(),
+        labelLarge = labelLarge.of(), labelMedium = labelMedium.of(), labelSmall = labelSmall.of(),
+    )
+}
 
 fun launcherTypeface(context: Context): android.graphics.Typeface? {
     val settings = com.wanderstest3.pojarush.controls.ControlSettings(context)
     return when (settings.fontMode) {
         "custom" -> java.io.File(settings.customFont).takeIf { settings.customFont.isNotEmpty() && it.isFile }
             ?.let { runCatching { android.graphics.Typeface.Builder(it).build() }.getOrNull() }
-        "minecraft" -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, com.wanderstest3.pojarush.R.font.pixel) }.getOrNull()
+        "minecraft" -> if (!hasPixelLetters()) null else runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, com.wanderstest3.pojarush.R.font.monocraft) }.getOrNull()
         else -> null
     }
 }
@@ -174,7 +181,7 @@ fun PojarushTheme(content: @Composable () -> Unit) {
         when (mode) {
             "custom" -> java.io.File(custom).takeIf { custom.isNotEmpty() && it.isFile && runCatching { android.graphics.Typeface.Builder(it).build() }.getOrNull() != null }
                 ?.let { androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(it)) }
-            "minecraft" -> PixelFont
+            "minecraft" -> PixelFont.takeIf { hasPixelLetters() }
             else -> null
         }
     }

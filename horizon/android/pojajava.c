@@ -48,7 +48,7 @@ typedef struct {
 } Program;
 
 static void *open_java8(const char *home) {
-    static const char *const names[] = {"libverify.so", "libjava.so", "libnet.so", "libnio.so", "libzip.so", NULL};
+    static const char *const names[] = {"libtinyiconv.so", "libverify.so", "libjava.so", "libnet.so", "libnio.so", "libzip.so", NULL};
     for (int i = 0; PLACES[i]; i++) {
         char name[128];
         snprintf(name, sizeof name, "%s/server/libjvm.so", PLACES[i]);

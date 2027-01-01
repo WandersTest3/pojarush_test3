@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
-import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -82,7 +81,7 @@ fun WallpaperBackground() {
                         }
                     },
                     modifier = media,
-                    onRelease = { (it.drawable as? AnimatedImageDrawable)?.stop() }
+                    onRelease = { com.wanderstest3.pojarush.Pictures.move(it.drawable, false) }
                 )
             }
         }
@@ -97,7 +96,7 @@ private fun loadDrawable(context: Context, file: File): Drawable? = runCatching 
             val longest = maxOf(info.size.width, info.size.height)
             val limit = 2560
             if (longest > limit) decoder.setTargetSampleSize((longest + limit - 1) / limit)
-        }.also { if (it is AnimatedImageDrawable) { it.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; it.start() } }
+        }.also { com.wanderstest3.pojarush.Pictures.move(it, true) }
     } else {
         val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
         BitmapFactory.decodeFile(file.absolutePath, opts)?.let { android.graphics.drawable.BitmapDrawable(context.resources, it) }

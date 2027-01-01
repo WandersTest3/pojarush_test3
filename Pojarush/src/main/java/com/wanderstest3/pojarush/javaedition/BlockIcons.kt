@@ -81,6 +81,23 @@ object BlockIcons {
         return null
     }
 
+    /** Pictures of the game by their names inside `textures`, from the newest Minecraft that has the first of them. */
+    fun textures(names: List<String>): List<Bitmap?> {
+        for (jar in jars()) {
+            val found = runCatching {
+                ZipFile(jar).use { zip ->
+                    names.map { name ->
+                        val old = name.replace("block/", "blocks/").replace("item/", "items/")
+                        val entry = zip.getEntry("assets/minecraft/textures/$name.png") ?: zip.getEntry("assets/minecraft/textures/$old.png")
+                        entry?.let { e -> zip.getInputStream(e).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false }) } }
+                    }
+                }
+            }.getOrNull() ?: continue
+            if (found.firstOrNull() != null) return found
+        }
+        return List(names.size) { null }
+    }
+
     /** The Minecrafts there are, the newest first. */
     private fun jars(): List<File> {
         val rust = File(HorizonManager.staging, "versions").listFiles().orEmpty().map { File(it, "${it.name}.jar") }

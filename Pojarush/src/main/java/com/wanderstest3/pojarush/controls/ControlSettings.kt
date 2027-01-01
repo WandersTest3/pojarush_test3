@@ -222,7 +222,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("wallpaper_volume", 0f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("wallpaper_volume", v.coerceIn(0f, 1f)).apply()
     var menuMusicVolume: Float
-        get() = prefs.getFloat("menu_music_volume", 0.6f).coerceIn(0f, 1f)
+        get() = prefs.getFloat("menu_music_volume", 0.40f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("menu_music_volume", v.coerceIn(0f, 1f)).apply()
     var musicShuffle: Boolean
         get() = prefs.getBoolean("music_shuffle", false)
@@ -236,7 +236,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getBoolean("music_muffled", false)
         set(v) = prefs.edit().putBoolean("music_muffled", v).apply()
     var musicMuffle: Float
-        get() = prefs.getFloat("music_muffle", 0.60f).coerceIn(0f, 1f)
+        get() = prefs.getFloat("music_muffle", 0.40f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("music_muffle", v.coerceIn(0f, 1f)).apply()
     var musicBassOn: Boolean
         get() = prefs.getBoolean("music_bass_on", false)
@@ -244,14 +244,33 @@ class ControlSettings(context: Context) {
     var musicBass: Float
         get() = prefs.getFloat("music_bass", 0.60f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("music_bass", v.coerceIn(0f, 1f)).apply()
-    var musicInMenu: Boolean
-        get() = prefs.getBoolean("music_in_menu", true)
-        set(v) = prefs.edit().putBoolean("music_in_menu", v).apply()
-    var gameMusic: Boolean
-        get() = prefs.getBoolean("game_music", false)
-        set(v) = prefs.edit().putBoolean("game_music", v).apply()
+    /** Whether other players of Pojarush see this one's skin, cape and icon (Players). */
+    var showToPlayers: Boolean
+        get() = prefs.getBoolean("show_to_players", true)
+        set(v) = prefs.edit().putBoolean("show_to_players", v).apply()
+    var musicReverbOn: Boolean
+        get() = prefs.getBoolean("music_reverb_on", false)
+        set(v) = prefs.edit().putBoolean("music_reverb_on", v).apply()
+    var musicReverb: Float
+        get() = prefs.getFloat("music_reverb", 0.40f).coerceIn(0f, 1f)
+        set(v) = prefs.edit().putFloat("music_reverb", v.coerceIn(0f, 1f)).apply()
+    var musicSpeed: Float
+        get() = prefs.getFloat("music_speed", 1f).coerceIn(0.5f, 1.5f)
+        set(v) = prefs.edit().putFloat("music_speed", v.coerceIn(0.5f, 1.5f)).apply()
+    /** Whether the music goes on when the launcher or the game isn't on the screen. */
+    var musicBehind: Boolean
+        get() = prefs.getBoolean("music_behind", true)
+        set(v) = prefs.edit().putBoolean("music_behind", v).apply()
+    /** Whether a song's words are looked for on the internet. */
+    var musicWordsOnline: Boolean
+        get() = prefs.getBoolean("music_words_online", true)
+        set(v) = prefs.edit().putBoolean("music_words_online", v).apply()
+    /** How the player comes to the play page (Openings). */
+    var opening: String
+        get() = prefs.getString("opening", "none").orEmpty()
+        set(v) = prefs.edit().putString("opening", v).apply()
     var gameMusicVolume: Float
-        get() = prefs.getFloat("game_music_volume", 0.4f).coerceIn(0f, 1f)
+        get() = prefs.getFloat("game_music_volume", 0.60f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("game_music_volume", v.coerceIn(0f, 1f)).apply()
     var keepAlive: Boolean
         get() = prefs.getBoolean("keep_alive", true)
@@ -264,13 +283,21 @@ class ControlSettings(context: Context) {
         if (fixedResolution) fixedWidth.coerceIn(64, 7680) to fixedHeight.coerceIn(64, 4320)
         else {
             val s = renderScale.coerceIn(0.01f, 1.00f)
-            (viewWidth * s).toInt().coerceAtLeast(16) to (viewHeight * s).toInt().coerceAtLeast(16)
+            val width = aspect?.let { (w, h) -> viewHeight * w / h.toFloat() } ?: viewWidth.toFloat()
+            (width * s).toInt().coerceAtLeast(16) to (viewHeight * s).toInt().coerceAtLeast(16)
         }
+
+    /** The shape of the game's picture, which then fills the screen: "16:9", "4:3", or empty for the screen's own. */
+    var aspectRatio: String
+        get() = prefs.getString("aspect_ratio", "").orEmpty().takeIf { it in ASPECTS }.orEmpty()
+        set(v) = prefs.edit().putString("aspect_ratio", v).apply()
+    private val aspect: Pair<Int, Int>? get() = aspectRatio.takeIf { it.isNotEmpty() }?.let { it.substringBefore(':').toInt() to it.substringAfter(':').toInt() }
 
     companion object {
         private const val PREFS = "pojarush_controls"
         const val FONT_SCALE = 0.85f
         val GRAPHICS_APIS = listOf("auto", "vulkan", "opengl")
+        val ASPECTS = listOf("", "16:9", "4:3")
         val VSYNCS = listOf("auto", "on", "off")
         val INPUT_DEVICES = listOf("auto", "touch", "keyboard", "controller")
     }

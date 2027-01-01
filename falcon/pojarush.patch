@@ -1,0 +1,177 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5dab4a1..a58c291 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -977,7 +977,8 @@ endif()
+ # ---------------------------------------------------------------------------
+ if(ANDROID)
+     # The game inside the app: main() runs on a thread the app starts (android/native/game_jni.cpp), and it is the licensed client.
+-    add_library(falcon_client SHARED src/main.cpp android/native/game_jni.cpp)
++    add_library(falcon_client SHARED src/main.cpp "${POJARUSH_JNI}")
++    target_include_directories(falcon_client PRIVATE android/native)
+     set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS "main=falconMain")
+     target_compile_definitions(falcon_client PRIVATE FALCON_REQUIRE_OWNERSHIP=1)
+     set_target_properties(falcon_client PROPERTIES OUTPUT_NAME "falcon_game")
+diff --git a/include/falcon/platform/android.hpp b/include/falcon/platform/android.hpp
+index 75e5275..00ee713 100644
+--- a/include/falcon/platform/android.hpp
++++ b/include/falcon/platform/android.hpp
+@@ -19,6 +19,14 @@ void setSurface(ANativeWindow* window);
+ void pushTouch(Touch phase, int finger, double x, double y);  // in surface pixels
+ void pushKey(int glfwKey, bool down, int glfwMods);
+ void pushChar(unsigned int codePoint);
++// Pojarush: a mouse of the launcher's own, which its controls move. Places and distances in surface pixels.
++void pushButton(int button, bool down, int glfwMods);
++void pushScroll(double dx, double dy);
++void pushCursor(double x, double y);
++void pushMotion(double dx, double dy);
++[[nodiscard]] bool cursorCaptured();
++[[nodiscard]] bool typing();
++[[nodiscard]] int frames();
+ void requestClose();
+ 
+ // What the game asks of the app. Set once, before the game starts.
+@@ -39,6 +47,7 @@ void setHost(Host host);
+ 
+ void setTouchHandler(std::function<void(int phase, int finger, double x, double y)> handler);  // phase: a Touch
+ void showKeyboard(bool show);
++void setTyping(bool typing);  // Pojarush: a text field has the focus
+ void openUrl(const std::string& url);
+ void showError(const std::string& message);
+ 
+diff --git a/src/client.cpp b/src/client.cpp
+index 0d4e6ee..5e828f1 100644
+--- a/src/client.cpp
++++ b/src/client.cpp
+@@ -26,6 +26,9 @@
+ #include "falcon/shaderpacks/iris_uniforms.hpp"
+ #include "falcon/gfx/texture_manager.hpp"
+ #include "falcon/shaderpacks/shader_packs.hpp"
++#ifdef __ANDROID__
++#include "falcon/platform/android.hpp"
++#endif
+ #include "falcon/platform/dialog.hpp"
+ #include "falcon/platform/dirs.hpp"
+ #include "falcon/platform/memory.hpp"
+@@ -981,7 +984,7 @@ int Client::run() {
+     // A phone's controls (and FALCON_TOUCH, to try them with the mouse on a computer).
+     std::unique_ptr<TouchControls> touch;
+ #ifdef __ANDROID__
+-    constexpr bool touchWanted = true;
++    constexpr bool touchWanted = false;  // Pojarush: its own controls are drawn over the game and give it a mouse and keys
+ #else
+     const bool touchWanted = std::getenv("FALCON_TOUCH") != nullptr;
+ #endif
+@@ -1007,7 +1010,11 @@ int Client::run() {
+             screens.back()->mouseClicked(x, y, button);
+         } else if (action == kRelease) {
+             // A phone hands over a whole flick between two frames, before the per-frame drag has seen it move: a slider would stay where the finger went down.
++#ifdef __ANDROID__
++            if (button == 0 && leftDown) screens.back()->mouseDragged(x, y);
++#else
+             if (button == 0 && leftDown && touch != nullptr) screens.back()->mouseDragged(x, y);
++#endif
+             if (button == 0) leftDown = false;
+             screens.back()->mouseReleased(x, y, button);
+         }
+@@ -1646,6 +1653,9 @@ int Client::run() {
+         modScreens.frame(screens.back().get());
+         const bool activeSteering = session != nullptr && dynamic_cast<InGameScreen*>(screens.back().get()) != nullptr;
+         window.setCursorCaptured(activeSteering);
++#ifdef __ANDROID__
++        android::setTyping(!activeSteering && screens.back()->wantsKeyboard());
++#endif
+         if (touch != nullptr) {
+             if (!activeSteering) touch->releaseAll();  // (a menu opened over the world: no control stays held behind it)
+             if (screens.back().get() != keyboardScreen) {
+diff --git a/src/platform/android/glfw_android.cpp b/src/platform/android/glfw_android.cpp
+index 86501c1..489ff68 100644
+--- a/src/platform/android/glfw_android.cpp
++++ b/src/platform/android/glfw_android.cpp
+@@ -47,7 +47,7 @@ namespace falcon::android {
+ namespace {
+ 
+ struct Event {
+-    enum class Kind { Touch, Key, Char } kind;
++    enum class Kind { Touch, Key, Char, Button, Scroll, Cursor, Motion } kind;
+     int a = 0;  // touch phase; key; code point
+     int b = 0;  // finger; action
+     int mods = 0;
+@@ -75,6 +75,10 @@ struct State {
+     int interval = 1;
+     double cursorX = 0.0, cursorY = 0.0;
+     std::array<bool, GLFW_KEY_LAST + 1> keys{};
++    std::array<bool, GLFW_MOUSE_BUTTON_LAST + 1> buttons{};
++    std::atomic<bool> captured{false};
++    std::atomic<bool> typing{false};
++    std::atomic<int> frames{0};
+     std::function<void(int, int, double, double)> touch;
+     std::string clipboard;
+     Host host;
+@@ -170,6 +174,23 @@ void pushChar(unsigned int codePoint) {
+     s.events.push_back({Event::Kind::Char, static_cast<int>(codePoint)});
+ }
+ 
++namespace {
++void push(const Event& event) {
++    State& s = state();
++    const std::lock_guard<std::mutex> lock(s.mutex);
++    s.events.push_back(event);
++}
++}  // namespace
++
++void pushButton(int button, bool down, int glfwMods) { push({Event::Kind::Button, button, down ? GLFW_PRESS : GLFW_RELEASE, glfwMods}); }
++void pushScroll(double dx, double dy) { push({Event::Kind::Scroll, 0, 0, 0, dx, dy}); }
++void pushCursor(double x, double y) { push({Event::Kind::Cursor, 0, 0, 0, x, y}); }
++void pushMotion(double dx, double dy) { push({Event::Kind::Motion, 0, 0, 0, dx, dy}); }
++bool cursorCaptured() { return state().captured.load(); }
++bool typing() { return state().typing.load(); }
++int frames() { return state().frames.load(); }
++void setTyping(bool typing) { state().typing.store(typing); }
++
+ void requestClose() {
+     State& s = state();
+     const std::lock_guard<std::mutex> lock(s.mutex);
+@@ -337,6 +358,7 @@ void glfwPollEvents() {
+     falcon::android::readSize();
+     GLFWwindow* window = s.window;
+     if (window == nullptr) return;
++    ++s.frames;
+     for (const Event& event : events) {
+         if (event.kind == Event::Kind::Touch) {
+             if (event.b == 0) {
+@@ -347,6 +369,17 @@ void glfwPollEvents() {
+         } else if (event.kind == Event::Kind::Key) {
+             if (event.a >= 0 && event.a <= GLFW_KEY_LAST) s.keys[static_cast<std::size_t>(event.a)] = event.b == GLFW_PRESS;
+             if (window->key != nullptr) window->key(window, event.a, 0, event.b, event.mods);
++        } else if (event.kind == Event::Kind::Button) {
++            if (event.a >= 0 && event.a <= GLFW_MOUSE_BUTTON_LAST) s.buttons[static_cast<std::size_t>(event.a)] = event.b == GLFW_PRESS;
++            if (window->mouseButton != nullptr) window->mouseButton(window, event.a, event.b, event.mods);
++        } else if (event.kind == Event::Kind::Scroll) {
++            if (window->scroll != nullptr) window->scroll(window, event.x, event.y);
++        } else if (event.kind == Event::Kind::Cursor) {
++            s.cursorX = event.x;
++            s.cursorY = event.y;
++        } else if (event.kind == Event::Kind::Motion) {
++            s.cursorX += event.x;
++            s.cursorY += event.y;
+         } else if (window->character != nullptr) {
+             window->character(window, static_cast<unsigned int>(event.a));
+         }
+@@ -410,10 +443,14 @@ void glfwGetCursorPos(GLFWwindow*, double* x, double* y) {
+ GLFWcursor* glfwCreateStandardCursor(int) { return nullptr; }
+ void glfwDestroyCursor(GLFWcursor*) {}
+ void glfwSetCursor(GLFWwindow*, GLFWcursor*) {}
+-void glfwSetInputMode(GLFWwindow*, int, int) {}
++void glfwSetInputMode(GLFWwindow*, int mode, int value) {
++    if (mode == GLFW_CURSOR) state().captured.store(value == GLFW_CURSOR_DISABLED);
++}
+ int glfwRawMouseMotionSupported() { return GLFW_FALSE; }
+ int glfwGetKey(GLFWwindow*, int key) { return key >= 0 && key <= GLFW_KEY_LAST && state().keys[static_cast<std::size_t>(key)] ? GLFW_PRESS : GLFW_RELEASE; }
+-int glfwGetMouseButton(GLFWwindow*, int) { return GLFW_RELEASE; }
++int glfwGetMouseButton(GLFWwindow*, int button) {
++    return button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST && state().buttons[static_cast<std::size_t>(button)] ? GLFW_PRESS : GLFW_RELEASE;
++}
+ const char* glfwGetKeyName(int, int) { return nullptr; }
+ 
+ void glfwSetClipboardString(GLFWwindow*, const char* text) {

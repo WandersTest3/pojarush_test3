@@ -120,7 +120,24 @@ object HorizonManager {
         File(staging, "versions/${of.game}").deleteRecursively()
         File(staging, "server-${of.game}.jar").delete()
         com.wanderstest3.pojarush.javaedition.Components.find(of.engine)?.let(com.wanderstest3.pojarush.javaedition.Components::remove)
+        runCatching { removeUnused() }
         changes++
+    }
+
+    /** Deletes the downloads, most of them sounds, that no version left here is made from. */
+    private fun removeUnused() {
+        val left = File(staging, "versions").listFiles().orEmpty().filter { it.isDirectory }.map { JSONObject(File(it, "${it.name}.json").readText()) }
+        val libraries = left.flatMap { version ->
+            val list = version.getJSONArray("libraries")
+            (0 until list.length()).mapNotNull { list.getJSONObject(it).optJSONObject("downloads")?.optJSONObject("artifact")?.optString("path") }
+        }.mapTo(HashSet()) { File(staging, "libraries/$it").path }
+        val indexes = left.map { File(staging, "assets/indexes/${it.getJSONObject("assetIndex").getString("id")}.json") }
+        val objects = indexes.filter { it.isFile }.flatMap { index ->
+            JSONObject(index.readText()).getJSONObject("objects").let { all -> all.keys().asSequence().map { all.getJSONObject(it).getString("hash") }.toList() }
+        }.toHashSet()
+        File(staging, "libraries").walkBottomUp().forEach { if (it.isFile && it.path !in libraries || it.isDirectory && it.list().isNullOrEmpty()) it.delete() }
+        File(staging, "assets/indexes").listFiles().orEmpty().forEach { if (it !in indexes) it.delete() }
+        File(staging, "assets/objects").walkBottomUp().forEach { if (it.isFile && it.name !in objects || it.isDirectory && it.list().isNullOrEmpty()) it.delete() }
     }
 
     /** How much space [of] takes. */
@@ -242,7 +259,8 @@ object HorizonManager {
     var changes by androidx.compose.runtime.mutableIntStateOf(0)
         private set
 
-    fun prepare(context: Context, sounds: Sounds, ask: Boolean = false) {
+    /** [again]: the game is prepared, and only its sounds are wanted. */
+    fun prepare(context: Context, sounds: Sounds, ask: Boolean = false, again: Boolean = false) {
         if (isBusy()) return
         ready = false
         context.getSharedPreferences("pojarush_prepare", Context.MODE_PRIVATE).edit().putString("sound_files", sounds.name).apply()
@@ -259,7 +277,7 @@ object HorizonManager {
                 installBundle(context)
                 val javaHome = findJava(context)
                 val objects = downloadGame(sounds)
-                runPrepare(javaHome, listOf("--prepare", "--root", prepareRoot.absolutePath, "--minecraft-dir", staging.absolutePath, "--server-jar", serverJar.absolutePath))
+                if (!again) runPrepare(javaHome, listOf("--prepare", "--root", prepareRoot.absolutePath, "--minecraft-dir", staging.absolutePath, "--server-jar", serverJar.absolutePath))
                 step("Importing sounds")
                 when (sounds) {
                     Sounds.ALL -> runPrepare(javaHome, listOf("sounds", "--minecraft-dir", staging.absolutePath, "--root", prepareRoot.absolutePath))
@@ -421,6 +439,7 @@ object HorizonManager {
                 out.closeEntry()
             }
             add("device.txt", deviceInfo(context).toByteArray())
+            java.io.File(com.wanderstest3.pojarush.Paths.publicRoot, "falcon/latest.log").takeIf { it.isFile }?.let { add("falcon/latest.log", tail(it, 512 * 1024)) }
             if (of != LogsOf.RUST && javaVersion != null) runCatching { javaLogs(context, javaVersion, ::add) }
             if (of != LogsOf.JAVA) {
             add("version.txt", "Minecraft $VERSION\n".toByteArray())
@@ -566,14 +585,14 @@ object HorizonManager {
             lock.optJSONArray("accepted_manifest_sha1")?.let { a -> for (i in 0 until a.length()) add(a.getString(i)) }
         }
         if (!(manifestFile.isFile && sha1(manifestFile) in accepted)) {
+            var failed: Throwable? = null
             var fetched = false
-            for (sha in accepted) {
-                if (runCatching { download("https://piston-meta.mojang.com/v1/packages/$sha/$VERSION.json", manifestFile, sha) }.isSuccess) {
-                    fetched = true
-                    break
-                }
+            // The other address is of the same files.
+            for (site in listOf("piston-meta.mojang.com", "launchermeta.mojang.com")) for (sha in accepted) {
+                if (fetched) break
+                runCatching { download("https://$site/v1/packages/$sha/$VERSION.json", manifestFile, sha, 3) }.onSuccess { fetched = true }.onFailure { failed = it }
             }
-            if (!fetched) throw IOException("Mojang's $VERSION version file could not be downloaded")
+            if (!fetched) throw IOException("Mojang's $VERSION version file could not be downloaded (${failed?.message ?: failed?.javaClass?.simpleName})", failed)
         }
         val manifest = JSONObject(manifestFile.readText())
         val downloads = manifest.getJSONObject("downloads")
@@ -631,11 +650,11 @@ object HorizonManager {
     /** Downloads [url] to [target], checked against [sha1]. A dropped connection resumes where
      * it stopped (HTTP Range), on a later try or a later Prepare, so a slow or unstable
      * connection gets there in the end instead of starting over. */
-    private fun download(url: String, target: File, sha1: String) {
+    private fun download(url: String, target: File, sha1: String, tries: Int = 8) {
         target.parentFile?.mkdirs()
         val temp = File(target.parentFile, "${target.name}.part")
         var last: Exception? = null
-        repeat(8) { attempt ->
+        repeat(tries) { attempt ->
             if (attempt > 0) Thread.sleep((1500L * attempt * attempt).coerceAtMost(20_000L))
             try {
                 val have = if (temp.isFile) temp.length() else 0L
@@ -775,8 +794,9 @@ object HorizonManager {
         stopRunningGame(context, grace = 4000)
         GameDefaults.apply(context)
         archiveLog(com.wanderstest3.pojarush.controls.ControlSettings(context).cleanLogs)
-        // From the launcher's loading screen to the game's, which look the same.
         val fade = android.app.ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out)
+        com.wanderstest3.pojarush.ui.Openings.leave()
+        com.wanderstest3.pojarush.music.MusicOnScreen.giveWay(context)
         context.startActivity(launchIntent(context, profile), fade.toBundle())
         return true
     }
@@ -858,7 +878,8 @@ object HorizonManager {
     /// reports no Vulkan (wgpu would otherwise try a Vulkan driver that is not there).
     fun graphicsApi(context: Context): String {
         val chosen = com.wanderstest3.pojarush.controls.ControlSettings(context).graphicsApi
-        if (chosen == "opengl" && OpenGl.broken(context)) return "vulkan"
+        // Said even in automatic mode: the game's own video settings may ask for OpenGL.
+        if (chosen != "vulkan" && OpenGl.broken(context)) return "vulkan"
         if (chosen != "auto") return chosen
         return if (com.wanderstest3.pojarush.ui.vulkanSupport(context) == null) "opengl" else "auto"
     }

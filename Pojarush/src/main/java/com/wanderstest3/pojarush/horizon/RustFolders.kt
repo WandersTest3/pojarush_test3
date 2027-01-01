@@ -9,6 +9,7 @@ import java.io.File
 /** The game folders of the Minecrafts in Rust: worlds, packs, settings and mods, all of each one's own since
  * 3.0.6. Before, only their mods were apart. */
 object RustFolders {
+    private const val DONE = "2"
     private const val SPARE = 512L * 1024 * 1024
     /** What isn't copied: the worlds are chosen one by one, and the rest is of the game that made it. */
     private val LEFT = setOf("mods", "mods-26.3", "saves", "logs", "crash-reports", "screenshots", "horizon-mods.txt", "horizon-mods-26.3.txt", "horizon-mods-26.4.1.txt")
@@ -26,31 +27,53 @@ object RustFolders {
     internal fun split(root: File, chosen: RustVersion, prepared: Collection<RustVersion>) {
         // Beside the folders, which move together to another storage.
         val marker = File(root, ".pojarush-folders")
-        if (marker.isFile) return
         val old = RustVersion.V26_3
         val now = RustVersion.newest
         val shared = File(root, now.gameFolder)
         val own = File(root, old.gameFolder)
+        if (marker.isFile) {
+            if (marker.readText().trim() != "1") return
+            restore(shared, own, now in prepared, marker.lastModified())
+            marker.writeText(DONE)
+            return
+        }
         val split = shared.isDirectory && (old in prepared || File(shared, "mods-26.3").isDirectory)
         if (split) {
             // The list in use was the chosen version's, and the other's waited under its name.
             val lists = listOf(own to old, shared to now).map { (folder, version) ->
                 File(folder, "horizon-mods.txt") to File(shared, if (chosen == version) "horizon-mods.txt" else "horizon-mods-${version.game}.txt").takeIf { it.isFile }?.readText()
             }
-            // For who only played 26.3 everything is its, but the other's mods.
-            if (now !in prepared && !own.exists() && shared.renameTo(own)) merge(File(own, "mods"), File(shared, "mods"))
+            // For who only played 26.3 everything is its. The other's mods stay, where 26.3's were already apart:
+            // until 3.0.5 both had the one `mods`.
+            val apart = File(shared, "mods-26.3").isDirectory
+            if (now !in prepared && !own.exists() && shared.renameTo(own)) { if (apart) merge(File(own, "mods"), File(shared, "mods")) }
             else {
                 val coming = File(root, ".${old.gameFolder}")
                 coming.deleteRecursively()
                 copy(shared, coming)
+                if (!apart) runCatching { File(shared, "mods").copyRecursively(File(coming, "mods"), overwrite = true) }
                 merge(coming, own)
             }
             for (folder in listOf(shared, own)) merge(File(folder, "mods-26.3"), File(own, "mods"))
             lists.forEach { (file, text) -> if (text != null) file.apply { parentFile?.mkdirs() }.writeText(text) else file.delete() }
         }
         root.mkdirs()
-        marker.writeText("1")
+        marker.writeText(DONE)
         if (split) for (folder in listOf(shared, own)) for (version in listOf(old, now)) File(folder, "horizon-mods-${version.game}.txt").delete()
+    }
+
+    /** 3.0.6 left 26.3's mods in the other's folder for who came from 3.0.4 or before, where both had the one: what
+     * was there when it [split] them goes back. With both in use, only the mods that 26.3's list knows, as copies. */
+    private fun restore(shared: File, own: File, both: Boolean, split: Long) {
+        val mods = File(own, "mods")
+        if (!own.isDirectory || mods.list().orEmpty().isNotEmpty()) return
+        val listed = File(own, "horizon-mods.txt").takeIf { it.isFile }?.readLines().orEmpty().map { it.trim() }.filter { it.startsWith("mod.") }.map { it.removePrefix("mod.").substringBeforeLast(':') }
+        for (file in File(shared, "mods").listFiles().orEmpty()) {
+            if (file.lastModified() > split) continue
+            val target = File(mods.apply { mkdirs() }, file.name)
+            if (!both) { if (!file.renameTo(target)) file.copyRecursively(target, overwrite = true) }
+            else if (ModPackage.read(file)?.id?.let { it in listed } == true) file.copyRecursively(target, overwrite = true)
+        }
     }
 
     /** Copies the settings and the packs, and the worlds that 26.3 can still open; the other version keeps them all. */

@@ -29,14 +29,14 @@ class PojarushApp : Application() {
     }
 
     companion object {
-        /** What this process is, by the name after the package's: `horizon`, `java`, `driver`, or empty for the launcher itself. */
+        /** What this process is, by the name after the package's: `horizon`, `java`, `falcon`, `driver`, or empty for the launcher itself. */
         val process: String by lazy {
             (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getProcessName() else runCatching { File("/proc/self/cmdline").readText().substringBefore('\u0000') }.getOrDefault(""))
                 .substringAfter(':', "")
         }
 
         /** Whether this is a game's process, which this class starts in as well. */
-        val inGame: Boolean get() = process == "horizon" || process == "java"
+        val inGame: Boolean get() = process == "horizon" || process == "java" || process == "falcon"
     }
 }
 

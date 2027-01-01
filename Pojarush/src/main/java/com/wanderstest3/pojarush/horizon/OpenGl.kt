@@ -17,7 +17,7 @@ object OpenGl {
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun broken(context: Context): Boolean {
-        if (HorizonManager.version != RustVersion.newest || vulkanSupport(context) == null) return false
+        if (vulkanSupport(context) == null) return false
         return prefs(context).getBoolean(CRASHED, false) || isBroken(driver(context))
     }
 

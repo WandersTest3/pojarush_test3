@@ -81,4 +81,24 @@ class ModCheckTest {
         val ixeris = mod("ixeris.jar", "fabric.mod.json" to "{\"id\":\"ixeris\",\"version\":\"4\"}")
         assertEquals(listOf(ModCheck.Kind.PHONE), ModCheck.check(Loader.FABRIC, "1.21.11", listOf(ixeris)).map { it.kind })
     }
+
+    @Test fun `Nyx runs Fabric's and Forge's mods, together where it can`() {
+        fun fabric(id: String, needs: String = "") = mod("$id.jar", "fabric.mod.json" to "{\"id\":\"$id\",\"version\":\"1\",\"depends\":{\"minecraft\":\"*\"$needs}}")
+        fun forge(id: String, game: String) = mod("$id.jar", "META-INF/mods.toml" to toml(id, "[$game]"))
+        val plain = fabric("plain")
+        val api = fabric("api_user", ",\"fabric-api\":\"*\"")
+        assertFalse(Nyx.wantsForge(listOf(plain, api)))
+        val old = forge("old", "1.20.1")
+        assertTrue(Nyx.wantsForge(listOf(plain, old)))
+        assertEquals(listOf(ModCheck.Kind.MIXED to "plain"), ModCheck.mixed("1.20.1", listOf(plain, old), false).map { it.kind to it.mod.id })
+        assertEquals(listOf(ModCheck.Kind.MIXED to "old"), ModCheck.mixed("1.20.1", listOf(plain, fabric("other"), old), false).map { it.kind to it.mod.id })
+        assertEquals(listOf(ModCheck.Kind.MIXED to "api_user"), ModCheck.mixed("1.21.1", listOf(plain, api, forge("new", "1.21.1")), true).map { it.kind to it.mod.id })
+        assertEquals(emptyList<ModCheck.Issue>(), ModCheck.mixed("1.20.1", listOf(old), false))
+    }
+
+    @Test fun `Nyx's list has one entry of each number, whatever Forge comes with it`() {
+        val list = Nyx.read("""{"versions":[{"game":"1.21.1","version":"0.0.21","url":"a","forgeInstall":"b","forgeVersion":"52","forgeFabric":true},{"game":"1.8.9","version":"0.0.21","url":"c"}]}""")
+        assertEquals(listOf("" to false, "52" to true), list.filter { it.game == "1.21.1" }.map { it.forge to it.both })
+        assertEquals(1, list.count { it.game == "1.8.9" })
+    }
 }

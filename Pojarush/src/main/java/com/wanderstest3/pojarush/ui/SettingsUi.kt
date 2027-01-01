@@ -411,6 +411,7 @@ fun ResolutionSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
     var percent by remember { mutableIntStateOf(Math.round(settings.renderScale * 100)) }
     var widthText by remember { mutableStateOf(settings.fixedWidth.toString()) }
     var heightText by remember { mutableStateOf(settings.fixedHeight.toString()) }
+    var aspect by remember { mutableStateOf(settings.aspectRatio) }
     var version by remember { mutableIntStateOf(0) }
     fun applyPercent(p: Int) {
         val v = p.coerceIn(1, 100)
@@ -448,6 +449,18 @@ fun ResolutionSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
         }
         if (!fixed) {
             SettingSlider(stringResource(R.string.graphics_mode_percent), percent.toFloat(), 1f..100f, 1f, { "${it.toInt()}%" }, default = 100f) { applyPercent(it.toInt()) }
+            Text(stringResource(R.string.graphics_aspect), style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ControlSettings.ASPECTS.forEach { one ->
+                    FilterChip(selected = aspect == one, onClick = {
+                        aspect = one
+                        settings.aspectRatio = one
+                        version++
+                        onChange(Change.RESOLUTION)
+                    }, label = { Text(one.ifEmpty { stringResource(R.string.graphics_aspect_screen) }) })
+                }
+            }
+            if (aspect.isNotEmpty()) Hint(stringResource(R.string.graphics_aspect_desc))
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(

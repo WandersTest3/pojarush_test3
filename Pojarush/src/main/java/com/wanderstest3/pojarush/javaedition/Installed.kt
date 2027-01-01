@@ -123,16 +123,10 @@ object Versions {
         val settings = settingsOf(id)
         val (loader, number) = loaderOf(version)
         val optifine = version.libraries.firstOrNull { it.group == "optifine" && it.artifact == "OptiFine" }?.version.orEmpty()
-        return InstalledVersion(id, version.game, loader, number, optifine, settings, if (loader == Loader.NYX) nyxTakes(version) else ModCheck.runs(loader, version.game))
+        return InstalledVersion(id, version.game, loader, number, optifine, settings, if (loader == Loader.NYX) nyxTakes(version.game) else ModCheck.runs(loader, version.game))
     }
 
-    /** Nyx runs Fabric's mods, and with Forge in it Forge's: both only where it can bring them together. */
-    private fun nyxTakes(version: VersionJson): List<Loader> {
-        val around = version.libraries.any { it.group == "dev.nyx" && it.artifact == "nyx-forge" }
-        val forge = around || version.libraries.any { it.group == "net.minecraftforge" && it.artifact == "forge" }
-        val fabric = !around || version.jvmArguments.any { it.startsWith("-Dnyx.forge.intermediary=") || it.startsWith("-Dnyx.forge.mojang=") }
-        return listOfNotNull(Loader.NYX, Loader.FORGE.takeIf { forge }, Loader.FABRIC.takeIf { fabric })
-    }
+    private fun nyxTakes(game: String): List<Loader> = listOfNotNull(Loader.NYX, Loader.FABRIC, Loader.FORGE.takeIf { Nyx.hasForge(game) })
 
     internal fun loaderOf(version: VersionJson): Pair<Loader, String> {
         val libraries = version.libraries
@@ -140,7 +134,7 @@ object Versions {
         fun argument(name: String) = version.gameArguments.let { a -> a.indexOf(name).takeIf { it >= 0 }?.let { a.getOrNull(it + 1) } }
         // With Forge's own libraries beside its.
         library("dev.nyx", "nyx-loader")?.let { return Loader.NYX to it }
-        library("dev.nyx", "nyx-forge")?.let { return Loader.NYX to "$it + Forge" }
+        library("dev.nyx", "nyx-forge")?.let { return Loader.NYX to it }
         library("org.quiltmc", "quilt-loader")?.let { return Loader.QUILT to it }
         library("net.fabricmc", "fabric-loader")?.let { return Loader.FABRIC to it }
         argument("--fml.neoForgeVersion")?.let { return Loader.NEOFORGE to it }

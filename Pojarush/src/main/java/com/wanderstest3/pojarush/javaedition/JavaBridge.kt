@@ -12,6 +12,8 @@ import android.view.Surface
 import com.wanderstest3.pojarush.LinkOpener
 import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.controls.GameLink
+import com.wanderstest3.pojarush.controls.GameOptions
+import com.wanderstest3.pojarush.controls.GlfwGame
 import com.wanderstest3.pojarush.controls.Keycodes
 import java.io.File
 
@@ -63,9 +65,25 @@ object JavaBridge {
     }
 }
 
-/** Minecraft Java behind the touch controls. [guesses]: this version (up to 1.12.2) only says that a screen may
+/** Minecraft Java's library, as a game. */
+object JavaGame : GlfwGame {
+    override fun surface(surface: Surface?, width: Int, height: Int, refresh: Double) = JavaBridge.nativeSurface(surface, width, height, refresh)
+    override fun key(key: Int, down: Boolean, modifiers: Int) = JavaBridge.nativeKey(key, if (down) 1 else 0, modifiers)
+    override fun char(character: Int) = JavaBridge.nativeChar(character)
+    override fun button(button: Int, down: Boolean, modifiers: Int) = JavaBridge.nativeButton(button, down, modifiers)
+    override fun scroll(lines: Double) = JavaBridge.nativeScroll(0.0, lines)
+    override fun cursor(x: Double, y: Double) = JavaBridge.nativeCursor(x, y)
+    override fun motion(x: Double, y: Double) = JavaBridge.nativeMotion(x, y)
+    override fun focus(on: Boolean) = JavaBridge.nativeFocus(on)
+    override fun close() = JavaBridge.nativeClose()
+    override val grabbed get() = JavaBridge.nativeIsGrabbed()
+    override val typing get() = JavaBridge.nativeIsTyping()
+    override val frames get() = JavaBridge.nativeFrames()
+}
+
+/** Minecraft Java, or another game like it, behind the touch controls. [optionsFile] is its `options.txt`. [guesses]: this version (up to 1.12.2) only says that a screen may
  * have something to write in, which counts for who wants the keyboard to open by itself. */
-class JavaLink(private val gameDir: File, private val guesses: Boolean, private val settings: ControlSettings) : GameLink {
+class JavaLink(private val optionsFile: File, private val guesses: Boolean, private val settings: ControlSettings, private val game: GlfwGame = JavaGame) : GameLink {
     private val handler = Handler(Looper.getMainLooper())
     private val keys = HashSet<Int>()
     private val buttons = HashSet<Int>()
@@ -89,10 +107,20 @@ class JavaLink(private val gameDir: File, private val guesses: Boolean, private 
     fun key(key: Int, down: Boolean) {
         modifierOf(key).let { if (it != 0) modifiers = if (down) modifiers or it else modifiers and it.inv() }
         if (down) keys += key else keys -= key
-        JavaBridge.nativeKey(key, if (down) 1 else 0, modifiers)
+        if (down && (key == ESCAPE || key == ENTER)) chatOpen = false
+        game.key(key, down, modifiers)
     }
 
+    /** The chat is what the last key of a game without a screen opened. */
+    private var chatOpen = false
+    /** Where the last click in a menu was, from the top, 0 to 1. */
+    private var clickedAt = 0f
+
     fun androidKey(code: Int, down: Boolean) {
+        if (down && isCaptured()) {
+            chatOpen = options.opensChat(code)
+            clickedAt = 0f
+        }
         Keycodes.glfwCode(code)?.let { key(it, down) }
     }
 
@@ -101,7 +129,7 @@ class JavaLink(private val gameDir: File, private val guesses: Boolean, private 
         if (event.action == KeyEvent.ACTION_MULTIPLE) return
         val down = event.action == KeyEvent.ACTION_DOWN
         if (!(down && event.repeatCount > 0 && Keycodes.glfwCode(event.keyCode)?.let { modifierOf(it) } != 0)) androidKey(event.keyCode, down)
-        if (down && !event.isCtrlPressed) event.unicodeChar.let { if (it >= 32 && it != 127) JavaBridge.nativeChar(it) }
+        if (down && !event.isCtrlPressed) event.unicodeChar.let { if (it >= 32 && it != 127) game.char(it) }
     }
 
     private fun tap(key: Int, after: Long = 0) {
@@ -109,10 +137,13 @@ class JavaLink(private val gameDir: File, private val guesses: Boolean, private 
         handler.postDelayed({ key(key, false) }, after + TICK)
     }
 
-    private fun click(after: Long) {
-        handler.postDelayed({ button(0, true) }, after)
-        handler.postDelayed({ button(0, false) }, after + TICK)
+    /** A whole click of its own: the button may be down, or still held for an older version, from before. */
+    private fun click(button: Int, after: Long) {
+        handler.postDelayed({ game.button(button, true, modifiers) }, after)
+        handler.postDelayed({ game.button(button, false, modifiers) }, after + TICK / 2)
     }
+
+    private var comboUntil = 0L
 
     override fun command(line: String) {
         val words = line.split(' ')
@@ -132,24 +163,31 @@ class JavaLink(private val gameDir: File, private val guesses: Boolean, private 
                 },
                 words.getOrNull(2) == "down",
             )
-            "slam" -> {
-                val breaker = words.getOrNull(1)?.toIntOrNull() ?: return
-                val mace = words.getOrNull(2)?.toIntOrNull() ?: return
-                tap(ONE + breaker - 1)
-                click(TICK + 5)
-                tap(ONE + mace - 1, 2 * TICK + 10)
-                click(3 * TICK + 15)
+            "slam", "pearl" -> {
+                val first = words.getOrNull(1)?.toIntOrNull() ?: return
+                val second = words.getOrNull(2)?.toIntOrNull() ?: return
+                val gap = (words.getOrNull(3)?.toIntOrNull() ?: 1).coerceAtLeast(1) * TICK
+                // A tap during a combo is the same combo.
+                val now = SystemClock.uptimeMillis()
+                if (now < comboUntil) return
+                comboUntil = now + gap + TICK
+                val button = if (words[0] == "pearl") 1 else 0
+                // The game reads the slot before the click of the same tick.
+                tap(ONE + first - 1)
+                click(button, 0)
+                tap(ONE + second - 1, gap)
+                click(button, gap)
             }
-            "type" -> line.substringAfter(' ', "").codePoints().forEach { JavaBridge.nativeChar(it) }
+            "type" -> line.substringAfter(' ', "").codePoints().forEach { game.char(it) }
         }
     }
 
-    override fun look(dx: Float, dy: Float) = JavaBridge.nativeMotion(dx.toDouble(), dy.toDouble())
-    override fun wheel(lines: Float) = JavaBridge.nativeScroll(0.0, lines.toDouble())
+    override fun look(dx: Float, dy: Float) = game.motion(dx.toDouble(), dy.toDouble())
+    override fun wheel(lines: Float) = game.scroll(lines.toDouble())
     override fun cursor(x: Float, y: Float) {
         pointerX = x
         pointerY = y
-        JavaBridge.nativeCursor((x * scaleX).toDouble(), (y * scaleY).toDouble())
+        game.cursor((x * scaleX).toDouble(), (y * scaleY).toDouble())
     }
 
     /** Where the pointer was last, or -1: a game that just opened its window hasn't heard. */
@@ -163,13 +201,14 @@ class JavaLink(private val gameDir: File, private val guesses: Boolean, private 
         }
         if (down && pointerX >= 0f && !isCaptured()) cursor(pointerX, pointerY)
         if (down) buttons += button else if (!buttons.remove(button)) return
+        if (down && button == 0 && pointerY >= 0f && !isCaptured()) clickedAt = pointerY * scaleY / height.coerceAtLeast(1)
         val now = SystemClock.uptimeMillis()
         if (down) pressedAt[button] = now
         val early = PRESS - (now - (pressedAt[button] ?: 0L))
-        if (down || early <= 0) JavaBridge.nativeButton(button, down, modifiers)
+        if (down || early <= 0) game.button(button, down, modifiers)
         else Runnable {
             lateRelease.remove(button)
-            JavaBridge.nativeButton(button, false, modifiers)
+            game.button(button, false, modifiers)
         }.let {
             lateRelease[button] = it
             handler.postDelayed(it, early)
@@ -189,32 +228,30 @@ class JavaLink(private val gameDir: File, private val guesses: Boolean, private 
         return ((px - scale) / (20 * scale)).toInt().coerceIn(0, 8)
     }
 
-    private var optionsRead = 0L
-    private var wanted = 0
+    private val options = GameOptions { optionsFile }
+    override fun keeps(keyCode: Int): Boolean = options.keeps(keyCode)
 
     private fun guiScale(): Int {
-        val options = File(gameDir, "options.txt")
-        val changed = options.lastModified()
-        if (changed != optionsRead) {
-            optionsRead = changed
-            wanted = runCatching { options.useLines { lines -> lines.firstOrNull { it.startsWith("guiScale:") }?.substringAfter(':')?.trim()?.toIntOrNull() } }.getOrNull() ?: 0
-        }
+        val wanted = options["guiScale"]?.toIntOrNull() ?: 0
         var scale = 1
         while (scale != wanted && scale < width && scale < height && width / (scale + 1) >= 320 && height / (scale + 1) >= 240) scale++
         return scale
     }
 
-    override fun isCaptured(): Boolean = JavaBridge.nativeIsGrabbed()
-    override fun isTyping(): Boolean = JavaBridge.nativeIsTyping() && (!guesses || settings.autoKeyboard)
+    override fun isCaptured(): Boolean = game.grabbed
+    override fun isTyping(): Boolean = game.typing && (!guesses || settings.autoKeyboard)
     override fun fieldTop(): Float = 0f
-    override fun fieldBottom(): Float = 1f
+    /** The game doesn't say where its text field is: the chat's is at the bottom, and any other was clicked on or is in the upper half. */
+    override fun fieldBottom(): Float = if (chatOpen) 1f else if (clickedAt > 0f) (clickedAt + 0.05f).coerceAtMost(1f) else 0.4f
     override fun hudDragStart(x: Float, y: Float): Boolean = false
     override fun hudDragMove(x: Float, y: Float, done: Boolean) {}
-    override fun isReady(): Boolean = JavaBridge.nativeFrames() > 2
+    override fun isReady(): Boolean = game.frames > 2
     override fun compilingMod(): String? = null
 
     private companion object {
         const val ONE = 49
+        const val ESCAPE = 256
+        const val ENTER = 257
         /** A game tick: what is pressed and let go within one is not seen by old versions. */
         const val TICK = 55L
         const val PRESS = 80L

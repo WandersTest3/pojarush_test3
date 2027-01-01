@@ -20,7 +20,12 @@ class MusicPlayer private constructor(context: Context) {
     private var playback: Playback? = null
     /** The launcher or the game is on the screen. */
     private var here = false
-    /** What the player pressed, or null until then: whether it plays by itself is a setting. */
+    /** A game was started from here, and plays from now on. */
+    private var gaveWay = false
+    /** Off the screen it goes on, with a notification of its own (MusicService). */
+    var behind by mutableStateOf(false)
+        private set
+    /** What the player pressed, or null until then: it plays by itself. */
     private var asked: Boolean? = null
     private var order: List<String> = emptyList()
     private var resumeAt = 0L
@@ -43,7 +48,6 @@ class MusicPlayer private constructor(context: Context) {
         private set
 
     val position: Long get() = playback?.position ?: resumeAt
-    private val byItself: Boolean get() = if (PojarushApp.inGame) settings.gameMusic else settings.musicInMenu
 
     var volume: Float
         get() = if (PojarushApp.inGame) settings.gameMusicVolume else settings.menuMusicVolume
@@ -55,19 +59,43 @@ class MusicPlayer private constructor(context: Context) {
     /** The launcher or the game came to the screen, or left it. */
     fun show(on: Boolean) {
         if (here == on) return
-        here = on
         if (on) {
-            if (MusicLibrary.now.toString() != kept || track == null) recall()
-            refresh()
+            val heard = behind && playing
+            gaveWay = false
+            behind = false
+            here = true
+            if (!PojarushApp.inGame) MusicService.stop(app)
+            if (!heard && (MusicLibrary.now.toString() != kept || track == null)) recall()
+            refresh(fade = !heard && !PojarushApp.inGame)
         } else {
             remember()
-            playback?.hold(true)
+            behind = playing && !gaveWay && settings.musicBehind && (if (PojarushApp.inGame) settings.keepAlive else MusicService.start(app))
+            here = false
+            if (!behind) playback?.hold(true)
         }
+    }
+
+    /** A game starts: what is playing goes on there, and here it is quiet. */
+    fun giveWay() {
+        gaveWay = true
+        remember()
+        playback?.hold(true)
+    }
+
+    /** The music that went on off the screen stops: Android or another app wants it to. */
+    fun quiet() {
+        if (!behind) return
+        behind = false
+        remember()
+        playback?.hold(true)
+        if (!PojarushApp.inGame) MusicService.stop(app)
     }
 
     private fun recall() {
         close()
         val now = MusicLibrary.now
+        // What was paused stays paused, here and in the games.
+        asked = if (now.optBoolean("paused")) false else null
         source = now.optString("source")
         resumeAt = now.optLong("position")
         track = MusicLibrary.tracks.firstOrNull { it.id == now.optString("track") }
@@ -76,13 +104,13 @@ class MusicPlayer private constructor(context: Context) {
 
     private fun remember() {
         val one = track ?: return
-        val now = JSONObject().put("track", one.id).put("position", position).put("source", source)
+        val now = JSONObject().put("track", one.id).put("position", position).put("source", source).put("paused", asked == false)
         MusicLibrary.now = now
         kept = now.toString()
     }
 
     /** Looks again at the settings and the library. */
-    fun refresh() {
+    fun refresh(fade: Boolean = false) {
         val songs = MusicLibrary.tracks
         if (track != null && songs.none { it.id == track!!.id }) {
             close()
@@ -90,20 +118,22 @@ class MusicPlayer private constructor(context: Context) {
             resumeAt = 0
         } else track = songs.firstOrNull { it.id == track?.id }
         if (order.toSet() != MusicLibrary.of(source).mapTo(HashSet()) { it.id }) order = emptyList()
-        playing = songs.isNotEmpty() && (asked ?: byItself)
-        if (!playing || !here) {
+        playing = songs.isNotEmpty() && (asked ?: true)
+        if (!playing || !heard) {
             playback?.hold(true)
             return
         }
-        if (track == null) return step(1)
+        if (track == null) return step(1, fade)
         val now = playback
-        if (now == null) begin(track!!, resumeAt) else {
+        if (now == null) begin(track!!, resumeAt, fade) else {
             now.volume = volume
-            now.hold(false)
+            if (fade) now.fadeIn(FADE) else now.hold(false)
         }
     }
 
-    private fun begin(one: Track, from: Long = 0L) {
+    private val heard: Boolean get() = !gaveWay && (here || behind)
+
+    private fun begin(one: Track, from: Long = 0L, fade: Boolean = false) {
         close()
         track = one
         resumeAt = from
@@ -112,7 +142,7 @@ class MusicPlayer private constructor(context: Context) {
         playback = made
         made.volume = volume
         applyEffects()
-        if (!playing || !here) made.hold(true)
+        if (!playing || !heard) made.hold(true) else if (fade) made.fadeIn(FADE)
         made.start()
         remember()
     }
@@ -149,16 +179,16 @@ class MusicPlayer private constructor(context: Context) {
         return order
     }
 
-    private fun step(by: Int) {
+    private fun step(by: Int, fade: Boolean = false) {
         val songs = songs()
         if (songs.isEmpty()) {
             if (source.isEmpty()) return
             source = ""
-            return step(by)
+            return step(by, fade)
         }
         val at = songs.indexOf(track?.id)
         val next = MusicLibrary.tracks.firstOrNull { it.id == songs[if (at < 0) 0 else (at + by).mod(songs.size)] } ?: return
-        begin(next)
+        begin(next, fade = fade)
     }
 
     /** Plays [one] now, and what comes after it in [from]. */
@@ -195,6 +225,12 @@ class MusicPlayer private constructor(context: Context) {
         playback?.seek(to)
     }
 
+    /** A line of the words was touched: the song goes on from there, even if it was paused. */
+    fun playFrom(at: Long) {
+        seek(at)
+        if (!playing) toggle()
+    }
+
     fun changeRepeat() {
         repeat = Repeat.entries[(repeat.ordinal + 1) % Repeat.entries.size]
         settings.musicRepeat = repeat.name
@@ -209,15 +245,20 @@ class MusicPlayer private constructor(context: Context) {
     fun applyEffects() {
         playback?.muffle = if (settings.musicMuffled) settings.musicMuffle else 0f
         playback?.bass = if (settings.musicBassOn) settings.musicBass else 0f
+        playback?.reverb = if (settings.musicReverbOn) settings.musicReverb else 0f
+        playback?.speed = settings.musicSpeed
     }
 
     fun release() {
         here = false
+        behind = false
         remember()
         close()
     }
 
     companion object {
+        /** How long the music takes to come up when the launcher opens. */
+        private const val FADE = 3000L
         private var made: MusicPlayer? = null
 
         fun of(context: Context): MusicPlayer = made ?: MusicPlayer(context).also { made = it }

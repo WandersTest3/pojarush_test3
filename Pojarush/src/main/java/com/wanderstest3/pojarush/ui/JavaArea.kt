@@ -1,6 +1,9 @@
 package com.wanderstest3.pojarush.ui
 
 import android.content.Context
+import com.wanderstest3.pojarush.falcon.Falcon
+import android.content.Intent
+import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,8 +61,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Which Minecraft the launcher is for now: the one in Rust or Minecraft Java. */
-enum class Area { RUST, JAVA }
+/** Which Minecraft the launcher is for now: the one in Rust, Minecraft Java, or Falcon, the one in C++. */
+enum class Area { RUST, JAVA, CPP }
 
 object Areas {
     private const val PREFS = "pojarush_launcher"
@@ -72,6 +75,7 @@ object Areas {
     var accepted by mutableStateOf(false)
         private set
     val java: Boolean get() = current == Area.JAVA
+    val cpp: Boolean get() = current == Area.CPP
     /** The tab of what isn't told yet is open. */
     var soon by mutableStateOf(false)
 
@@ -86,7 +90,12 @@ object Areas {
 
     fun load(context: Context) {
         accepted = prefs(context).getBoolean(ACCEPTED, false)
-        current = if (accepted && prefs(context).getString(KEY, null) == Area.JAVA.name) Area.JAVA else Area.RUST
+        val stored = prefs(context).getString(KEY, null)
+        current = when {
+            stored == Area.CPP.name -> Area.CPP
+            accepted && stored == Area.JAVA.name -> Area.JAVA
+            else -> Area.RUST
+        }
     }
 
     fun choose(context: Context, area: Area) {
@@ -96,11 +105,12 @@ object Areas {
     }
 }
 
-/** The buttons at the top of the launcher, joined in one: Rust, Java and what isn't told yet. */
+/** The buttons at the top of the launcher, joined in one: Rust, Java, C++ and what isn't told yet. */
 @Composable
 fun AreaSwitch(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var ask by remember { mutableStateOf(false) }
+    var falcon by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     if (ask) PojarushAlert(
         onDismissRequest = { ask = false },
@@ -114,10 +124,24 @@ fun AreaSwitch(modifier: Modifier = Modifier) {
         },
         dismissButton = { TextButton(onClick = { ask = false }) { Text(stringResource(R.string.no)) } },
     )
+    if (falcon) PojarushAlert(
+        onDismissRequest = { falcon = false },
+        title = { Text("Falcon") },
+        text = { Text(stringResource(R.string.falcon_about, Falcon.GAME) + "\n\n" + Falcon.CREDIT) },
+        confirmButton = {
+            TextButton(onClick = {
+                falcon = false
+                Falcon.tell(context)
+                Areas.choose(context, Area.CPP)
+            }) { Text(stringResource(R.string.yes)) }
+        },
+        dismissButton = { TextButton(onClick = { falcon = false }) { Text(stringResource(R.string.no)) } },
+    )
     Row(modifier.liquidGlass(shape).clip(shape), verticalAlignment = Alignment.CenterVertically) {
-        AreaTab("Rust", !Areas.java) { Areas.choose(context, Area.RUST) }
+        AreaTab("Rust", Areas.current == Area.RUST) { Areas.choose(context, Area.RUST) }
         AreaTab("Java", Areas.java) { if (Areas.accepted) Areas.choose(context, Area.JAVA) else ask = true }
-        AreaTab("???", Areas.soon) { Areas.soon = true }
+        AreaTab("C++", Areas.current == Area.CPP) { if (Falcon.told(context)) Areas.choose(context, Area.CPP) else falcon = true }
+        AreaTab("???", false) { Areas.soon = true }
     }
 }
 

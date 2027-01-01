@@ -190,6 +190,7 @@ fun ReportPage(java: Boolean, crashed: ReportAbout?, onClose: () -> Unit) {
         }
 
         val left = allowance?.left ?: 0
+        if (suggesting) PojarushCard { Text(stringResource(R.string.suggest_no_logs), style = MaterialTheme.typography.bodyMedium, color = WarningColor) }
         if (!suggesting) WarningCard(stringResource(R.string.report_notice_title), stringResource(R.string.report_notice_body, kind.perDay)) {
             if (left <= kind.perDay) Text(stringResource(R.string.report_left, left, kind.perDay), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         }

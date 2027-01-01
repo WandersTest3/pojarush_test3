@@ -8,14 +8,18 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** What a song goes through before the speaker: muffled as if it played in the next room, and with more bass. */
+/** What a song goes through before the speaker: more bass, muffled as if it played in the next room, and with the echo of
+ * a large one. */
 class SoundEffects(private val rate: Int, private val channels: Int) {
     /** From 0, off, to 1. They are reached little by little, so that a change makes no noise. */
     @Volatile var muffle = 0f
     @Volatile var bass = 0f
+    @Volatile var reverb = 0f
 
     private var muffled = 0f
     private var bassy = 0f
+    private var echoed = 0f
+    private val room = Room(rate, channels)
     private val low = Array(2) { Biquad(channels) }
     private val shelf = Biquad(channels)
     private var peak = 0f
@@ -42,18 +46,27 @@ class SoundEffects(private val rate: Int, private val channels: Int) {
             val cut = 9000.0 * (350.0 / 9000.0).pow(muffled.toDouble())
             low[0].lowPass(cut, 0.54, rate)
             low[1].lowPass(cut, 1.31, rate)
-            shelf.lowShelf(120.0, MOST_BASS * bassy, rate)
+            shelf.lowShelf(70.0, 10.0 * bassy, rate)
+        }
+        echoed = near(echoed, reverb.coerceIn(0f, 1f))
+        if (bassy > 0f) {
+            shelf.run(samples, from, until)
+            overdrive(samples, from, until)
         }
         if (muffled > 0f) {
             low.forEach { it.run(samples, from, until) }
             scale(samples, from, until, 1f + 0.6f * muffled)
         }
-        if (bassy > 0f) {
-            shelf.run(samples, from, until)
-            // Room for what the bass adds.
-            scale(samples, from, until, 10f.pow(-(MOST_BASS * bassy * 0.35).toFloat() / 20f))
-        }
-        if (muffled > 0f || bassy > 0f) limit(samples, from, until)
+        if (echoed > 0f) room.run(samples, from, until, echoed)
+        if (muffled > 0f || bassy > 0f || echoed > 0f) limit(samples, from, until)
+    }
+
+    /** Turns it up far past what fits and bends what doesn't back in, as a speaker that is too loud does: quiet sounds come
+     * up to the loud ones. A song at 0 and at the loudest stays there. */
+    private fun overdrive(samples: FloatArray, from: Int, until: Int) {
+        val drive = 10.0.pow(17.0 * (bassy / 0.60).pow(0.6) / 20).toFloat()
+        val out = 1f - 0.45f * bassy
+        for (i in from * channels until until * channels) samples[i] = samples[i].let { drive * it / (1f + (drive - 1f) * abs(it)) * out }
     }
 
     private fun scale(samples: FloatArray, from: Int, until: Int, by: Float) {
@@ -72,7 +85,6 @@ class SoundEffects(private val rate: Int, private val channels: Int) {
 
     private companion object {
         const val STEP = 256
-        const val MOST_BASS = 15.0
         const val CEILING = 0.97f
     }
 }
@@ -132,5 +144,53 @@ private class Biquad(private val channels: Int) {
             z1[c] = if (abs(x1) < 1e-15f) 0f else x1
             z2[c] = if (abs(x2) < 1e-15f) 0f else x2
         }
+    }
+}
+
+/** The echo of a large room, as M. R. Schroeder built one: echoes that come back again and again, each softer and duller
+ * than the one before, and then spread until none is heard by itself. */
+private class Room(rate: Int, private val channels: Int) {
+    private class Echo(length: Int) {
+        val line = FloatArray(length)
+        var at = 0
+        var dull = 0f
+    }
+
+    private val echoes = Array(2) { side -> Array(LATE.size) { Echo(((LATE[it] + side * 0.0005) * rate).toInt()) } }
+    private val spread = Array(2) { side -> Array(SPREAD.size) { Echo(((SPREAD[it] + side * 0.0005) * rate).toInt()) } }
+
+    fun run(samples: FloatArray, from: Int, until: Int, wet: Float) {
+        val dry = 1f - 0.35f * wet
+        for (frame in from until until) {
+            val at = frame * channels
+            var sum = 0f
+            for (c in 0 until channels) sum += samples[at + c]
+            val heard = sum / channels * 0.10f
+            for (c in 0 until channels) {
+                var out = 0f
+                for (echo in echoes[c]) {
+                    val back = echo.line[echo.at]
+                    echo.dull = back + (echo.dull - back) * 0.30f
+                    echo.line[echo.at] = heard + echo.dull * 0.86f + QUIET
+                    echo.at = (echo.at + 1) % echo.line.size
+                    out += back
+                }
+                for (one in spread[c]) {
+                    val back = one.line[one.at]
+                    one.line[one.at] = out + back * 0.5f
+                    one.at = (one.at + 1) % one.line.size
+                    out = back - out * 0.5f
+                }
+                samples[at + c] = samples[at + c] * dry + out * wet
+            }
+        }
+    }
+
+    private companion object {
+        /** Seconds, none a multiple of another. */
+        val LATE = doubleArrayOf(0.0297, 0.0371, 0.0411, 0.0437, 0.0531, 0.0617)
+        val SPREAD = doubleArrayOf(0.0127, 0.0100, 0.0050)
+        /** Keeps the echoes of silence from becoming numbers too small for the processor's fast way. */
+        const val QUIET = 1e-18f
     }
 }

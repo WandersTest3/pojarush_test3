@@ -54,6 +54,8 @@ PARTS = [
     {"id": "jre-25", "kind": "java", "name": "Java 25", "version": "1", "needed": False},
     {"id": "shaders", "kind": "engine", "name": "shaderc, SPIRV-Cross", "version": "1", "needed": False},
     {"id": "rust-26.3", "kind": "rust", "name": "Minecraft 26.3 (Rust)", "version": "1", "needed": False},
+    # Since 5.0.0. The one before stays for the launchers that look for it.
+    {"id": "rust-26.3-5", "kind": "rust", "name": "Minecraft 26.3 (Rust)", "version": "1", "needed": False},
 ]
 
 

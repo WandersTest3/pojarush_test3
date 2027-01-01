@@ -44,6 +44,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             Pojarush
+            java-agent
+            terracotta
+            falcon
             gradle
             java-engine
             tools

@@ -22,6 +22,7 @@ horizon-friends = { path = "../horizon-friends", features = ["game"] }
 horizon-platform = { path = "../horizon-platform" }
 android-activity = { version = "0.6.1", features = ["game-activity"] }
 jni = "0.21"
+libc = "0.2"
 log = "0.4"
 
 [features]
