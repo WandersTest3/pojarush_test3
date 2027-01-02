@@ -15,6 +15,9 @@ use horizon_core::color::hsv_to_argb;
 use mod_api::CameraOverlay;
 use std::{borrow::Cow, cmp::Ordering};
 
+mod sidebar_cache;
+pub use sidebar_cache::SidebarLayoutCache;
+
 /// `graphics.text`: dropped when fully transparent.
 fn text(out: &mut Vec<GuiDraw>, text: Text, x: i32, y: i32, color: u32, shadow: bool) {
     if color >> 24 != 0 {
