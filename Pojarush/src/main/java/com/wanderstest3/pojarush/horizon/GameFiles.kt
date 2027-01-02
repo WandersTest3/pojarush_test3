@@ -38,7 +38,8 @@ object GameFiles {
 
     fun list(kind: PackKind, of: RustVersion = HorizonManager.version): List<PackEntry> {
         val files = dir(kind, of).listFiles().orEmpty()
-            .filter { !it.name.startsWith(".") && (it.isDirectory || extensions(kind).contains(it.extension.lowercase())) }
+            .filter { !it.name.startsWith(".") && (it.isDirectory || extensions(kind).contains(it.extension.lowercase()) || kind == PackKind.MOD && it.extension.equals("hnmod", true)) }
+            .filterNot { kind == PackKind.MOD && isCompiled(it, of) }
             .sortedBy { it.name.lowercase() }
         val enabled = if (kind == PackKind.MOD) readEnabled(of) else emptyMap()
         val packs = if (kind == PackKind.RESOURCE) readPackSelection(of) else emptyList()
@@ -56,6 +57,18 @@ object GameFiles {
             }
         }
     }
+
+    /** Whether [file] is a mod's source and the mod compiled from it is here as well. */
+    private fun isCompiled(file: File, of: RustVersion): Boolean {
+        val source = ModPackage.read(file)?.takeIf { it.kind == ModKind.NATIVE } ?: return false
+        return of.modsDir.listFiles { f -> f != file && f.extension.equals("hmod", true) }.orEmpty().any { f ->
+            ModPackage.read(f)?.let { it.kind == ModKind.READY && it.id == source.id && ModVersions.compare(it.version, source.version) >= 0 } == true
+        }
+    }
+
+    /** The mods here that are only source code, which this phone can compile. */
+    fun toCompile(of: RustVersion = HorizonManager.version): List<PackEntry> =
+        if (!ModCompiler.supported || of != RustVersion.newest) emptyList() else list(PackKind.MOD, of).filter { it.info?.kind == ModKind.NATIVE && it.file.isFile }
 
     private fun packId(file: File) = "file/${file.name}"
 

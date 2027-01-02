@@ -1,5 +1,9 @@
 package com.wanderstest3.pojarush.ui
 
+import com.wanderstest3.pojarush.javaedition.Content
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.BoxWithConstraints
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -76,15 +80,15 @@ fun playFalcon(context: Context, onNeedAccount: () -> Unit) {
     Work.start(context, "Falcon ${Falcon.GAME}") {
         if (!opens) return@start Falcon.install(context)
         Work.step(context.getString(R.string.java_opening))
-        Falcon.prepare(player)
+        Falcon.prepare(context, player)
         withContext(Dispatchers.Main) { Falcon.start(context) }
     }
 }
 
-private enum class FalconTab(val label: Int, val folder: File, val kind: String) {
+private enum class FalconTab(val label: Int, val folder: File, val kind: String, val content: Content? = null) {
     Mods(R.string.mods_tab_mods, Falcon.mods, ".wasm"),
-    Packs(R.string.mods_tab_resource, Falcon.packs, ".zip"),
-    Shaders(R.string.mods_tab_shaders, Falcon.shaders, ".zip"),
+    Packs(R.string.mods_tab_resource, Falcon.packs, ".zip", Content.RESOURCE),
+    Shaders(R.string.mods_tab_shaders, Falcon.shaders, ".zip", Content.SHADER),
 }
 
 private fun add(context: Context, tab: FalconTab, uri: Uri): String {
@@ -125,12 +129,26 @@ fun FalconPacksPage() {
             changes++
         }
     }
+    val catalogs = remember { FalconTab.entries.mapNotNull { one -> one.content?.let { one to ProjectCatalog(it, cpp = true) } }.toMap() }
+    var browsing by rememberSaveable { mutableStateOf(true) }
+    val catalog = catalogs[tab]?.takeIf { browsing }
+    val work by Work.state.collectAsStateWithLifecycle()
+    LaunchedEffect(work) { if (work is Work.State.Done) changes++ }
+    if (catalog != null) {
+        catalog.chosen?.let { ProjectDialog(it, catalog) { catalog.chosen = null } }
+        catalog.open?.let { return ModrinthPage(it, catalog) }
+    }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FalconTab.entries.forEach { one -> FilterChip(selected = tab == one, onClick = { tab = one }, label = { OneLine(stringResource(one.label)) }) }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            if (tab.content != null) {
+                FilterChip(selected = browsing, onClick = { browsing = true }, label = { OneLine(stringResource(R.string.registry_tab_download)) })
+                FilterChip(selected = !browsing, onClick = { browsing = false }, label = { OneLine(stringResource(R.string.registry_installed)) })
+            }
             IconAction(R.drawable.ic_px_add, stringResource(R.string.falcon_add, tab.kind), size = 34.dp) { picker.launch(arrayOf("*/*")) }
         }
+        if (catalog != null) return@Column FalconCatalog(catalog)
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 60.dp)) {
             item(key = "about") { Hint(stringResource(if (tab == FalconTab.Mods) R.string.falcon_mods_hint else R.string.falcon_packs_hint)) }
             if (found.isEmpty()) item(key = "none") { AreaButton(stringResource(R.string.falcon_add, tab.kind)) { picker.launch(arrayOf("*/*")) } }
@@ -142,6 +160,21 @@ fun FalconPacksPage() {
                     }
                 }
             }
+        }
+    }
+}
+
+/** What Modrinth has for Falcon, which reads the same resource packs and Iris shaders as Minecraft Java. */
+@Composable
+private fun FalconCatalog(catalog: ProjectCatalog) {
+    val list = rememberLazyListState()
+    LaunchedEffect(catalog, catalog.page, catalog.query) { list.scrollToItem(0) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = columnsFor(maxWidth)
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "search") { PojarushCard { ProjectControls(catalog) } }
+            item(key = "work") { WorkCard() }
+            projects(catalog, columns)
         }
     }
 }

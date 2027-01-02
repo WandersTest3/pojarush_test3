@@ -71,10 +71,9 @@
     <string name="registry_install">Cài đặt</string>
     <string name="registry_installed">Đã cài đặt</string>
     <string name="loading_game">Đang tải trò chơi…</string>
-    <string name="overlay_close_game">Đóng trò chơi</string>
+    <string name="overlay_close_game">Đóng Minecraft</string>
     <string name="ok">OK</string>
     <string name="skin_choose">Đổi skin</string>
-    <string name="skin_remove">Gỡ skin</string>
     <string name="clean_logs">Thường xuyên xóa nhật ký và báo cáo sự cố</string>
     <string name="clean_junk_none">Không có gì để xóa</string>
     <string name="clean_junk_done">Đã giải phóng %1$s</string>
@@ -167,7 +166,7 @@
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">Thông tin</string>
     <string name="info_title">Giới thiệu Pojarush</string>
-    <string name="info_author">Tạo và duy trì bởi Wanders_Test3. Bảo lưu mọi quyền.</string>
+    <string name="info_author">Do Wanders_Test3 tạo và duy trì, theo Pojarush License 1.0.</string>
     <string name="info_website">Trang web</string>
     <string name="info_minecraft">Minecraft là nhãn hiệu của Mojang Synergies AB. Pojarush không liên kết với Mojang hay Microsoft.</string>
     <string name="birthday_soon">Sắp đến sinh nhật của Wanders_Test3 👀</string>
@@ -234,8 +233,7 @@
     <string name="report_video_limit">Tối đa 5 video, mỗi video không quá %1$s (giới hạn của Discord). Nên dùng video 20 giây hoặc ngắn hơn.</string>
     <string name="account_add_button">Thêm tài khoản</string>
     <string name="donation_button">Ủng hộ</string>
-    <string name="cape_choose">Chọn áo choàng (.png)</string>
-    <string name="cape_remove">Bỏ áo choàng</string>
+    <string name="cape_choose">Đổi áo choàng</string>
     <string name="cape_size">Áo choàng là ảnh PNG rộng gấp đôi chiều cao, ví dụ 64x32</string>
     <string name="crash_silent">Trò chơi tự đóng mà không cho biết lý do.</string>
     <string name="crash_code">Trò chơi dừng với mã %1$d.</string>
@@ -406,7 +404,6 @@
     <string name="hud_login_done">Đã đăng nhập là %1$s</string>
     <string name="hud_login_failed">Đăng nhập không thành công. Hãy thử lại từ launcher.</string>
     <string name="hud_login_again">Phiên đăng nhập GitHub của bạn không còn hiệu lực. Hãy đăng nhập lại.</string>
-    <string name="hud_logout">Đăng xuất</string>
     <string name="hud_post_summary">Mô tả ngắn</string>
     <string name="hud_post_picture">Launcher đã chụp ảnh này của bộ điều khiển, và nó sẽ được gửi kèm.</string>
     <string name="hud_post_terms">Bộ điều khiển, biểu tượng và nội dung này sẽ công khai trên trang web, dưới tên GitHub của bạn.</string>
@@ -515,8 +512,8 @@
     <string name="music_playlists">Danh sách phát</string>
     <string name="music_sound">Âm thanh</string>
     <string name="music_muffled">Trầm đục</string>
-    <string name="music_bass">Tăng âm trầm</string>
-    <string name="music_strength">Cường độ</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">Cường độ (%1$s)</string>
     <string name="music_previous">Bài trước</string>
     <string name="music_play">Phát</string>
     <string name="music_pause">Tạm dừng</string>
@@ -534,8 +531,8 @@
     <string name="music_count">%1$d bài hát</string>
     <string name="filter_loader">Trình tải mod</string>
     <string name="filter_all">Tất cả</string>
-    <string name="opening_title">Màn mở đầu</string>
-    <string name="opening_none">Không mở đầu</string>
+    <string name="opening_title">Màn xuất hiện</string>
+    <string name="opening_none">Không có</string>
     <string name="opening_cave">Lạc trong hang</string>
     <string name="music_words">Lời bài hát</string>
     <string name="music_words_looking">Đang tìm lời bài hát…</string>
@@ -556,13 +553,9 @@
     <string name="java_why_broken">Tệp %1$s bị hỏng. Hãy xóa rồi tải lại.</string>
     <string name="java_why_graphics">Không mở được cửa sổ game. Hãy chọn trình kết xuất khác trong cài đặt của phiên bản này.</string>
     <string name="java_why_space">Điện thoại đã hết dung lượng.</string>
-    <string name="opening_desc">Cách nhân vật của bạn xuất hiện khi mở launcher và khi thoát Minecraft.</string>
-    <string name="opening_cave_desc">Nhân vật của bạn đào ra khỏi hình nền, lấp lại rồi đứng đó.</string>
-    <string name="opening_donors">Dành cho người ủng hộ từ %1$s trở lên. Hãy ủng hộ và gửi ID launcher của bạn để có nó.</string>
+    <string name="opening_donors">Dành cho người đã ủng hộ từ %1$s.</string>
     <string name="sounds_missing">Minecraft này được tải về không có âm thanh nên không phát tiếng.</string>
     <string name="sounds_get">Tải âm thanh</string>
-    <string name="players_show">Hiện tôi với người chơi Pojarush khác</string>
-    <string name="players_show_desc">Trong game, người chơi bằng Pojarush thấy skin và áo choàng của bạn, kể cả khi không có tài khoản trả phí, cùng biểu tượng cạnh tên. Vì vậy tên, skin và áo choàng của bạn được gửi đến máy chủ của Pojarush.</string>
     <string name="discord_link">Liên kết Discord</string>
     <string name="discord_link_desc">Bạn bè thấy bạn đang chơi gì, và bạn có thể nói chuyện với người chơi Pojarush khác ngay trong game. Bạn đồng ý trên trang của Discord: launcher không bao giờ thấy mật khẩu của bạn.</string>
     <string name="discord_waiting">Đang chờ Discord…</string>
@@ -605,8 +598,7 @@
     <string name="falcon_wrong_file">Hãy chọn một tệp %1$s.</string>
     <string name="falcon_mods_hint">Falcon chỉ chạy mod làm riêng cho nó, ở dạng tệp .wasm. Bật và tắt chúng trong game, ở mục Mods.</string>
     <string name="falcon_packs_hint">Chọn gói nào được bật trong phần tùy chọn của game.</string>
-    <string name="opening_mlg">MLG nước</string>
-    <string name="opening_mlg_desc">Nhân vật của bạn rơi từ trên trời xuống, đáp vào nước từ xô rồi bước về phía bạn.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s là mod %2$s, và Nyx không thể chạy nó cùng các mod khác của phiên bản này trong Minecraft %3$s</string>
     <string name="google_title">Bảo vệ launcher của bạn</string>
     <string name="google_desc">Đăng nhập bằng Google trong lúc tải Minecraft. Tài khoản của bạn sẽ có ID launcher riêng: nó trở lại trên điện thoại khác hoặc khi bạn xóa launcher, và không còn nằm trong tệp mà ai cũng mở được. Google chỉ cho Pojarush một con số: không có email, tên hay mật khẩu.</string>
@@ -637,4 +629,20 @@
     <string name="multiplayer_failed">Không kết nối được: %1$s</string>
     <string name="editor_stun_slam_desc">Mỗi lần chạm chờ đến khi có người trong tâm ngắm, đánh bằng ô cây thương (phá khiên) rồi bằng ô cây chùy. Hãy chạm khi bạn đang rơi xuống mục tiêu.</string>
     <string name="suggest_no_logs">Chỉ dành cho ý tưởng: từ đây không gửi nhật ký. Nếu game bị đóng hoặc có gì không hoạt động, hãy tắt mục này rồi báo lỗi, nếu không thì không thể sửa.</string>
+    <string name="donation_closed">Tạm thời chưa nhận ủng hộ.</string>
+    <string name="skin_add">Thêm skin</string>
+    <string name="skin_catalog">Danh mục NameMC</string>
+    <string name="skin_none">Skin bạn thêm sẽ nằm ở đây.</string>
+    <string name="skin_catalog_hint">Nhấn Download ở trang của skin để đưa vào Pojarush.</string>
+    <string name="cape_add">Thêm áo choàng</string>
+    <string name="cape_none">Không áo choàng</string>
+    <string name="cape_none_owned">Tài khoản này không có áo choàng.</string>
+    <string name="game_music_volume">Âm lượng nhạc trong Minecraft</string>
+    <string name="music_title">Hiện tên bài hát?</string>
+    <string name="music_title_x">Vị trí ngang</string>
+    <string name="music_title_y">Vị trí dọc</string>
+    <string name="skin_tab">Skin</string>
+    <string name="skin_java_hint">Skin mới sẽ hiện khi bạn vào lại một thế giới.</string>
+    <string name="graphics_aspect_own">Của nó</string>
+    <string name="compile_found">%1$s là mã nguồn cho game Rust. Biên dịch ngay trên điện thoại này? Nếu không, mod sẽ không chạy.</string>
 </resources>

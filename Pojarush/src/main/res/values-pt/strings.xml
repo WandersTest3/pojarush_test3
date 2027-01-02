@@ -125,10 +125,7 @@
     <string name="account_ely_password">Senha</string>
     <string name="account_ely_hint">Com autenticação em duas etapas, digite a senha, dois-pontos e o código: senha:123456</string>
     <string name="account_ely_login">Entrar no Ely.by</string>
-    <string name="skin_title">Skin: %1$s</string>
     <string name="skin_choose">Mudar Skin</string>
-    <string name="skin_remove">Remover skin</string>
-    <string name="skin_microsoft_note">A skin e a capa vêm da sua conta Microsoft. Altere-as em minecraft.net.</string>
     <string name="mods_tab_mods">Mods</string>
     <string name="mods_tab_resource">Resource packs</string>
     <string name="mods_tab_shaders">Shaders</string>
@@ -212,7 +209,7 @@
     <string name="registry_installed_toast">%1$s instalado</string>
     <string name="loading_game">A carregar o jogo…</string>
     <string name="loading_game_slow">Ainda a carregar os recursos, quase lá…</string>
-    <string name="overlay_close_game">Fechar jogo</string>
+    <string name="overlay_close_game">Fechar Minecraft</string>
     <string name="editor_opacity">Opacidade do botão</string>
     <string name="editor_export">Exportar</string>
     <string name="editor_import">Importar</string>
@@ -285,7 +282,7 @@
     <string name="update_now">Atualizar</string>
     <string name="update_later">Depois</string>
     <string name="nav_music">Música</string>
-    <string name="game_music_volume">Volume da música no jogo</string>
+    <string name="game_music_volume">Volume da música no Minecraft</string>
     <string name="music_add">Adicionar músicas</string>
     <string name="music_empty">Nenhuma música adicionada ainda.</string>
     <string name="music_shuffle">Aleatório</string>
@@ -332,7 +329,7 @@
     <string name="editor_stick_float_area_desc">Tocar até esta distância à volta do joystick leva-o para debaixo do dedo enquanto o segura; ao largar, volta ao lugar.</string>
     <string name="info_short">Info</string>
     <string name="info_title">Sobre o Pojarush</string>
-    <string name="info_author">Criado e mantido por Wanders_Test3. Todos os direitos reservados.</string>
+    <string name="info_author">Criado e mantido por Wanders_Test3, sob a Pojarush License 1.0.</string>
     <string name="info_website">Site</string>
     <string name="info_minecraft">Minecraft é uma marca registada da Mojang Synergies AB. O Pojarush não é afiliado à Mojang nem à Microsoft.</string>
     <string name="birthday_soon">O aniversário do Wanders_Test3 está a chegar 👀</string>
@@ -422,8 +419,7 @@
     <string name="donation_copy_pix">Copiar chave Pix</string>
     <string name="account_add_button">Adicionar conta</string>
     <string name="donation_button">Doação</string>
-    <string name="cape_choose">Escolher capa (.png)</string>
-    <string name="cape_remove">Remover capa</string>
+    <string name="cape_choose">Mudar capa</string>
     <string name="cape_size">A capa é um PNG com o dobro da altura na largura, como 64x32</string>
     <string name="crash_silent">O jogo fechou sozinho sem dizer o motivo.</string>
     <string name="crash_code">O jogo parou com o código %1$d.</string>
@@ -611,7 +607,6 @@
     <string name="hud_login_done">Sessão iniciada como %1$s</string>
     <string name="hud_login_failed">O início de sessão não funcionou. Tente de novo a partir do launcher.</string>
     <string name="hud_login_again">A sua sessão do GitHub já não é válida. Inicie sessão de novo.</string>
-    <string name="hud_logout">Terminar sessão</string>
     <string name="hud_post_summary">Descrição curta</string>
     <string name="hud_post_picture">O launcher tirou esta fotografia dos seus controlos, e ela vai com eles.</string>
     <string name="hud_post_terms">Os controlos, os seus ícones e este texto ficarão públicos no site, com o seu nome do GitHub.</string>
@@ -720,8 +715,8 @@
     <string name="music_playlists">Playlists</string>
     <string name="music_sound">Som</string>
     <string name="music_muffled">Abafado</string>
-    <string name="music_bass">Reforço de graves</string>
-    <string name="music_strength">Intensidade</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">Intensidade (do %1$s)</string>
     <string name="music_previous">Música anterior</string>
     <string name="music_play">Reproduzir</string>
     <string name="music_pause">Pausar</string>
@@ -739,8 +734,8 @@
     <string name="music_count">Músicas: %1$d</string>
     <string name="filter_loader">Mod loader</string>
     <string name="filter_all">Todos</string>
-    <string name="opening_title">Abertura</string>
-    <string name="opening_none">Sem abertura</string>
+    <string name="opening_title">Chegada</string>
+    <string name="opening_none">Sem chegada</string>
     <string name="opening_cave">Perdido na caverna</string>
     <string name="music_words">Letra</string>
     <string name="music_words_looking">A procurar a letra…</string>
@@ -761,13 +756,9 @@
     <string name="java_why_broken">O ficheiro %1$s está danificado. Apaga-o e transfere-o de novo.</string>
     <string name="java_why_graphics">Não foi possível abrir a janela do jogo. Escolhe outro renderizador nas definições desta versão.</string>
     <string name="java_why_space">Já não há espaço no telemóvel.</string>
-    <string name="opening_desc">Como o teu jogador chega quando o launcher abre e quando sais do Minecraft.</string>
-    <string name="opening_cave_desc">O teu jogador escava o fundo por dentro, volta a tapá-lo e fica ali de pé.</string>
-    <string name="opening_donors">Para quem doou %1$s ou mais. Doa e envia o ID do teu launcher para a teres.</string>
+    <string name="opening_donors">Para quem doou %1$s ou mais.</string>
     <string name="sounds_missing">Este Minecraft foi transferido sem os sons, por isso está mudo.</string>
     <string name="sounds_get">Transferir os sons</string>
-    <string name="players_show">Mostrar-me a outros jogadores do Pojarush</string>
-    <string name="players_show_desc">No jogo, quem joga com o Pojarush vê a tua skin e a tua capa, mesmo sem conta paga, e um ícone ao lado do teu nome. Para isso, o teu nome, skin e capa vão para o servidor do Pojarush.</string>
     <string name="discord_link">Associar o Discord</string>
     <string name="discord_link_desc">Os teus amigos veem o que jogas e podes falar com outros jogadores do Pojarush dentro do jogo. Autorizas na própria página do Discord: o launcher nunca vê a tua palavra-passe.</string>
     <string name="discord_waiting">À espera do Discord…</string>
@@ -810,8 +801,7 @@
     <string name="falcon_wrong_file">Escolhe um ficheiro %1$s.</string>
     <string name="falcon_mods_hint">O Falcon só corre mods feitos para ele, em ficheiros .wasm. Eles são ligados e desligados no jogo, em Mods.</string>
     <string name="falcon_packs_hint">Escolhe quais ficam ligados nas opções do jogo.</string>
-    <string name="opening_mlg">MLG de água</string>
-    <string name="opening_mlg_desc">O teu jogador cai do céu, pousa na água de um balde e vem andando até ti.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s é um mod de %2$s, e o Nyx não consegue corrê-lo junto com os outros mods desta versão no Minecraft %3$s</string>
     <string name="google_title">Protege o teu launcher</string>
     <string name="google_desc">Entra com o Google enquanto o Minecraft transfere. A tua conta terá um ID do launcher só dela: ele volta em outro telemóvel ou se apagares o launcher, e deixa de ficar num ficheiro que qualquer um abre. O Google só passa um número ao Pojarush: nem seu e-mail, nem nome, nem senha.</string>
@@ -841,4 +831,19 @@
     <string name="multiplayer_joined_desc">No jogo: Multijogador, e o mundo aparece na lista. Se não aparecer, usa Ligação direta com este endereço.</string>
     <string name="multiplayer_failed">Não ligou: %1$s</string>
     <string name="suggest_no_logs">Só para ideias: daqui não vão os logs. Se o jogo fecha ou algo não funciona, desliga isto e reporta, senão não dá para corrigir.</string>
+    <string name="donation_closed">As doações estão temporariamente indisponíveis.</string>
+    <string name="skin_add">Adicionar skin</string>
+    <string name="skin_catalog">Ver do catálogo (NameMC)</string>
+    <string name="skin_none">As skins que adicionares ficam aqui.</string>
+    <string name="skin_catalog_hint">Toca em Download na página de uma skin para a trazer para o Pojarush.</string>
+    <string name="cape_add">Adicionar capa</string>
+    <string name="cape_none">Sem capa</string>
+    <string name="cape_none_owned">Esta conta não tem capas.</string>
+    <string name="music_title">Mostrar o título das músicas?</string>
+    <string name="music_title_x">Posição horizontal</string>
+    <string name="music_title_y">Posição vertical</string>
+    <string name="skin_tab">Skin</string>
+    <string name="skin_java_hint">A skin nova aparece na próxima vez que entrares num mundo.</string>
+    <string name="graphics_aspect_own">A própria</string>
+    <string name="compile_found">%1$s é código-fonte para o jogo em Rust. Queres compilar agora neste telemóvel? Sem isso não funciona.</string>
 </resources>

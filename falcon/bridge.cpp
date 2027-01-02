@@ -99,5 +99,10 @@ BRIDGE(void, nativeCursor)(JNIEnv*, jclass, jdouble x, jdouble y) { falcon::andr
 BRIDGE(void, nativeMotion)(JNIEnv*, jclass, jdouble x, jdouble y) { falcon::android::pushMotion(x, y); }
 BRIDGE(jboolean, nativeIsGrabbed)(JNIEnv*, jclass) { return falcon::android::cursorCaptured() ? JNI_TRUE : JNI_FALSE; }
 BRIDGE(jboolean, nativeIsTyping)(JNIEnv*, jclass) { return falcon::android::typing() ? JNI_TRUE : JNI_FALSE; }
+BRIDGE(void, nativeField)(JNIEnv* env, jclass, jfloatArray out) {
+    float at[2] = {0.0f, 1.0f};
+    falcon::android::fieldAt(at[0], at[1]);
+    env->SetFloatArrayRegion(out, 0, 2, at);
+}
 BRIDGE(jint, nativeFrames)(JNIEnv*, jclass) { return falcon::android::frames(); }
 BRIDGE(void, nativeClose)(JNIEnv*, jclass) { falcon::android::requestClose(); }

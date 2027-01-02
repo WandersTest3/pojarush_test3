@@ -67,7 +67,7 @@ object Imports {
         fun near(name: String) = has(name) || names.any { it.endsWith("/$name") && it.count { c -> c == '/' } == name.count { c -> c == '/' } + 1 }
         fun under(folder: String) = names.any { it.startsWith("$folder/") || it.substringAfter('/', "").startsWith("$folder/") }
         return when {
-            has("horizon-mod.toml") -> What.RUST_MOD
+            has("horizon-mod.toml") || has("horizon-native.json") -> What.RUST_MOD
             Modpacks.isPack(zip) -> What.MODPACK
             has("install_profile.json") -> What.LOADER
             has("optifine/Installer.class") || has("net/optifine/Config.class") || file.name.startsWith("OptiFine_") -> What.OPTIFINE

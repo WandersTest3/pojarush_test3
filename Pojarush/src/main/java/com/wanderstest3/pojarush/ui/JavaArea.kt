@@ -133,9 +133,8 @@ fun AreaSwitch(modifier: Modifier = Modifier) {
                 falcon = false
                 Falcon.tell(context)
                 Areas.choose(context, Area.CPP)
-            }) { Text(stringResource(R.string.yes)) }
+            }) { Text(stringResource(R.string.ok)) }
         },
-        dismissButton = { TextButton(onClick = { falcon = false }) { Text(stringResource(R.string.no)) } },
     )
     Row(modifier.liquidGlass(shape).clip(shape), verticalAlignment = Alignment.CenterVertically) {
         AreaTab("Rust", Areas.current == Area.RUST) { Areas.choose(context, Area.RUST) }
@@ -264,15 +263,35 @@ fun VersionButton(onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (java) version?.let { VersionIcon(it, 28) } else BlockIcon(BlockIcons.of(HorizonManager.VERSION), 28, "Minecraft")
+        if (java) version?.let { VersionIcon(it, 28) } else BlockIcon(BlockIcons.of(if (Areas.cpp) Falcon.GAME else HorizonManager.VERSION), 28, "Minecraft")
         Column {
             Text(stringResource(R.string.java_versions), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             OneLine(
-                if (!java) "Minecraft ${HorizonManager.VERSION}" else version?.id ?: stringResource(R.string.java_no_version),
+                if (Areas.cpp) "Falcon ${Falcon.GAME}" else if (!java) "Minecraft ${HorizonManager.VERSION}" else version?.id ?: stringResource(R.string.java_no_version),
                 style = MaterialTheme.typography.labelLarge, color = AccentText,
             )
         }
     }
+}
+
+/** The C++ area's Minecraft, the only one for now. */
+@Composable
+fun FalconVersionsDialog(onDismiss: () -> Unit, onDownload: () -> Unit, onManage: () -> Unit) {
+    val work by Work.state.collectAsStateWithLifecycle()
+    val taken by produceState(0L, work) { value = withContext(Dispatchers.IO) { if (Falcon.installed) Falcon.size() else 0L } }
+    PojarushAlert(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.java_versions)) },
+        text = {
+            ChoiceRow(
+                true, "Falcon ${Falcon.GAME}", if (taken > 0) stringResource(R.string.rust_version_ready, megabytes(taken)) else stringResource(R.string.rust_version_absent),
+                icon = { BlockIcon(BlockIcons.of(Falcon.GAME), 34, "Falcon") },
+                more = { AreaButton(stringResource(R.string.java_manage), onClick = onManage) },
+            ) {}
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDownload) { Text(stringResource(R.string.registry_tab_download)) } },
+    )
 }
 
 /** The Rust area's two Minecrafts. */

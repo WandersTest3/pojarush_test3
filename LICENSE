@@ -1,5 +1,58 @@
-Copyright (c) 2025-2026 WandersTest3. All rights reserved.
+Pojarush License 1.0
 
-This software and its source code are proprietary. No part of this software may be
-copied, modified, distributed, sublicensed, or used in any form without the express
-written permission of the copyright holder.
+Copyright (c) 2025-2027 Wanders_Test3 (WandersTest3 on GitHub)
+
+This is the license of Pojarush's own work: its code, documents, pictures, layouts and tools. "You" is whoever uses any
+of it. "Launcher" is any application whose purpose includes installing, managing or opening Minecraft, or a game that
+plays Minecraft's worlds or joins its servers, on any device.
+
+1. What you may do
+
+   Free of charge, you may:
+   a. use, read, copy and study the files;
+   b. change them, and build the application from them, changed or not, for yourself;
+   c. use the files, changed or not, in your own projects, and give those out, also for money. Mods, resource packs,
+      shaders, control layouts, tools, libraries, ports, videos and lessons are some of them;
+   d. send changes to Pojarush, which are then under this license too.
+
+2. What you may not do
+
+   Without Wanders_Test3's permission in writing, you may not:
+   a. give out a Launcher that is Pojarush, a changed Pojarush, or made from Pojarush's files, whole or in part;
+   b. put Pojarush's files into another Launcher;
+   c. use the name Pojarush, its icon or Wanders_Test3's name as if your work were Pojarush's, or endorsed by it.
+
+3. What has to stay
+
+   a. Every copy of the files, or of a large part of them, carries this license and the copyright line above.
+   b. What you give out says, where its users can read it, that it uses files of Pojarush, by Wanders_Test3, with a
+      link to https://github.com/WandersTest3/Pojarush_Test3, and that they were changed if they were.
+   c. Nobody may take off, change or hide who the author is, or say that the files are somebody else's.
+
+4. What others made
+
+   The parts of this repository and of the application that others made, and Pojarush's changes to them, are under those
+   parts' own licenses and not under this one. Nothing in section 2 limits what those licenses give you. Among them:
+   - horizon/, the Horizon engine: LGPL-3.0-or-later (horizon/LICENSE). You may change it, build the application with
+     your own version of it and run that, and take the application apart to find what is wrong with your version.
+   - falcon/, Falcon and Pojarush's changes to it: GPL-3.0 (falcon/LICENSE, falcon/NOTICE).
+   - terracotta/, which runs as a program of its own: AGPL-3.0 (terracotta/LICENSE).
+   - the libraries listed in Pojarush/licenses/ and in the application: the license that is there with each.
+
+5. Permissions already given
+
+   RussoViller may use Pojarush's files in Cryogenic Launcher (https://github.com/RussoViller/Cryogenic-Launcher), as
+   AGENTS.md says. That permission is theirs alone.
+
+6. The end of it
+
+   Who breaks this license loses what it gives, until they put it right. What others received from them stays theirs
+   for as long as they keep to it. Anything this license doesn't give is reserved.
+
+7. No warranty
+
+   The files are given as they are, without any warranty. Wanders_Test3 isn't liable for anything that comes of using
+   them.
+
+Pojarush is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft, whose
+files are not in this repository and are not covered by this license.

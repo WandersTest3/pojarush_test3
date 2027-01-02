@@ -71,10 +71,9 @@
     <string name="registry_install">تثبيت</string>
     <string name="registry_installed">مثبَّت</string>
     <string name="loading_game">جارٍ تحميل اللعبة…</string>
-    <string name="overlay_close_game">إغلاق اللعبة</string>
+    <string name="overlay_close_game">إغلاق Minecraft</string>
     <string name="ok">حسنًا</string>
     <string name="skin_choose">تغيير السكن</string>
-    <string name="skin_remove">إزالة السكن</string>
     <string name="clean_logs">مسح السجلات وتقارير الأعطال بانتظام</string>
     <string name="clean_junk_none">لا شيء لمسحه</string>
     <string name="clean_junk_done">تم تحرير %1$s</string>
@@ -167,7 +166,7 @@
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">معلومات</string>
     <string name="info_title">حول Pojarush</string>
-    <string name="info_author">أنشأه ويطوره Wanders_Test3. جميع الحقوق محفوظة.</string>
+    <string name="info_author">أنشأه ويصونه Wanders_Test3 بموجب Pojarush License 1.0.</string>
     <string name="info_website">الموقع</string>
     <string name="info_minecraft">Minecraft علامة تجارية لشركة Mojang Synergies AB. لا يرتبط Pojarush بـ Mojang أو Microsoft.</string>
     <string name="birthday_soon">عيد ميلاد Wanders_Test3 يقترب 👀</string>
@@ -234,8 +233,7 @@
     <string name="report_video_limit">حتى 5 مقاطع، حجم كل منها %1$s كحد أقصى (حد Discord). يُفضّل مقاطع مدتها 20 ثانية أو أقل.</string>
     <string name="account_add_button">إضافة حساب</string>
     <string name="donation_button">تبرّع</string>
-    <string name="cape_choose">اختيار عباءة (.png)</string>
-    <string name="cape_remove">إزالة العباءة</string>
+    <string name="cape_choose">تغيير العباءة</string>
     <string name="cape_size">العباءة صورة PNG عرضها ضعف ارتفاعها، مثل 64x32</string>
     <string name="crash_silent">أُغلقت اللعبة وحدها دون ذكر السبب.</string>
     <string name="crash_code">توقفت اللعبة بالرمز %1$d.</string>
@@ -406,7 +404,6 @@
     <string name="hud_login_done">سُجّل الدخول باسم %1$s</string>
     <string name="hud_login_failed">لم ينجح تسجيل الدخول. حاول مرة أخرى من المشغّل.</string>
     <string name="hud_login_again">لم يعد تسجيل دخولك إلى GitHub صالحًا. سجّل الدخول مجددًا.</string>
-    <string name="hud_logout">تسجيل الخروج</string>
     <string name="hud_post_summary">وصف قصير</string>
     <string name="hud_post_picture">التقط المشغّل هذه الصورة لأزرارك وستُرسل معها.</string>
     <string name="hud_post_terms">ستكون الأزرار وأيقوناتها وهذا النص عامة على الموقع باسمك في GitHub.</string>
@@ -515,8 +512,8 @@
     <string name="music_playlists">قوائم التشغيل</string>
     <string name="music_sound">الصوت</string>
     <string name="music_muffled">مكتوم</string>
-    <string name="music_bass">تعزيز الجهير</string>
-    <string name="music_strength">الشدة</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">الشدة (%1$s)</string>
     <string name="music_previous">الأغنية السابقة</string>
     <string name="music_play">تشغيل</string>
     <string name="music_pause">إيقاف مؤقت</string>
@@ -534,8 +531,8 @@
     <string name="music_count">الأغاني: %1$d</string>
     <string name="filter_loader">محمّل التعديلات</string>
     <string name="filter_all">الكل</string>
-    <string name="opening_title">الدخول</string>
-    <string name="opening_none">بدون دخول</string>
+    <string name="opening_title">الوصول</string>
+    <string name="opening_none">بدون وصول</string>
     <string name="opening_cave">تائه في الكهف</string>
     <string name="music_words">الكلمات</string>
     <string name="music_words_looking">جارٍ البحث عن الكلمات…</string>
@@ -556,13 +553,9 @@
     <string name="java_why_broken">الملف %1$s تالف. احذفه ونزّله مجددًا.</string>
     <string name="java_why_graphics">تعذّر فتح نافذة اللعبة. اختر مُصيِّرًا آخر في إعدادات هذا الإصدار.</string>
     <string name="java_why_space">لم تعد هناك مساحة على الهاتف.</string>
-    <string name="opening_desc">كيف يصل لاعبك عند فتح المشغّل وعند الخروج من Minecraft.</string>
-    <string name="opening_cave_desc">يحفر لاعبك طريقه خارج الخلفية ثم يغلقها ويقف هناك.</string>
-    <string name="opening_donors">لمن تبرع بـ %1$s أو أكثر. تبرع وأرسل معرّف مشغّلك لتحصل عليه.</string>
+    <string name="opening_donors">لمن تبرع بمبلغ %1$s أو أكثر.</string>
     <string name="sounds_missing">نُزِّلت نسخة Minecraft هذه من دون أصواتها، لذلك هي صامتة.</string>
     <string name="sounds_get">تنزيل الأصوات</string>
-    <string name="players_show">إظهاري للاعبي Pojarush الآخرين</string>
-    <string name="players_show_desc">في اللعبة، يرى من يلعب بـ Pojarush سكنك وعباءتك، حتى من دون حساب مدفوع، وأيقونة بجانب اسمك. لذلك يُرسل اسمك وسكنك وعباءتك إلى خادم Pojarush.</string>
     <string name="discord_link">ربط Discord</string>
     <string name="discord_link_desc">يرى أصدقاؤك ما تلعبه، ويمكنك التحدث مع لاعبي Pojarush آخرين داخل اللعبة. توافق على صفحة Discord نفسها، ولا يرى المشغّل كلمة مرورك أبدًا.</string>
     <string name="discord_waiting">في انتظار Discord…</string>
@@ -605,8 +598,7 @@
     <string name="falcon_wrong_file">اختر ملف %1$s.</string>
     <string name="falcon_mods_hint">يشغّل Falcon المودات المصنوعة له فقط، بملفات .wasm. تُشغَّل وتُوقف داخل اللعبة من Mods.</string>
     <string name="falcon_packs_hint">اختر المفعّل منها من خيارات اللعبة.</string>
-    <string name="opening_mlg">MLG بالماء</string>
-    <string name="opening_mlg_desc">يسقط لاعبك من السماء ويهبط في ماء دلو ثم يمشي نحوك.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s مود لـ %2$s، ولا يستطيع Nyx تشغيله مع مودات هذا الإصدار الأخرى في Minecraft %3$s</string>
     <string name="google_title">احمِ اللانشر الخاص بك</string>
     <string name="google_desc">سجّل الدخول بحساب Google أثناء تنزيل Minecraft. سيكون لحسابك معرّف لانشر خاص به: يعود على هاتف آخر أو إذا حذفت اللانشر، ولا يبقى في ملف يستطيع أي شخص فتحه. لا يعطي Google لـ Pojarush سوى رقم: لا بريدك ولا اسمك ولا كلمة مرورك.</string>
@@ -637,4 +629,20 @@
     <string name="multiplayer_failed">لم يتم الاتصال: %1$s</string>
     <string name="editor_stun_slam_desc">كل لمسة تنتظر أن يكون أحد في علامة التصويب، ثم تضرب بخانة الرمح (تكسر الدرع) ثم بخانة الصولجان. المس وأنت تسقط على الهدف.</string>
     <string name="suggest_no_logs">للأفكار فقط: لا تُرسل السجلات من هنا. إذا كانت اللعبة تُغلق أو كان هناك شيء لا يعمل، فأوقف هذا الخيار وأبلغ عنه، وإلا فلا يمكن إصلاحه.</string>
+    <string name="donation_closed">التبرعات غير متاحة مؤقتًا.</string>
+    <string name="skin_add">إضافة سكن</string>
+    <string name="skin_catalog">كتالوج NameMC</string>
+    <string name="skin_none">تبقى السكنات التي تضيفها هنا.</string>
+    <string name="skin_catalog_hint">اضغط Download في صفحة السكن لإحضاره إلى Pojarush.</string>
+    <string name="cape_add">إضافة عباءة</string>
+    <string name="cape_none">بدون عباءة</string>
+    <string name="cape_none_owned">لا توجد عباءات في هذا الحساب.</string>
+    <string name="game_music_volume">مستوى الموسيقى في Minecraft</string>
+    <string name="music_title">إظهار أسماء الأغاني؟</string>
+    <string name="music_title_x">الموضع الأفقي</string>
+    <string name="music_title_y">الموضع العمودي</string>
+    <string name="skin_tab">السكن</string>
+    <string name="skin_java_hint">يظهر السكن الجديد في المرة القادمة التي تدخل فيها عالمًا.</string>
+    <string name="graphics_aspect_own">الأصلي</string>
+    <string name="compile_found">%1$s هو شيفرة مصدرية للعبة بلغة Rust. هل تريد تجميعه الآن على هذا الهاتف؟ بدون ذلك لن يعمل.</string>
 </resources>

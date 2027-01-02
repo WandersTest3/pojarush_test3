@@ -13,10 +13,10 @@ index 5dab4a1..a58c291 100644
      target_compile_definitions(falcon_client PRIVATE FALCON_REQUIRE_OWNERSHIP=1)
      set_target_properties(falcon_client PROPERTIES OUTPUT_NAME "falcon_game")
 diff --git a/include/falcon/platform/android.hpp b/include/falcon/platform/android.hpp
-index 75e5275..00ee713 100644
+index 75e5275..8254b0f 100644
 --- a/include/falcon/platform/android.hpp
 +++ b/include/falcon/platform/android.hpp
-@@ -19,6 +19,14 @@ void setSurface(ANativeWindow* window);
+@@ -19,6 +19,15 @@ void setSurface(ANativeWindow* window);
  void pushTouch(Touch phase, int finger, double x, double y);  // in surface pixels
  void pushKey(int glfwKey, bool down, int glfwMods);
  void pushChar(unsigned int codePoint);
@@ -27,20 +27,34 @@ index 75e5275..00ee713 100644
 +void pushMotion(double dx, double dy);
 +[[nodiscard]] bool cursorCaptured();
 +[[nodiscard]] bool typing();
++void fieldAt(float& top, float& bottom);  // where it is written, 0 to 1 from the top of the window
 +[[nodiscard]] int frames();
  void requestClose();
  
  // What the game asks of the app. Set once, before the game starts.
-@@ -39,6 +47,7 @@ void setHost(Host host);
+@@ -39,6 +48,7 @@ void setHost(Host host);
  
  void setTouchHandler(std::function<void(int phase, int finger, double x, double y)> handler);  // phase: a Touch
  void showKeyboard(bool show);
-+void setTyping(bool typing);  // Pojarush: a text field has the focus
++void setTyping(bool typing, float top, float bottom);  // Pojarush: a text field has the focus, and where it is
  void openUrl(const std::string& url);
  void showError(const std::string& message);
  
+diff --git a/include/falcon/ui/screen.hpp b/include/falcon/ui/screen.hpp
+index 3961e4e..f7a7417 100644
+--- a/include/falcon/ui/screen.hpp
++++ b/include/falcon/ui/screen.hpp
+@@ -89,6 +89,8 @@ public:
+     [[nodiscard]] virtual bool bindingKey() const { return false; }
+     // True while typing is expected, so a phone shows its keyboard: a text box has the focus, or the screen takes every key to write with (the chat).
+     [[nodiscard]] virtual bool wantsKeyboard() const;
++    // Pojarush: where what is written shows, from 0 (the top of the window) to 1, for the keyboard to open only when that is touched.
++    void writtenAt(float& top, float& bottom) const;
+     // True for a screen drawn over a world that keeps running behind it (the inventory): the game goes on ticking while it is open,
+     // only the player cannot steer. Menus that pause the game (every other screen) leave it false.
+     [[nodiscard]] virtual bool keepsWorldTicking() const { return false; }
 diff --git a/src/client.cpp b/src/client.cpp
-index 0d4e6ee..5e828f1 100644
+index 0d4e6ee..fc8bc22 100644
 --- a/src/client.cpp
 +++ b/src/client.cpp
 @@ -26,6 +26,9 @@
@@ -74,18 +88,20 @@ index 0d4e6ee..5e828f1 100644
              if (button == 0) leftDown = false;
              screens.back()->mouseReleased(x, y, button);
          }
-@@ -1646,6 +1653,9 @@ int Client::run() {
+@@ -1646,6 +1653,11 @@ int Client::run() {
          modScreens.frame(screens.back().get());
          const bool activeSteering = session != nullptr && dynamic_cast<InGameScreen*>(screens.back().get()) != nullptr;
          window.setCursorCaptured(activeSteering);
 +#ifdef __ANDROID__
-+        android::setTyping(!activeSteering && screens.back()->wantsKeyboard());
++        float fieldTop = 0.0f, fieldBottom = 1.0f;
++        screens.back()->writtenAt(fieldTop, fieldBottom);
++        android::setTyping(!activeSteering && screens.back()->wantsKeyboard(), fieldTop, fieldBottom);
 +#endif
          if (touch != nullptr) {
              if (!activeSteering) touch->releaseAll();  // (a menu opened over the world: no control stays held behind it)
              if (screens.back().get() != keyboardScreen) {
 diff --git a/src/platform/android/glfw_android.cpp b/src/platform/android/glfw_android.cpp
-index 86501c1..489ff68 100644
+index 86501c1..4489e3a 100644
 --- a/src/platform/android/glfw_android.cpp
 +++ b/src/platform/android/glfw_android.cpp
 @@ -47,7 +47,7 @@ namespace falcon::android {
@@ -97,18 +113,19 @@ index 86501c1..489ff68 100644
      int a = 0;  // touch phase; key; code point
      int b = 0;  // finger; action
      int mods = 0;
-@@ -75,6 +75,10 @@ struct State {
+@@ -75,6 +75,11 @@ struct State {
      int interval = 1;
      double cursorX = 0.0, cursorY = 0.0;
      std::array<bool, GLFW_KEY_LAST + 1> keys{};
 +    std::array<bool, GLFW_MOUSE_BUTTON_LAST + 1> buttons{};
 +    std::atomic<bool> captured{false};
 +    std::atomic<bool> typing{false};
++    std::atomic<float> fieldTop{0.0f}, fieldBottom{1.0f};
 +    std::atomic<int> frames{0};
      std::function<void(int, int, double, double)> touch;
      std::string clipboard;
      Host host;
-@@ -170,6 +174,23 @@ void pushChar(unsigned int codePoint) {
+@@ -170,6 +175,31 @@ void pushChar(unsigned int codePoint) {
      s.events.push_back({Event::Kind::Char, static_cast<int>(codePoint)});
  }
  
@@ -127,12 +144,20 @@ index 86501c1..489ff68 100644
 +bool cursorCaptured() { return state().captured.load(); }
 +bool typing() { return state().typing.load(); }
 +int frames() { return state().frames.load(); }
-+void setTyping(bool typing) { state().typing.store(typing); }
++void fieldAt(float& top, float& bottom) {
++    top = state().fieldTop.load();
++    bottom = state().fieldBottom.load();
++}
++void setTyping(bool typing, float top, float bottom) {
++    state().fieldTop.store(top);
++    state().fieldBottom.store(bottom);
++    state().typing.store(typing);
++}
 +
  void requestClose() {
      State& s = state();
      const std::lock_guard<std::mutex> lock(s.mutex);
-@@ -337,6 +358,7 @@ void glfwPollEvents() {
+@@ -337,6 +367,7 @@ void glfwPollEvents() {
      falcon::android::readSize();
      GLFWwindow* window = s.window;
      if (window == nullptr) return;
@@ -140,7 +165,7 @@ index 86501c1..489ff68 100644
      for (const Event& event : events) {
          if (event.kind == Event::Kind::Touch) {
              if (event.b == 0) {
-@@ -347,6 +369,17 @@ void glfwPollEvents() {
+@@ -347,6 +378,17 @@ void glfwPollEvents() {
          } else if (event.kind == Event::Kind::Key) {
              if (event.a >= 0 && event.a <= GLFW_KEY_LAST) s.keys[static_cast<std::size_t>(event.a)] = event.b == GLFW_PRESS;
              if (window->key != nullptr) window->key(window, event.a, 0, event.b, event.mods);
@@ -158,7 +183,7 @@ index 86501c1..489ff68 100644
          } else if (window->character != nullptr) {
              window->character(window, static_cast<unsigned int>(event.a));
          }
-@@ -410,10 +443,14 @@ void glfwGetCursorPos(GLFWwindow*, double* x, double* y) {
+@@ -410,10 +452,14 @@ void glfwGetCursorPos(GLFWwindow*, double* x, double* y) {
  GLFWcursor* glfwCreateStandardCursor(int) { return nullptr; }
  void glfwDestroyCursor(GLFWcursor*) {}
  void glfwSetCursor(GLFWwindow*, GLFWcursor*) {}
@@ -175,3 +200,26 @@ index 86501c1..489ff68 100644
  const char* glfwGetKeyName(int, int) { return nullptr; }
  
  void glfwSetClipboardString(GLFWwindow*, const char* text) {
+diff --git a/src/ui/screen.cpp b/src/ui/screen.cpp
+index 047ddf5..849ad40 100644
+--- a/src/ui/screen.cpp
++++ b/src/ui/screen.cpp
+@@ -28,6 +28,18 @@ bool Screen::wantsKeyboard() const {
+     return wantsAllKeys() && !bindingKey();
+ }
+ 
++void Screen::writtenAt(float& top, float& bottom) const {
++    top = 0.0f;
++    bottom = 1.0f;
++    if (height_ <= 0) return;
++    for (const auto& w : widgets_) {
++        if (!w->focused || dynamic_cast<const EditBox*>(w.get()) == nullptr) continue;
++        top = static_cast<float>(w->y) / static_cast<float>(height_);
++        bottom = static_cast<float>(w->y + w->height) / static_cast<float>(height_);
++        return;
++    }
++}
++
+ void Screen::setFocus(Widget* widget) {
+     for (auto& w : widgets_) w->focused = (w.get() == widget);
+ }

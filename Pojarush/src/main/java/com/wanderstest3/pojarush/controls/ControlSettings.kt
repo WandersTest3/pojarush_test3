@@ -142,7 +142,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getBoolean("hotbar_swap", true)
         set(v) = prefs.edit().putBoolean("hotbar_swap", v).apply()
     var menuSize: Float
-        get() = prefs.getFloat("menu_size", 30f).coerceIn(20f, 80f)
+        get() = prefs.getFloat("menu_size", 40f).coerceIn(20f, 80f)
         set(v) = prefs.edit().putFloat("menu_size", v.coerceIn(20f, 80f)).apply()
     var menuOpacity: Float
         get() = prefs.getFloat("menu_opacity", 0.50f).coerceIn(0.05f, 1.00f)
@@ -167,7 +167,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getInt("border_color", 0xFF57197F.toInt())
         set(v) = prefs.edit().putInt("border_color", v or 0xFF000000.toInt()).apply()
     var accentColor: Int
-        get() = prefs.getInt("accent_color", 0xFF362000.toInt())
+        get() = prefs.getInt("accent_color", 0xFF57197F.toInt())
         set(v) = prefs.edit().putInt("accent_color", v or 0xFF000000.toInt()).apply()
     var savedColors: List<Int?>
         get() = (prefs.getString("saved_colors", "") ?: "").split(',').let { parts ->
@@ -222,7 +222,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("wallpaper_volume", 0f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("wallpaper_volume", v.coerceIn(0f, 1f)).apply()
     var menuMusicVolume: Float
-        get() = prefs.getFloat("menu_music_volume", 0.40f).coerceIn(0f, 1f)
+        get() = prefs.getFloat("menu_music_volume", 0.80f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("menu_music_volume", v.coerceIn(0f, 1f)).apply()
     var musicShuffle: Boolean
         get() = prefs.getBoolean("music_shuffle", false)
@@ -242,21 +242,36 @@ class ControlSettings(context: Context) {
         get() = prefs.getBoolean("music_bass_on", false)
         set(v) = prefs.edit().putBoolean("music_bass_on", v).apply()
     var musicBass: Float
-        get() = prefs.getFloat("music_bass", 0.60f).coerceIn(0f, 1f)
+        get() = prefs.getFloat("music_bass", 0.80f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("music_bass", v.coerceIn(0f, 1f)).apply()
-    /** Whether other players of Pojarush see this one's skin, cape and icon (Players). */
-    var showToPlayers: Boolean
-        get() = prefs.getBoolean("show_to_players", true)
-        set(v) = prefs.edit().putBoolean("show_to_players", v).apply()
+    /** Other players of Pojarush always see this one's skin, cape and icon (Players), except a test's. */
+    val showToPlayers: Boolean get() = !com.wanderstest3.pojarush.BuildConfig.DEBUG || prefs.getBoolean("show_to_players", true)
     var musicReverbOn: Boolean
         get() = prefs.getBoolean("music_reverb_on", false)
         set(v) = prefs.edit().putBoolean("music_reverb_on", v).apply()
     var musicReverb: Float
-        get() = prefs.getFloat("music_reverb", 0.40f).coerceIn(0f, 1f)
+        get() = prefs.getFloat("music_reverb", 0.60f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("music_reverb", v.coerceIn(0f, 1f)).apply()
     var musicSpeed: Float
-        get() = prefs.getFloat("music_speed", 1f).coerceIn(0.5f, 1.5f)
-        set(v) = prefs.edit().putFloat("music_speed", v.coerceIn(0.5f, 1.5f)).apply()
+        get() = prefs.getFloat("music_speed", 1f).coerceIn(0.80f, 1.20f)
+        set(v) = prefs.edit().putFloat("music_speed", v.coerceIn(0.80f, 1.20f)).apply()
+    /** Whether the game shows what song comes on, how large and where: 0 to 1 from the left and from the top. */
+    var musicTitle: Boolean
+        get() = prefs.getBoolean("music_title", true)
+        set(v) = prefs.edit().putBoolean("music_title", v).apply()
+    var musicTitleSize: Float
+        get() = prefs.getFloat("music_title_size", 1f).coerceIn(0.50f, 2f)
+        set(v) = prefs.edit().putFloat("music_title_size", v.coerceIn(0.50f, 2f)).apply()
+    var musicTitleX: Float
+        get() = prefs.getFloat("music_title_x", 0.50f).coerceIn(0f, 1f)
+        set(v) = prefs.edit().putFloat("music_title_x", v.coerceIn(0f, 1f)).apply()
+    var musicTitleY: Float
+        get() = prefs.getFloat("music_title_y", 0f).coerceIn(0f, 1f)
+        set(v) = prefs.edit().putFloat("music_title_y", v.coerceIn(0f, 1f)).apply()
+    /** A game was opened from the launcher, which the music doesn't come up from silence after. */
+    var musicGaveWay: Boolean
+        get() = prefs.getBoolean("music_gave_way", false)
+        set(v) = prefs.edit().putBoolean("music_gave_way", v).apply()
     /** Whether the music goes on when the launcher or the game isn't on the screen. */
     var musicBehind: Boolean
         get() = prefs.getBoolean("music_behind", true)
@@ -280,7 +295,7 @@ class ControlSettings(context: Context) {
         set(v) = prefs.edit().putBoolean("wallpaper_onboarding_done", v).apply()
 
     fun renderSize(viewWidth: Int, viewHeight: Int): Pair<Int, Int> =
-        if (fixedResolution) fixedWidth.coerceIn(64, 7680) to fixedHeight.coerceIn(64, 4320)
+        if (fixedResolution) fixedHeight.coerceIn(64, 4320).let { h -> (aspect?.let { (w, t) -> (h * w / t).coerceIn(64, 7680) } ?: fixedWidth.coerceIn(64, 7680)) to h }
         else {
             val s = renderScale.coerceIn(0.01f, 1.00f)
             val width = aspect?.let { (w, h) -> viewHeight * w / h.toFloat() } ?: viewWidth.toFloat()

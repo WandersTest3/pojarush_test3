@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderstest3.pojarush.PojarushApp
 import com.wanderstest3.pojarush.R
+import com.wanderstest3.pojarush.falcon.Falcon
 import com.wanderstest3.pojarush.controls.Games
 import com.wanderstest3.pojarush.horizon.HorizonManager
 import com.wanderstest3.pojarush.horizon.Modrinth
@@ -75,8 +76,8 @@ val Content.title: Int
         Content.WORLD -> R.string.java_worlds
     }
 
-/** One tab of Modrinth: what is searched, for which Minecraft, and what was found. [rust] is the Rust game's. */
-class ProjectCatalog(val content: Content, val rust: Boolean = false, /** The only place its files go, when a game is open. */ val only: Target? = null) {
+/** One tab of Modrinth: what is searched, for which Minecraft, and what was found. [rust] is the Rust game's, and [cpp] Falcon's. */
+class ProjectCatalog(val content: Content, val rust: Boolean = false, /** The only place its files go, when a game is open. */ val only: Target? = null, val cpp: Boolean = false) {
     var query by mutableStateOf("")
     var game by mutableStateOf(only?.game.orEmpty())
     var loader by mutableStateOf<Loader?>(null)
@@ -91,12 +92,12 @@ class ProjectCatalog(val content: Content, val rust: Boolean = false, /** The on
     val pages: Int get() = ((found.total + JavaModrinth.PAGE - 1) / JavaModrinth.PAGE).coerceAtLeast(1)
 }
 
-/** Where something of a catalog goes: a version of Minecraft Java, or the Minecraft in Rust. */
+/** Where something of a catalog goes: a version of Minecraft Java, the Minecraft in Rust, or with neither Falcon. */
 class Target(val java: InstalledVersion? = null, val rust: RustVersion? = null) {
-    val id: String get() = java?.id ?: "rust:${rust?.game}"
-    val title: String get() = java?.id ?: "Minecraft ${rust?.game}"
-    val detail: String get() = java?.label ?: "Rust"
-    val game: String get() = java?.game ?: rust?.game.orEmpty()
+    val id: String get() = java?.id ?: rust?.let { "rust:${it.game}" } ?: "cpp"
+    val title: String get() = java?.id ?: rust?.let { "Minecraft ${it.game}" } ?: "Falcon ${Falcon.GAME}"
+    val detail: String get() = java?.label ?: if (rust != null) "Rust" else "C++"
+    val game: String get() = java?.game ?: rust?.game ?: Falcon.GAME
 
     @Composable
     fun Icon(size: Int) = if (java != null) VersionIcon(java, size) else BlockIcon(BlockIcons.of(game), size, "Minecraft")
@@ -322,7 +323,7 @@ private fun ReleaseList(releases: Result<List<JavaModrinth.Release>>?, channel: 
 fun ProjectDialog(project: JavaModrinth.Project, c: ProjectCatalog, wanted: JavaModrinth.Release? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val pack = project.content == Content.MODPACK
-    val places = remember { if (c.only != null) listOf(c.only) else if (c.rust) RustVersion.entries.map { Target(rust = it) } else targets(project.content).map { Target(java = it) } }
+    val places = remember { if (c.only != null) listOf(c.only) else if (c.cpp) listOf(Target()) else if (c.rust) RustVersion.entries.map { Target(rust = it) } else targets(project.content).map { Target(java = it) } }
     var place by remember {
         mutableStateOf(places.firstOrNull { wanted != null && it.game in wanted.games } ?: places.firstOrNull { if (c.rust) it.rust == HorizonManager.version else it.java?.id == Versions.selected?.id } ?: places.firstOrNull())
     }
@@ -372,7 +373,8 @@ fun ProjectDialog(project: JavaModrinth.Project, c: ProjectCatalog, wanted: Java
                     }
                 }
                 target?.rust != null -> Modrinth.install(if (project.content == Content.SHADER) PackKind.SHADER else PackKind.RESOURCE, one, target.rust, Work.bytes(project.title))
-                else -> JavaModrinth.install(one, target!!.java!!, project.content)
+                target?.java == null -> Falcon.add(one, project.content, Work.bytes(project.title))
+                else -> JavaModrinth.install(one, target.java, project.content)
             }
         }
         onDismiss()
@@ -477,16 +479,16 @@ fun ChoiceRow(selected: Boolean, title: String, detail: String, icon: (@Composab
 /** Resource packs and shaders for the game that is open, in its floating menu. */
 @Composable
 fun InGameDownloads(settings: com.wanderstest3.pojarush.controls.ControlSettings, onLayout: () -> Unit) {
-    var controls by rememberSaveable { mutableStateOf(PojarushApp.process == "falcon") }
+    var controls by rememberSaveable { mutableStateOf(false) }
     if (controls) return Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (PojarushApp.process != "falcon") AreaButton(stringResource(R.string.ingame_packs)) { controls = false }
+        AreaButton(stringResource(R.string.ingame_packs)) { controls = false }
         HudCatalog(Modifier.weight(1f)) {
             settings.layout = it
             onLayout()
         }
     }
     val target by produceState<Target?>(null) {
-        value = withContext(Dispatchers.IO) { if (Games.link is JavaLink) JavaLaunch.last()?.let { Target(java = it) } else Target(rust = HorizonManager.version) }
+        value = withContext(Dispatchers.IO) { if (PojarushApp.process == "falcon") Target() else if (Games.link is JavaLink) JavaLaunch.last()?.let { Target(java = it) } else Target(rust = HorizonManager.version) }
     }
     val where = target ?: return LoadingRow()
     var tab by rememberSaveable { mutableIntStateOf(0) }

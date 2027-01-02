@@ -1,5 +1,8 @@
 package com.wanderstest3.pojarush.ui
 
+import com.wanderstest3.pojarush.horizon.PackEntry
+import com.wanderstest3.pojarush.horizon.HorizonManager
+import com.wanderstest3.pojarush.horizon.GameFiles
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -100,6 +103,36 @@ object ModCompiles {
         e.why == ModCompiler.Refusal.DEPENDENCY -> context.getString(R.string.compile_dependency, e.note)
         else -> context.getString(R.string.compile_space, e.note)
     }
+}
+
+/** Asks about each mod that was put in the folder as source code (`.hnmod`, or a native `.hmod`), once. */
+@Composable
+fun NativeModsHost(resumes: Int) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("pojarush_native_mods", android.content.Context.MODE_PRIVATE) }
+    var found by remember { mutableStateOf<PackEntry?>(null) }
+    fun key(entry: PackEntry) = "${entry.file.name}:${entry.file.length()}"
+    LaunchedEffect(resumes, ModCompiles.finished, HorizonManager.version, found == null) {
+        if (found != null || ModCompiles.busy) return@LaunchedEffect
+        found = withContext(Dispatchers.IO) { runCatching { GameFiles.toCompile().firstOrNull { !prefs.contains(key(it)) } }.getOrNull() }
+    }
+    val entry = found ?: return
+    fun answered() {
+        prefs.edit().putBoolean(key(entry), true).apply()
+        found = null
+    }
+    PojarushAlert(
+        onDismissRequest = ::answered,
+        title = { Text(entry.file.name) },
+        text = { Text(stringResource(R.string.compile_found, entry.name)) },
+        confirmButton = {
+            TextButton(onClick = {
+                answered()
+                ModCompiles.request(context, entry.name) { entry.file.copyTo(ModCompiler.packageFile(), overwrite = true) }
+            }) { Text(stringResource(R.string.compile_button)) }
+        },
+        dismissButton = { TextButton(onClick = ::answered) { Text(stringResource(R.string.no)) } },
+    )
 }
 
 /** Asks before the first compile, which downloads the compiler. */
