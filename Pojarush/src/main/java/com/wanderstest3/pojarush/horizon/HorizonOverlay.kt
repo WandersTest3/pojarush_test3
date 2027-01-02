@@ -275,7 +275,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
         Music(R.string.nav_music, R.drawable.ic_px_music),
         Skin(R.string.skin_tab, R.drawable.ic_px_skin),
         Download(R.string.registry_tab_download, R.drawable.ic_px_packs),
-        Multiplayer(R.string.multiplayer_title, R.drawable.ic_px_accounts),
+        Multiplayer(R.string.multiplayer_title, R.drawable.ic_px_friends),
         Discord(R.string.discord_title, R.drawable.ic_px_message),
     }
 

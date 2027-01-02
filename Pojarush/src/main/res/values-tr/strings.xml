@@ -792,8 +792,8 @@
     <string name="google_done">Tamam: bu launcher\'ın kimliği artık Google hesabına ait.</string>
     <string name="google_failed">Giriş yapılamadı. Tekrar dene.</string>
     <string name="multiplayer_title">Arkadaşlar</string>
-    <string name="multiplayer_host">Dünyamı arkadaşlara aç</string>
-    <string name="multiplayer_host_desc">Kodu olan, aynı Wi-Fi\'da olmadan internet üzerinden senin dünyanda oynar. Aynı Minecraft sürümü ve aynı modlar gerekir.</string>
+    <string name="multiplayer_host">Lobi oluştur</string>
+    <string name="multiplayer_host_desc">Arkadaşların ana sayfada yanında durur. Minecraft\'ta bir dünyayı LAN\'a açtığında, aynı Wi-Fi olmadan internet üzerinden girebilirler. Aynı Minecraft sürümü ve aynı modlar gerekir.</string>
     <string name="multiplayer_host_button">Oda oluştur</string>
     <string name="multiplayer_join">Arkadaşının dünyasına katıl</string>
     <string name="multiplayer_join_button">Katıl</string>
@@ -804,7 +804,7 @@
     <string name="multiplayer_port">Port</string>
     <string name="multiplayer_connecting">Bağlanıyor… bir dakika sürebilir.</string>
     <string name="multiplayer_room">Odanın kodu</string>
-    <string name="multiplayer_room_desc">Arkadaşlarına gönder. Oda, oyunun açık olduğu sürece durur.</string>
+    <string name="multiplayer_room_desc">Arkadaşlarına gönder.</string>
     <string name="multiplayer_players">Odadakiler: %1$s</string>
     <string name="multiplayer_copy">Kopyala</string>
     <string name="multiplayer_copied">Kopyalandı</string>
@@ -828,4 +828,15 @@
     <string name="skin_java_hint">Yeni skin, bir dünyaya tekrar girdiğinde görünür.</string>
     <string name="graphics_aspect_own">Kendisi</string>
     <string name="compile_found">%1$s, Rust oyunu için kaynak koddur. Şimdi bu telefonda derlensin mi? Derlenmezse çalışmaz.</string>
+    <string name="lobby_title">Arkadaş lobisi</string>
+    <string name="lobby_notification">Sen oynarken açık kalır.</string>
+    <string name="lobby_no_world">%1$s henüz bir dünya açmadı.</string>
+    <string name="lobby_waiting">Arkadaşlar bekleniyor…</string>
+    <string name="lobby_open_hint">Bir dünya aç, duraklat ve LAN\'a Aç\'ı seç: o zaman arkadaşların girebilir.</string>
+    <string name="lobby_world_open">Dünya açık</string>
+    <string name="lobby_go_in">Dünya açık. Girmek için Oyna\'ya bas.</string>
+    <string name="lobby_playing">Oynuyor</string>
+    <string name="lobby_wait_world">%1$s bir dünya açtığında girebilirsin.</string>
+    <string name="bits_hint">Telefonun 64 bit, ama bu 32 bit Pojarush ve belleği daha erken biter. Üzerine arm64-v8 APK\'sını kur: hiçbir şey kaybolmaz.</string>
+    <string name="crash_vulkan">Bu telefonun Vulkan sürücüsü oyunu açılırken kapattı. Grafikler\'de Vulkan\'ı seçmezsen artık OpenGL ile açılır.</string>
 </resources>

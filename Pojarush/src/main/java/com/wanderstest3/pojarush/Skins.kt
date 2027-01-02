@@ -17,7 +17,7 @@ data class SkinData(val skin: Bitmap?, val cape: Bitmap?, val slim: Boolean)
 object Skins {
     /** What the game draws a name without a skin of its own with: Alex or Steve, by the arms chosen
      * in the launcher. It comes from the prepared game files. */
-    private fun defaultSkin(slim: Boolean): Bitmap? {
+    fun defaultSkin(slim: Boolean): Bitmap? {
         val name = if (slim) "slim/alex" else "wide/steve"
         val file = File(HorizonManager.resources, "assets/minecraft/textures/entity/player/$name.png")
         return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inScaled = false })

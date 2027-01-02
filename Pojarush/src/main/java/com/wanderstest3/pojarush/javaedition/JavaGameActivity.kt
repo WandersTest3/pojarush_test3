@@ -38,6 +38,7 @@ class JavaGameActivity : GlfwActivity() {
     override fun launch(width: Int, height: Int) {
         beat = player?.let { Players.beat(this, it) }
         com.wanderstest3.pojarush.discord.Discord.play(this, JavaLaunch.last()?.label ?: "Minecraft")
+        com.wanderstest3.pojarush.multiplayer.Friends.playing(this, File(plan.log), "Java ${JavaLaunch.last()?.game.orEmpty()}")
         plan.open.forEach(JavaBridge::nativeOpen)
         val arguments = plan.arguments.map { if (it == JavaLaunch.WIDTH) "$width" else if (it == JavaLaunch.HEIGHT) "$height" else it }
         JavaBridge.nativeStart(
@@ -51,6 +52,7 @@ class JavaGameActivity : GlfwActivity() {
     override fun onDestroy() {
         beat?.cancel()
         player?.let { Players.gone(this, it) }
+        com.wanderstest3.pojarush.multiplayer.Friends.stopped(this)
         super.onDestroy()
     }
 }

@@ -10,6 +10,9 @@ import com.wanderstest3.pojarush.javaedition.JavaFiles
 import com.wanderstest3.pojarush.javaedition.JavaLaunch
 import com.wanderstest3.pojarush.javaedition.Mojang
 import com.wanderstest3.pojarush.javaedition.VersionJson
+import com.wanderstest3.pojarush.multiplayer.Friends
+import com.wanderstest3.pojarush.multiplayer.Member
+import com.wanderstest3.pojarush.multiplayer.Textures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,6 +78,34 @@ object Players {
             }
         }
         return Look(skinFile.takeIf { it.isFile }?.readBytes(), capeFile.takeIf { it.isFile }?.readBytes(), File(folder, "slim").isFile)
+    }
+
+    /** How [profile] is seen in the lobby, with the pictures of it kept for the others. Who has no skin is seen with the one the game gives them. */
+    suspend fun card(context: Context, profile: Profile): Member {
+        val look = look(context, profile, ask = true)
+        val arms = if (profile.microsoft || profile.ely) "wide" else ControlSettings(context).skinModel
+        val skin = look.skin ?: Skins.load(profile, arms).skin?.let { Skins.png(it) }
+        fun keep(png: ByteArray?): String = if (png == null || !Textures.valid(png)) "" else Textures.hash(png).also { Friends.textures.put(it, png) }
+        val name = profile.name.filter { it.isLetterOrDigit() && it.code < 128 || it == '_' }.take(16).ifEmpty { "Player" }
+        return Member(
+            LauncherId.hash(LauncherId.get(context)).take(32), name, "pojarush", if (look.skin == null) arms == "slim" else look.slim,
+            com.wanderstest3.pojarush.ui.Openings.allowed(context), keep(skin), keep(look.cape),
+        )
+    }
+
+    /** What the backend knows of [stranger], who is known by name alone. */
+    fun find(context: Context, stranger: Member, textures: Textures): Member? {
+        val api = Backend.resolveApi(context) ?: return null
+        val (code, text) = post("$api/players", JSONObject().put("names", JSONArray().put(stranger.name)))
+        if (code != 200) return null
+        val found = JSONObject(text).getJSONObject("players").optJSONObject(stranger.name) ?: return null
+        fun keep(hash: String): String {
+            val png = Backend.fetchBytes("$api/textures/$hash".takeIf { hash.length == 40 } ?: return "", Textures.LIMIT) ?: return ""
+            if (!Textures.valid(png) || Textures.hash(png) != hash) return ""
+            textures.put(hash, png)
+            return hash
+        }
+        return stranger.copy(slim = found.optBoolean("slim"), skin = keep(found.optString("skin")), cape = keep(found.optString("cape")))
     }
 
     private fun post(url: String, body: JSONObject): Pair<Int, String> =

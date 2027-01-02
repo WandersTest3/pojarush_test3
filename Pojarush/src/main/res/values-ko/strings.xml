@@ -607,8 +607,8 @@
     <string name="google_done">완료: 이 런처의 ID는 이제 Google 계정에 속합니다.</string>
     <string name="google_failed">로그인하지 못했습니다. 다시 시도하세요.</string>
     <string name="multiplayer_title">친구</string>
-    <string name="multiplayer_host">내 세계를 친구에게 열기</string>
-    <string name="multiplayer_host_desc">코드가 있으면 같은 Wi-Fi가 아니어도 인터넷으로 내 세계에서 놀 수 있습니다. Minecraft 버전과 모드가 같아야 합니다.</string>
+    <string name="multiplayer_host">로비 만들기</string>
+    <string name="multiplayer_host_desc">친구가 홈 화면에서 내 옆에 서 있습니다. Minecraft에서 월드를 LAN에 공개하면 같은 Wi-Fi가 아니어도 인터넷으로 들어올 수 있습니다. 같은 Minecraft 버전과 모드가 필요합니다.</string>
     <string name="multiplayer_host_button">방 만들기</string>
     <string name="multiplayer_join">친구의 세계에 들어가기</string>
     <string name="multiplayer_join_button">들어가기</string>
@@ -619,7 +619,7 @@
     <string name="multiplayer_port">포트</string>
     <string name="multiplayer_connecting">연결 중… 1분쯤 걸릴 수 있습니다.</string>
     <string name="multiplayer_room">내 방 코드</string>
-    <string name="multiplayer_room_desc">친구에게 보내세요. 게임이 열려 있는 동안 방이 유지됩니다.</string>
+    <string name="multiplayer_room_desc">친구에게 보내세요.</string>
     <string name="multiplayer_players">방에 있는 사람: %1$s</string>
     <string name="multiplayer_copy">복사</string>
     <string name="multiplayer_copied">복사했습니다</string>
@@ -645,4 +645,15 @@
     <string name="skin_java_hint">새 스킨은 다음에 세계에 들어갈 때 표시됩니다.</string>
     <string name="graphics_aspect_own">그대로</string>
     <string name="compile_found">%1$s은(는) Rust 게임용 소스 코드입니다. 지금 이 휴대폰에서 컴파일할까요? 컴파일하지 않으면 작동하지 않습니다.</string>
+    <string name="lobby_title">친구 로비</string>
+    <string name="lobby_notification">플레이하는 동안 열려 있습니다.</string>
+    <string name="lobby_no_world">%1$s님이 아직 월드를 열지 않았습니다.</string>
+    <string name="lobby_waiting">친구를 기다리는 중…</string>
+    <string name="lobby_open_hint">월드를 열고 일시 정지한 뒤 LAN에 공개를 선택하면 친구가 들어올 수 있습니다.</string>
+    <string name="lobby_world_open">월드 열림</string>
+    <string name="lobby_go_in">월드가 열려 있습니다. 플레이를 눌러 들어가세요.</string>
+    <string name="lobby_playing">플레이 중</string>
+    <string name="lobby_wait_world">%1$s님이 월드를 열면 들어갈 수 있습니다.</string>
+    <string name="bits_hint">휴대전화는 64비트인데 이것은 메모리가 더 빨리 부족해지는 32비트 Pojarush입니다. arm64-v8 APK를 덮어 설치하세요. 사라지는 것은 없습니다.</string>
+    <string name="crash_vulkan">이 휴대전화의 Vulkan 드라이버가 시작할 때 게임을 종료했습니다. 그래픽에서 Vulkan을 선택하지 않으면 앞으로 OpenGL로 열립니다.</string>
 </resources>
