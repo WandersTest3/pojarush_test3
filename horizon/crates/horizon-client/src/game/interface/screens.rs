@@ -283,13 +283,17 @@ fn pause_icons(
     rows: &[(&'static str, u8)],
 ) -> [(f32, f32, &'static str); 4] {
     let (x0, y0) = pause_grid(w, h, u8::from(links || additions) + rows.len() as u8);
-    let (x0, y) = (x0 + 60.0, y0 + 98.0);
+    let (x0, y) = (x0 + 48.0, y0 + 98.0);
     [
         (x0, y, "gui/sprites/friends/friends"),
         (x0 + 24.0, y, "gui/sprites/pause_menu/other_players"),
         (x0 + 48.0, y, "gui/sprites/pause_menu/bug"),
         (x0 + 72.0, y, "gui/sprites/pause_menu/feedback"),
     ]
+}
+/// Where the Mods button is: after the last of the [`pause_icons`].
+fn mods_button_at(icons: &[(f32, f32, &'static str); 4]) -> (f32, f32) {
+    (icons[3].0 + 24.0, icons[3].1)
 }
 /// DeathScreen.init: a hardcore player can only spectate.
 /// `DeathScreen.TitleConfirmScreen`: its title and the yes and no labels.
@@ -491,7 +495,7 @@ impl Game<'_> {
     }
     pub(super) fn draw_pause_menu(&mut self, batch: &mut HudBatch) {
         let cursor = self.cursor.pixel();
-        // The Mods button at the top right.
+        // Pojarush: the Mods button, at the end of the icons: in a corner it was under the touch controls.
         let mods_icon = self.mods_button_icon();
         let friends = self.friends_shown();
         let reporting = self.player_reporting_active();
@@ -612,7 +616,7 @@ impl Game<'_> {
             }
         }
         {
-            let (x, y) = (w - 24.0, 4.0);
+            let (x, y) = mods_button_at(&layout.icons);
             let hover = ui::hovered(cursor, x, y, 20.0, 20.0);
             ui::button(batch, atlas, x, y, 20.0, 20.0, &Text::empty(), true, hover);
             if let Some([u0, v0, u1, v1]) = mods_icon
@@ -721,7 +725,8 @@ impl Game<'_> {
         let reporting = self.player_reporting_active();
         let friends_shown = self.friends_shown();
         let icons = layout.icons;
-        if ui::hovered(self.cursor.input(), w - 24.0, 4.0, 20.0, 20.0) {
+        let (x, y) = mods_button_at(&icons);
+        if ui::hovered(cursor, x, y, 20.0, 20.0) {
             self.open_mod_list();
             return Ok(());
         }

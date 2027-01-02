@@ -860,6 +860,8 @@ impl Game<'_> {
             may_fly: p.may_fly,
             selected_slot: self.selected as u8,
             vehicle,
+            jumping: p.jumping,
+            feet: [self.previous_position.y, p.position.y],
             // From the top of the ground: standing on it is 0.
             above_ground: (p.position.y - f64::from(y + 1 - ground.unwrap_or(FAR))).max(0.0) as f32,
             fluid_up: up as f32,

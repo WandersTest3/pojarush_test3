@@ -236,6 +236,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
 
     @Composable
     private fun OverlayUi() {
+        com.wanderstest3.pojarush.ui.SongTitle(settings)
         when (panel) {
             Panel.NONE -> {}
             Panel.SETTINGS -> SettingsPanel()
@@ -272,6 +273,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
         Mouse(R.string.nav_mouse, R.drawable.ic_px_mouse),
         Graphics(R.string.nav_graphics, R.drawable.ic_px_graphics),
         Music(R.string.nav_music, R.drawable.ic_px_music),
+        Skin(R.string.skin_tab, R.drawable.ic_px_skin),
         Download(R.string.registry_tab_download, R.drawable.ic_px_packs),
         Multiplayer(R.string.multiplayer_title, R.drawable.ic_px_accounts),
         Discord(R.string.discord_title, R.drawable.ic_px_message),
@@ -299,7 +301,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
         val shape = RoundedCornerShape(12.dp)
         val tint = if (danger) MaterialTheme.colorScheme.error else com.wanderstest3.pojarush.ui.AccentText
         Row(
-            modifier = Modifier.width(150.dp).liquidGlass(shape).clip(shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.width(176.dp).liquidGlass(shape).clip(shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -330,17 +332,13 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                     modifier = Modifier.width(118.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Tab.entries.filter { it != Tab.Discord || com.wanderstest3.pojarush.discord.Discord.available }.forEach { t -> TabItem(t, tab == t) { tab = t } }
+                    // A Microsoft account's skin is Mojang's, and the game asks for it only when it opens.
+                    val player = com.wanderstest3.pojarush.Accounts.profile.value?.takeIf { !it.microsoft && !it.ely }
+                    Tab.entries.filter { if (it == Tab.Discord) com.wanderstest3.pojarush.discord.Discord.available else it != Tab.Skin || player != null }.forEach { t -> TabItem(t, tab == t) { tab = t } }
                 }
                 Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // The catalog and the player need the height, so there the two buttons are side by side.
-                        val tall = tab == Tab.Download || tab == Tab.Music
-                        if (tall) {
-                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                            PanelButton(R.drawable.ic_px_close_game, stringResource(R.string.overlay_close_game), danger = true) { confirmClose = true }
-                            PanelButton(R.drawable.ic_px_close, stringResource(R.string.overlay_close)) { panel = Panel.NONE }
-                        } else androidx.compose.foundation.layout.FlowRow(
+                        androidx.compose.foundation.layout.FlowRow(
                             modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -362,13 +360,14 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                                 toggleKeyboard()
                             }
                         }
-                        if (!tall) Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
                             PanelButton(R.drawable.ic_px_close, stringResource(R.string.overlay_close)) { panel = Panel.NONE }
                             PanelButton(R.drawable.ic_px_close_game, stringResource(R.string.overlay_close_game), danger = true) { confirmClose = true }
                         }
                     }
                     if (tab == Tab.Download) com.wanderstest3.pojarush.ui.InGameDownloads(settings) { apply(Change.LAYOUT) }
                     else if (tab == Tab.Music) com.wanderstest3.pojarush.ui.MusicPage()
+                    else if (tab == Tab.Skin) com.wanderstest3.pojarush.ui.InGameSkins()
                     else Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -380,7 +379,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                                 com.wanderstest3.pojarush.ui.MenuButtonSettings(settings, ::apply)
                             }
                             Tab.Mouse -> MouseSettings(settings, ::apply)
-                            Tab.Music, Tab.Download -> {}
+                            Tab.Music, Tab.Download, Tab.Skin -> {}
                             Tab.Multiplayer -> com.wanderstest3.pojarush.ui.MultiplayerPage()
                             Tab.Discord -> com.wanderstest3.pojarush.ui.DiscordCall(activity)
                             Tab.Graphics -> ResolutionSettings(settings, ::apply)

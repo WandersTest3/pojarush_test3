@@ -27,8 +27,9 @@ mods that only use the API's hooks; one that changes the game's own functions (`
   workflow compiles those of the catalog again too, from the source in their package.
 - On a computer: `python3 tools/mods/compile_mods.py one --engine horizon --tool <cargo-horizon-mod> --url <https://...hmod> --out built`.
 
-The old `.hnmod` packages (`horizon-native.json`) belong to an API no game reads any more. Picking one in the launcher
-looks up the mod's current version by its id.
+A mod that is only source code, picked in the launcher or put in the mods folder, is offered to be compiled on the phone. The
+old `.hnmod` packages (`horizon-native.json`) belong to an API no game reads any more: for those the launcher looks up the
+mod's current version by its id.
 
 ## 1. Tools
 
@@ -391,7 +392,7 @@ More mods, and how to publish your own: https://github.com/WandersTest3/Pojarush
 ## 4. Install and turn on
 
 1. Install it from the Packs page (Mods > Download), or with Import, or copy the `.hmod` to
-   `Pojarush_Test3/horizon/game/mods/`.
+   `Pojarush_Test3/horizon/game-26.4.1/mods/`.
 2. It is on from the start; the switch in Packs > Mods turns it off, and a touch on its row shows what it may do.
 3. Start the game again: mods only load at startup.
 

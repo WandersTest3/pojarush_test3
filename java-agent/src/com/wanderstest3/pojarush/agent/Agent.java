@@ -38,16 +38,20 @@ public final class Agent implements ClassFileTransformer {
         this.hooks = hooks;
     }
 
+    static Properties read(String file) throws IOException {
+        Properties settings = new Properties();
+        InputStream in = new FileInputStream(file);
+        try {
+            settings.load(in);
+        } finally {
+            in.close();
+        }
+        return settings;
+    }
+
     public static void premain(String file, Instrumentation instrumentation) {
         try {
-            Properties settings = new Properties();
-            InputStream in = new FileInputStream(file);
-            try {
-                settings.load(in);
-            } finally {
-                in.close();
-            }
-            Hooks hooks = new Hooks(settings, instrumentation);
+            Hooks hooks = new Hooks(file, instrumentation);
             Properties shared = System.getProperties();
             shared.put(TEXTURES, (BiFunction<Object, Object, Object>) hooks::textures);
             shared.put(PACKED, (BiFunction<Object, Object, Object>) hooks::packed);

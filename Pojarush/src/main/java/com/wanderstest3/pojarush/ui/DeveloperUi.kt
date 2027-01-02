@@ -1,6 +1,7 @@
 package com.wanderstest3.pojarush.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -61,56 +62,60 @@ fun DeveloperPage() {
             busy = false
         }
     }
-    PojarushCard {
-        if (!signedIn) {
-            CardTitle(say("Entrar", "Sign in"))
-            Hint(say("O servidor manda um código para o fórum de reportes do Discord. Ele vale 10 minutos, e só é pedido uma vez neste celular.", "The server sends a code to the report forum on Discord. It lasts 10 minutes and is only asked for once on this phone."))
-            AreaButton(say("Enviar código", "Send the code"), enabled = !busy) { run({ Developer.askCode(context) }) { asked = true } }
-            if (asked) {
-                OutlinedTextField(code, { code = it.filter(Char::isDigit).take(9) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(say("Código", "Code")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                Button(enabled = !busy && code.length == 9, onClick = { run({ Developer.signIn(context, code) }) { signedIn = true } }) { Text(say("Entrar", "Sign in")) }
-            }
-        } else {
-            CardTitle(say("Liberar janela de doação", "Give the donor's window"))
-            Hint(say("Cole o ID do launcher de quem doou. Na próxima vez que ele abrir o launcher, aparece o agradecimento e a tela para fazer o cartão.", "Paste the launcher ID of who donated. The next time they open the launcher it thanks them and opens the card's form."))
-            OutlinedTextField(target, { target = it.trim().take(32) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("PJ-XXXX-XXXX-XXXX-XXXX") })
-            OutlinedTextField(value, { value = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(9) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(say("Valor", "Amount")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = reais, onClick = { reais = true }, label = { Text("R$") })
-                FilterChip(selected = !reais, onClick = { reais = false }, label = { Text("US$") })
-            }
-            val amount = value.replace(',', '.').toDoubleOrNull()
-            Button(enabled = !busy && amount != null && amount > 0 && LauncherId.normalize(target).length == 18, onClick = {
-                var given = ""
-                run({ given = Developer.grant(context, target, amount!!, reais) }) {
-                    done = say("Liberado: $given para $target", "Given: $given to $target")
-                    target = ""
-                    value = ""
-                }
-            }) { Text(say("Liberar", "Give")) }
+    done?.let { Text(it, color = AccentText) }
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (!signedIn) PojarushCard {
+        CardTitle(say("Entrar", "Sign in"))
+        Hint(say("O servidor manda um código para o fórum de reportes do Discord. Ele vale 10 minutos, e só é pedido uma vez neste celular.", "The server sends a code to the report forum on Discord. It lasts 10 minutes and is only asked for once on this phone."))
+        AreaButton(say("Enviar código", "Send the code"), enabled = !busy) { run({ Developer.askCode(context) }) { asked = true } }
+        if (asked) {
+            OutlinedTextField(code, { code = it.filter(Char::isDigit).take(9) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(say("Código", "Code")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Button(enabled = !busy && code.length == 9, onClick = { run({ Developer.signIn(context, code) }) { signedIn = true } }) { Text(say("Entrar", "Sign in")) }
         }
-        if (signedIn) {
-            CardTitle(say("Enviar mensagem", "Send a message"))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !everyone, onClick = { everyone = false; confirming = false }, label = { Text(say("Um launcher", "One launcher")) })
-                FilterChip(selected = everyone, onClick = { everyone = true; confirming = false }, label = { Text(say("Todos", "Everyone")) })
-            }
-            if (!everyone) OutlinedTextField(recipient, { recipient = it.trim().take(32) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("PJ-XXXX-XXXX-XXXX-XXXX") })
-            OutlinedTextField(message, { message = it.take(Messages.MAX_TEXT); confirming = false }, Modifier.fillMaxWidth(), maxLines = 6, label = { Text(say("Mensagem", "Message")) })
-            Button(enabled = !busy && message.isNotBlank() && (everyone || LauncherId.normalize(recipient).length == 18), onClick = {
-                if (everyone && !confirming) {
-                    confirming = true
-                } else {
-                    val to = if (everyone) null else recipient
-                    run({ Developer.message(context, to, message) }) {
-                        done = say("Mensagem enviada", "Message sent")
-                        message = ""
-                        confirming = false
+    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Side by side, for neither to be scrolled to.
+        Box(Modifier.weight(1f)) {
+            PojarushCard {
+                CardTitle(say("Liberar janela de doação", "Give the donor's window"))
+                OutlinedTextField(target, { target = it.trim().take(32) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("PJ-XXXX-XXXX-XXXX-XXXX") })
+                OutlinedTextField(value, { value = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(9) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(say("Valor", "Amount")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = reais, onClick = { reais = true }, label = { Text("R$") })
+                    FilterChip(selected = !reais, onClick = { reais = false }, label = { Text("US$") })
+                }
+                val amount = value.replace(',', '.').toDoubleOrNull()
+                Button(enabled = !busy && amount != null && amount > 0 && LauncherId.normalize(target).length == 18, onClick = {
+                    var given = ""
+                    run({ given = Developer.grant(context, target, amount!!, reais) }) {
+                        done = say("Liberado: $given para $target", "Given: $given to $target")
+                        target = ""
+                        value = ""
                     }
-                }
-            }) { Text(if (confirming) say("Toque de novo para enviar a todos", "Tap again to send to everyone") else say("Enviar", "Send")) }
+                }) { Text(say("Liberar", "Give")) }
+            }
         }
-        done?.let { Text(it, color = AccentText) }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Box(Modifier.weight(1f)) {
+            PojarushCard {
+                CardTitle(say("Enviar mensagem", "Send a message"))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !everyone, onClick = { everyone = false; confirming = false }, label = { Text(say("Um launcher", "One launcher")) })
+                    FilterChip(selected = everyone, onClick = { everyone = true; confirming = false }, label = { Text(say("Todos", "Everyone")) })
+                }
+                if (!everyone) OutlinedTextField(recipient, { recipient = it.trim().take(32) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("PJ-XXXX-XXXX-XXXX-XXXX") })
+                OutlinedTextField(message, { message = it.take(Messages.MAX_TEXT); confirming = false }, Modifier.fillMaxWidth(), maxLines = 3, label = { Text(say("Mensagem", "Message")) })
+                Button(enabled = !busy && message.isNotBlank() && (everyone || LauncherId.normalize(recipient).length == 18), onClick = {
+                    if (everyone && !confirming) {
+                        confirming = true
+                    } else {
+                        val to = if (everyone) null else recipient
+                        run({ Developer.message(context, to, message) }) {
+                            done = say("Mensagem enviada", "Message sent")
+                            message = ""
+                            confirming = false
+                        }
+                    }
+                }) { Text(if (confirming) say("Toque de novo para enviar a todos", "Tap again to send to everyone") else say("Enviar", "Send")) }
+            }
+        }
     }
 }

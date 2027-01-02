@@ -1,5 +1,6 @@
 package com.wanderstest3.pojarush.agent;
 
+import java.io.File;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -32,19 +33,41 @@ final class Players {
     private static final int AT_ONCE = 100;
 
     private final String api, me;
-    /** The launcher's own player, whose skin the game finds without the internet. */
-    private final Look mine;
+    /** The launcher's own player, whose skin the game finds without the internet, and the file that says it. */
+    private volatile Look mine;
+    private final File file;
+    private volatile long written;
     private final Hooks hooks;
     private final Map<String, Look> known = new ConcurrentHashMap<String, Look>();
     private final Map<String, Hooks.Who> wanted = new LinkedHashMap<String, Hooks.Who>();
     private long quietUntil;
     private boolean running;
 
-    Players(Properties settings, Hooks hooks) {
+    Players(String file, Properties settings, Hooks hooks) {
+        this.file = new File(file);
+        written = this.file.lastModified();
         this.hooks = hooks;
         api = settings.getProperty("api", "");
         me = settings.getProperty("me", "");
-        mine = new Look(true, settings.getProperty("skin", ""), settings.getProperty("cape", ""), "true".equals(settings.getProperty("slim")));
+        mine = look(settings);
+    }
+
+    private static Look look(Properties settings) {
+        return new Look(true, settings.getProperty("skin", ""), settings.getProperty("cape", ""), "true".equals(settings.getProperty("slim")));
+    }
+
+    /** The launcher writes the file again when the skin is changed in the floating menu. */
+    private Look mine() {
+        long now = file.lastModified();
+        if (now != 0 && now != written) {
+            written = now;
+            try {
+                mine = look(Agent.read(file.getPath()));
+            } catch (java.io.IOException e) {
+                hooks.log("the skin: " + e);
+            }
+        }
+        return mine;
     }
 
     String textureUrl(String hash) {
@@ -57,7 +80,7 @@ final class Players {
 
     /** What is known already; the rest is asked for meanwhile. */
     Look known(Hooks.Who who) {
-        if (who.name.equals(me)) return mine;
+        if (who.name.equals(me)) return mine();
         Look look = known.get(key(who));
         if (look == null || System.currentTimeMillis() - look.at > KEPT) ask(who);
         return look;

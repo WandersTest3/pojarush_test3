@@ -142,6 +142,19 @@ class RustFoldersTest {
         assertEquals(false, File(root, ".game-26.3").exists())
     }
 
+    @Test fun theNewestsFolderHasItsVersionsName() {
+        RustFolders.split(root, now, listOf(old, now))
+        val before = files("game")
+        RustFolders.name(root)
+        assertEquals(before to false, files("game-26.4.1") to File(root, "game").exists())
+        // Left by something that still writes to the old one: nothing is lost and nothing is written over.
+        file("game/options.txt", "other")
+        file("game/mods/late.hmod")
+        RustFolders.name(root)
+        assertEquals((before + "mods/late.hmod").sorted() to false, files("game-26.4.1") to File(root, "game").exists())
+        assertEquals("game/options.txt", File(root, "game-26.4.1/options.txt").readText())
+    }
+
     @Test fun itIsDoneOnce() {
         RustFolders.split(root, now, listOf(old, now))
         File(root, "game-26.3").deleteRecursively()

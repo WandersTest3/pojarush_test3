@@ -245,7 +245,6 @@ impl Game<'_> {
             &base,
             &image,
             skin_layers::SIZE,
-            skin_layers::DEPTH,
         )?);
         self.skin_3d.borrow_mut().insert(key, model.clone());
         Some(model)

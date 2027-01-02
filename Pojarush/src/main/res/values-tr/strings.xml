@@ -71,10 +71,9 @@
     <string name="registry_install">Yükle</string>
     <string name="registry_installed">Yüklendi</string>
     <string name="loading_game">Oyun yükleniyor…</string>
-    <string name="overlay_close_game">Oyunu kapat</string>
+    <string name="overlay_close_game">Minecraft\'ı kapat</string>
     <string name="ok">Tamam</string>
     <string name="skin_choose">Skini değiştir</string>
-    <string name="skin_remove">Skini kaldır</string>
     <string name="clean_logs">Günlükleri ve çökme raporlarını düzenli olarak temizle</string>
     <string name="clean_junk_none">Temizlenecek bir şey yok</string>
     <string name="clean_junk_done">%1$s boşaltıldı</string>
@@ -167,7 +166,7 @@
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">Bilgi</string>
     <string name="info_title">Pojarush hakkında</string>
-    <string name="info_author">Wanders_Test3 tarafından oluşturuldu ve sürdürülüyor. Tüm hakları saklıdır.</string>
+    <string name="info_author">Wanders_Test3 tarafından, Pojarush License 1.0 ile yapıldı ve sürdürülüyor.</string>
     <string name="info_website">Web sitesi</string>
     <string name="info_minecraft">Minecraft, Mojang Synergies AB\'nin ticari markasıdır. Pojarush, Mojang veya Microsoft ile bağlantılı değildir.</string>
     <string name="birthday_soon">Wanders_Test3\'ün doğum günü yaklaşıyor 👀</string>
@@ -309,8 +308,6 @@
     <string name="account_ely_password">Şifre</string>
     <string name="account_ely_hint">İki adımlı doğrulamada şifreyi, iki nokta üst üste ve kodu yaz: sifre:123456</string>
     <string name="account_ely_login">Ely.by\'ye giriş yap</string>
-    <string name="skin_title">Kostüm: %1$s</string>
-    <string name="skin_microsoft_note">Kostüm ve pelerin Microsoft hesabından gelir. Onları minecraft.net\'te değiştir.</string>
     <string name="mods_folder">Klasör: %1$s</string>
     <string name="graphics_api_desc">Oyun bir sonraki başlatıldığında uygulanır. Vulkan telefonunda çöker veya donarsa OpenGL\'i dene.</string>
     <string name="editor_modified">● düzenlendi</string>
@@ -392,7 +389,7 @@
     <string name="update_now">Güncelle</string>
     <string name="update_later">Sonra</string>
     <string name="nav_music">Müzik</string>
-    <string name="game_music_volume">Oyunda müzik sesi</string>
+    <string name="game_music_volume">Minecraft\'ta müzik sesi</string>
     <string name="music_add">Müzik ekle</string>
     <string name="music_empty">Henüz müzik eklenmedi.</string>
     <string name="music_shuffle">Karışık</string>
@@ -423,8 +420,7 @@
     <string name="donation_copy_pix">Pix anahtarını kopyala</string>
     <string name="account_add_button">Hesap ekle</string>
     <string name="donation_button">Bağış</string>
-    <string name="cape_choose">Pelerin seç (.png)</string>
-    <string name="cape_remove">Pelerini kaldır</string>
+    <string name="cape_choose">Pelerini değiştir</string>
     <string name="cape_size">Pelerin, genişliği yüksekliğinin iki katı olan bir PNG\'dir, örneğin 64x32</string>
     <string name="crash_silent">Oyun, nedenini belirtmeden kendi kendine kapandı.</string>
     <string name="crash_code">Oyun %1$d koduyla durdu.</string>
@@ -593,7 +589,6 @@
     <string name="hud_login_done">%1$s olarak giriş yapıldı</string>
     <string name="hud_login_failed">Giriş başarısız oldu. Launcher\'dan tekrar dene.</string>
     <string name="hud_login_again">GitHub girişin artık geçerli değil. Yeniden giriş yap.</string>
-    <string name="hud_logout">Çıkış yap</string>
     <string name="hud_post_summary">Kısa açıklama</string>
     <string name="hud_post_picture">Launcher kontrollerinin bu resmini çekti; onlarla birlikte gider.</string>
     <string name="hud_post_terms">Kontroller, simgeleri ve bu metin, GitHub adınla sitede herkese açık olacak.</string>
@@ -702,8 +697,8 @@
     <string name="music_playlists">Çalma listeleri</string>
     <string name="music_sound">Ses</string>
     <string name="music_muffled">Boğuk</string>
-    <string name="music_bass">Bas güçlendirici</string>
-    <string name="music_strength">Güç</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">Güç (%1$s)</string>
     <string name="music_previous">Önceki şarkı</string>
     <string name="music_play">Çal</string>
     <string name="music_pause">Duraklat</string>
@@ -721,8 +716,8 @@
     <string name="music_count">%1$d şarkı</string>
     <string name="filter_loader">Mod yükleyici</string>
     <string name="filter_all">Tümü</string>
-    <string name="opening_title">Giriş</string>
-    <string name="opening_none">Giriş yok</string>
+    <string name="opening_title">Geliş</string>
+    <string name="opening_none">Geliş yok</string>
     <string name="opening_cave">Mağarada kaybolmuş</string>
     <string name="music_words">Sözler</string>
     <string name="music_words_looking">Sözler aranıyor…</string>
@@ -743,13 +738,9 @@
     <string name="java_why_broken">%1$s dosyası bozuk. Sil ve yeniden indir.</string>
     <string name="java_why_graphics">Oyunun penceresi açılamadı. Bu sürümün ayarlarından başka bir işleyici seç.</string>
     <string name="java_why_space">Telefonda yer kalmadı.</string>
-    <string name="opening_desc">Başlatıcı açıldığında ve Minecraft\'tan çıktığında oyuncunun nasıl geldiği.</string>
-    <string name="opening_cave_desc">Oyuncun duvar kâğıdını kazıp çıkar, yeniden kapatır ve orada durur.</string>
-    <string name="opening_donors">%1$s veya daha fazla bağışlayanlar için. Almak için bağış yap ve başlatıcı kimliğini gönder.</string>
+    <string name="opening_donors">%1$s veya daha fazla bağışlayanlar için.</string>
     <string name="sounds_missing">Bu Minecraft sesleri olmadan indirildi, bu yüzden sessiz.</string>
     <string name="sounds_get">Sesleri indir</string>
-    <string name="players_show">Beni diğer Pojarush oyuncularına göster</string>
-    <string name="players_show_desc">Oyunda Pojarush ile oynayanlar, ücretli hesap olmasa da skinini ve pelerinini, adının yanında da bir simge görür. Bunun için adın, skinin ve pelerinin Pojarush\'un sunucusuna gider.</string>
     <string name="discord_link">Discord\'u bağla</string>
     <string name="discord_link_desc">Arkadaşların ne oynadığını görür ve oyunun içinde diğer Pojarush oyuncularıyla konuşabilirsin. İzni Discord\'un kendi sayfasında verirsin: başlatıcı parolanı asla görmez.</string>
     <string name="discord_waiting">Discord bekleniyor…</string>
@@ -780,7 +771,7 @@
     <string name="graphics_aspect_screen">Özgün</string>
     <string name="graphics_aspect_desc">Görüntü bu biçimde çizilir ve ekranı dolduracak şekilde gerilir.</string>
     <string name="ingame_packs">Paketler ve shader\'lar</string>
-    <string name="falcon_about">Falcon, Literal ve Falcon\'a katkıda bulunanların C++ ile sıfırdan yazdığı bir Minecraft: Java Edition (%1$s) istemcisidir. Mojang yapmadı. Pojarush onu yazarının izniyle açar. C++ alanı açılsın mı?</string>
+    <string name="falcon_about">Falcon, Literal ve Falcon\'a katkıda bulunanların C++ ile sıfırdan yazdığı bir Minecraft: Java Edition (%1$s) istemcisidir. Mojang yapmadı. Pojarush onu yazarının izniyle açar.</string>
     <string name="falcon_license">Falcon, GNU GPL 3.0 lisanslı özgür yazılımdır. Pojarush\'un değişiklikleri deposundaki falcon klasöründedir.</string>
     <string name="falcon_not_here">Launcher\'ın bu kopyası Falcon olmadan geldi.</string>
     <string name="falcon_account">Falcon, Minecraft\'a sahip bir Microsoft hesabı ister. Hesaplar\'dan giriş yap.</string>
@@ -792,8 +783,7 @@
     <string name="falcon_wrong_file">Bir %1$s dosyası seç.</string>
     <string name="falcon_mods_hint">Falcon yalnızca kendisi için yapılmış .wasm modlarını çalıştırır. Oyunun içinde, Mods bölümünde açılıp kapatılırlar.</string>
     <string name="falcon_packs_hint">Hangilerinin açık olacağını oyunun ayarlarından seç.</string>
-    <string name="opening_mlg">Su MLG\'si</string>
-    <string name="opening_mlg_desc">Oyuncun gökten düşer, bir kovanın suyuna iner ve sana doğru yürür.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s bir %2$s modu ve Nyx onu Minecraft %3$s\'te bu sürümün diğer modlarıyla birlikte çalıştıramıyor</string>
     <string name="google_title">Launcher\'ını koru</string>
     <string name="google_desc">Minecraft inerken Google ile giriş yap. Hesabının kendi launcher kimliği olur: başka bir telefonda ya da launcher\'ı silersen geri gelir ve artık herkesin açabileceği bir dosyada durmaz. Google, Pojarush\'a yalnızca bir numara verir: e-posta, ad ya da parola değil.</string>
@@ -823,4 +813,19 @@
     <string name="multiplayer_joined_desc">Oyunda: Çok Oyunculu\'ya gir, dünya listededir. Yoksa Doğrudan Bağlan\'ı seçip bu adresi kullan.</string>
     <string name="multiplayer_failed">Bağlanmadı: %1$s</string>
     <string name="suggest_no_logs">Yalnızca fikirler için: buradan günlük gönderilmez. Oyun kapanıyorsa ya da bir şey çalışmıyorsa bunu kapatıp bildir, yoksa düzeltilemez.</string>
+    <string name="donation_closed">Bağış geçici olarak kapalı.</string>
+    <string name="skin_add">Skin ekle</string>
+    <string name="skin_catalog">NameMC kataloğu</string>
+    <string name="skin_none">Eklediğin skinler burada kalır.</string>
+    <string name="skin_catalog_hint">Bir skini Pojarush\'a getirmek için sayfasında Download\'a bas.</string>
+    <string name="cape_add">Pelerin ekle</string>
+    <string name="cape_none">Pelerinsiz</string>
+    <string name="cape_none_owned">Bu hesabın pelerini yok.</string>
+    <string name="music_title">Şarkı adları gösterilsin mi?</string>
+    <string name="music_title_x">Yatay konum</string>
+    <string name="music_title_y">Dikey konum</string>
+    <string name="skin_tab">Skin</string>
+    <string name="skin_java_hint">Yeni skin, bir dünyaya tekrar girdiğinde görünür.</string>
+    <string name="graphics_aspect_own">Kendisi</string>
+    <string name="compile_found">%1$s, Rust oyunu için kaynak koddur. Şimdi bu telefonda derlensin mi? Derlenmezse çalışmaz.</string>
 </resources>

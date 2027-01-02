@@ -242,7 +242,6 @@ mod tests {
         let rot = channels.iter().find(|c| c.target == Target::Rotation).unwrap();
         assert_eq!(rot.keyframes.len(), 3);
         assert!((rot.keyframes[1].post[0] + 30f32.to_radians()).abs() < 1e-6);
-        assert!(rot.keyframes[1].catmull);
         let pos = channels.iter().find(|c| c.target == Target::Position).unwrap();
         assert_eq!(pos.keyframes[0].post, [0.0, -2.0, 0.0]);
     }

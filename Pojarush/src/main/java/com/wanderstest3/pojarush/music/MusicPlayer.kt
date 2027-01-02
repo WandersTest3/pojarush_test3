@@ -61,12 +61,15 @@ class MusicPlayer private constructor(context: Context) {
         if (here == on) return
         if (on) {
             val heard = behind && playing
+            // It comes up from silence when the launcher is opened, and not when a game gave the sound back.
+            val back = !PojarushApp.inGame && settings.musicGaveWay
+            if (back) settings.musicGaveWay = false
             gaveWay = false
             behind = false
             here = true
             if (!PojarushApp.inGame) MusicService.stop(app)
             if (!heard && (MusicLibrary.now.toString() != kept || track == null)) recall()
-            refresh(fade = !heard && !PojarushApp.inGame)
+            refresh(fade = !heard && !back && !PojarushApp.inGame)
         } else {
             remember()
             behind = playing && !gaveWay && settings.musicBehind && (if (PojarushApp.inGame) settings.keepAlive else MusicService.start(app))
@@ -78,6 +81,7 @@ class MusicPlayer private constructor(context: Context) {
     /** A game starts: what is playing goes on there, and here it is quiet. */
     fun giveWay() {
         gaveWay = true
+        settings.musicGaveWay = true
         remember()
         playback?.hold(true)
     }

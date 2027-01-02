@@ -34,11 +34,12 @@ final class Hooks {
     private final Map<String, String> cryogenic = new ConcurrentHashMap<String, String>();
     private final Set<String> failed = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
-    Hooks(Properties settings, Instrumentation instrumentation) {
+    Hooks(String file, Instrumentation instrumentation) throws java.io.IOException {
+        Properties settings = Agent.read(file);
         this.instrumentation = instrumentation;
         icons = "true".equals(settings.getProperty("icons"));
         verbose = "true".equals(settings.getProperty("verbose"));
-        players = new Players(settings, this);
+        players = new Players(file, settings, this);
     }
 
     void log(String line) {

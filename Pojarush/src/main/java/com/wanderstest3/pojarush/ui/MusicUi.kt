@@ -6,7 +6,12 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -55,6 +60,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -238,7 +247,11 @@ private fun Progress(player: MusicPlayer) {
     }
 }
 
-private enum class Tab(val label: Int) { Songs(R.string.music_songs), Favorites(R.string.music_favorites), Playlists(R.string.music_playlists), Words(R.string.music_words), Sound(R.string.music_sound) }
+private enum class Tab(val label: Int) { Songs(R.string.music_songs), Playlists(R.string.music_playlists), Words(R.string.music_words), Sound(R.string.music_sound) }
+
+/** The songs whose heart was touched, as the playlist they are. */
+@Composable
+private fun favorites() = Playlist(MusicLibrary.FAVORITES, stringResource(R.string.music_favorites), MusicLibrary.favorites)
 
 @Composable
 private fun Library(player: MusicPlayer, modifier: Modifier) {
@@ -255,7 +268,8 @@ private fun Library(player: MusicPlayer, modifier: Modifier) {
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> change { uris.forEach { MusicLibrary.add(context, it) } } }
-    val list = MusicLibrary.playlists.firstOrNull { it.id == open }.takeIf { tab == Tab.Playlists }
+    val loved = favorites()
+    val list = (if (open == loved.id) loved else MusicLibrary.playlists.firstOrNull { it.id == open }).takeIf { tab == Tab.Playlists }
     if (list != null) BackHandler { open = null }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -272,7 +286,6 @@ private fun Library(player: MusicPlayer, modifier: Modifier) {
         }
         when (tab) {
             Tab.Songs -> Songs(player, "", ::change) { picker.launch(arrayOf("audio/*")) }
-            Tab.Favorites -> Songs(player, MusicLibrary.FAVORITES, ::change)
             Tab.Playlists -> if (list == null) Playlists(::change) { open = it } else PlaylistPage(player, list, ::change) { open = null }
             Tab.Words -> WordsPage(player)
             Tab.Sound -> SoundPage(player)
@@ -411,6 +424,7 @@ private fun PlaylistCover(list: Playlist, modifier: Modifier) {
 
 @Composable
 private fun Playlists(change: (() -> Unit) -> Unit, onOpen: (String) -> Unit) {
+    val loved = favorites()
     var naming by remember { mutableStateOf(false) }
     if (naming) NameDialog(stringResource(R.string.music_new_playlist), "", stringResource(R.string.ok), onDismiss = { naming = false }) { name ->
         naming = false
@@ -425,7 +439,7 @@ private fun Playlists(change: (() -> Unit) -> Unit, onOpen: (String) -> Unit) {
                 OneLine("", style = MaterialTheme.typography.labelSmall)
             }
         }
-        items(MusicLibrary.playlists, key = { it.id }) { list ->
+        items(listOf(loved) + MusicLibrary.playlists, key = { it.id }) { list ->
             Column(Modifier.liquidGlass(shape).clip(shape).clickable { onOpen(list.id) }.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PlaylistCover(list, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)))
                 OneLine(list.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -478,8 +492,11 @@ private fun PlaylistPage(player: MusicPlayer, list: Playlist, change: (() -> Uni
             }
             if (list.tracks.isNotEmpty()) IconAction(R.drawable.ic_px_play, stringResource(R.string.music_play), size = 32.dp) { player.playAll(list.id) }
             IconAction(R.drawable.ic_px_add, stringResource(R.string.music_add_songs), size = 32.dp) { window = "songs" }
-            IconAction(R.drawable.ic_px_edit, stringResource(R.string.java_rename), size = 32.dp) { window = "name" }
-            IconAction(R.drawable.ic_px_trash, stringResource(R.string.controls_delete), size = 32.dp) { window = "delete" }
+            // The favorites are always there, by their name.
+            if (list.id != MusicLibrary.FAVORITES) {
+                IconAction(R.drawable.ic_px_edit, stringResource(R.string.java_rename), size = 32.dp) { window = "name" }
+                IconAction(R.drawable.ic_px_trash, stringResource(R.string.controls_delete), size = 32.dp) { window = "delete" }
+            }
         }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
             itemsIndexed(MusicLibrary.of(list.id), key = { _, track -> track.id }) { _, track -> Song(player, track, list.id, list, change) }
@@ -568,6 +585,84 @@ private fun Words(player: MusicPlayer, words: Lyrics) {
     }
 }
 
+/** How strong [effect] is. */
+@Composable
+private fun strength(effect: Int) = stringResource(R.string.music_strength, stringResource(effect))
+
+/** Whether the game tells what song comes on, how large and where, with a small screen that shows it. */
+@Composable
+private fun SongTitleSettings(player: MusicPlayer, settings: ControlSettings) {
+    var on by remember { mutableStateOf(settings.musicTitle) }
+    var size by remember { mutableFloatStateOf(settings.musicTitleSize) }
+    var x by remember { mutableFloatStateOf(settings.musicTitleX) }
+    var y by remember { mutableFloatStateOf(settings.musicTitleY) }
+    val percent = { v: Float -> "${Math.round(v * 100)}%" }
+    SettingSwitch(stringResource(R.string.music_title), on) {
+        on = it
+        settings.musicTitle = it
+    }
+    if (!on) return
+    Box(Modifier.fillMaxWidth().widthIn(max = 420.dp).aspectRatio(2.1f).clip(RoundedCornerShape(10.dp)).background(Brush.verticalGradient(listOf(Color(0xFF6FA8E0), Color(0xFF4E8A4A))))) {
+        SongPill(player.track, size * 0.55f, Modifier.align(BiasAlignment(x * 2f - 1f, y * 2f - 1f)).padding(4.dp))
+    }
+    SettingSlider(stringResource(R.string.editor_size), size, 0.50f..2.00f, 0.05f, percent, default = 1f) {
+        size = it
+        settings.musicTitleSize = it
+    }
+    SettingSlider(stringResource(R.string.music_title_x), x, 0f..1f, 0.05f, percent, default = 0.50f) {
+        x = it
+        settings.musicTitleX = it
+    }
+    SettingSlider(stringResource(R.string.music_title_y), y, 0f..1f, 0.05f, percent, default = 0.15f) {
+        y = it
+        settings.musicTitleY = it
+    }
+}
+
+/** A song's picture and, to the right of it, its name. */
+@Composable
+private fun SongPill(track: Track?, size: Float, modifier: Modifier) {
+    val shape = RoundedCornerShape((10 * size).dp)
+    Row(
+        modifier.clip(shape).background(Color.Black.copy(alpha = 0.62f)).border(1.dp, UiPrefs.accent.copy(alpha = 0.80f), shape).padding((5 * size).dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((8 * size).dp),
+    ) {
+        Cover(track, 128, Modifier.size((34 * size).dp).clip(RoundedCornerShape((6 * size).dp)))
+        Column(Modifier.widthIn(max = (230 * size).dp).padding(end = (6 * size).dp)) {
+            val title = MaterialTheme.typography.labelLarge
+            val artist = MaterialTheme.typography.labelSmall
+            OneLine(track?.title ?: stringResource(R.string.nav_music), style = title.copy(fontSize = title.fontSize * size, lineHeight = title.lineHeight * size), color = Color.White, fontWeight = FontWeight.Bold)
+            if (!track?.artist.isNullOrEmpty()) OneLine(track!!.artist, style = artist.copy(fontSize = artist.fontSize * size, lineHeight = artist.lineHeight * size), color = Color.White.copy(alpha = 0.75f))
+        }
+    }
+}
+
+/** Over the game: what song just came on, for a few seconds. */
+@Composable
+fun SongTitle(settings: ControlSettings) {
+    val context = LocalContext.current
+    val player = remember { MusicPlayer.of(context) }
+    var shown by remember { mutableStateOf<Track?>(null) }
+    var seen by remember { mutableStateOf(false) }
+    val last = remember { arrayOfNulls<String>(1) }
+    val now = player.track
+    LaunchedEffect(now?.id) {
+        val before = last[0]
+        last[0] = now?.id
+        // The one that was already playing when the game opened isn't news.
+        if (now == null || before == null || before == now.id || !player.playing || !settings.musicTitle) return@LaunchedEffect
+        shown = now
+        seen = true
+        delay(4500)
+        seen = false
+    }
+    Box(Modifier.fillMaxSize().padding(8.dp)) {
+        AnimatedVisibility(seen, Modifier.align(BiasAlignment(settings.musicTitleX * 2f - 1f, settings.musicTitleY * 2f - 1f)), enter = fadeIn() + slideInVertically { -it }, exit = fadeOut() + slideOutVertically { -it }) {
+            SongPill(shown, settings.musicTitleSize, Modifier)
+        }
+    }
+}
+
 @Composable
 private fun SoundPage(player: MusicPlayer) {
     val settings = remember { ControlSettings(player.app) }
@@ -582,7 +677,7 @@ private fun SoundPage(player: MusicPlayer) {
                 settings.musicMuffled = it
                 player.applyEffects()
             }
-            if (muffled) SettingSlider(stringResource(R.string.music_strength), settings.musicMuffle, 0.10f..1.00f, 0.05f, percent, default = 0.40f) {
+            if (muffled) SettingSlider(strength(R.string.music_muffled), settings.musicMuffle, 0.10f..1.00f, 0.05f, percent, default = 0.40f) {
                 settings.musicMuffle = it
                 player.applyEffects()
             }
@@ -591,7 +686,7 @@ private fun SoundPage(player: MusicPlayer) {
                 settings.musicBassOn = it
                 player.applyEffects()
             }
-            if (bass) SettingSlider(stringResource(R.string.music_strength), settings.musicBass, 0.10f..1.00f, 0.05f, percent, default = 0.60f) {
+            if (bass) SettingSlider(strength(R.string.music_bass), settings.musicBass, 0.10f..1.00f, 0.05f, percent, default = 0.80f) {
                 settings.musicBass = it
                 player.applyEffects()
             }
@@ -600,19 +695,20 @@ private fun SoundPage(player: MusicPlayer) {
                 settings.musicReverbOn = it
                 player.applyEffects()
             }
-            if (reverb) SettingSlider(stringResource(R.string.music_strength), settings.musicReverb, 0.10f..1.00f, 0.05f, percent, default = 0.40f) {
+            if (reverb) SettingSlider(strength(R.string.music_reverb), settings.musicReverb, 0.10f..1.00f, 0.05f, percent, default = 0.60f) {
                 settings.musicReverb = it
                 player.applyEffects()
             }
-            SettingSlider(stringResource(R.string.music_speed), settings.musicSpeed, 0.50f..1.50f, 0.05f, { "%.2fx".format(it) }, default = 1.00f) {
+            SettingSlider(stringResource(R.string.music_speed), settings.musicSpeed, 0.80f..1.20f, 0.05f, { "%.2fx".format(it) }, default = 1.00f) {
                 settings.musicSpeed = it
                 player.applyEffects()
             }
         }
         PojarushCard {
-            SettingSlider(stringResource(R.string.menu_music_volume), player.volume, 0f..1f, 0.05f, percent, default = if (PojarushApp.inGame) 0.60f else 0.40f) { player.volume = it }
+            SettingSlider(stringResource(R.string.menu_music_volume), player.volume, 0f..1f, 0.05f, percent, default = if (PojarushApp.inGame) 0.60f else 0.80f) { player.volume = it }
             if (!PojarushApp.inGame) SettingSlider(stringResource(R.string.game_music_volume), settings.gameMusicVolume, 0f..1f, 0.05f, percent, default = 0.60f) { settings.gameMusicVolume = it }
             SettingSwitch(stringResource(R.string.music_behind), settings.musicBehind) { settings.musicBehind = it }
         }
+        PojarushCard { SongTitleSettings(player, settings) }
     }
 }

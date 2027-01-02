@@ -191,6 +191,16 @@ object Players {
             context.assets.open("java/agent.jar").use { input -> part.outputStream().use { input.copyTo(it) } }
             part.renameTo(jar)
         }
+        return "-javaagent:$jar=${settings(context, profile)}"
+    }
+
+    /** The skin was changed while Minecraft Java is open: the agent reads its settings again. */
+    fun again(context: Context, profile: Profile) {
+        val app = context.applicationContext
+        scope.launch { runCatching { settings(app, profile) }.onFailure { Log.w("Pojarush", "The player's look", it) } }
+    }
+
+    private suspend fun settings(context: Context, profile: Profile): File {
         val look = look(context, profile, ask = !profile.microsoft && !profile.ely)
         for ((bytes, hash) in listOf(look.skin to look.skinHash, look.cape to look.capeHash)) if (bytes != null) {
             // Where the game keeps what it downloaded: until 1.12 by its name, later by that name's own hash.
@@ -199,7 +209,7 @@ object Players {
                 if (file.length() != bytes.size.toLong()) file.apply { parentFile?.mkdirs() }.writeBytes(bytes)
             }
         }
-        val settings = File(folder, "agent.properties")
+        val settings = File(JavaFiles.home, "players/agent.properties")
         val values = Properties()
         values["api"] = Backend.api(context).orEmpty()
         values["me"] = profile.name
@@ -207,8 +217,10 @@ object Players {
         values["cape"] = look.capeHash
         values["slim"] = look.slim.toString()
         values["icons"] = "true"
-        settings.outputStream().use { values.store(it, null) }
-        return "-javaagent:$jar=$settings"
+        val part = File(settings.path + ".part")
+        part.outputStream().use { values.store(it, null) }
+        if (!part.renameTo(settings)) part.copyTo(settings, overwrite = true)
+        return settings
     }
 
     /** The name of a list of the game's files that is [version]'s own with the icons, as letters of its font, or its own where that can't be. */

@@ -71,10 +71,9 @@
     <string name="registry_install">Installer</string>
     <string name="registry_installed">Installé</string>
     <string name="loading_game">Chargement du jeu…</string>
-    <string name="overlay_close_game">Fermer le jeu</string>
+    <string name="overlay_close_game">Fermer Minecraft</string>
     <string name="ok">OK</string>
     <string name="skin_choose">Changer de skin</string>
-    <string name="skin_remove">Retirer le skin</string>
     <string name="clean_logs">Effacer régulièrement les journaux et rapports de plantage</string>
     <string name="clean_junk_none">Rien à effacer</string>
     <string name="clean_junk_done">%1$s libérés</string>
@@ -167,7 +166,7 @@
     <string name="editor_stick_float_area_desc">Toucher jusqu\'à cette distance autour du joystick le place sous votre doigt tant que vous appuyez ; il revient en relâchant.</string>
     <string name="info_short">Infos</string>
     <string name="info_title">À propos de Pojarush</string>
-    <string name="info_author">Créé et maintenu par Wanders_Test3. Tous droits réservés.</string>
+    <string name="info_author">Créé et maintenu par Wanders_Test3, sous la Pojarush License 1.0.</string>
     <string name="info_website">Site web</string>
     <string name="info_minecraft">Minecraft est une marque de Mojang Synergies AB. Pojarush n\'est pas affilié à Mojang ni à Microsoft.</string>
     <string name="birthday_soon">L\'anniversaire de Wanders_Test3 approche 👀</string>
@@ -309,8 +308,6 @@
     <string name="account_ely_password">Mot de passe</string>
     <string name="account_ely_hint">Avec la double authentification, tape le mot de passe, deux-points et le code : motdepasse:123456</string>
     <string name="account_ely_login">Se connecter à Ely.by</string>
-    <string name="skin_title">Skin : %1$s</string>
-    <string name="skin_microsoft_note">Le skin et la cape viennent de ton compte Microsoft. Change-les sur minecraft.net.</string>
     <string name="mods_folder">Dossier : %1$s</string>
     <string name="graphics_api_desc">Appliqué au prochain lancement du jeu. Si Vulkan plante ou fige sur ton téléphone, essaie OpenGL.</string>
     <string name="editor_modified">● modifiée</string>
@@ -392,7 +389,7 @@
     <string name="update_now">Mettre à jour</string>
     <string name="update_later">Plus tard</string>
     <string name="nav_music">Musique</string>
-    <string name="game_music_volume">Volume de la musique en jeu</string>
+    <string name="game_music_volume">Volume de la musique dans Minecraft</string>
     <string name="music_add">Ajouter de la musique</string>
     <string name="music_empty">Aucune musique ajoutée.</string>
     <string name="music_shuffle">Aléatoire</string>
@@ -423,8 +420,7 @@
     <string name="donation_copy_pix">Copier la clé Pix</string>
     <string name="account_add_button">Ajouter un compte</string>
     <string name="donation_button">Faire un don</string>
-    <string name="cape_choose">Choisir une cape (.png)</string>
-    <string name="cape_remove">Retirer la cape</string>
+    <string name="cape_choose">Changer de cape</string>
     <string name="cape_size">Une cape est un PNG deux fois plus large que haut, par exemple 64x32</string>
     <string name="crash_silent">Le jeu s\'est fermé tout seul sans dire pourquoi.</string>
     <string name="crash_code">Le jeu s\'est arrêté avec le code %1$d.</string>
@@ -593,7 +589,6 @@
     <string name="hud_login_done">Connecté en tant que %1$s</string>
     <string name="hud_login_failed">La connexion n\'a pas marché. Réessayez depuis le launcher.</string>
     <string name="hud_login_again">Votre connexion GitHub n\'est plus valable. Reconnectez-vous.</string>
-    <string name="hud_logout">Se déconnecter</string>
     <string name="hud_post_summary">Courte description</string>
     <string name="hud_post_picture">Le launcher a pris cette image de vos contrôles, et elle part avec eux.</string>
     <string name="hud_post_terms">Les contrôles, leurs icônes et ce texte seront publics sur le site, sous votre nom GitHub.</string>
@@ -702,8 +697,8 @@
     <string name="music_playlists">Playlists</string>
     <string name="music_sound">Son</string>
     <string name="music_muffled">Étouffé</string>
-    <string name="music_bass">Amplificateur de basses</string>
-    <string name="music_strength">Intensité</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">Intensité (%1$s)</string>
     <string name="music_previous">Chanson précédente</string>
     <string name="music_play">Lire</string>
     <string name="music_pause">Pause</string>
@@ -721,8 +716,8 @@
     <string name="music_count">Chansons : %1$d</string>
     <string name="filter_loader">Chargeur de mods</string>
     <string name="filter_all">Tous</string>
-    <string name="opening_title">Entrée</string>
-    <string name="opening_none">Sans entrée</string>
+    <string name="opening_title">Arrivée</string>
+    <string name="opening_none">Sans arrivée</string>
     <string name="opening_cave">Perdu dans la grotte</string>
     <string name="music_words">Paroles</string>
     <string name="music_words_looking">Recherche des paroles…</string>
@@ -743,13 +738,9 @@
     <string name="java_why_broken">Le fichier %1$s est endommagé. Supprimez-le et téléchargez-le de nouveau.</string>
     <string name="java_why_graphics">La fenêtre du jeu n\'a pas pu s\'ouvrir. Choisissez un autre moteur de rendu dans les réglages de cette version.</string>
     <string name="java_why_space">Il n\'y a plus de place sur le téléphone.</string>
-    <string name="opening_desc">Comment votre joueur arrive à l\'ouverture du launcher et quand vous quittez Minecraft.</string>
-    <string name="opening_cave_desc">Votre joueur creuse à travers le fond d\'écran, le rebouche et reste là, debout.</string>
-    <string name="opening_donors">Pour ceux qui ont donné %1$s ou plus. Faites un don et envoyez l\'ID de votre launcher pour l\'avoir.</string>
+    <string name="opening_donors">Pour ceux qui ont donné %1$s ou plus.</string>
     <string name="sounds_missing">Ce Minecraft a été téléchargé sans ses sons, il est donc muet.</string>
     <string name="sounds_get">Télécharger les sons</string>
-    <string name="players_show">Me montrer aux autres joueurs de Pojarush</string>
-    <string name="players_show_desc">En jeu, ceux qui jouent avec Pojarush voient votre skin et votre cape, même sans compte payant, et une icône à côté de votre nom. Pour cela, votre nom, votre skin et votre cape vont au serveur de Pojarush.</string>
     <string name="discord_link">Lier Discord</string>
     <string name="discord_link_desc">Vos amis voient à quoi vous jouez, et vous pouvez parler avec d\'autres joueurs de Pojarush en jeu. Vous acceptez sur la page de Discord : le launcher ne voit jamais votre mot de passe.</string>
     <string name="discord_waiting">En attente de Discord…</string>
@@ -780,7 +771,7 @@
     <string name="graphics_aspect_screen">Original</string>
     <string name="graphics_aspect_desc">L\'image est dessinée dans ce format et étirée pour remplir l\'écran.</string>
     <string name="ingame_packs">Packs et shaders</string>
-    <string name="falcon_about">Falcon est un client de Minecraft: Java Edition (%1$s) écrit de zéro en C++ par Literal et les contributeurs de Falcon. Il n\'est pas de Mojang. Pojarush l\'ouvre avec l\'autorisation de l\'auteur. Ouvrir l\'espace C++ ?</string>
+    <string name="falcon_about">Falcon est un client de Minecraft: Java Edition (%1$s) écrit de zéro en C++ par Literal et les contributeurs de Falcon. Il n\'est pas de Mojang. Pojarush l\'ouvre avec l\'autorisation de l\'auteur.</string>
     <string name="falcon_license">Falcon est un logiciel libre sous GNU GPL 3.0. Les modifications de Pojarush sont dans le dossier falcon de son dépôt.</string>
     <string name="falcon_not_here">Cette copie du launcher est venue sans Falcon.</string>
     <string name="falcon_account">Falcon demande un compte Microsoft qui possède Minecraft. Connecte-toi dans Comptes.</string>
@@ -792,8 +783,7 @@
     <string name="falcon_wrong_file">Choisis un fichier %1$s.</string>
     <string name="falcon_mods_hint">Falcon ne lance que les mods faits pour lui, en fichiers .wasm. On les active et désactive dans le jeu, dans Mods.</string>
     <string name="falcon_packs_hint">Choisis lesquels sont actifs dans les options du jeu.</string>
-    <string name="opening_mlg">MLG à l\'eau</string>
-    <string name="opening_mlg_desc">Ton joueur tombe du ciel, atterrit dans l\'eau d\'un seau et marche vers toi.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s est un mod %2$s, et Nyx ne peut pas le lancer avec les autres mods de cette version dans Minecraft %3$s</string>
     <string name="google_title">Protège ton launcher</string>
     <string name="google_desc">Connecte-toi avec Google pendant que Minecraft se télécharge. Ton compte aura son propre ID de launcher : il revient sur un autre téléphone ou si tu supprimes le launcher, et il n\'est plus dans un fichier que n\'importe qui peut ouvrir. Google ne donne qu\'un numéro à Pojarush : ni e-mail, ni nom, ni mot de passe.</string>
@@ -823,4 +813,19 @@
     <string name="multiplayer_joined_desc">Dans le jeu : Multijoueur, et le monde est dans la liste. Sinon, choisis Connexion directe avec cette adresse.</string>
     <string name="multiplayer_failed">Pas de connexion : %1$s</string>
     <string name="suggest_no_logs">Seulement pour les idées : aucun journal n\'est envoyé d\'ici. Si le jeu se ferme ou si quelque chose ne marche pas, désactive ceci et signale-le, sinon on ne peut pas le corriger.</string>
+    <string name="donation_closed">Les dons sont momentanément indisponibles.</string>
+    <string name="skin_add">Ajouter un skin</string>
+    <string name="skin_catalog">Catalogue NameMC</string>
+    <string name="skin_none">Les skins ajoutés restent ici.</string>
+    <string name="skin_catalog_hint">Touchez Download sur la page d\'un skin pour l\'envoyer dans Pojarush.</string>
+    <string name="cape_add">Ajouter une cape</string>
+    <string name="cape_none">Sans cape</string>
+    <string name="cape_none_owned">Ce compte n\'a pas de cape.</string>
+    <string name="music_title">Afficher le titre des musiques ?</string>
+    <string name="music_title_x">Position horizontale</string>
+    <string name="music_title_y">Position verticale</string>
+    <string name="skin_tab">Skin</string>
+    <string name="skin_java_hint">Le nouveau skin apparaît la prochaine fois que vous entrez dans un monde.</string>
+    <string name="graphics_aspect_own">Le sien</string>
+    <string name="compile_found">%1$s est du code source pour le jeu en Rust. Le compiler maintenant sur ce téléphone ? Sans cela, il ne fonctionne pas.</string>
 </resources>
