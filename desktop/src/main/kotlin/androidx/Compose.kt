@@ -1,0 +1,7 @@
+@file:Suppress("PackageDirectoryMismatch", "unused")
+
+package androidx.compose.ui.graphics
+
+import android.graphics.Bitmap
+
+fun Bitmap.asImageBitmap(): ImageBitmap = skia().toComposeImageBitmap()

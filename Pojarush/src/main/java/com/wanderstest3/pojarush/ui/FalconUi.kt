@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderstest3.pojarush.Accounts
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.falcon.Falcon
+import com.wanderstest3.pojarush.falcon.FalconPlatform
 import com.wanderstest3.pojarush.javaedition.JavaFiles
 import com.wanderstest3.pojarush.javaedition.Work
 import kotlinx.coroutines.Dispatchers
@@ -61,10 +62,9 @@ fun FalconStatus() {
         !Falcon.installed -> stringResource(R.string.falcon_missing, Falcon.GAME)
         else -> null
     }
-    PojarushCard {
+    if (why != null) PojarushCard {
         CardTitle("Falcon ${Falcon.GAME}")
-        if (why != null) Text(why, style = MaterialTheme.typography.bodySmall)
-        Hint(Falcon.CREDIT)
+        Text(why, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -81,7 +81,7 @@ fun playFalcon(context: Context, onNeedAccount: () -> Unit) {
         if (!opens) return@start Falcon.install(context)
         Work.step(context.getString(R.string.java_opening))
         Falcon.prepare(context, player)
-        withContext(Dispatchers.Main) { Falcon.start(context) }
+        withContext(Dispatchers.Main) { FalconPlatform.start(context) }
     }
 }
 

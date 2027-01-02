@@ -434,9 +434,8 @@ def editor():
     time.sleep(1)
 
 
-def launcher(apk):
-    install(apk)
-    put_mod("alpha", "beta")
+def prepared():
+    """As if the game's files were there already."""
     local = Path("/tmp/fake")
     local.mkdir(exist_ok=True)
     (local / "horizon-resources.json").write_text("{}")
@@ -445,6 +444,12 @@ def launcher(apk):
     sh(f"mkdir -p {folder}")
     for f in local.iterdir():
         adb("push", str(f), f"{folder}/{f.name}")
+
+
+def launcher(apk):
+    install(apk)
+    put_mod("alpha", "beta")
+    prepared()
     # The last game ended with an error nobody saw yet.
     home = f"{GAME}/home"
     sh(f"mkdir -p {home}")
@@ -1174,6 +1179,79 @@ def as_a_player():
     print([t for t, _, _ in nodes()][:30], flush=True)
 
 
+def scenes():
+    """Which scenes alone the commit asks for, in a line of its message: `scenes: commands, old-world`."""
+    said = subprocess.run(["git", "log", "-1", "--format=%B"], capture_output=True, text=True).stdout
+    found = re.search(r"(?m)^scenes: *(.+)$", said)
+    return [one.strip() for one in found[1].split(",")] if found else []
+
+
+# Where AOSP's keyboard has its letters, of its width and of the height of its four rows.
+ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
+
+
+def letters(text):
+    """Types on the phone's own keyboard, as a player does."""
+    frame = re.findall(r"touchable region=SkRegion\(\((\d+),(\d+),(\d+),(\d+)\)\)", sh("dumpsys window InputMethod"))
+    wide, high = sorted(map(int, re.findall(r"\d+", sh("wm size").splitlines()[-1])), reverse=True)
+    left, top, right, bottom = map(int, frame[-1]) if frame else (0, high // 2, wide, high)
+    print("keyboard:", left, top, right, bottom, flush=True)
+    row_high = (bottom - top) / 5
+    for letter in text:
+        row = next(i for i, keys in enumerate(ROWS) if letter in keys)
+        keys = ROWS[row]
+        cell = (right - left) / 10
+        x = left + (right - left) / 2 + (keys.index(letter) - (len(keys) - 1) / 2) * cell
+        tap(int(x), int(top + row_high * (row + 1.5)))
+        time.sleep(0.4)
+
+
+def commands(play):
+    """A command in the chat, typed on the phone's keyboard: what it can go on with is shown."""
+    def typed():
+        fields = [w for w in play("ui").get("widgets", []) if w.get("kind") == "field"]
+        print("chat field:", json.dumps(fields)[:400], flush=True)
+    for name, key in (("slash", "key slash tap"), ("chat", "key t tap")):
+        play(key)
+        time.sleep(4 * PATIENCE)
+        look(f"40-commands-{name}-open")
+        if name == "chat":
+            sh("input text /")
+            time.sleep(1)
+        letters("gam")
+        time.sleep(3)
+        look(f"40-commands-{name}-typed")
+        typed()
+        sh("input text emode")
+        time.sleep(1)
+        sh("input keyevent 62")
+        time.sleep(3)
+        look(f"40-commands-{name}-arguments")
+        typed()
+        sh("input text survival")
+        time.sleep(1)
+        sh("input keyevent 66")
+        time.sleep(3)
+        look(f"40-commands-{name}-sent")
+        play("status")
+        play("key esc tap")
+        time.sleep(1)
+        play("command gamemode creative")
+
+
+def old_world(play):
+    """A world of an older Minecraft, put in the folder by hand, opens."""
+    name = "Old World"
+    play("disconnect")
+    time.sleep(5)
+    look("41-old-title")
+    print(play(f"open {name.replace(' ', '_')}"), flush=True)
+    play(f"wait-for loaded --timeout {280 * PATIENCE:.0f}")
+    time.sleep(6)
+    look("41-old-world")
+    print(sh(f"ls -la '{GAME_PUBLIC}/saves/{name.replace(' ', '_')}'"), flush=True)
+
+
 def downloaded_engine():
     """Where the launcher keeps an older Minecraft's engine, which it downloads."""
     source = Path("Pojarush/src/main/java/com/wanderstest3/pojarush/horizon/RustVersion.kt").read_text()
@@ -1202,6 +1280,8 @@ def game(apk, resources):
         sh(f"mkdir -p {GAME_PUBLIC}/shaderpacks")
         for f in sorted(Path(packs).glob("*.zip")):
             adb("push", str(f), f"{GAME_PUBLIC}/shaderpacks/{f.name}")
+    if Path("old-world").is_dir():
+        adb("push", "old-world/.", f"{GAME_PUBLIC}/saves/Old_World", timeout=600)
     sh(f"(echo agentControl:true; echo threeDSkinLayers:true) > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
     own()
     start()
@@ -1212,7 +1292,7 @@ def game(apk, resources):
         broken.append("the launcher didn't write the game's settings")
 
     # POJARUSH_QUICK: only the world, with the own mods and the animated packs.
-    quick = bool(os.environ.get("POJARUSH_QUICK"))
+    quick = bool(os.environ.get("POJARUSH_QUICK")) or bool(scenes())
     if not quick:
         as_a_player()
 
@@ -1251,6 +1331,15 @@ def game(apk, resources):
         time.sleep(5)
         look("10-world")
         play("status")
+        if scenes():
+            for one in scenes():
+                try:
+                    {"commands": commands, "old-world": old_world}[one](play)
+                except Exception as e:
+                    broken.append(f"{one}: {type(e).__name__}: {e}")
+            tail()
+            adb("pull", f"{GAME_PUBLIC}/logs", str(OUT / "logs"))
+            return finish()
         play("move forward 3")
         look("11-moved")
         play("open-inventory")

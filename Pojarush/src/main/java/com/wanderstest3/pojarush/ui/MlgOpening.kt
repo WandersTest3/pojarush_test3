@@ -12,7 +12,7 @@ import java.util.Random
 import kotlin.math.max
 import kotlin.math.sin
 
-/** The player falls from above, lands in the water of one bucket, takes it back and sneaks twice. */
+/** The player falls from above as fast as from high up, lands in the water of one bucket, takes it back at once, and sneaks and hits the air twice. */
 internal class MlgScene(game: List<Bitmap?> = emptyList()) : OpeningScene(LENGTH) {
     private val water = game.getOrNull(0) ?: noise(23, 165, 10)
     private val full = Texels(frame(game.getOrNull(1)) ?: bucket(true))
@@ -46,19 +46,19 @@ internal class MlgScene(game: List<Bitmap?> = emptyList()) : OpeningScene(LENGTH
         val look = track(at, LOOK) + (sin(at * 7.3f) * 2.4f + sin(at * 17.1f) * 1.1f) * shake
         val pitch = track(at, PITCH) + (sin(at * 9.7f) * 0.035f + sin(at * 4.1f) * 0.03f) * shake
         act.swing = -1f
-        for (hit in listOf(POUR, TAKE - 0.06f)) if (at in hit..hit + 0.28f) act.swing = ((at - hit) / 0.28f).coerceAtMost(0.99f)
-        act.cape = if (falling) 1.9f + sin(at * 23f) * 0.14f else 1.9f * (1f - ease(at, LAND, LAND + 0.30f))
+        for (hit in listOf(POUR, TAKE - 0.03f) + SNEAKS) if (at in hit..hit + 0.24f) act.swing = ((at - hit) / 0.24f).coerceAtMost(0.99f)
+        act.cape = if (falling) 1.9f + sin(at * 23f) * 0.14f else 1.9f * (1f - ease(at, LAND, LAND + 0.24f))
         act.flat = true
         act.item = when {
-            at < POUR + 0.05f -> full
+            at < POURED -> full
             at < TAKE -> empty
             at < PUT_AWAY -> full
             else -> null
         }
-        val crouch = max(pulse(at, LAND, 0.20f) * 0.45f, SNEAKS.maxOf { pulse(at, it, 0.20f) })
+        val crouch = max(pulse(at, LAND, 0.14f) * 0.45f, SNEAKS.maxOf { pulse(at, it, 0.19f) })
         val part = (at / LAND).coerceAtMost(1f)
         canvas.save()
-        canvas.translate(0f, -FROM * (1f - part * part) * unit)
+        canvas.translate(0f, -FROM * (1f - part * (0.8f + 0.2f * part)) * unit)
         drawModel(canvas, w, h, data, body, at * 20f, crouch, paint, false, raster, Math.toRadians((look - body).toDouble()).toFloat(), pitch, act)
         canvas.restore()
     }
@@ -95,22 +95,22 @@ internal class MlgScene(game: List<Bitmap?> = emptyList()) : OpeningScene(LENGTH
 
     companion object {
         /** When each thing happens, in seconds. */
-        private const val LAND = 0.72f
-        private const val POUR = LAND - 0.13f
-        private const val POURED = POUR + 0.04f
-        private const val TAKE = LAND + 0.24f
-        private val SNEAKS = listOf(1.34f, 1.62f)
-        private const val TURN = 1.92f
-        private const val PUT_AWAY = TURN + 0.06f
-        private const val LENGTH = 2.40f
+        private const val LAND = 0.28f
+        private const val POUR = LAND - 0.07f
+        private const val POURED = POUR + 0.03f
+        private const val TAKE = LAND + 0.12f
+        private const val PUT_AWAY = TAKE + 0.10f
+        private val SNEAKS = listOf(0.66f, 0.90f)
+        private const val TURN = 1.20f
+        private const val LENGTH = 1.68f
         /** How far over its landing the player comes from, in the skin's pixels: higher than the screen is. */
-        private const val FROM = 62f
+        private const val FROM = 72f
         /** Half of what is seen of a block's top, in the skin's pixels. */
         private const val TOP = 1.15f
 
-        private val LOOK = floatArrayOf(0f, 20f, 0.40f, 12f, LAND, 6f, TAKE + 0.06f, 6f, 1.22f, 0f, TURN, 0f, TURN + 0.24f, LOOKS)
-        private val BODY = floatArrayOf(0f, 22f, 0.50f, 14f, TAKE + 0.06f, 12f, 1.26f, 0f, TURN + 0.05f, 0f, TURN + 0.30f, LOOKS)
-        private val PITCH = floatArrayOf(0f, 0.95f, 0.30f, 1.20f, POUR, 1.40f, TAKE + 0.04f, 1.30f, 1.24f, 0.02f, TURN, 0.02f, LENGTH - 0.1f, 0f)
+        private val LOOK = floatArrayOf(0f, 14f, LAND, 6f, TAKE + 0.06f, 6f, 0.60f, 0f, TURN, 0f, TURN + 0.24f, LOOKS)
+        private val BODY = floatArrayOf(0f, 18f, TAKE + 0.06f, 12f, 0.64f, 0f, TURN + 0.05f, 0f, TURN + 0.30f, LOOKS)
+        private val PITCH = floatArrayOf(0f, 1.25f, POUR, 1.40f, TAKE + 0.03f, 1.34f, 0.62f, 0.02f, TURN, 0.02f, LENGTH - 0.1f, 0f)
 
         val TEXTURES = listOf("block/water_still", "item/water_bucket", "item/bucket")
 

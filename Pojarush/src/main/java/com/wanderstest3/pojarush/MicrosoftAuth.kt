@@ -10,10 +10,10 @@ import org.json.JSONObject
 import java.io.IOException
 
 object MicrosoftAuth {
-    private const val CLIENT_ID = "00000000402b5328"
-    private const val SCOPE = "service::user.auth.xboxlive.com::MBI_SSL"
+    internal const val CLIENT_ID = "00000000402b5328"
+    internal const val SCOPE = "service::user.auth.xboxlive.com::MBI_SSL"
     const val REDIRECT = "https://login.live.com/oauth20_desktop.srf"
-    private const val TOKEN = "https://login.live.com/oauth20_token.srf"
+    internal const val TOKEN = "https://login.live.com/oauth20_token.srf"
     private val JSON = "application/json".toMediaType()
 
     val authorizeUrl: String = Uri.parse("https://login.live.com/oauth20_authorize.srf").buildUpon()
@@ -57,7 +57,7 @@ object MicrosoftAuth {
         return minecraftLogin(json.getString("access_token"), json.optString("refresh_token", profile.refreshToken))
     }
 
-    private fun minecraftLogin(msaToken: String, refreshToken: String): Profile {
+    internal fun minecraftLogin(msaToken: String, refreshToken: String): Profile {
         fun xbox(ticket: String) = postJson(
             "https://user.auth.xboxlive.com/user/authenticate",
             JSONObject()
@@ -93,7 +93,7 @@ object MicrosoftAuth {
         )
     }
 
-    private fun postFormRaw(url: String, form: Map<String, String>): Pair<Int, JSONObject> {
+    internal fun postFormRaw(url: String, form: Map<String, String>): Pair<Int, JSONObject> {
         val body = FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build()
         Http.client.newCall(Request.Builder().url(url).post(body).build()).execute().use { r ->
             val text = r.body.string()

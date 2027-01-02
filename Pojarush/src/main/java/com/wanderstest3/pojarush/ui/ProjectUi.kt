@@ -3,9 +3,6 @@ package com.wanderstest3.pojarush.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,7 +56,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.wanderstest3.pojarush.Markdown
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.javaedition.JavaModrinth
@@ -180,46 +176,10 @@ fun ProjectPage(
                 }
                 tab == 1 -> Gallery(all!!.gallery)
                 tab == 3 -> Facts(all!!)
-                else -> Description(all!!.body.ifBlank { one.summary })
+                else -> ProjectText(all!!.body.ifBlank { one.summary })
             }
         }
     }
-}
-
-@Composable
-private fun Description(text: String) {
-    val link = "#%06X".format(AccentText.toArgb() and 0xFFFFFF)
-    val page = remember(text, link) { Markdown.page(text, link) }
-    val shots = remember(page) { Markdown.pictures(page).map { JavaModrinth.Shot(it) } }
-    var open by remember(page) { mutableStateOf<String?>(null) }
-    open?.let { url -> PictureViewer(shots, shots.indexOfFirst { it.url == url }) { open = null } }
-    val shape = RoundedCornerShape(12.dp)
-    AndroidView(
-        modifier = Modifier.fillMaxSize().liquidGlass(shape).clip(shape),
-        factory = { context ->
-            WebView(context).apply {
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                settings.javaScriptEnabled = false
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        val address = request.url.toString()
-                        if (address.startsWith(Markdown.PICTURE)) open = Uri.decode(address.removePrefix(Markdown.PICTURE))
-                        else if (request.url.scheme == "https" || request.url.scheme == "http") openSite(view.context, address)
-                        return true
-                    }
-                }
-            }
-        },
-        update = {
-            if (it.tag != page) {
-                it.tag = page
-                it.loadDataWithBaseURL("https://modrinth.com/", page, "text/html", "utf-8", null)
-            }
-        },
-        onRelease = { it.destroy() },
-    )
 }
 
 @Composable

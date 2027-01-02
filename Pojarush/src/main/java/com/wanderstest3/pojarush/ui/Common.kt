@@ -150,7 +150,7 @@ private val PixelFont = androidx.compose.ui.text.font.FontFamily(
     androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.monocraft_bold, FontWeight.Bold),
 )
 
-private fun hasPixelLetters() = Locale.getDefault().language != "vi"
+internal fun hasPixelLetters() = Locale.getDefault().language != "vi"
 
 private fun androidx.compose.material3.Typography.withFont(f: androidx.compose.ui.text.font.FontFamily): androidx.compose.material3.Typography {
     // Its ligatures are for programs: here they would turn "->" and "..." into something else.
@@ -162,16 +162,6 @@ private fun androidx.compose.material3.Typography.withFont(f: androidx.compose.u
         bodyLarge = bodyLarge.of(), bodyMedium = bodyMedium.of(), bodySmall = bodySmall.of(),
         labelLarge = labelLarge.of(), labelMedium = labelMedium.of(), labelSmall = labelSmall.of(),
     )
-}
-
-fun launcherTypeface(context: Context): android.graphics.Typeface? {
-    val settings = com.wanderstest3.pojarush.controls.ControlSettings(context)
-    return when (settings.fontMode) {
-        "custom" -> java.io.File(settings.customFont).takeIf { settings.customFont.isNotEmpty() && it.isFile }
-            ?.let { runCatching { android.graphics.Typeface.Builder(it).build() }.getOrNull() }
-        "minecraft" -> if (!hasPixelLetters()) null else runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, com.wanderstest3.pojarush.R.font.monocraft) }.getOrNull()
-        else -> null
-    }
 }
 
 @Composable

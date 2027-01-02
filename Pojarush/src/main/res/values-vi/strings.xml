@@ -607,8 +607,8 @@
     <string name="google_done">Xong: ID của launcher này giờ thuộc về tài khoản Google của bạn.</string>
     <string name="google_failed">Đăng nhập không thành công. Hãy thử lại.</string>
     <string name="multiplayer_title">Bạn bè</string>
-    <string name="multiplayer_host">Mở thế giới của tôi cho bạn bè</string>
-    <string name="multiplayer_host_desc">Ai có mã sẽ chơi trong thế giới của bạn qua internet, không cần chung Wi-Fi. Cần cùng phiên bản Minecraft và cùng mod.</string>
+    <string name="multiplayer_host">Tạo sảnh</string>
+    <string name="multiplayer_host_desc">Bạn bè đứng cạnh bạn ở trang chủ. Khi bạn mở thế giới ra mạng LAN trong Minecraft, họ có thể vào qua internet mà không cần cùng Wi-Fi. Cần cùng phiên bản Minecraft và cùng mod.</string>
     <string name="multiplayer_host_button">Tạo phòng</string>
     <string name="multiplayer_join">Vào thế giới của bạn bè</string>
     <string name="multiplayer_join_button">Vào</string>
@@ -619,7 +619,7 @@
     <string name="multiplayer_port">Cổng</string>
     <string name="multiplayer_connecting">Đang kết nối… có thể mất một phút.</string>
     <string name="multiplayer_room">Mã phòng của bạn</string>
-    <string name="multiplayer_room_desc">Gửi nó cho bạn bè. Phòng tồn tại khi game của bạn còn mở.</string>
+    <string name="multiplayer_room_desc">Gửi cho bạn bè của bạn.</string>
     <string name="multiplayer_players">Trong phòng: %1$s</string>
     <string name="multiplayer_copy">Sao chép</string>
     <string name="multiplayer_copied">Đã sao chép</string>
@@ -645,4 +645,15 @@
     <string name="skin_java_hint">Skin mới sẽ hiện khi bạn vào lại một thế giới.</string>
     <string name="graphics_aspect_own">Của nó</string>
     <string name="compile_found">%1$s là mã nguồn cho game Rust. Biên dịch ngay trên điện thoại này? Nếu không, mod sẽ không chạy.</string>
+    <string name="lobby_title">Sảnh bạn bè</string>
+    <string name="lobby_notification">Sảnh vẫn mở khi bạn chơi.</string>
+    <string name="lobby_no_world">%1$s chưa mở thế giới nào.</string>
+    <string name="lobby_waiting">Đang chờ bạn bè…</string>
+    <string name="lobby_open_hint">Mở một thế giới, tạm dừng và chọn Mở ra mạng LAN: khi đó bạn bè có thể vào.</string>
+    <string name="lobby_world_open">Thế giới đã mở</string>
+    <string name="lobby_go_in">Thế giới đã mở. Nhấn Chơi để vào.</string>
+    <string name="lobby_playing">Đang chơi</string>
+    <string name="lobby_wait_world">Khi %1$s mở thế giới, bạn có thể vào.</string>
+    <string name="bits_hint">Điện thoại của bạn là 64-bit, nhưng đây là Pojarush 32-bit, hết bộ nhớ sớm hơn. Hãy cài APK arm64-v8 đè lên: không mất gì cả.</string>
+    <string name="crash_vulkan">Trình điều khiển Vulkan của điện thoại này đã đóng trò chơi khi mở. Từ giờ trò chơi mở bằng OpenGL, trừ khi bạn chọn Vulkan trong Đồ họa.</string>
 </resources>

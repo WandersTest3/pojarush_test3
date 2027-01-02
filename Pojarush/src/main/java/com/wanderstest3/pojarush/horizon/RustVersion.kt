@@ -1,7 +1,6 @@
 package com.wanderstest3.pojarush.horizon
 
 import android.content.Context
-import android.os.Bundle
 import com.wanderstest3.pojarush.BuildConfig
 import com.wanderstest3.pojarush.javaedition.Components
 import java.io.File
@@ -35,7 +34,7 @@ enum class RustVersion(
     val modsFile: File get() = File(gameDir, "horizon-mods.txt")
 
     /** The downloaded engine, or null when it isn't there. */
-    val engineFile: File? get() = if (engine.isEmpty()) null else File(com.wanderstest3.pojarush.javaedition.JavaFiles.components, "$engine/libhorizon_android.so").takeIf { it.isFile }
+    val engineFile: File? get() = if (engine.isEmpty()) null else HorizonPlatform.engine(this).takeIf { it.isFile }
     val engineReady: Boolean get() = engine.isEmpty() || engineFile != null
     /** Whether a newer engine of this version than the one here was published. */
     val engineOld: Boolean get() = engineFile != null && component?.installed == false
@@ -66,14 +65,5 @@ enum class RustVersion(
 
         fun save(context: Context, version: RustVersion) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, version.game).apply()
-    }
-}
-
-/** The game's window for an engine that isn't the APK's: its library is opened from where it was
- * downloaded to, before Android's part of the window looks for it. */
-class DownloadedEngineActivity : HorizonActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        intent.getStringExtra(EXTRA_ENGINE)?.let(System::load)
-        super.onCreate(savedInstanceState)
     }
 }

@@ -792,8 +792,8 @@
     <string name="google_done">Selesai: ID launcher ini sekarang milik akun Google-mu.</string>
     <string name="google_failed">Gagal masuk. Coba lagi.</string>
     <string name="multiplayer_title">Teman</string>
-    <string name="multiplayer_host">Buka duniaku untuk teman</string>
-    <string name="multiplayer_host_desc">Siapa pun yang punya kodenya bermain di duniamu lewat internet, tanpa Wi-Fi yang sama. Versi Minecraft dan mod harus sama.</string>
+    <string name="multiplayer_host">Buat lobi</string>
+    <string name="multiplayer_host_desc">Temanmu berdiri di sampingmu di halaman awal. Saat kamu membuka dunia ke LAN di Minecraft, mereka bisa masuk lewat internet, tanpa Wi-Fi yang sama. Versi Minecraft dan mod-nya harus sama.</string>
     <string name="multiplayer_host_button">Buat ruang</string>
     <string name="multiplayer_join">Masuk ke dunia teman</string>
     <string name="multiplayer_join_button">Masuk</string>
@@ -804,7 +804,7 @@
     <string name="multiplayer_port">Port</string>
     <string name="multiplayer_connecting">Menghubungkan… bisa memakan waktu semenit.</string>
     <string name="multiplayer_room">Kode ruangmu</string>
-    <string name="multiplayer_room_desc">Kirim ke teman-temanmu. Ruang ini ada selama game-mu terbuka.</string>
+    <string name="multiplayer_room_desc">Kirim ke teman-temanmu.</string>
     <string name="multiplayer_players">Di ruang: %1$s</string>
     <string name="multiplayer_copy">Salin</string>
     <string name="multiplayer_copied">Disalin</string>
@@ -828,4 +828,15 @@
     <string name="skin_java_hint">Skin baru muncul saat kamu masuk dunia lagi.</string>
     <string name="graphics_aspect_own">Aslinya</string>
     <string name="compile_found">%1$s adalah kode sumber untuk game Rust. Kompilasi sekarang di HP ini? Tanpa itu mod tidak jalan.</string>
+    <string name="lobby_title">Lobi teman</string>
+    <string name="lobby_notification">Tetap terbuka selama kamu bermain.</string>
+    <string name="lobby_no_world">%1$s belum membuka dunia.</string>
+    <string name="lobby_waiting">Menunggu teman…</string>
+    <string name="lobby_open_hint">Buka dunia, jeda, lalu pilih Buka ke LAN: setelah itu temanmu bisa masuk.</string>
+    <string name="lobby_world_open">Dunia terbuka</string>
+    <string name="lobby_go_in">Dunianya terbuka. Tekan Main untuk masuk.</string>
+    <string name="lobby_playing">Sedang bermain</string>
+    <string name="lobby_wait_world">Saat %1$s membuka dunia, kamu bisa masuk.</string>
+    <string name="bits_hint">HP-mu 64-bit, tapi ini Pojarush 32-bit yang lebih cepat kehabisan memori. Pasang APK arm64-v8 di atasnya: tidak ada yang hilang.</string>
+    <string name="crash_vulkan">Driver Vulkan HP ini menutup game saat dibuka. Mulai sekarang game dibuka dengan OpenGL, kecuali kamu memilih Vulkan di Grafis.</string>
 </resources>

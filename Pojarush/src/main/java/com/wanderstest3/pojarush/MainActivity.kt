@@ -292,6 +292,11 @@ private fun PojarushScreen() {
         com.wanderstest3.pojarush.ui.DonationHost(donation)
         val account by Accounts.profile.collectAsStateWithLifecycle()
         LaunchedEffect(account?.key, account?.accessToken, com.wanderstest3.pojarush.ui.SkinState.version) { Players.tell(context) }
+        LaunchedEffect(resumes) { com.wanderstest3.pojarush.multiplayer.Friends.look() }
+        LaunchedEffect(account?.key, com.wanderstest3.pojarush.ui.SkinState.version, com.wanderstest3.pojarush.ui.Openings.chosen) {
+            account?.let { com.wanderstest3.pojarush.multiplayer.Friends.refresh(context, it) }
+        }
+        com.wanderstest3.pojarush.ui.FriendsHost()
         com.wanderstest3.pojarush.ui.MessageHost(messagesOpen, onOpen = { messagesOpen = true }, onClose = { messagesOpen = false })
         com.wanderstest3.pojarush.ui.CompilerQuestion()
         if (!java && !cpp) com.wanderstest3.pojarush.ui.NativeModsHost(resumes)
@@ -411,7 +416,7 @@ private fun exitEverything(activity: android.app.Activity) {
     Thread {
         runCatching { HorizonManager.stopRunningGame(activity) }
         runCatching { com.wanderstest3.pojarush.javaedition.JavaLaunch.stopRunning(activity) }
-        runCatching { com.wanderstest3.pojarush.falcon.Falcon.stopRunning(activity) }
+        runCatching { com.wanderstest3.pojarush.falcon.FalconPlatform.stopRunning(activity) }
         KeepAliveService.stop(activity, GameKeepAliveService::class.java)
         KeepAliveService.stop(activity, JavaKeepAliveService::class.java)
         KeepAliveService.stop(activity, FalconKeepAliveService::class.java)
@@ -824,6 +829,9 @@ private fun HomePage(
     val context = LocalContext.current
     val profile by Accounts.profile.collectAsStateWithLifecycle()
     val cpp = Areas.cpp
+    val lobby by com.wanderstest3.pojarush.multiplayer.Friends.state.collectAsStateWithLifecycle()
+    var friends by rememberSaveable { mutableStateOf(false) }
+    if (friends) com.wanderstest3.pojarush.ui.FriendsDialog { friends = false }
     when (page) {
         HomePage.Logs -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BackRow(stringResource(R.string.nav_logs)) { onPage(HomePage.Main) }
@@ -843,14 +851,20 @@ private fun HomePage(
         HomePage.Main -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.weight(0.46f).fillMaxHeight())
+                    if (lobby.on) com.wanderstest3.pojarush.ui.LobbyStage(profile, lobby, Modifier.weight(1f).fillMaxHeight())
+                    else com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.weight(0.46f).fillMaxHeight())
                     val notices = rememberScrollState()
                     Column(
-                        Modifier.weight(0.54f).fillMaxHeight().scrollBar(notices).verticalScroll(notices),
+                        // The lobby takes all there is beside what there is to say.
+                        (if (lobby.on) Modifier.widthIn(max = 200.dp) else Modifier.weight(0.54f)).fillMaxHeight().scrollBar(notices).verticalScroll(notices),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
                         if (!access) StorageCard()
+                        if (!android.os.Process.is64Bit() && Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()) PojarushCard {
+                            Hint(stringResource(R.string.bits_hint))
+                            com.wanderstest3.pojarush.ui.AreaButton("GitHub") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/WandersTest3/Pojarush_Test3/releases/latest"))) } }
+                        }
                         if (cpp) com.wanderstest3.pojarush.ui.FalconStatus()
                         else if (java) com.wanderstest3.pojarush.ui.JavaStatus(onVersions = onPacks) else {
                             com.wanderstest3.pojarush.ui.PrepareStatus()
@@ -858,13 +872,17 @@ private fun HomePage(
                         }
                     }
                 }
-                PlayRow(java, cpp, onAccounts, onPacks, { onPage(HomePage.Manage) }, Modifier.align(Alignment.End))
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (lobby.on) com.wanderstest3.pojarush.ui.LobbyBar(lobby, Modifier.weight(1f)) { friends = true }
+                    PlayRow(java, cpp, onAccounts, onPacks, { onPage(HomePage.Manage) }, Modifier)
+                }
             }
             val scroll = rememberScrollState()
             // The same width in every area: a longer text slides.
             Box(Modifier.width(HOME_BUTTONS).fillMaxHeight().liquidGlass(RoundedCornerShape(18.dp)).padding(start = 6.dp, top = 6.dp, end = 4.dp, bottom = 6.dp)) {
                 Column(Modifier.fillMaxSize().scrollBar(scroll).padding(end = 7.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), outer = Modifier.tutorialSpot(Spot.Accounts), onClick = onAccounts)
+                    if (!cpp) HomeButton(R.drawable.ic_px_friends, stringResource(R.string.multiplayer_title)) { if (profile == null) onAccounts() else friends = true }
                     HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs)) { onPage(HomePage.Logs) }
                     DonationButton(donation)
                     HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed, outer = Modifier.tutorialSpot(Spot.Report)) { onPage(HomePage.Report) }

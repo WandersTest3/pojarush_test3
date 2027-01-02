@@ -1,8 +1,6 @@
 package com.wanderstest3.pojarush.falcon
 
-import android.app.ActivityManager
 import android.content.Context
-import android.content.Intent
 import com.wanderstest3.pojarush.Accounts
 import com.wanderstest3.pojarush.MicrosoftAuth
 import com.wanderstest3.pojarush.Paths
@@ -47,7 +45,7 @@ object Falcon {
     private fun home(version: String) = File(root, version)
 
     /** Whether this launcher was built with the game (falcon/build.sh). */
-    fun here(context: Context): Boolean = File(context.applicationInfo.nativeLibraryDir, "libfalcon_game.so").isFile
+    fun here(context: Context): Boolean = FalconPlatform.here(context)
     val installed: Boolean get() = done.isFile
     fun size(): Long = root.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
 
@@ -149,18 +147,5 @@ object Falcon {
         file.delete()
         val words = kept.getJSONArray("arguments")
         Plan((0 until words.length()).map(words::getString), kept.getString("token"))
-    }
-
-    fun start(context: Context) {
-        stopRunning(context)
-        com.wanderstest3.pojarush.ui.Openings.leave()
-        com.wanderstest3.pojarush.music.MusicOnScreen.giveWay(context)
-        val fade = android.app.ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out)
-        context.startActivity(Intent(context, FalconActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), fade.toBundle())
-    }
-
-    fun stopRunning(context: Context) {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        am.runningAppProcesses.orEmpty().filter { it.processName == context.packageName + ":falcon" }.forEach { android.os.Process.killProcess(it.pid) }
     }
 }
