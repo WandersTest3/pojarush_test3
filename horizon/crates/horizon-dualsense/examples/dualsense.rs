@@ -272,6 +272,5 @@ fn link() {
     ]);
     std::thread::sleep(Duration::from_millis(600));
     drop(link);
-    horizon_dualsense::finish(Duration::from_secs(1));
     println!("  dropped: triggers released");
 }

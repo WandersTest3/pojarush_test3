@@ -786,7 +786,7 @@ fn run_suite(scale: &Scale, values: &[Tag], biomes: &[Tag]) -> (Vec<Phase>, u64)
         ticks.unpack(1000);
         let mut h = Fnv::new();
         h.usizev(ticks.count());
-        for t in ticks.queued().iter() {
+        for t in ticks.queued() {
             hash_tick(&mut h, *t);
         }
         let hash = h.0;
@@ -818,7 +818,7 @@ fn run_suite(scale: &Scale, values: &[Tag], biomes: &[Tag]) -> (Vec<Phase>, u64)
         }
         let mut h = Fnv::new();
         h.usizev(ticks.count());
-        for t in ticks.queued().iter() {
+        for t in ticks.queued() {
             hash_tick(&mut h, *t);
         }
         let hash = h.0;

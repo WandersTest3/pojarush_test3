@@ -93,7 +93,6 @@ impl LivingAirWorld for MotionWorld<'_, '_, '_> {
         let mut friction = self.resources.blocks.get(state)?.coefficients.friction;
         let (context, id) = (self.loop_context, self.player.entity_id as u32);
         native_friction(context, id, "minecraft:player", p, state, &mut friction);
-        self.player.slippery = friction > 0.6;
         Ok(friction)
     }
     fn friction_modifier(&mut self) -> Result<f64> {
@@ -101,12 +100,10 @@ impl LivingAirWorld for MotionWorld<'_, '_, '_> {
     }
     fn speed(&mut self) -> Result<f32> {
         let mut speed = self.player.attribute("minecraft:movement_speed")? as f32;
-        let view = crate::health::LiveEntityView::player(self.player, None);
         native_living_speed(
             self.loop_context,
             self.player.entity_id as u32,
             "minecraft:player",
-            &view,
             &mut speed,
         );
         Ok(speed)
@@ -120,12 +117,10 @@ impl LivingAirWorld for MotionWorld<'_, '_, '_> {
         } else {
             0.02
         };
-        let view = crate::health::LiveEntityView::player(self.player, None);
         native_living_flying_speed(
             self.loop_context,
             self.player.entity_id as u32,
             "minecraft:player",
-            &view,
             &mut speed,
         );
         Ok(speed)
@@ -194,16 +189,7 @@ impl LivingAirWorld for MotionWorld<'_, '_, '_> {
         self.player.was_in_powder_snow
     }
     fn can_walk_powder_snow(&mut self) -> Result<bool> {
-        let mut can_walk = self.player.leather_boots;
-        if let Some(pos) = self.player.powder_snow_contact {
-            crate::motion::powder_snow_walkable(
-                self.loop_context,
-                self.player.entity_id as u32,
-                pos,
-                &mut can_walk,
-            );
-        }
-        Ok(can_walk)
+        Ok(self.player.leather_boots)
     }
     fn levitation_amplifier(&mut self) -> Result<Option<i32>> {
         Ok(self.player.status.levitation)

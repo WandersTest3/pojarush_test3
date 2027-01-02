@@ -492,46 +492,9 @@ fn cull(
 
 var<workgroup> partial: array<vec4<u32>, 256>;
 
-struct ScanOut {
-    excl: vec4<u32>,
-    total: vec4<u32>,
-}
-
-fn wg_reduce_sum(vals: vec4<u32>, lane: u32) -> vec4<u32> {
-    partial[lane] = vals;
-    workgroupBarrier();
-    for (var step = 128u; step > 0u; step >>= 1u) {
-        if lane < step {
-            partial[lane] += partial[lane + step];
-        }
-        workgroupBarrier();
-    }
-    let res = partial[0];
-    workgroupBarrier();
-    return res;
-}
-
-fn wg_exclusive_scan(vals: vec4<u32>, lane: u32) -> ScanOut {
-    partial[lane] = vals;
-    workgroupBarrier();
-    for (var step = 1u; step < 256u; step <<= 1u) {
-        var before = vec4<u32>(0u);
-        if lane >= step {
-            before = partial[lane - step];
-        }
-        workgroupBarrier();
-        partial[lane] += before;
-        workgroupBarrier();
-    }
-    let excl = partial[lane] - vals;
-    let total = partial[255];
-    workgroupBarrier();
-    return ScanOut(excl, total);
-}
-
 // One workgroup per page: scans all 4 distance bands together in a single
-// workgroup scan with stride-1 coalesced global accesses per band.
-// Band 0's draws land first in the page's contiguous draw region,
+// Hillis-Steele workgroup scan with stride-1 coalesced global accesses
+// per band. Band 0's draws land first in the page's contiguous draw region,
 // then band 1's, band 2's, and band 3's; within each band draws stay in
 // deterministic id order.
 fn scan_page(page: u32, lane: u32, phase: u32) {
@@ -553,8 +516,18 @@ fn scan_page(page: u32, lane: u32, phase: u32) {
                 atomicLoad(&counts[base3 + lane]),
             );
         }
-        let scan_res = wg_exclusive_scan(vals, lane);
-        let totals = scan_res.total;
+        partial[lane] = vals;
+        workgroupBarrier();
+        for (var step = 1u; step < 256u; step <<= 1u) {
+            var before = vec4<u32>(0u);
+            if lane >= step {
+                before = partial[lane - step];
+            }
+            workgroupBarrier();
+            partial[lane] += before;
+            workgroupBarrier();
+        }
+        let totals = partial[255];
         let band_bases = vec4<u32>(
             0u,
             totals.x,
@@ -562,7 +535,8 @@ fn scan_page(page: u32, lane: u32, phase: u32) {
             totals.x + totals.y + totals.z,
         );
         if lane < blocks {
-            let starts = band_bases + scan_res.excl;
+            let excl = partial[lane] - vals;
+            let starts = band_bases + excl;
             if vals.x > 0u {
                 atomicStore(&counts[base0 + lane], starts.x);
             }
@@ -605,13 +579,23 @@ fn scan_page(page: u32, lane: u32, phase: u32) {
             );
         }
     }
-    let page_totals = wg_reduce_sum(totals, lane);
+    // Reduce per-lane partial totals to get total draw count per band across the page.
+    partial[lane] = totals;
+    workgroupBarrier();
+    for (var step = 128u; step > 0u; step >>= 1u) {
+        if lane < step {
+            partial[lane] += partial[lane + step];
+        }
+        workgroupBarrier();
+    }
+    let page_totals = partial[0];
     var running = vec4<u32>(
         0u,
         page_totals.x,
         page_totals.x + page_totals.y,
         page_totals.x + page_totals.y + page_totals.z,
     );
+    workgroupBarrier();
 
     // Second pass over 256-block tiles: coalesced load, vectorized scan, coalesced store.
     for (var tile = 0u; tile < blocks; tile += 256u) {
@@ -625,9 +609,19 @@ fn scan_page(page: u32, lane: u32, phase: u32) {
                 atomicLoad(&counts[base3 + b]),
             );
         }
-        let scan_res = wg_exclusive_scan(vals, lane);
+        partial[lane] = vals;
+        workgroupBarrier();
+        for (var step = 1u; step < 256u; step <<= 1u) {
+            var before = vec4<u32>(0u);
+            if lane >= step {
+                before = partial[lane - step];
+            }
+            workgroupBarrier();
+            partial[lane] += before;
+            workgroupBarrier();
+        }
         if b < blocks {
-            let starts = running + scan_res.excl;
+            let starts = running + (partial[lane] - vals);
             if vals.x > 0u {
                 atomicStore(&counts[base0 + b], starts.x);
             }
@@ -641,7 +635,8 @@ fn scan_page(page: u32, lane: u32, phase: u32) {
                 atomicStore(&counts[base3 + b], starts.w);
             }
         }
-        running += scan_res.total;
+        running += partial[255];
+        workgroupBarrier();
     }
 
     if lane == 255u {

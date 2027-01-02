@@ -401,30 +401,23 @@ mod tests {
     }
     #[test]
     #[ignore = "daily"]
-    fn combos_click_one_slot_after_the_other() {
+    fn fast_stun_slams_hit_one_after_another() {
         with_client_game(|game| {
             game.screen = Screen::Playing;
-            game.start_combo([2, 6], 3, true).unwrap();
-            assert_eq!(game.selected, 2);
-            // A tap meanwhile changes nothing.
-            game.start_combo([4, 5], 1, true).unwrap();
-            for _ in 0..2 {
-                game.next_combo_click().unwrap();
-                assert_eq!(game.selected, 2);
+            for _ in 0..5 {
+                game.queue_slam([2, 6]).unwrap();
             }
-            game.next_combo_click().unwrap();
-            assert_eq!((game.selected, game.combo.len()), (6, 0));
-            // Nobody in the crosshair: no hit, and the slot stays.
-            game.start_combo([0, 1], 1, false).unwrap();
-            for _ in 0..40 {
-                game.next_combo_click().unwrap();
+            let mut slots = Vec::new();
+            while game.slam_clicked {
+                slots.push(game.selected);
+                game.next_slam_hit().unwrap();
             }
-            assert_eq!((game.selected, game.combo.len()), (6, 0));
-            // A screen that opens in the middle ends it.
-            game.start_combo([2, 6], 9, true).unwrap();
+            assert_eq!(slots, [2, 6, 2, 6]);
+            // A screen that opens in the middle ends them.
+            game.queue_slam([2, 6]).unwrap();
             game.screen = Screen::Paused;
-            game.next_combo_click().unwrap();
-            assert!(game.combo.is_empty());
+            game.next_slam_hit().unwrap();
+            assert!(!game.slam_clicked && game.slam_hits.is_empty());
         });
     }
 

@@ -21,12 +21,6 @@ from pathlib import Path
 PKG = os.environ.get("POJARUSH_PACKAGE", "com.wanderstest3.pojarush")
 DATA = f"/data/data/{PKG}"
 GAME = f"{DATA}/files/pojarush/horizon"
-# The Minecraft of the engine in horizon/, and where the launcher keeps what it prepared of it (RustVersion.kt).
-LOCK = Path("horizon/research-lock.json")
-VERSION = json.loads(LOCK.read_text())["minecraft"]["version"] if LOCK.is_file() else "26.4.1"
-PREPARED = f"{GAME}/{'prepare' if VERSION == '26.3' else 'prepare-' + VERSION}/.local/horizon-client"
-FORMAT = 5 if VERSION == "26.3" else 6
-FOLDER = "/storage/emulated/0/Pojarush_Test3/horizon/game-" + VERSION
 OUT = Path("shots")
 LANGUAGE = os.environ.get("POJARUSH_LANGUAGE", "pt-BR")
 failures = []
@@ -53,29 +47,18 @@ def shot(name):
     print(f"picture {name}: {len(data)} bytes", flush=True)
 
 
-def screen():
-    """The parts of what is on the screen, as Android's own accessibility services see them."""
+def nodes():
+    """Everything on the screen with a text or a description: (label, x, y)."""
     for _ in range(4):
-        # It fails without saying so while the screen keeps changing, and what is there is from before.
-        out = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml && cat /sdcard/ui.xml")
+        out = sh("uiautomator dump /sdcard/ui.xml && cat /sdcard/ui.xml")
         start = out.find("<?xml")
         if start >= 0:
             break
         time.sleep(1)
     else:
         return []
-    return list(ElementTree.fromstring(out[start:out.rfind(">") + 1]).iter("node"))
-
-
-def written():
-    """What the text fields on the screen hold."""
-    return [n.get("text") for n in screen() if n.get("class") == "android.widget.EditText"]
-
-
-def nodes():
-    """Everything on the screen with a text or a description: (label, x, y)."""
     found = []
-    for n in screen():
+    for n in ElementTree.fromstring(out[start:out.rfind(">") + 1]).iter("node"):
         x0, y0, x1, y1 = map(int, re.findall(r"-?\d+", n.get("bounds", "0 0 0 0")))
         for label in (n.get("text"), n.get("content-desc")):
             if label:
@@ -123,7 +106,6 @@ def expect(what, value, wanted):
     print(f"{'ok ' if value == wanted else 'BAD'} {what}: {value} (wanted {wanted})", flush=True)
     if value != wanted:
         failures.append(f"{what}: {value} instead of {wanted}")
-    return value == wanted
 
 
 def memory(label):
@@ -144,8 +126,6 @@ def prefs(name, **values):
             return f'<boolean name="{k}" value="{str(v).lower()}" />'
         if isinstance(v, int):
             return f'<int name="{k}" value="{v}" />'
-        if isinstance(v, float):
-            return f'<float name="{k}" value="{v}" />'
         text = str(v).replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
         return f'<string name="{k}">{text}</string>'
     body = "\n".join(row(k, v) for k, v in values.items())
@@ -175,8 +155,7 @@ def install(apk):
     sh("settings put global hide_error_dialogs 1")
     account = {"name": "Wanders_Test3", "microsoft": False, "ely": False}
     prefs("pojarush_accounts", list=json.dumps([account]), active="offline:wanders_test3")
-    # The name is somebody's: this launcher doesn't tell the others that it is its own.
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, show_to_players=False)
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE)
     prefs("pojarush_tutorial", done=True)
     prefs("pojarush_donation", button_visible=True, stage=9)
     prefs("pojarush_birthday", **{f"{k}_{y}": True for k in ("soon", "today", "late") for y in (2025, 2026, 2027)})
@@ -198,10 +177,7 @@ def finish():
         log = ""
         failures.append("the emulator stopped answering")
     (OUT / "logcat.txt").write_text(log)
-    lines = log.splitlines()
-    # The launcher's and the game's; uiautomator, which reads the screen, has its own.
-    crashes = [l for n, l in enumerate(lines) if "Fatal signal" in l or f"ANR in {PKG}" in l
-               or "FATAL EXCEPTION" in l and any(f"Process: {PKG}" in near for near in lines[n + 1:n + 4])]
+    crashes = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "Fatal signal" in l or f"ANR in {PKG}" in l]
     print("\n".join(["-- crashes --", *crashes, "-- problems --", *failures, "-- broken --", *broken]), flush=True)
     return 1 if crashes or broken else 0
 
@@ -299,8 +275,8 @@ def compile_a_mod(name):
 
 
 # The steps of the tutorial that a tap on the lit option ends.
-TAPS = {3: "Controles", 6: "Pacotes", 8: "Shaders", 10: "Gráficos", 13: "Interface", 16: "Jogar"}
-STEPS = 18
+TAPS = {3: "Controles", 6: "Pacotes", 8: "Shaders", 9: "Baixar", 11: "Gráficos", 15: "Interface", 18: "Jogar"}
+STEPS = 20
 
 
 def tutorial():
@@ -339,29 +315,21 @@ def tutorial():
             time.sleep(1)
     expect("the tutorial is over", step(nodes()), None)
     expect("it stays over", preference("pojarush_tutorial", "done"), "true")
-    press("Reportar")
+    press("Reportar problema")
     time.sleep(2)
-    press("Escolher a versão")
-    time.sleep(1)
-    press("Reporte geral")
-    time.sleep(3)
     shot("62-report-notice")
     expect("the report's notice", any("LEIA ANTES DE ENVIAR" in t for t, _, _ in nodes()), True)
     back()
     # With the day's reports sent.
     now = int(sh("date +%s").strip()) * 1000
     sh(f"am force-stop {PKG}")
-    prefs("pojarush_reports", sent_general=f"{now - 3600000},{now - 1800000},{now - 900000}")
+    prefs("pojarush_reports", sent=f"{now - 3600000},{now - 1800000}")
     own()
     start()
-    press("Reportar")
+    press("Reportar problema")
     time.sleep(2)
-    press("Escolher a versão")
-    time.sleep(1)
-    press("Reporte geral")
-    time.sleep(3)
     shot("63-report-limit")
-    expect("the day's limit", any("Você já enviou 3 destes hoje" in t for t, _, _ in nodes()), True)
+    expect("the day's limit", any("Você já enviou os seus 2 reportes" in t for t, _, _ in nodes()), True)
     back()
 
 
@@ -440,8 +408,8 @@ def launcher(apk):
     local = Path("/tmp/fake")
     local.mkdir(exist_ok=True)
     (local / "horizon-resources.json").write_text("{}")
-    (local / "horizon-prepare.json").write_text(json.dumps({"output_version": FORMAT}))
-    folder = f"{PREPARED}/{VERSION}"
+    (local / "horizon-prepare.json").write_text('{"output_version": 5}')
+    folder = f"{GAME}/prepare/.local/horizon-client/26.3"
     sh(f"mkdir -p {folder}")
     for f in local.iterdir():
         adb("push", str(f), f"{folder}/{f.name}")
@@ -459,7 +427,7 @@ def launcher(apk):
     print(sh(f"top -b -d 8 -n 2 -p {sh(f'pidof {PKG}').strip()} | tail -1"), flush=True)
     print(sh(f"dumpsys gfxinfo {PKG} | grep -E 'Total frames|Janky|50th|90th'; dumpsys meminfo {PKG} | grep -E 'TOTAL|Native Heap|Dalvik Heap|Graphics'"), flush=True)
     hold(700, 560, "01-play-crouched")
-    for page in ("Info", "Contas", "Logs", "Reportar", "Doação", "Gerenciar"):
+    for page in ("Info", "Contas", "Logs", "Reportar problema", "Doação", "Baixar novamente/Consertar"):
         if press(page):
             time.sleep(1.5)
             shot("02-" + re.sub(r"\W+", "_", page))
@@ -468,7 +436,7 @@ def launcher(apk):
                 shot("03-licenses")
                 back()
             back()
-    for n, page in enumerate(("Controles", "Mouse", "Pacotes", "Gráficos", "Música", "Interface", "Outros")):
+    for n, page in enumerate(("Controles", "Mouse", "Pacotes", "Gráficos", "Editor NBT", "Música", "Interface", "Outros")):
         if press(page, exact=False):
             time.sleep(2)
             shot(f"1{n}-{page}")
@@ -489,8 +457,16 @@ def launcher(apk):
                 time.sleep(3)
                 print(sh("ls -la /sdcard/Download /sdcard/Documents; cd /sdcard/Download && for f in *.zip; do unzip -l \"$f\"; done"), flush=True)
             if page == "Pacotes":
-                press("Mods")
+                press("Apagar")
+                shot("38-delete-a-mod")
+                press("Cancelar")
+                expect("mods after Cancel", installed_mods(), ["alpha.hmod"])
+                press("Apagar")
+                press("Apagar", last=True)
+                expect("mods after deleting", installed_mods(), [])
+                press("Baixar")
                 time.sleep(4)
+                shot("40-pojarush-mods")
                 press("Horizon")
                 time.sleep(6)
                 shot("41-horizon-mods")
@@ -663,7 +639,7 @@ def first_frame(name, limit=600, restless=False, last=""):
     look(f"{name}-title")
 
 
-GAME_PUBLIC = f"/data/media/0/Pojarush_Test3/horizon/game-{VERSION}"
+GAME_PUBLIC = "/data/media/0/Pojarush_Test3/horizon/game"
 
 
 def labels(menu):
@@ -1012,49 +988,6 @@ def own_mods(play):
     play("key f5 tap")
 
 
-def looks():
-    """A skin whose outer layer can't be missed where something should cover it, and a cape: their paths for the game."""
-    from PIL import Image
-    skin = Image.open("Pojarush/src/main/assets/creator_skin.png").convert("RGBA")
-    for box in ((32, 0, 64, 16), (16, 32, 56, 48), (48, 48, 64, 64), (0, 32, 16, 48), (0, 48, 16, 64)):
-        skin.paste((255, 0, 255, 255), box)
-    cape = Image.new("RGBA", (64, 32), (255, 140, 0, 255))
-    cape.paste((255, 255, 255, 255), (1, 1, 11, 4))
-    folder = f"/data/media/0/Android/data/{PKG}/files/skins"
-    for name, image in (("test_skin", skin), ("test_cape", cape)):
-        image.save(f"/tmp/{name}.png")
-        adb("push", f"/tmp/{name}.png", f"{folder}/{name}.png")
-    return [f"/storage/emulated/0/Android/data/{PKG}/files/skins/{name}.png" for name in ("test_skin", "test_cape")]
-
-
-def layers(play):
-    """The 3D skin layers alone, and under each armour, whose holes show the skin and nothing else of it."""
-    look("28-layers")
-    for armour in ("netherite", "diamond"):
-        for slot, piece in (("head", "helmet"), ("chest", "chestplate"), ("legs", "leggings"), ("feet", "boots")):
-            play(f"command item replace entity @s armor.{slot} with minecraft:{armour}_{piece}")
-        time.sleep(3)
-        look(f"28-layers-{armour}")
-    play("command clear @s")
-    time.sleep(2)
-
-
-def jumps(play, name):
-    """A film of jumps, standing and running."""
-    film = subprocess.Popen(["adb", "shell", f"screenrecord --bit-rate 12000000 --time-limit 14 /data/local/tmp/{name}.mp4"])
-    time.sleep(1)
-    for _ in range(3):
-        play("key space down")
-        time.sleep(0.15)
-        play("key space up")
-        time.sleep(1)
-    runner = threading.Thread(target=play, args=("move forward 2 --sprint --jump",))
-    runner.start()
-    runner.join()
-    film.wait(timeout=90)
-    adb("pull", f"/data/local/tmp/{name}.mp4", str(OUT / f"{name}.mp4"))
-
-
 def animation_packs(play):
     """The player from the front with packs of animated models: standing, walking, running, hitting."""
     folder = os.environ.get("POJARUSH_PACKS")
@@ -1067,16 +1000,9 @@ def animation_packs(play):
         adb("push", str(f), f"{GAME_PUBLIC}/resourcepacks/{f.name}")
     # Not the open world's own files: the game could write them no more.
     sh(f"chown -R media_rw:media_rw {GAME_PUBLIC}/resourcepacks")
-    # On a white floor in the sky, where nothing is in the way.
-    play("command execute at @s run fill ~-15 180 ~-15 ~15 180 ~15 minecraft:white_concrete")
-    play("command tp @s ~ 181 ~")
-    time.sleep(4)
-    # From the front, near.
-    for _ in range(2):
-        play("key f5 tap")
-        time.sleep(1.5)
-    play("options-set fov 40")
-    layers(play)
+    # From the front.
+    play("key f5 tap")
+    play("key f5 tap")
     for label, packs in (("fresh", ("fresh-animations", "fa-player")), ("detailed", ("detailed-animations",))):
         if any(p not in names for p in packs):
             failures.append(f"no pack for {label}")
@@ -1086,30 +1012,18 @@ def animation_packs(play):
         play(f"options-set resourcePacks {chosen}")
         time.sleep(45 * PATIENCE)
         look(f"30-{label}-standing")
-        for way, name in (("move forward 1.5", "walking"), ("move back 1.5", "backwards"), ("move forward 1.5 --sprint", "running"), ("move forward 1.5 --sneak", "sneaking")):
+        for way, name in (("move forward 3", "walking"), ("move forward 3 --sprint", "running"), ("move forward 2 --sneak", "sneaking")):
             mover = threading.Thread(target=play, args=(way,))
             mover.start()
-            time.sleep(0.9)
+            time.sleep(1.2)
             shot(f"31-{label}-{name}")
             mover.join()
         play("attack")
         shot(f"32-{label}-hitting")
-        jumps(play, f"33-{label}-jumps")
-        for _ in range(2):
-            play("key f5 tap")
-            time.sleep(1.5)
-        play("command tp @s ~ ~ ~-8")
-        time.sleep(2)
-        look(f"34-{label}-behind")
-        jumps(play, f"34-{label}-jumps-behind")
-        play("key f5 tap")
-        play("command tp @s ~ ~ ~-8")
-        time.sleep(2)
         said = sh(log).splitlines()[seen:]
         problems = [l for l in said if re.search(r"(?i)\bcem\b|\.jem|\.jpm|animation", l) and re.search(r"(?i)warn|error|unknown|unsupported", l)]
         print(f"-- models of {label} --", *problems[:40], sep="\n", flush=True)
     play('options-set resourcePacks ["vanilla"]')
-    play("options-set fov 70")
     time.sleep(20)
     play("key f5 tap")
 
@@ -1174,24 +1088,11 @@ def as_a_player():
     print([t for t, _, _ in nodes()][:30], flush=True)
 
 
-def downloaded_engine():
-    """Where the launcher keeps an older Minecraft's engine, which it downloads."""
-    source = Path("Pojarush/src/main/java/com/wanderstest3/pojarush/horizon/RustVersion.kt").read_text()
-    return f"{DATA}/files/pojarush/java/components/" + re.search(r'"(rust-26\.3[^"]*)"', source)[1]
-
-
 def game(apk, resources):
     install(apk)
-    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, show_to_players=False, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
-    root = PREPARED
+    prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
+    root = f"{GAME}/prepare/.local/horizon-client"
     sh(f"mkdir -p {root}")
-    skin, cape = looks()
-    if VERSION == "26.3":
-        # An older Minecraft's engine isn't in the APK: here it is as the launcher downloads it.
-        part = downloaded_engine()
-        sh(f"mkdir -p {part}")
-        adb("push", "engine/jni/libhorizon_android.so", f"{part}/libhorizon_android.so", timeout=600)
-        prefs("pojarush_prepare", version=VERSION)
     print(adb("push", resources, "/data/local/tmp/res.tar", timeout=1200), flush=True)
     print(sh(f"cd {root} && tar xf /data/local/tmp/res.tar && ls | head; rm /data/local/tmp/res.tar; df -h /data", timeout=1200), flush=True)
     put_mods("POJARUSH_MODS")
@@ -1202,7 +1103,7 @@ def game(apk, resources):
         sh(f"mkdir -p {GAME_PUBLIC}/shaderpacks")
         for f in sorted(Path(packs).glob("*.zip")):
             adb("push", str(f), f"{GAME_PUBLIC}/shaderpacks/{f.name}")
-    sh(f"(echo agentControl:true; echo threeDSkinLayers:true) > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
+    sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
     own()
     start()
     if where("Close app"):
@@ -1219,20 +1120,16 @@ def game(apk, resources):
     # A world, with the control socket.
     endpoint = f"{GAME}/control.json"
     sh(f"rm -f {endpoint}")
-    args = ",".join(["--resources", f"{PREPARED}/{VERSION}", "--game-dir", FOLDER,
+    args = ",".join(["--resources", f"{GAME}/prepare/.local/horizon-client/26.3", "--game-dir", "/storage/emulated/0/Pojarush_Test3/horizon/game",
                      "--home", f"{GAME}/home", "--name", "Wanders_Test3", "--control-socket", endpoint])
     extras = {
-        "horizon_game_dir": FOLDER, "horizon_home": f"{GAME}/home",
-        "horizon_logs": FOLDER, "horizon_cache": f"{GAME}/cache",
+        "horizon_game_dir": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_home": f"{GAME}/home",
+        "horizon_logs": "/storage/emulated/0/Pojarush_Test3/horizon/game", "horizon_cache": f"{GAME}/cache",
         "horizon_wasm_std": f"{GAME}/horizon-wasm-std.wasm", "horizon_graphics_api": os.environ.get("POJARUSH_GRAPHICS", "auto"),
         "horizon_skin_model": "slim", "horizon_date": "",
-        "horizon_skin_path": skin, "horizon_cape_path": cape,
+        "horizon_skin_path": f"/storage/emulated/0/Android/data/{PKG}/files/skins/offline_wanders_test3.png",
     }
-    activity = "HorizonActivity"
-    if VERSION == "26.3":
-        activity = "DownloadedEngineActivity"
-        extras["horizon_engine"] = f"{downloaded_engine()}/libhorizon_android.so"
-    command = f"am start -n {PKG}/com.wanderstest3.pojarush.horizon.{activity} --esal horizon_args '{args}' "
+    command = f"am start -n {PKG}/com.wanderstest3.pojarush.horizon.HorizonActivity --esal horizon_args '{args}' "
     command += " ".join(f"--es {k} '{v}'" for k, v in extras.items())
     print(sh(command), flush=True)
     try:

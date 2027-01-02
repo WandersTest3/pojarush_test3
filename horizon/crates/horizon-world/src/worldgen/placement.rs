@@ -57,8 +57,6 @@ pub enum PlacementModifier {
     RandomChance(f32),
     Fixed(Vec<[i32; 3]>),
     RandomlySelected(Vec<Self>),
-    /// A type a mod registered.
-    Mod(super::mod_placement_modifiers::ModPlacementDefinition),
 }
 #[derive(Debug)]
 pub enum PlacementError<E> {
@@ -245,9 +243,6 @@ impl PlacementModifier {
             "minecraft:fixed_placement" => {
                 let values: Vec<Box<RawValue>> =
                     serde_json::from_str(required(&object, "positions")?.get())?;
-                if values.is_empty() {
-                    return Err(DecodeError::Field("fixed positions"));
-                }
                 if values.len() > 8192 {
                     return Err(DecodeError::Field("fixed positions"));
                 }
@@ -278,10 +273,7 @@ impl PlacementModifier {
                         .collect::<Result<_, _>>()?,
                 ))
             }
-            id => match super::mod_placement_modifiers::ModPlacementDefinition::decode(id, json) {
-                Some(decoded) => decoded.map(Self::Mod),
-                None => Err(DecodeError::Field("placement modifier type")),
-            },
+            _ => Err(DecodeError::Field("placement modifier type")),
         }
     }
     /// Return the count for repeating modifiers without allocating or emitting
@@ -440,18 +432,16 @@ impl PlacementModifier {
                 if nx < 0 || ny < 0 || nz < 0 {
                     return Ok(());
                 }
-                // `CuboidPlacement.modify`: sizes are extents, not inclusive
-                // bounds, and a one-cell axis is a face at index zero.
-                for dx in 0..nx {
-                    for dy in 0..ny {
-                        for dz in 0..nz {
+                for dx in 0..=nx {
+                    for dy in 0..=ny {
+                        for dz in 0..=nz {
                             if *remaining == 0 {
                                 return Err(PlacementError::WorkLimit);
                             }
                             *remaining -= 1;
-                            let bx = dx == 0 || dx == nx - 1;
-                            let by = dy == 0 || dy == ny - 1;
-                            let bz = dz == 0 || dz == nz - 1;
+                            let bx = dx == 0 || dx == nx;
+                            let by = dy == 0 || dy == ny;
+                            let bz = dz == 0 || dz == nz;
                             if !include_edges && (u8::from(bx) + u8::from(by) + u8::from(bz)) >= 2 {
                                 continue;
                             }
@@ -508,11 +498,6 @@ impl PlacementModifier {
                 }
                 let index = random.next_int_bound(placements.len() as i32)? as usize;
                 placements[index].modify_inner(context, random, position, emit, remaining)?;
-            }
-            Self::Mod(modifier) => {
-                for p in modifier.positions(context, random, position)? {
-                    emit(random, p).map_err(PlacementError::Output)?;
-                }
             }
         }
         Ok(())

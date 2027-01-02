@@ -256,8 +256,6 @@ impl Game<'_> {
         event: WindowEvent,
         origin: input_trace::InputOrigin,
     ) {
-        // A pointer a mod's screen moved (`set_pointer`) moves before this event is heard.
-        self.apply_pointer_request(event_loop);
         let input = matches!(
             event,
             WindowEvent::KeyboardInput { .. }
@@ -459,8 +457,6 @@ impl Game<'_> {
     /// winit's `about_to_wait`: what happens between frames (stop requests, the closing
     /// save, world entry, the control socket, pads), then the next frame.
     pub(super) fn idle(&mut self, event_loop: &dyn EventLoopCtl) {
-        // A pointer a mod's screen moved (`set_pointer`) moves before the next frame.
-        self.apply_pointer_request(event_loop);
         // This frame's draw has not answered yet; pacing falls back to asking (see
         // `frame_limit_answer`) only for a frame that never draws.
         self.framerate_limit_answer = None;
@@ -506,11 +502,6 @@ impl Game<'_> {
                     self.exit_on_error(event_loop);
                 }
             }
-            return;
-        }
-        #[cfg(target_os = "android")]
-        if self.window.is_none() && !self.options.headless {
-            event_loop.set_control_flow(ControlFlow::Wait);
             return;
         }
         if let Err(error) = horizon_client::spans::time("world_entry", || self.resume_world_entry())
@@ -617,31 +608,18 @@ impl Game<'_> {
             Instant::now(),
         ));
     }
-
-    #[cfg(target_os = "android")]
-    pub(super) fn reset_android_frame_timing(&mut self) {
-        self.previous = Instant::now();
-        self.frame_drawn = false;
-        self.last_presented
-            .on_skipped(Some(horizon_client::gfx::NotDrawn::Suspended));
-    }
 }
 
 impl ApplicationHandler for Game<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        #[cfg(target_os = "android")]
-        if let Some(window) = self.window.clone() {
+        if self.window.is_some() {
             // Android gives the window's surface back when the activity returns.
+            #[cfg(target_os = "android")]
             if let Some(renderer) = &mut self.renderer
                 && let Err(e) = renderer.resume_surface()
             {
                 log::warn!("Horizon: the window surface did not come back: {e}");
             }
-            window.request_redraw();
-            self.reset_android_frame_timing();
-            self.notify_window_resize();
-        }
-        if self.window.is_some() {
             return;
         }
         debug_keys::warm_debug_cpu();
@@ -649,9 +627,8 @@ impl ApplicationHandler for Game<'_> {
         let fullscreen = self.settings.fullscreen || self.options.fullscreen;
         let size = self.options.window_size.map(f64::from);
         self.fullscreen = horizon_client::window::FullscreenState::new(fullscreen);
-        let attributes = horizon_client::window::with_icon(
-            Window::default_attributes().with_title(native_window_icon::window_title()),
-        );
+        let attributes =
+            horizon_client::window::with_icon(Window::default_attributes().with_title("Horizon"));
         // Wayland names the window by its app id, which the horizon.desktop entry matches.
         #[cfg(target_os = "linux")]
         let attributes = winit::platform::wayland::WindowAttributesExtWayland::with_name(
@@ -704,7 +681,6 @@ impl ApplicationHandler for Game<'_> {
         self.apply_settings();
         self.previous = Instant::now();
     }
-
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         // Android: touches on the game surface are the touch overlay's or a mouse (android_bridge.rs).
         #[cfg(target_os = "android")]
@@ -760,10 +736,6 @@ impl ApplicationHandler for Game<'_> {
         }
     }
     fn device_event(&mut self, event_loop: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
-        #[cfg(target_os = "android")]
-        if self.window.is_none() {
-            return;
-        }
         // A mod's own screen that grabbed the pointer reads its motion itself.
         if !self.scripted_run()
             && self.captured
@@ -798,7 +770,7 @@ impl ApplicationHandler for Game<'_> {
                 return;
             }
             // A replay's first-person view belongs to the recording, not to the mouse.
-            if self.replay.playing() {
+            if self.replay.playing() && !self.studio.flying() {
                 return;
             }
             if x != 0.0 || y != 0.0 {
@@ -831,7 +803,6 @@ impl ApplicationHandler for Game<'_> {
     /// Android takes the window's surface away while the activity is in the background.
     #[cfg(target_os = "android")]
     fn suspended(&mut self, _: &ActiveEventLoop) {
-        self.pause_for_android_suspend();
         if let Some(renderer) = &mut self.renderer {
             renderer.suspend_surface();
         }

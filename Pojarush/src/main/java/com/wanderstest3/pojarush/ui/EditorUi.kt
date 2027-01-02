@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -70,21 +72,6 @@ private enum class Mode { HOLD, TAP, TOGGLE }
 
 private fun isHoldable(a: Action) = a is Action.Key || a is Action.Mouse
 
-/** Tells a player who has been making controls of their own, once, that they can share them. */
-private object HudTip {
-    private const val PREFS = "pojarush_hud"
-    private const val AFTER = 10
-
-    /** Counts one more change; true for the one that brings the notice. */
-    fun changed(context: android.content.Context): Boolean {
-        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-        val changes = prefs.getInt("changes", 0)
-        if (changes > AFTER) return false
-        prefs.edit().putInt("changes", changes + 1).apply()
-        return changes == AFTER
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () -> Unit) {
@@ -108,8 +95,6 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
     var lastEditAt by remember { mutableStateOf(0L) }
     var undoing by remember { mutableStateOf(false) }
     var canUndo by remember { mutableStateOf(false) }
-    var tip by remember { mutableStateOf(false) }
-    var postAfterSave by remember { mutableStateOf(false) }
 
     DisposableEffect(controls) {
         controls.onSelectionChanged = { s ->
@@ -136,7 +121,6 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
                 val now = android.os.SystemClock.uptimeMillis()
                 // One step per change: a drag or slider sends many edits close together.
                 if (!undoing && now - lastEditAt > 600 && lastLayout != controls.layout) {
-                    if (HudTip.changed(context)) tip = true
                     history.add(lastLayout)
                     if (history.size > 100) history.removeAt(0)
                 }
@@ -198,28 +182,12 @@ fun ControlEditor(controls: ControlsView, settings: ControlSettings, onExit: () 
         NameDialog(stringResource(R.string.editor_save), suggestedName(), stringResource(R.string.editor_save), {
             naming = false
             exitAfterSave = false
-            postAfterSave = false
         }) { name ->
             naming = false
             save(name)
-            if (postAfterSave) com.wanderstest3.pojarush.controls.HudSite.toPost.value = settings.layout
             if (exitAfterSave) onExit()
         }
     }
-    if (tip) PojarushAlert(
-        onDismissRequest = { tip = false },
-        title = { Text(stringResource(R.string.hud_tip_title)) },
-        text = { Text(stringResource(R.string.hud_tip_body)) },
-        confirmButton = { TextButton(onClick = { tip = false }) { Text(stringResource(R.string.hud_tip_later)) } },
-        dismissButton = {
-            TextButton(onClick = {
-                tip = false
-                postAfterSave = true
-                exitAfterSave = true
-                naming = true
-            }) { Text(stringResource(R.string.hud_tip_now)) }
-        },
-    )
 
     fun finishImport(add: ControlButton?) {
         val base = savedLayout
@@ -612,19 +580,12 @@ private fun ButtonEditor(
     if (b.spam) {
         SettingSlider(stringResource(R.string.editor_spam_cps), b.spamCps, 1f..40f, 1f, { "${Math.round(it)} CPS" }, default = 12f) { v -> onChange { it.copy(spamCps = v) } }
     }
-    SettingSwitch(stringResource(R.string.editor_stun_slam), b.stunSlam, stringResource(R.string.editor_stun_slam_desc)) { v -> onChange { it.copy(stunSlam = v, pearlCatch = false, comboGap = 1) } }
+    SettingSwitch(stringResource(R.string.editor_stun_slam), b.stunSlam, stringResource(R.string.editor_stun_slam_desc)) { v -> onChange { it.copy(stunSlam = v) } }
     if (b.stunSlam) {
         // The spear's and the mace's slots are never the same: a value landing on the other's
         // slot skips past it, the way the slider or its + and - went.
         SlotSlider(stringResource(R.string.editor_slam_breaker), b.slamBreaker, b.slamMace, 1) { v -> onChange { it.copy(slamBreaker = v) } }
         SlotSlider(stringResource(R.string.editor_slam_mace), b.slamMace, b.slamBreaker, 2) { v -> onChange { it.copy(slamMace = v) } }
-        ComboGap(b.comboGap, 1) { v -> onChange { it.copy(comboGap = v) } }
-    }
-    SettingSwitch(stringResource(R.string.editor_pearl_catch), b.pearlCatch, stringResource(R.string.editor_pearl_catch_desc)) { v -> onChange { it.copy(pearlCatch = v, stunSlam = false, comboGap = if (v) 4 else 1) } }
-    if (b.pearlCatch) {
-        SlotSlider(stringResource(R.string.editor_pearl_slot), b.pearlSlot, b.windSlot, 1) { v -> onChange { it.copy(pearlSlot = v) } }
-        SlotSlider(stringResource(R.string.editor_wind_slot), b.windSlot, b.pearlSlot, 2) { v -> onChange { it.copy(windSlot = v) } }
-        ComboGap(b.comboGap, 4) { v -> onChange { it.copy(comboGap = v) } }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onDuplicate) { Text(stringResource(R.string.editor_duplicate)) }
@@ -657,11 +618,6 @@ private fun EditorSection(title: String, content: @Composable () -> Unit) {
         if (open) Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
 }
-
-/** The time from a combo's first click to its second, in game ticks. */
-@Composable
-private fun ComboGap(ticks: Int, default: Int, onChange: (Int) -> Unit) =
-    SettingSlider(stringResource(R.string.editor_combo_gap), ticks.toFloat(), 1f..20f, 1f, { "${Math.round(it) * 50} ms" }, default = default.toFloat()) { onChange(Math.round(it)) }
 
 /** A hotbar slot (1 to 9) that skips [other]'s. */
 @Composable

@@ -35,9 +35,8 @@ impl dyn Registrar + '_ {
     }
 
     /// Mark whether forwarding this capability to another block is safe. Unmarked keys are
-    /// not proxyable. The game seeds its built-in transfer capabilities proxyable; repeating
-    /// that `true` mark is allowed, and contradicting it with `false` refuses registration,
-    /// as NeoForge 26.3's `setProxyable`/`setNonProxyable` do for any explicit mark.
+    /// not proxyable. Repeating the same mark is allowed; contradicting an explicit mark
+    /// refuses registration, as NeoForge 26.3's `setProxyable`/`setNonProxyable` do.
     pub fn set_capability_proxyable<T: ?Sized + 'static>(
         &mut self,
         key: &CapabilityKey<T>,

@@ -9,10 +9,10 @@ use crate::{
     blocks::BlockFacts,
     motion::MotionResources,
 };
-use horizon_world::{block_collision::BlockCollisionRegistry, suffocation::SuffocationRegistry};
+use horizon_world::block_collision::BlockCollisionRegistry;
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
+    sync::OnceLock,
 };
 
 pub(crate) struct Vanilla {
@@ -21,11 +21,8 @@ pub(crate) struct Vanilla {
     pub assets: Assets,
     pub render: RenderAssets,
     pub facts: BlockFacts,
-    pub collision: Arc<BlockCollisionRegistry<'static>>,
+    pub collision: BlockCollisionRegistry<'static>,
     pub motion: MotionResources,
-    /// The blocks' suffocation predicates over `collision` and the vanilla
-    /// `#minecraft:causes_suffocation`.
-    pub suffocation: SuffocationRegistry<'static>,
 }
 
 /// The prepared vanilla data at `HORIZON_TEST_RESOURCES`, or the checkout's
@@ -51,11 +48,8 @@ pub(crate) fn vanilla() -> Option<&'static Vanilla> {
                 ))
                 .unwrap();
             let facts = BlockFacts::load(&root, assets.registry).unwrap();
-            let collision = Arc::new(crate::collisions::load(&root, assets.registry).unwrap());
+            let collision = crate::collisions::load(&root, assets.registry).unwrap();
             let motion = MotionResources::load(&root, &assets).unwrap();
-            let suffocation =
-                crate::mobs::suffocation::bind(collision.clone(), &motion.causes_suffocation)
-                    .unwrap();
             Some(Vanilla {
                 root,
                 facts,
@@ -63,7 +57,6 @@ pub(crate) fn vanilla() -> Option<&'static Vanilla> {
                 render,
                 collision,
                 motion,
-                suffocation,
             })
         })
         .as_ref();

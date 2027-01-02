@@ -15,15 +15,19 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -129,28 +134,25 @@ fun AccountsDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.accounts_title)) },
         text = {
-            // Who on the left, and how they look on the right.
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (profiles.isEmpty()) Hint(stringResource(R.string.account_none))
-                    profiles.forEach { p ->
-                        val selected = active?.key == p.key
-                        val shape = RoundedCornerShape(12.dp)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().liquidGlass(shape, selected = selected).clip(shape)
-                                .clickable { Accounts.select(p.key) }.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            StaticHead(p, 30.dp)
-                            OneLine(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            Text(accountType(p), style = MaterialTheme.typography.labelMedium, color = AccentText)
-                            IconAction(R.drawable.ic_px_trash, stringResource(R.string.account_remove)) { removing = p }
-                        }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (profiles.isEmpty()) Hint(stringResource(R.string.account_none))
+                profiles.forEach { p ->
+                    val selected = active?.key == p.key
+                    val shape = RoundedCornerShape(12.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().liquidGlass(shape, selected = selected).clip(shape)
+                            .clickable { Accounts.select(p.key) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        StaticHead(p, 30.dp)
+                        OneLine(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(accountType(p), style = MaterialTheme.typography.labelMedium, color = AccentText)
+                        IconAction(R.drawable.ic_px_trash, stringResource(R.string.account_remove)) { removing = p }
                     }
-                    AreaButton("+  " + stringResource(R.string.account_add_button), Modifier.fillMaxWidth()) { adding = true }
                 }
-                active?.let { Box(Modifier.weight(1f)) { LookOptions(it) } }
+                AreaButton("+  " + stringResource(R.string.account_add_button), Modifier.fillMaxWidth()) { adding = true }
+                active?.let { SkinOptions(it) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.donation_close)) } },
@@ -159,10 +161,10 @@ fun AccountsDialog(onDismiss: () -> Unit) {
 
 /** A small square button with one of the launcher's icons. */
 @Composable
-fun IconAction(icon: Int, description: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 30.dp, tint: Color = AccentText, onClick: () -> Unit) {
+fun IconAction(icon: Int, description: String, size: androidx.compose.ui.unit.Dp = 30.dp, tint: Color = AccentText, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Box(
-        modifier.size(size).clip(shape).border(1.dp, tint.copy(alpha = 0.6f), shape).clickable(onClick = onClick),
+        Modifier.size(size).clip(shape).border(1.dp, tint.copy(alpha = 0.6f), shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = description, tint = tint, modifier = Modifier.size(size * 0.62f))
@@ -295,6 +297,58 @@ fun AccountsCard() {
     }
 }
 
+/** The skin and cape of an offline (or Ely.by) account: pick a file, remove it, Steve or Alex arms. */
+@Composable
+fun SkinOptions(profile: Profile) {
+    if (profile.microsoft) {
+        Hint(stringResource(R.string.skin_microsoft_note))
+        return
+    }
+    val context = LocalContext.current
+    val failed = stringResource(R.string.controls_import_failed, "%s")
+    var hasLocal by remember(profile.key, SkinState.version) { mutableStateOf(Skins.localFile(profile).isFile) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching { Skins.importLocal(context, profile, uri) }
+            .onSuccess {
+                Skins.writeModel(profile, com.wanderstest3.pojarush.controls.ControlSettings(context).skinModel)
+                SkinState.version++
+                hasLocal = true
+            }
+            .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+    }
+    var hasCape by remember(profile.key, SkinState.version) { mutableStateOf(Skins.capeFile(profile).isFile) }
+    val capePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching { Skins.importCape(context, profile, uri) }
+            .onSuccess { SkinState.version++ }
+            .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+    }
+    val settings = remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }
+    var model by remember { mutableStateOf(settings.skinModel) }
+    Text(stringResource(R.string.skin_title, profile.name), style = MaterialTheme.typography.titleSmall, color = AccentText, fontWeight = FontWeight.Bold)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        AreaButton(stringResource(R.string.skin_choose)) { picker.launch(arrayOf("image/png")) }
+        if (hasLocal) AreaButton(stringResource(R.string.skin_remove)) {
+            Skins.clearLocal(profile)
+            hasLocal = false
+            SkinState.version++
+        }
+        AreaButton(stringResource(R.string.cape_choose)) { capePicker.launch(arrayOf("image/png")) }
+        if (hasCape) AreaButton(stringResource(R.string.cape_remove)) {
+            Skins.clearCape(profile)
+            hasCape = false
+            SkinState.version++
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.skin_arms), style = MaterialTheme.typography.bodyMedium)
+        FilterChip(selected = model == "wide", onClick = { model = "wide"; settings.skinModel = "wide"; Skins.writeModel(profile, "wide"); SkinState.version++ }, label = { OneLine(stringResource(R.string.skin_arms_steve)) })
+        FilterChip(selected = model == "slim", onClick = { model = "slim"; settings.skinModel = "slim"; Skins.writeModel(profile, "slim"); SkinState.version++ }, label = { OneLine(stringResource(R.string.skin_arms_alex)) })
+    }
+    Hint(stringResource(R.string.skin_offline_note))
+}
+
 /** The account's face, front on and still. */
 @Composable
 fun StaticHead(profile: Profile, size: androidx.compose.ui.unit.Dp) {
@@ -303,15 +357,12 @@ fun StaticHead(profile: Profile, size: androidx.compose.ui.unit.Dp) {
     else Box(Modifier.size(size))
 }
 
-/** The player's whole skin on the play page, looking a little to the right; it crouches while it is held, and a drag turns it. */
+/** The player's whole skin, turning, on the play page; it crouches while it is held. */
 @Composable
 fun HomeSkin(profile: Profile?, modifier: Modifier = Modifier) {
     val data = rememberSkin(profile)
-    if (data?.skin == null) return Box(modifier)
-    if (Openings.waiting) {
-        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Openings.waiting = false } }
-        PlayerOpening(data, modifier) { Openings.waiting = false }
-    } else SkinViewer(data, modifier, crouches = true, spin = false, startAngle = OpeningScene.LOOKS, smooth = true)
+    if (data?.skin != null) SkinViewer(data, modifier, crouches = true)
+    else Box(modifier)
 }
 
 /** What each account's skin was last read as: several places show the same one at once. */

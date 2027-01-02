@@ -1,2 +1,0 @@
-Lcom/wanderstest3/pojarush/**;
-HSPLcom/wanderstest3/pojarush/**;->**(**)**

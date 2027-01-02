@@ -167,13 +167,7 @@ mod tests {
             ..source
         };
         assert!(source.matches(&[StateConstraint::new("falling", "true")]));
-        // `FlowingFluid.createFluidStateDefinition`: every state has `source` and `level`.
-        assert!(source.matches(&[
-            StateConstraint::new("level", "8"),
-            StateConstraint::new("source", "true")
-        ]));
-        assert!(!source.matches(&[StateConstraint::new("source", "false")]));
-        assert!(flowing.matches(&[StateConstraint::new("source", "false")]));
+        assert!(!source.matches(&[StateConstraint::new("level", "8")]));
         assert!(flowing.matches(&[
             StateConstraint::new("level", "8"),
             StateConstraint::new("falling", "false")
@@ -190,7 +184,6 @@ mod tests {
         };
         assert!(empty.matches(&[]));
         assert!(!empty.matches(&[StateConstraint::new("falling", "false")]));
-        assert!(!empty.matches(&[StateConstraint::new("source", "false")]));
         assert!(
             !FluidState {
                 amount: u8::MAX,

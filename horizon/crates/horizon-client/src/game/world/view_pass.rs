@@ -1,6 +1,5 @@
 //! The view pass (arismoko/horizon#3716): a level that only viewed `Loaded` areas name is not ticked, but its
-//! chunks are loaded, generated and sent to the players whose clients view it. A temporary
-//! player spawn ticket also uses this pass to keep chunks loaded without ticking the level.
+//! chunks are loaded, generated and sent to the players whose clients view it.
 //!
 //! After the ticked levels, `tick_server` runs a pass for each such level: it enters the level,
 //! rebuilds `Streaming.extra` (`lan_update_streaming`, where the areas are added: no `tick_lan`
@@ -23,28 +22,19 @@ impl Game<'_> {
         self.lan.as_ref()?.hub.viewed_level(dim.id())
     }
 
-    /// A level left out of the tick still streams for a spawn hold, a viewed area or a client
-    /// whose linger, forgets and `close` are not done.
+    /// Whether level `dim` needs a view pass when it is not ticked: areas name it, or a client
+    /// still holds chunks of it whose linger, forgets and `close` are not done.
     pub(super) fn needs_view_pass(&self, dim: Dim) -> bool {
-        self.player_spawn_ticket_holds(dim)
-            || self.viewed_level(dim).is_some()
+        self.viewed_level(dim).is_some()
             || self
                 .lan
                 .as_ref()
                 .is_some_and(|h| h.hub.viewed_open(dim.id()))
     }
 
-    /// A view pass for each level that needs streaming without a normal level tick.
-    pub(super) fn run_view_passes(&mut self, ticked: &[Dim], running: bool) -> Result<()> {
-        let viewing = self.lan.as_ref().is_some_and(|h| h.hub.viewed.active());
-        if !viewing
-            && self.tickets.player_spawn_tickets().is_empty()
-            && !self
-                .levels
-                .parked
-                .keys()
-                .any(|&dim| self.player_spawn_ticket_holds(dim))
-        {
+    /// A view pass for each level the viewed areas name that `ticked` does not hold.
+    pub(super) fn run_view_passes(&mut self, ticked: &[Dim]) -> Result<()> {
+        if !self.lan.as_ref().is_some_and(|h| h.hub.viewed.active()) {
             return Ok(());
         }
         let viewed: Vec<Dim> = Dim::all()
@@ -57,23 +47,10 @@ impl Game<'_> {
             self.update_dedicated_streaming();
             self.lan_update_streaming();
             self.update_world();
-            // ServerChunkCache.tick runs the loading tracker while frozen too, but only
-            // running ticks count toward ticket expiry. No simulation or level tick hooks.
-            if !self.tickets.player_spawn_tickets().is_empty() {
-                if running {
-                    let (world, streaming) = (&self.world, &self.streaming);
-                    self.tickets.tick_portal(|ticket| {
-                        super::timed_ticket_can_expire(world, streaming, ticket)
-                    });
-                }
-                self.update_chunk_tickets();
-            }
             // `LevelChunk.postProcessGeneration` comes before a chunk is sent
             // (`ChunkMap.prepareTickingChunk`, then `onChunkReadyToSend`), ticked or not.
             self.postprocess_chunks()?;
-            if viewing {
-                self.view_pass_send();
-            }
+            self.view_pass_send();
         }
         Ok(())
     }
@@ -246,9 +223,7 @@ pub(in crate::game) mod tests {
             brand: "horizon".into(),
             sender,
             latency: std::sync::Arc::new(std::sync::atomic::AtomicI32::new(0)),
-            // Nothing answers its pings or drains its queue: only the memory
-            // connection is sent chunks without that (`chunk_pacing_cap`).
-            address: horizon_client::lan::conn::MEMORY_ADDRESS,
+            address: "127.0.0.1:25565".parse().unwrap(),
             expected: false,
         };
         game.next_entity += 1;

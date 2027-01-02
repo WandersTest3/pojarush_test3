@@ -75,11 +75,10 @@ pub enum FeatureDefinition {
     Lake(Box<super::cave::LakeFeature>),
     MonsterRoom(Box<super::cave::MonsterRoomFeature>),
     Geode(Box<super::cave::GeodeFeature>),
-    Crevasse(Box<super::crevasse::CrevasseFeature>),
     Iceberg(Box<super::iceberg::IcebergFeature>),
     RootSystem(Box<super::root_system::RootSystemFeature>),
     SpeleothemCluster(Box<super::dripstone::SpeleothemClusterFeature>),
-    LargeSpeleothem(Box<super::dripstone::LargeSpeleothemFeature>),
+    LargeDripstone(Box<super::dripstone::LargeDripstoneFeature>),
     HugeFungus(Box<super::fungus::HugeFungusFeature>),
     SculkPatch(Box<super::sculk::SculkPatchFeature>),
     EndSpike(Box<super::end_spike::EndSpikeFeature>),
@@ -634,13 +633,6 @@ impl FeatureDefinition {
                 remaining,
             )
             .map(|f| Self::Geode(Box::new(f))),
-            "minecraft:crevasse" => super::crevasse::CrevasseFeature::decode(
-                json,
-                blocks.ok_or(DecodeError::Field("crevasse bindings"))?,
-                depth,
-                remaining,
-            )
-            .map(|f| Self::Crevasse(Box::new(f))),
             "minecraft:speleothem_cluster" => super::dripstone::SpeleothemClusterFeature::decode(
                 json,
                 blocks.ok_or(DecodeError::Field("speleothem cluster bindings"))?,
@@ -648,13 +640,13 @@ impl FeatureDefinition {
                 remaining,
             )
             .map(|f| Self::SpeleothemCluster(Box::new(f))),
-            "minecraft:large_speleothem" => super::dripstone::LargeSpeleothemFeature::decode(
+            "minecraft:large_dripstone" => super::dripstone::LargeDripstoneFeature::decode(
                 json,
-                blocks.ok_or(DecodeError::Field("large speleothem bindings"))?,
+                blocks.ok_or(DecodeError::Field("large dripstone bindings"))?,
                 depth,
                 remaining,
             )
-            .map(|f| Self::LargeSpeleothem(Box::new(f))),
+            .map(|f| Self::LargeDripstone(Box::new(f))),
             "minecraft:projected_random_patchy_square" => {
                 super::projected::ProjectedPatchySquareFeature::decode(
                     json,
@@ -1051,10 +1043,9 @@ impl FeatureDefinition {
             Self::Lake(feature) => feature.place(world, random, origin),
             Self::MonsterRoom(feature) => feature.place(world, random, origin),
             Self::Geode(feature) => feature.place(world, random, origin),
-            Self::Crevasse(feature) => feature.place(world, random, origin),
             Self::Iceberg(feature) => feature.place(world, random, origin),
             Self::SpeleothemCluster(feature) => feature.place(world, random, origin),
-            Self::LargeSpeleothem(feature) => feature.place(world, random, origin),
+            Self::LargeDripstone(feature) => feature.place(world, random, origin),
             Self::HugeFungus(feature) => feature.place(world, random, origin),
             Self::SculkPatch(feature) => feature.place(world, random, origin),
             Self::EndSpike(feature) => feature.place(world, random, origin),

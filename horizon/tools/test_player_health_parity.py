@@ -8,6 +8,7 @@ import platform
 import subprocess
 import random
 import struct
+import math
 try:
     from . import lab, test_rust_parity as base
 except ImportError:

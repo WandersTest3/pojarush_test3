@@ -1,31 +1,29 @@
 package com.wanderstest3.pojarush.controls
 
+import com.wanderstest3.pojarush.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import kotlin.math.roundToInt
 
-/** A launcher that reads a layout Pojarush exports. Its logo is not in here: it comes from the launcher installed on
- * the phone ([app]), or from its own repository on GitHub ([picture]). */
-enum class LayoutLauncher(val title: String, val app: String? = null, private val file: String? = null) {
-    POJARUSH("Pojarush"),
-    CRYOGENIC("Cryogenic Launcher", "com.russoviller.cryogenic"),
-    ZALITH2(
-        "ZalithLauncher2", "com.movtery.zalithlauncher.v2",
-        "ZalithLauncher/ZalithLauncher2/main/ZalithLauncher/src/main/res/mipmap-xxxhdpi/ic_launcher.webp",
+/** A launcher that reads a layout Pojarush exports. Two of them don't let their logos be copied into
+ * the app: with [app] the icon comes from the launcher installed on the phone, with [picture] from
+ * the launcher's own page, and [icon] stands in for it when neither is there. */
+enum class LayoutLauncher(val title: String, val icon: Int, val app: String? = null, val picture: String? = null) {
+    POJARUSH("Pojarush", R.drawable.launcher_pojarush),
+    CRYOGENIC("Cryogenic Launcher", R.drawable.launcher_cryogenic, "com.russoviller.cryogenic"),
+    ZALITH2("ZalithLauncher2", R.drawable.launcher_zalith),
+    POJAV("PojavLauncher", R.drawable.launcher_pojav),
+    GLOW_WORM("Pojav Glow·Worm", R.drawable.launcher_pojav),
+    ZALITH("ZalithLauncher", R.drawable.launcher_zalith1),
+    AMETHYST("Amethyst", R.drawable.launcher_amethyst),
+    MOJO("MojoLauncher", R.drawable.launcher_mojo),
+    FCL("Fold Craft Launcher", R.drawable.launcher_fcl),
+    DROIDBRIDGE(
+        "DroidBridge", R.drawable.launcher_droidbridge, "ca.dnamobile.javalauncher",
+        "https://raw.githubusercontent.com/nanowx26/DroidBridgeLauncher/master/docs/app_icon.png",
     ),
-    POJAV("PojavLauncher", "net.kdt.pojavlaunch", POJAV_LOGO),
-    GLOW_WORM("Pojav Glow·Worm", null, POJAV_LOGO),
-    ZALITH("ZalithLauncher", "com.movtery.zalithlauncher", "ZalithLauncher/ZalithLauncher/main/ZalithLauncher/src/main/res/mipmap-xxxhdpi/ic_launcher.png"),
-    AMETHYST("Amethyst", "org.angelauramc.amethyst", "AngelAuraMC/Amethyst-Android/v3_openjdk/app_pojavlauncher/src/main/res/mipmap-xxxhdpi/ic_launcher.webp"),
-    MOJO("MojoLauncher", "git.artdeell.mjlaunch", "MojoLauncher/MojoLauncher/v3_openjdk/app_mojo/src/main/res/mipmap-xxxhdpi/ic_launcher.webp"),
-    FCL("Fold Craft Launcher", "com.tungsten.fcl", "FCL-Team/FoldCraftLauncher/main/FCL/src/main/res/drawable/img_app.png"),
-    DROIDBRIDGE("DroidBridge", "ca.dnamobile.javalauncher", "nanowx26/DroidBridgeLauncher/master/docs/app_icon.png");
-
-    val picture: String? get() = file?.let { "https://raw.githubusercontent.com/$it" }
 }
-
-private const val POJAV_LOGO = "PojavLauncherTeam/PojavLauncher/v3_openjdk/app_pojavlauncher/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
 
 /** A control layout format Pojarush can write, and the launchers that import it. */
 enum class ExportTarget(vararg launchers: LayoutLauncher) {

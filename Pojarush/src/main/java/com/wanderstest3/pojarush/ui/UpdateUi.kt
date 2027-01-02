@@ -36,13 +36,9 @@ object Updates {
     private const val SEEN = "changelog_seen"
     private const val DISMISSED = "update_dismissed"
     private const val RELEASES = "https://api.github.com/repos/WandersTest3/Pojarush_Test3/releases?per_page=30"
-    /** `v5.0.1`, or with the launcher's name before it: `Pojarush-V5.0.1`. */
-    private val VERSION_TAG = Regex("^(?:pojarush[-_ .]*)?v?(\\d+(?:\\.\\d+)+(?:-.*)?)$", RegexOption.IGNORE_CASE)
+    private val VERSION_TAG = Regex("^[vV]?\\d+(\\.\\d+)+(-.*)?$")
 
     data class Release(val version: String, val url: String, val notes: String)
-
-    /** The version in a release's tag, or null for a tag of something else. */
-    fun versionOf(tag: String): String? = VERSION_TAG.find(tag.trim())?.groupValues?.get(1)
 
     fun current(): String = BuildConfig.VERSION_NAME.substringBefore('-')
 
@@ -94,11 +90,11 @@ object Updates {
                 val array = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
                 (0 until array.length()).mapNotNull { i ->
                     val json = array.optJSONObject(i) ?: return@mapNotNull null
-                    val version = versionOf(json.optString("tag_name"))
-                    if (json.optBoolean("draft") || json.optBoolean("prerelease") || version == null) {
+                    val tag = json.optString("tag_name")
+                    if (json.optBoolean("draft") || json.optBoolean("prerelease") || !VERSION_TAG.matches(tag)) {
                         null
                     } else {
-                        Release(version, json.optString("html_url"), json.optString("body"))
+                        Release(tag.removePrefix("v").removePrefix("V"), json.optString("html_url"), json.optString("body"))
                     }
                 }
             }

@@ -3,6 +3,8 @@ package com.wanderstest3.pojarush.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,9 +46,6 @@ import com.wanderstest3.pojarush.horizon.HorizonManager
 import kotlinx.coroutines.delay
 
 object Donation {
-    /** Closed for a while: nobody is asked, and the button only says so. */
-    const val OPEN = false
-
     const val PIX_KEY = "uandersonmoney@gmail.com"
     const val PAYPAL_EMAIL = "leozingameplay2139@gmail.com"
 
@@ -124,12 +123,12 @@ fun DonationHost(donation: DonationState) {
     var automatic by donation::automatic
 
     LaunchedEffect(resumed, busy, step, stage) {
-        if (!Donation.OPEN || !resumed || busy || step != null || stage >= Donation.STAGE_DONE) return@LaunchedEffect
+        if (!resumed || busy || step != null || stage >= Donation.STAGE_DONE) return@LaunchedEffect
         var elapsed = Donation.elapsed(context)
         val target = Donation.targetMs(stage)
         while (elapsed < target) {
-            delay(5000)
-            elapsed += 5000
+            delay(1000)
+            elapsed += 1000
             Donation.setElapsed(context, elapsed)
         }
         Donation.showButton(context)
@@ -147,7 +146,6 @@ fun DonationHost(donation: DonationState) {
 
     if (donation.info) InfoDialog { donation.info = false }
     if (!busy) BirthdayHost {
-        if (!Donation.OPEN) return@BirthdayHost Toast.makeText(context, R.string.donation_closed, Toast.LENGTH_SHORT).show()
         Donation.showButton(context)
         donation.buttonVisible = true
         automatic = false

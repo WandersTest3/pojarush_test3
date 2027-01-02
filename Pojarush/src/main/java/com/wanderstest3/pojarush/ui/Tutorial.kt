@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -19,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,8 +64,8 @@ import kotlin.math.roundToInt
 
 /** What the tutorial can point at. */
 enum class Spot {
-    Accounts, NavControls, Layouts, NavMouse, NavPacks, PackKinds, PackShaders, PackCatalog,
-    NavGraphics, Graphics, NavMusic, NavInterface, Interface, NavOthers, NavHome, Report, Play,
+    Accounts, NavControls, Layouts, NavMouse, NavPacks, PackKinds, PackShaders, PackDownload, PackCatalog,
+    NavGraphics, Graphics, NavNbt, NavMusic, NavInterface, Interface, NavOthers, NavHome, Report, Play,
 }
 
 private val pages = setOf(Spot.NavControls, Spot.NavPacks, Spot.NavGraphics, Spot.NavInterface, Spot.NavHome)
@@ -90,9 +92,11 @@ object Tutorial {
         Lesson(Spot.NavPacks, R.string.nav_mods, R.string.tut_packs, tap = true),
         Lesson(Spot.PackKinds, R.string.nav_mods, R.string.tut_packs_kinds),
         Lesson(Spot.PackShaders, R.string.mods_tab_shaders, R.string.tut_packs_shaders, tap = true),
+        Lesson(Spot.PackDownload, R.string.registry_tab_download, R.string.tut_packs_get, tap = true),
         Lesson(Spot.PackCatalog, R.string.registry_tab_download, R.string.tut_packs_catalog),
         Lesson(Spot.NavGraphics, R.string.nav_graphics, R.string.tut_graphics, tap = true),
         Lesson(Spot.Graphics, R.string.nav_graphics, R.string.tut_graphics_page),
+        Lesson(Spot.NavNbt, R.string.nav_nbt, R.string.tut_nbt),
         Lesson(Spot.NavMusic, R.string.nav_music, R.string.tut_music),
         Lesson(Spot.NavInterface, R.string.interface_title, R.string.tut_interface, tap = true),
         Lesson(Spot.Interface, R.string.interface_title, R.string.tut_interface_page),
@@ -331,6 +335,7 @@ private fun Card(step: Int, canGoOn: Boolean, skip: (() -> Unit)?, onNext: () ->
         Text(
             when (val text = Tutorial.text) {
                 R.string.tut_welcome -> stringResource(if (ready) R.string.tut_welcome_ready else text)
+                R.string.tut_packs_catalog -> stringResource(text, stringResource(R.string.registry_install))
                 else -> stringResource(text)
             },
             color = Color.White,
@@ -341,9 +346,9 @@ private fun Card(step: Int, canGoOn: Boolean, skip: (() -> Unit)?, onNext: () ->
             val done = running.progress
             if (done != null) {
                 Text(stringResource(R.string.tut_download, (done * 100).roundToInt()), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
-                ProgressBar(done)
+                LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth())
             } else {
-                BusyBar()
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
         if (skip != null) {

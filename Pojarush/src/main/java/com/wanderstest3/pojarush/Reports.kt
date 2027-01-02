@@ -31,16 +31,11 @@ object Reports {
     const val MIN_TEXT = 10
     const val MAX_TEXT = 3500
     private const val PHOTO_SIDE = 1920
-
-    /** What is sent, and how many of each in a day. The worker counts them too (`PER_DAY`). */
-    enum class Kind(val area: String, val perDay: Int) {
-        RUST("rust", 3), JAVA("java", 3), GENERAL("general", 3), SUGGESTION("", 5);
-
-        val key: String get() = "sent_" + name.lowercase()
-    }
-
+    /** The worker counts them too (`REPORTS_PER_DAY`). */
+    const val PER_DAY = 2
     private const val DAY = 24L * 3600 * 1000
     private const val PREFS = "pojarush_reports"
+    private const val SENT = "sent"
 
     class Unavailable : IOException("reports are not available")
     class TooLarge : IOException("too large")
@@ -55,22 +50,21 @@ object Reports {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun sent(context: Context, kind: Kind): List<Long> {
+    private fun sent(context: Context): List<Long> {
         val now = System.currentTimeMillis()
         // A time ahead of the clock was written before the clock was put back.
-        return prefs(context).getString(kind.key, "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+        return prefs(context).getString(SENT, "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
             .filter { it in (now - DAY + 1)..now }.sorted()
     }
 
-    fun allowance(context: Context, kind: Kind): Allowance {
-        if (Developer.isHere(context)) return Allowance(Int.MAX_VALUE, 0L)
-        val sent = sent(context, kind)
-        val left = (kind.perDay - sent.size).coerceAtLeast(0)
-        return Allowance(left, if (left == 0) sent[sent.size - kind.perDay] + DAY else 0L)
+    fun allowance(context: Context): Allowance {
+        val sent = sent(context)
+        val left = (PER_DAY - sent.size).coerceAtLeast(0)
+        return Allowance(left, if (left == 0) sent[sent.size - PER_DAY] + DAY else 0L)
     }
 
-    private fun count(context: Context, kind: Kind, times: List<Long>) {
-        prefs(context).edit().putString(kind.key, times.joinToString(",")).commit()
+    private fun count(context: Context, times: List<Long>) {
+        prefs(context).edit().putString(SENT, times.joinToString(",")).commit()
     }
 
     private val client: OkHttpClient by lazy {
@@ -194,16 +188,13 @@ object Reports {
 
     fun send(
         context: Context,
-        kind: Kind,
-        /** The version it is about, or empty. */
-        about: String,
         text: String,
         logs: File?,
         photos: List<Uri>,
         videos: List<Uri>,
         progress: (Int, Int) -> Unit,
     ): Outcome {
-        allowance(context, kind).let { if (it.left == 0) throw DailyLimit(it.next) }
+        allowance(context).let { if (it.left == 0) throw DailyLimit(it.next) }
         val api = Backend.resolveApi(context) ?: throw Unavailable()
         val profile = Accounts.profile.value
         val total = 1 + (if (logs != null) 1 else 0) + photos.size + videos.size
@@ -224,9 +215,6 @@ object Reports {
                     else -> "Offline"
                 }
             )
-            .put("kind", if (kind == Kind.SUGGESTION) "suggestion" else "report")
-            .put("area", kind.area)
-            .put("about", about)
             .put("photos", photos.size)
             .put("video", videos.isNotEmpty())
             .put("videos", videos.size)
@@ -241,10 +229,10 @@ object Reports {
             )
         } catch (e: DailyLimit) {
             // The launcher's own count was lost (its data was cleared): the server's stands.
-            count(context, kind, List(kind.perDay) { e.next - DAY })
+            count(context, List(PER_DAY) { e.next - DAY })
             throw e
         }
-        count(context, kind, sent(context, kind) + System.currentTimeMillis())
+        count(context, sent(context) + System.currentTimeMillis())
         val thread = runCatching { JSONObject(created).optString("thread") }.getOrNull()
             ?.takeIf { it == "-" || it.all(Char::isDigit) && it.isNotEmpty() } ?: "-"
         progress(++done, total)

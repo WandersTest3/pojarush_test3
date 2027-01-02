@@ -15,10 +15,6 @@ pub struct OwnFacts {
     pub selected_slot: u8,
     /// The entity type it rides.
     pub vehicle: Option<Arc<str>>,
-    /// The jump key.
-    pub jumping: bool,
-    /// The feet's height a tick ago and now.
-    pub feet: [f64; 2],
     /// Blocks from the feet down to the ground.
     pub above_ground: f32,
     /// Fluid blocks from the feet up to the surface, and down to the bottom.

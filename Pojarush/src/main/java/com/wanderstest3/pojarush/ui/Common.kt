@@ -6,6 +6,7 @@ import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,9 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -37,9 +40,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import androidx.compose.ui.text.input.TextFieldValue
@@ -47,23 +48,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 
-val DefaultAccent = Color(0xFF57197F)
+val DefaultAccent = Color(0xFF8F09E6)
 
-/** The chosen color behind white text: a bright one is drawn darker, the more so the closer it is
- * to white. */
-val Purple: Color get() = readable(UiPrefs.accent)
-
-/** The chosen color where it has to stand out: a dark one brighter, a bright one darker. */
-val Strong: Color get() = readable(preciseAccent(UiPrefs.accent))
-
-/** The most light a background gives off with white text on it (WCAG's 4.5 to 1). */
-private const val BRIGHTEST = 0.18f
-
-private fun readable(accent: Color): Color {
-    var c = accent
-    while (luminance(c) > BRIGHTEST) c = mix(c, Color.Black, 0.04f)
-    return c
-}
+val Purple: Color get() = UiPrefs.accent
 
 private fun mix(a: Color, b: Color, t: Float) = Color(
     a.red + (b.red - a.red) * t,
@@ -75,13 +62,10 @@ private fun mix(a: Color, b: Color, t: Float) = Color(
 /** The chosen color as the launcher draws it: exact, only lifted when it is too dark to read
  * on the dark background. */
 fun preciseAccent(accent: Color): Color {
-    // Its own hue as bright as it gets first, and only then paler.
-    val most = maxOf(accent.red, accent.green, accent.blue)
     var c = accent
     var step = 0
-    while (luminance(c) < 0.16f && step < 24) {
-        val full = maxOf(c.red, c.green, c.blue)
-        c = if (most > 0.02f && full < 0.99f) (minOf(1.12f, 1f / full)).let { Color(c.red * it, c.green * it, c.blue * it, 1f) } else mix(c, Color.White, 0.08f)
+    while (luminance(c) < 0.16f && step < 12) {
+        c = mix(c, Color.White, 0.08f)
         step++
     }
     return c
@@ -93,34 +77,27 @@ private fun luminance(c: Color): Float {
 }
 
 /** The softer version of the chosen color, for text. */
-val AccentText: Color get() = textColor(UiPrefs.accent)
+val AccentText: Color get() = mix(UiPrefs.accent, Color.White, 0.45f)
 
-private fun textColor(accent: Color): Color {
-    var c = mix(preciseAccent(accent), Color.White, 0.45f)
-    while (luminance(c) < 0.42f) c = mix(c, Color.White, 0.06f)
-    return c
-}
-
-/** The chosen color at the top, which gets darker towards the bottom, by half at most. */
-val BackgroundTop: Color get() = Purple
-val BackgroundBottom: Color get() = mix(Purple, Color.Black, 0.5f)
+val BackgroundTop: Color get() = mix(Color(0xFF07070A), UiPrefs.accent, 0.06f)
+val BackgroundBottom: Color get() = mix(Color(0xFF0B0B10), UiPrefs.accent, 0.14f)
 
 fun pojarushColors(accent: Color) = darkColorScheme(
     primary = preciseAccent(accent),
     onPrimary = if (luminance(preciseAccent(accent)) > 0.45f) Color.Black else Color.White,
-    primaryContainer = readable(accent),
+    primaryContainer = accent,
     onPrimaryContainer = mix(accent, Color.White, 0.90f),
     secondary = Color(0xFFFFC857),
-    secondaryContainer = mix(preciseAccent(accent), Color(0xFF101014), 0.65f),
+    secondaryContainer = mix(accent, Color(0xFF101014), 0.65f),
     onSecondaryContainer = mix(accent, Color.White, 0.90f),
-    background = mix(Color(0xFF07070A), readable(accent), 0.06f),
-    surface = mix(Color(0xFF0E0E12), readable(accent), 0.12f),
-    surfaceVariant = mix(Color(0xFF16161B), readable(accent), 0.18f),
-    onSurface = mix(Color.White, accent, 0.04f),
-    onSurfaceVariant = mix(Color(0xFFC4C4CC), textColor(accent), 0.28f),
-    outline = mix(preciseAccent(accent), Color.White, 0.25f),
-    outlineVariant = mix(preciseAccent(accent), Color.Black, 0.35f),
-    tertiary = textColor(accent),
+    background = mix(Color(0xFF07070A), accent, 0.06f),
+    surface = mix(Color(0xFF0E0E12), accent, 0.12f),
+    surfaceVariant = mix(Color(0xFF16161B), accent, 0.18f),
+    onSurface = mix(Color.White, accent, 0.10f),
+    onSurfaceVariant = mix(Color(0xFFB0B0B8), accent, 0.28f),
+    outline = mix(accent, Color.White, 0.25f),
+    outlineVariant = mix(accent, Color.Black, 0.35f),
+    tertiary = mix(accent, Color.White, 0.45f),
     error = Color(0xFFFF8A80),
 )
 
@@ -128,6 +105,7 @@ object UiPrefs {
     var accent by androidx.compose.runtime.mutableStateOf(DefaultAccent)
     var menuBackground by androidx.compose.runtime.mutableFloatStateOf(0.50f)
     var menuBlur by androidx.compose.runtime.mutableFloatStateOf(12f)
+    var minecraftFont by androidx.compose.runtime.mutableStateOf(true)
     var customFont by androidx.compose.runtime.mutableStateOf("")
     var fontMode by androidx.compose.runtime.mutableStateOf("minecraft")
     var fontScale by androidx.compose.runtime.mutableStateOf(com.wanderstest3.pojarush.controls.ControlSettings.FONT_SCALE)
@@ -137,39 +115,29 @@ object UiPrefs {
         menuBackground = s.menuBackground
         menuBlur = s.menuBlur
         accent = Color(s.accentColor)
+        minecraftFont = s.minecraftFont
         customFont = s.customFont
         fontMode = s.fontMode
         fontScale = s.fontScale
     }
 }
 
-/** Monocraft, by Idrees Hassan (OFL-1.1). It has no Vietnamese letters, and a word half in another font reads badly:
- * that language gets the phone's. */
-private val PixelFont = androidx.compose.ui.text.font.FontFamily(
-    androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.monocraft),
-    androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.monocraft_bold, FontWeight.Bold),
+val MinecraftFont = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.minecraft))
+
+private fun androidx.compose.material3.Typography.withFont(f: androidx.compose.ui.text.font.FontFamily) = androidx.compose.material3.Typography(
+    displayLarge = displayLarge.copy(fontFamily = f), displayMedium = displayMedium.copy(fontFamily = f), displaySmall = displaySmall.copy(fontFamily = f),
+    headlineLarge = headlineLarge.copy(fontFamily = f), headlineMedium = headlineMedium.copy(fontFamily = f), headlineSmall = headlineSmall.copy(fontFamily = f),
+    titleLarge = titleLarge.copy(fontFamily = f), titleMedium = titleMedium.copy(fontFamily = f), titleSmall = titleSmall.copy(fontFamily = f),
+    bodyLarge = bodyLarge.copy(fontFamily = f), bodyMedium = bodyMedium.copy(fontFamily = f), bodySmall = bodySmall.copy(fontFamily = f),
+    labelLarge = labelLarge.copy(fontFamily = f), labelMedium = labelMedium.copy(fontFamily = f), labelSmall = labelSmall.copy(fontFamily = f),
 )
-
-private fun hasPixelLetters() = Locale.getDefault().language != "vi"
-
-private fun androidx.compose.material3.Typography.withFont(f: androidx.compose.ui.text.font.FontFamily): androidx.compose.material3.Typography {
-    // Its ligatures are for programs: here they would turn "->" and "..." into something else.
-    fun androidx.compose.ui.text.TextStyle.of() = copy(fontFamily = f, fontFeatureSettings = "liga 0, calt 0")
-    return androidx.compose.material3.Typography(
-        displayLarge = displayLarge.of(), displayMedium = displayMedium.of(), displaySmall = displaySmall.of(),
-        headlineLarge = headlineLarge.of(), headlineMedium = headlineMedium.of(), headlineSmall = headlineSmall.of(),
-        titleLarge = titleLarge.of(), titleMedium = titleMedium.of(), titleSmall = titleSmall.of(),
-        bodyLarge = bodyLarge.of(), bodyMedium = bodyMedium.of(), bodySmall = bodySmall.of(),
-        labelLarge = labelLarge.of(), labelMedium = labelMedium.of(), labelSmall = labelSmall.of(),
-    )
-}
 
 fun launcherTypeface(context: Context): android.graphics.Typeface? {
     val settings = com.wanderstest3.pojarush.controls.ControlSettings(context)
     return when (settings.fontMode) {
         "custom" -> java.io.File(settings.customFont).takeIf { settings.customFont.isNotEmpty() && it.isFile }
             ?.let { runCatching { android.graphics.Typeface.Builder(it).build() }.getOrNull() }
-        "minecraft" -> if (!hasPixelLetters()) null else runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, com.wanderstest3.pojarush.R.font.monocraft) }.getOrNull()
+        "minecraft" -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, com.wanderstest3.pojarush.R.font.minecraft) }.getOrNull()
         else -> null
     }
 }
@@ -182,7 +150,7 @@ fun PojarushTheme(content: @Composable () -> Unit) {
         when (mode) {
             "custom" -> java.io.File(custom).takeIf { custom.isNotEmpty() && it.isFile && runCatching { android.graphics.Typeface.Builder(it).build() }.getOrNull() != null }
                 ?.let { androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(it)) }
-            "minecraft" -> PixelFont.takeIf { hasPixelLetters() }
+            "minecraft" -> MinecraftFont
             else -> null
         }
     }
@@ -196,46 +164,52 @@ fun PojarushTheme(content: @Composable () -> Unit) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.material3.LocalContentColor provides colors.onSurface,
             androidx.compose.ui.platform.LocalDensity provides density,
-            // Chips and switches as far apart as a phone on its side has room for.
-            androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 38.dp,
         ) {
             androidx.compose.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontFamily = family), content = content)
         }
     }
 }
 
-/// The app's full-screen backdrop.
+/// The app's full-screen backdrop: a subtle top-to-bottom gradient instead of a flat
+/// fill, matching the Horizon site/launcher's depth.
 fun pojarushBackgroundBrush(): androidx.compose.ui.graphics.Brush =
     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(BackgroundTop, BackgroundBottom))
 
-/** The body and the edge of every card and button. It is two shapes and no layer, as a page has dozens of them: what
- * reaches the corners, or can be pressed, is clipped by whoever puts it there. */
 fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(22.dp), tint: Color = Color.Black, selected: Boolean = false): Modifier {
     val strength = UiPrefs.menuBackground.coerceIn(0f, 1f)
-    val base = if (selected) Strong else tint
-    fun lit(light: Float, body: Float) = Color.White.copy(alpha = light * strength).compositeOver(base.copy(alpha = body * strength))
-    val body = androidx.compose.ui.graphics.Brush.verticalGradient(0f to lit(0.16f, 1f), 0.45f to lit(0.04f, 0.95f), 1f to lit(0f, 0.88f))
-    val edge = mix(preciseAccent(UiPrefs.accent), Color.White, 0.35f)
+    val base = if (selected) Purple else tint
+    val body = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(base.copy(alpha = strength), base.copy(alpha = strength * 0.88f)),
+    )
+    val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.16f * strength),
+        0.45f to Color.White.copy(alpha = 0.04f * strength),
+        1f to Color.Transparent,
+    )
+    val edge = mix(UiPrefs.accent, Color.White, 0.35f)
     val rim = androidx.compose.ui.graphics.Brush.linearGradient(
         0f to edge.copy(alpha = 0.75f * strength.coerceAtLeast(0.4f)),
         0.35f to edge.copy(alpha = 0.22f * strength.coerceAtLeast(0.4f)),
         0.7f to edge.copy(alpha = 0.14f * strength.coerceAtLeast(0.4f)),
         1f to edge.copy(alpha = 0.50f * strength.coerceAtLeast(0.4f)),
     )
-    return background(body, shape).border(1.dp, rim, shape)
+    return this
+        .glassShadow(shape, strength)
+        .clip(shape)
+        .background(body)
+        .background(sheen)
+        .border(1.dp, rim, shape)
 }
 
-/** A bar on the right that shows how far [state] is, while there is more than fits. */
-fun Modifier.scrollBar(state: androidx.compose.foundation.ScrollState): Modifier = drawWithContent {
-    drawContent()
-    if (state.maxValue <= 0 || state.maxValue == Int.MAX_VALUE) return@drawWithContent
-    val wide = 3.dp.toPx()
-    val tall = size.height * size.height / (size.height + state.maxValue)
-    val top = (size.height - tall) * state.value / state.maxValue
-    val round = androidx.compose.ui.geometry.CornerRadius(wide / 2f)
-    drawRoundRect(Color.White.copy(alpha = 0.10f), androidx.compose.ui.geometry.Offset(size.width - wide, 0f), androidx.compose.ui.geometry.Size(wide, size.height), round)
-    drawRoundRect(AccentText.copy(alpha = 0.80f), androidx.compose.ui.geometry.Offset(size.width - wide, top), androidx.compose.ui.geometry.Size(wide, tall), round)
-}
+private fun Modifier.glassShadow(shape: androidx.compose.ui.graphics.Shape, strength: Float): Modifier =
+    if (strength <= 0.02f) this
+    else this.shadow(
+        (10 * strength).dp,
+        shape,
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = 0.5f),
+        spotColor = Color.Black.copy(alpha = 0.5f),
+    )
 
 @Composable
 fun PojarushCard(content: @Composable () -> Unit) {
@@ -268,19 +242,20 @@ fun AreaButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = t
             .padding(horizontal = 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
-        OneLine(text, style = MaterialTheme.typography.labelLarge, color = (color ?: AccentText).copy(alpha = if (enabled) 1f else 0.4f))
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = (color ?: AccentText).copy(alpha = if (enabled) 1f else 0.4f),
+            maxLines = 1,
+            modifier = Modifier.basicMarquee(),
+        )
     }
 }
 
 /** A chip's or button's label on one line, sliding when it does not fit. */
 @Composable
 fun OneLine(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current, color: Color = Color.Unspecified, fontWeight: FontWeight? = null) {
-    // What slides has a layer and a coroutine of its own, so only what doesn't fit gets them.
-    var slides by remember(text) { mutableStateOf(false) }
-    Text(
-        text, if (slides) modifier.basicMarquee() else modifier, color = color, fontWeight = fontWeight, softWrap = false, maxLines = 1,
-        onTextLayout = { if (it.hasVisualOverflow) slides = true }, style = style,
-    )
+    Text(text, modifier = modifier.basicMarquee(), maxLines = 1, softWrap = false, style = style, color = color, fontWeight = fontWeight)
 }
 
 /** Every window of the launcher: a border of the launcher's color, a little wider and shorter
@@ -306,16 +281,16 @@ fun PojarushAlert(
         val shape = RoundedCornerShape(20.dp)
         val config = androidx.compose.ui.platform.LocalConfiguration.current
         androidx.compose.foundation.layout.Box(
-            Modifier.fillMaxWidth(0.88f).widthIn(max = 880.dp).heightIn(max = (config.screenHeightDp * 0.92f).dp),
+            Modifier.fillMaxWidth(0.88f).widthIn(max = 880.dp).heightIn(max = (config.screenHeightDp * 0.86f).dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 modifier = modifier
                     .clip(shape)
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f))
-                    .border(1.5.dp, mix(preciseAccent(UiPrefs.accent), Color.White, 0.2f), shape)
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .border(1.5.dp, mix(UiPrefs.accent, Color.White, 0.2f), shape)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val typography = MaterialTheme.typography
                 androidx.compose.material3.ProvideTextStyle(typography.bodyMedium.copy(fontSize = typography.bodyMedium.fontSize * 0.92f)) {
@@ -323,7 +298,6 @@ fun PojarushAlert(
                         androidx.compose.material3.ProvideTextStyle(typography.titleMedium.copy(color = AccentText, fontWeight = FontWeight.Bold)) { it() }
                     }
                     text?.let { androidx.compose.foundation.layout.Box(Modifier.weight(1f, fill = false)) { it() } }
-                    // The buttons as low as they go: what is above them needs the room of a phone on its side.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
@@ -598,7 +572,7 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
                 value = name,
                 onValueChange = { name = it.take(48) },
                 singleLine = true,
-                label = { Text(androidx.compose.ui.res.stringResource(com.wanderstest3.pojarush.R.string.java_name)) },
+                label = { Text(androidx.compose.ui.res.stringResource(com.wanderstest3.pojarush.R.string.layout_name)) },
             )
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) { Text(confirm) } },
@@ -700,18 +674,12 @@ fun ExpandableOption(title: String, value: String, startOpen: Boolean = false, c
 @Composable
 fun SettingSwitch(label: String, value: Boolean, description: String? = null, onChange: (Boolean) -> Unit) {
     var current by remember(value) { mutableStateOf(value) }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(RoundedCornerShape(10.dp)).toggleable(current, role = androidx.compose.ui.semantics.Role.Switch) {
-            current = it
-            onChange(it)
-        },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             description?.let { Hint(it) }
         }
-        Switch(checked = current, onCheckedChange = null)
+        Switch(checked = current, onCheckedChange = { current = it; onChange(it) })
     }
 }
 

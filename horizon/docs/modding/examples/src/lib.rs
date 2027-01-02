@@ -50,4 +50,3 @@ pub fn quick_move(host: &mut dyn mod_api::ClientHost, slot: usize) -> bool {
 
 // Every standalone snippet module under src is compiled.
 include!(concat!(env!("OUT_DIR"), "/example_modules.rs"));
-declare_book_examples!();

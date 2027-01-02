@@ -46,10 +46,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.runtime.produceState
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.horizon.HorizonManager
 import kotlinx.coroutines.Dispatchers
@@ -222,6 +221,24 @@ fun BirthdayHost(onGift: () -> Unit) {
     }
 }
 
+private data class Credit(val name: String, val by: String, val license: String)
+
+private val Credits = listOf(
+    Credit("Horizon", "Ludovic Marie and the Horizon contributors", "LGPL-3.0-or-later"),
+    Credit("Starling (touch controls and gamepad input)", "Vasysik and the Starling contributors", "MIT"),
+    Credit("wgpu-hal, naga", "gfx-rs developers", "MIT / Apache-2.0"),
+    Credit("AMD FidelityFX SDK (optical flow)", "Advanced Micro Devices, Inc.", "MIT"),
+    Credit("Launcher icons in the controls export", "PojavLauncher, Zalith Launcher, Fold Craft Launcher, Amethyst and MojoLauncher", "GPL-3.0 / LGPL-3.0"),
+    Credit("Pixelify Sans", "The Pixelify Sans Project Authors", "SIL OFL 1.1"),
+    Credit("Pixelarticons", "Gerrit Halfmann", "MIT"),
+    Credit("OpenJDK 25 (Java runtime from Zalith Launcher 2)", "OpenJDK contributors", "GPL-2.0 with Classpath Exception"),
+    Credit("AndroidX, Jetpack Compose, Material 3, GameActivity", "The Android Open Source Project", "Apache-2.0"),
+    Credit("Kotlin, kotlinx.coroutines", "JetBrains", "Apache-2.0"),
+    Credit("OkHttp", "Square, Inc.", "Apache-2.0"),
+    Credit("Apache Commons Compress", "The Apache Software Foundation", "Apache-2.0"),
+    Credit("XZ for Java", "Lasse Collin and contributors", "0BSD"),
+)
+
 /** The creator's skin, shipped with the launcher (Wanders_Test3's own). */
 private fun creatorSkin(context: Context): com.wanderstest3.pojarush.SkinData? = runCatching {
     context.assets.open("creator_skin.png").use { input ->
@@ -244,6 +261,8 @@ fun InfoDialog(onDismiss: () -> Unit) {
                 if (creator != null) {
                     // The creator watches what is being read: the head turns to the text and
                     // follows the scroll, from the top lines down to the last ones.
+                    val read = if (scroll.maxValue > 0) scroll.value.toFloat() / scroll.maxValue else 0f
+                    val pitch by androidx.compose.animation.core.animateFloatAsState(-0.30f + read * 0.75f, label = "creator pitch")
                     SkinViewer(
                         creator,
                         Modifier.size(width = 110.dp, height = 220.dp).align(Alignment.CenterVertically),
@@ -251,8 +270,7 @@ fun InfoDialog(onDismiss: () -> Unit) {
                         crouches = true,
                         startAngle = -32f,
                         headYaw = -0.35f,
-                        headPitch = { -0.30f + if (scroll.maxValue > 0) scroll.value.toFloat() / scroll.maxValue * 0.75f else 0f },
-                        smooth = true,
+                        headPitch = pitch,
                     )
                 }
                 Column(Modifier.weight(1f).heightIn(max = 300.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,10 +283,17 @@ fun InfoDialog(onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().clickable { openSite(context) }.padding(vertical = 4.dp),
                     )
                     Licenses()
-                    // Horizon's license wants its notice wherever the launcher shows its own.
-                    Text(stringResource(R.string.third_party_licenses_desc), style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
                     Text(stringResource(R.string.ownership), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    Text(stringResource(R.string.info_credits), fontWeight = FontWeight.Bold)
+                    for (c in Credits) {
+                        Column {
+                            Text(c.name, fontWeight = FontWeight.Medium)
+                            Text("${c.by} · ${c.license}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    HorizontalDivider()
                     Text(stringResource(R.string.info_minecraft), style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -277,39 +302,25 @@ fun InfoDialog(onDismiss: () -> Unit) {
     )
 }
 
-/** The licenses of everything in the APK and of what the Java area downloads: a list of names, each with its text. */
+/** The licenses of the engine and of what it is made with, as the APK carries them. */
 @Composable
 private fun Licenses() {
     val context = LocalContext.current
-    var shown by remember { mutableStateOf(false) }
-    AreaButton(stringResource(R.string.third_party_licenses)) { shown = true }
-    if (!shown) return
-    var open by remember { mutableStateOf("") }
-    val names = remember { context.assets.list("licenses").orEmpty().sortedBy { it.lowercase() } }
-    val text by produceState(emptyList<String>(), open) {
-        value = emptyList()
-        if (open.isNotEmpty()) value = withContext(Dispatchers.IO) {
-            context.assets.open("licenses/$open").bufferedReader().use { it.readText() }.split(Regex("\\n\\s*\\n"))
+    var shown by remember { mutableStateOf<List<String>>(emptyList()) }
+    AreaButton(stringResource(R.string.third_party_licenses)) {
+        shown = context.assets.list("licenses").orEmpty().sorted().flatMap { name ->
+            listOf(name.substringBeforeLast('.')) + context.assets.open("licenses/$name").bufferedReader().use { it.readText() }.split(Regex("\\n\\s*\\n"))
         }
     }
-    PojarushAlert(
-        onDismissRequest = { shown = false },
+    if (shown.isNotEmpty()) PojarushAlert(
+        onDismissRequest = { shown = emptyList() },
         modifier = WideDialog,
-        // Android's own width for a window is another one, which this ran out of.
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        confirmButton = { TextButton(onClick = { shown = false }) { Text(stringResource(R.string.ok)) } },
+        confirmButton = { TextButton(onClick = { shown = emptyList() }) { Text(stringResource(R.string.ok)) } },
         title = { Text(stringResource(R.string.third_party_licenses)) },
         text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                names.forEach { name ->
-                    item(name) {
-                        Text(
-                            name.substringBeforeLast('.'), color = AccentText,
-                            modifier = Modifier.fillMaxWidth().clickable { open = if (open == name) "" else name }.padding(vertical = 4.dp),
-                        )
-                    }
-                    if (name == open) items(text.size) { Text(text[it], style = MaterialTheme.typography.bodySmall) }
-                }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Text(stringResource(R.string.third_party_licenses_desc)) }
+                items(shown.size) { Text(shown[it], style = MaterialTheme.typography.bodySmall) }
             }
         },
     )

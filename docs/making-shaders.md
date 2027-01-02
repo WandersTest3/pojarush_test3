@@ -89,7 +89,7 @@ Rules `check` enforces: the files declare no `@group`/`@binding`, no entry point
 
 ## 4. Install and turn on
 
-1. Copy the pack's folder or the `.hshader` to `Pojarush_Test3/horizon/game-26.4.1/shaderpacks/`, or use Packs > Shaders >
+1. Copy the pack's folder or the `.hshader` to `Pojarush_Test3/horizon/game/shaderpacks/`, or use Packs > Shaders >
    Import file.
 2. Leave "Load shaders at startup" on in the launcher.
 3. In the game: Options > Horizon Settings > Shader Packs. One pack runs at a time; tapping it again turns it off.

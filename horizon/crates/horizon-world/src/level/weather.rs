@@ -18,9 +18,7 @@ impl Behaviours {
         level: &L,
         pos: BlockPos,
     ) -> Option<BiomeTemperatureSettings> {
-        let Some(features) = self.live_features() else {
-            return level.biome_temperature(pos);
-        };
+        let features = self.live_features()?;
         let biome = features.biome_id(level.biome_name(pos)?)?;
         features.biome_temperature(biome)
     }
@@ -30,7 +28,13 @@ impl Behaviours {
         pos: BlockPos,
         sea: i32,
     ) -> BiomePrecipitation {
-        settings.precipitation_at(pos, sea)
+        if !settings.has_precipitation {
+            BiomePrecipitation::None
+        } else if settings.height_adjusted(pos, sea) < 0.15 {
+            BiomePrecipitation::Snow
+        } else {
+            BiomePrecipitation::Rain
+        }
     }
     /// `getHeightmapPos(MOTION_BLOCKING, pos)`: the sea level + 1 outside
     /// -30000000 <= x, z < 30000000 (`Level.getHeight`), else scanning down

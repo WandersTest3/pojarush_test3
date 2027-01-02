@@ -103,8 +103,7 @@ const HELP: &[&str] = &[
     "turn DYAW DPITCH               rotate the view",
     "tp X Y Z                       teleport the player",
     "hotbar 1-9                     select a hotbar slot",
-    "slam 1-9 1-9 [ticks]           attack with one slot, then with the other",
-    "pearl 1-9 1-9 [ticks]          use one slot's item, then the other's",
+    "slam 1-9 1-9                   attack with one slot, then with the other a tick later",
     "give ITEM [COUNT]              add items to the inventory",
     "render-distance N              chunks, 2..128",
     "lod-distance N                 far surface chunks, 0 disables, up to1024",
@@ -663,7 +662,7 @@ impl Game<'_> {
             Screen::Social => self.social_type(text),
             Screen::BlockEditor => self.block_editor_type(text),
             Screen::DebugOptions => self.debug_options_type(text),
-            Screen::Options => self.options_type_text(text),
+            Screen::Options => self.ui.options.type_text(&self.gui.atlas, text),
             // The port, or the game rules' search and number boxes.
             Screen::WorldOptions => self.world_options_text(Some(text)),
             Screen::Inventory | Screen::Creative if self.mod_browser_typing() => {
@@ -895,7 +894,7 @@ impl Game<'_> {
                 .chain(super::pad::HELP)
                 .chain(super::input_trace::HELP)
                 .chain(super::repro::HELP)
-                .chain(super::replay::HELP)
+                .chain(super::studio::HELP)
                 .collect::<Vec<_>>() }))),
             "setblock" | "fill" | "particle" | "signedit" => self.render_command(&words, reply),
             "benchmark-fixture"
@@ -905,6 +904,18 @@ impl Game<'_> {
                 ) =>
             {
                 match words.get(1).copied() {
+                    Some("pack") => {
+                        use horizon_client::benchmark::{
+                            AUTOTUNE_PACK_BLOCK, autotune_pack_loaded,
+                        };
+                        let pack_loaded = self
+                            .pack
+                            .assets
+                            .registry
+                            .default_state(AUTOTUNE_PACK_BLOCK)
+                            .is_some_and(|state| autotune_pack_loaded(&self.pack.render, state));
+                        Ok(Some(json!({ "pack_loaded": pack_loaded })))
+                    }
                     Some("weather") => Ok(Some(
                         json!({ "rain_level": self.world.weather.rain_level.1 }),
                     )),
@@ -924,7 +935,7 @@ impl Game<'_> {
                         Ok(Some(json!({ "queued": made(self) - before })))
                     }
                     _ => {
-                        Err("benchmark-fixture weather|particle campfire_signal_smoke".into())
+                        Err("benchmark-fixture pack|weather|particle campfire_signal_smoke".into())
                     }
                 }
             }
@@ -1459,24 +1470,24 @@ impl Game<'_> {
                     Err(format!("can't play emote {id} now (not owned, or not standing)").into())
                 }
             },
-            // Pojarush's combos: the first slot's click on the next tick, the second slot's so many
-            // ticks after, whatever the frame rate (two timed commands can land in one tick).
-            combo @ ("slam" | "pearl") => {
+            // Pojarush's Stun Slam: the first slot's attack on the next tick, the second slot's on
+            // the tick after, whatever the frame rate (two timed commands can land in one tick).
+            // One asked for during another comes after it, whole.
+            "slam" => {
                 let first: usize = arg(1)?.parse()?;
                 let second: usize = arg(2)?.parse()?;
-                let gap: u32 = arg(3).ok().map_or(Ok(1), str::parse)?;
                 if !(1..=9).contains(&first) || !(1..=9).contains(&second) {
-                    return Err(format!("{combo} slots must be 1..9").into());
+                    return Err("slam slots must be 1..9".into());
                 }
                 self.require_world()?;
                 if self.screen != Screen::Playing {
                     return Err(format!(
-                        "{combo} needs the playing screen, not {}",
+                        "slam needs the playing screen, not {}",
                         self.screen_name()
                     )
                     .into());
                 }
-                self.start_combo([first - 1, second - 1], gap.min(40), combo == "pearl")?;
+                self.queue_slam([first - 1, second - 1])?;
                 ok()
             }
             "hotbar" => {
@@ -1515,7 +1526,13 @@ impl Game<'_> {
                 while given < count {
                     let n = (count - given).min(max);
                     let rest = self
-                        .add_stack_to_inventory(ItemStack::new(item.as_str(), n))
+                        .add_stack_to_inventory(ItemStack {
+                            stack_id: horizon_core::provenance::StackId::NONE,
+                            item: item.as_str().into(),
+                            count: n,
+                            damage: 0,
+                            extra: None,
+                        })
                         .map_or(0, |r| r.count);
                     given += n - rest;
                     if rest > 0 {
@@ -1868,11 +1885,9 @@ impl Game<'_> {
                 let seed = words.get(2).map(|s| s.parse::<i64>()).transpose()?;
                 let creative = words.get(3) == Some(&"creative");
                 let refusal = self.title.as_ref().and_then(|t| t.open_refusal(folder));
-                // An earlier world's refusal is not this one's.
-                self.world_refused = None;
                 // The title shows the refusal too; the client hears it instead of `ok`.
                 self.open_world(folder, Some(folder), seed, creative, None)?;
-                match refusal.or_else(|| self.world_refused.take()) {
+                match refusal {
                     Some(why) => Err(why.into()),
                     None => ok(),
                 }
@@ -2056,6 +2071,7 @@ impl Game<'_> {
             Screen::PrMod => "pr-mod",
             Screen::Voice => "voice",
             Screen::HudEditor => "hud-editor",
+            Screen::Studio => "studio",
             Screen::Overlay(_) => self.overlay_control_name().unwrap_or("overlay"),
         }
     }
@@ -2196,10 +2212,6 @@ impl Game<'_> {
             "levels": self.renderer.as_ref().map_or_else(Vec::new, |r| r.lod_levels()),
             "pending_observations": self.lod_observe.len(),
             "refined_samples": self.lod.as_ref().map_or(0, |lod| lod.refined_samples()),
-            "tile_samples_done": self.lod.as_ref().map_or(0, |lod| lod.counters().tile_samples),
-            "detail_chunks_done": self.lod.as_ref().map_or(0, |lod| lod.counters().detail_chunks),
-            "mesh_digest": self.lod.as_ref().and_then(|lod| lod.mesh_digest()),
-            "mesh_jobs_queued": self.lod.as_ref().map_or(0, |lod| lod.counters().mesh_jobs),
         });
         // The other players' cracks this client draws (LevelRenderer.destroyingBlocks).
         let destroying: Vec<_> = self
@@ -2312,7 +2324,7 @@ impl Game<'_> {
         status["projectiles"] = json!(self.projectiles_status());
         let mut fangs_vertices = Vec::new();
         {
-            let mut draw = self.fangs_geometry(glam::DVec3::ZERO, 0.5, false);
+            let mut draw = self.fangs_geometry(glam::DVec3::ZERO, 0.5);
             for fangs in &self.fangs.list {
                 draw(fangs, &mut fangs_vertices);
             }

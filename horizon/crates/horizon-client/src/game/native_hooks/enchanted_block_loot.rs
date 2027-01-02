@@ -1,5 +1,4 @@
 use super::*;
-use crate::game::commands::terrain_cmds::loot_location_block;
 use horizon_client::items::BlockLootRoll;
 
 impl GameLevel<'_> {
@@ -27,14 +26,6 @@ impl GameLevel<'_> {
         roll: BlockLootRoll<'_>,
     ) -> Vec<ItemStack> {
         let (items, registry, seed) = (self.items, self.registry, self.seed);
-        let chunks = &self.world.chunks;
-        let location = |condition: &serde_json::Value| {
-            loot_location_block(condition, [pos.x, pos.y, pos.z], chunks, registry, items)
-        };
-        let roll = BlockLootRoll {
-            location: Some(&location),
-            ..roll
-        };
         if !self.native_authoritative
             || !mod_api::__private::listened(mod_api::HookId::EnchantedBlockLoot)
         {
@@ -135,7 +126,7 @@ mod tests {
         *game.world.random = LegacyRandom::new(7);
         game.rand_sequences = Default::default();
         let flint = (0..ROLLS)
-            .flat_map(|_| game.block_loot_at(POS, gravel, tool, None, None))
+            .flat_map(|_| game.block_loot_at(POS, gravel, tool, None))
             .filter(|stack| &*stack.item == "minecraft:flint")
             .count();
         let seed = game.level.seed;
@@ -204,7 +195,7 @@ mod tests {
             host.entity_id = 7;
             game.player = Some(host);
             with_mods(mods(None), || {
-                game.block_loot_at(POS, gravel, None, None, None);
+                game.block_loot_at(POS, gravel, None, None);
             });
             game.player = None;
             assert_eq!(reads.lock().unwrap()[0].entity, Some(7));

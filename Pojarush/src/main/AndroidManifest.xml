@@ -13,7 +13,6 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
@@ -24,10 +23,6 @@
         <package android:name="ru.zdevs.zarchiver.pro" />
         <package android:name="com.russoviller.cryogenic" />
         <package android:name="ca.dnamobile.javalauncher" />
-        <!-- Renderer plugins are apps of any name. -->
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-        </intent>
     </queries>
 
     <application
@@ -79,13 +74,6 @@
             </intent-filter>
         </provider>
 
-        <!-- Tries a Vulkan driver in a process of its own: a wrong one ends it (VulkanDrivers). -->
-        <provider
-            android:name=".DriverCheck"
-            android:authorities="${applicationId}.driver"
-            android:exported="false"
-            android:process=":driver" />
-
         <activity
             android:name=".ControlEditorActivity"
             android:exported="false"
@@ -94,69 +82,15 @@
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode" />
 
         <activity
-            android:name=".SkinCatalogActivity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode" />
-
-        <activity
             android:name=".MicrosoftLoginActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode" />
 
-        <!-- Where the browser comes back to after the player signs in with GitHub (GithubAccount). -->
-        <activity
-            android:name=".GithubLoginActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="pojarush" android:host="github-login" />
-            </intent-filter>
-        </activity>
-
-        <!-- Where the browser comes back to after the player signs in with Google (GoogleAccount). -->
-        <activity
-            android:name=".GoogleLoginActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="pojarush" android:host="google-login" />
-            </intent-filter>
-        </activity>
-
         <service
             android:name=".GameKeepAliveService"
             android:exported="false"
             android:process=":horizon"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the running Minecraft session alive while the player briefly switches apps" />
-        </service>
-
-        <service
-            android:name=".JavaKeepAliveService"
-            android:exported="false"
-            android:process=":java"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the running Minecraft session alive while the player briefly switches apps" />
-        </service>
-
-        <service
-            android:name=".FalconKeepAliveService"
-            android:exported="false"
-            android:process=":falcon"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -171,24 +105,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a mod compiling on the phone, which takes several minutes, when the launcher is in the background" />
         </service>
-
-        <!-- Discord's own page comes back here; the class is in its library (discord/README.md). -->
-        <activity
-            android:name="com.discord.socialsdk.AuthenticationActivity"
-            android:exported="true"
-            tools:ignore="MissingClass">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="discord-1586832517586223217" />
-            </intent-filter>
-        </activity>
-
-        <service
-            android:name=".music.MusicService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name=".PrepareKeepAliveService"
@@ -212,42 +128,5 @@
                 android:name="android.app.lib_name"
                 android:value="horizon_android" />
         </activity>
-
-        <!-- The same window for an engine downloaded apart (RustVersion), which it opens by itself:
-             the library named here is only one that is always there. -->
-        <activity
-            android:name=".horizon.DownloadedEngineActivity"
-            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|fontScale|fontWeightAdjustment|grammaticalGender|assetsPaths"
-            android:process=":horizon"
-            android:launchMode="standard"
-            android:exported="false"
-            android:theme="@style/Theme.Pojarush.Game"
-            android:windowSoftInputMode="adjustNothing|stateHidden"
-            android:screenOrientation="sensorLandscape">
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="c++_shared" />
-        </activity>
-
-        <activity
-            android:name=".javaedition.JavaGameActivity"
-            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|fontScale|fontWeightAdjustment|grammaticalGender|assetsPaths"
-            android:process=":java"
-            android:launchMode="standard"
-            android:exported="false"
-            android:theme="@style/Theme.Pojarush.Game"
-            android:windowSoftInputMode="adjustNothing|stateHidden"
-            android:screenOrientation="sensorLandscape" />
-
-        <!-- Falcon, a Minecraft client in C++ by Literal (falcon/README.md). -->
-        <activity
-            android:name=".falcon.FalconActivity"
-            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection|colorMode|fontScale|fontWeightAdjustment|grammaticalGender|assetsPaths"
-            android:process=":falcon"
-            android:launchMode="standard"
-            android:exported="false"
-            android:theme="@style/Theme.Pojarush.Game"
-            android:windowSoftInputMode="adjustNothing|stateHidden"
-            android:screenOrientation="sensorLandscape" />
     </application>
 </manifest>

@@ -1,6 +1,5 @@
 package com.wanderstest3.pojarush
 
-import androidx.compose.ui.graphics.toArgb
 import android.content.Context
 import com.wanderstest3.pojarush.controls.ControlLayouts
 import com.wanderstest3.pojarush.controls.ControlSettings
@@ -10,7 +9,6 @@ import com.wanderstest3.pojarush.horizon.GameDefaults
 import com.wanderstest3.pojarush.horizon.GameFiles
 import com.wanderstest3.pojarush.horizon.HorizonManager
 import com.wanderstest3.pojarush.horizon.PackKind
-import com.wanderstest3.pojarush.horizon.RustFolders
 import java.io.File
 
 /** What older versions of the launcher kept elsewhere, moved once after an update of the app. */
@@ -27,9 +25,7 @@ object Migrations {
         runCatching { mods() }
         runCatching { logs() }
         runCatching { leftovers() }
-        runCatching { Media.hideWorlds(context) }
         runCatching { borders(context) }
-        runCatching { color(context) }
         prefs.edit().putString(KEY, stamp).apply()
     }
 
@@ -38,10 +34,10 @@ object Migrations {
     private fun mods() {
         val game = HorizonManager.gameDir
         val mods = HorizonManager.modsDir
-        listOf(File(game, ".mods.disabled"), File(game, ".horizon-mods.disabled"), File(game, "horizon-mods")).forEach { RustFolders.merge(it, mods) }
-        RustFolders.merge(File(game, ".shaderpacks.disabled"), HorizonManager.shaderPacksDir)
-        RustFolders.merge(File(mods, ".horizon-mod-data"), HorizonManager.modDataDir)
-        RustFolders.merge(File(HorizonManager.privateRoot, "mod-data"), HorizonManager.modDataDir)
+        listOf(File(game, ".mods.disabled"), File(game, ".horizon-mods.disabled"), File(game, "horizon-mods")).forEach { merge(it, mods) }
+        merge(File(game, ".shaderpacks.disabled"), HorizonManager.shaderPacksDir)
+        merge(File(mods, ".horizon-mod-data"), HorizonManager.modDataDir)
+        merge(File(HorizonManager.privateRoot, "mod-data"), HorizonManager.modDataDir)
         val list = File(game, ".horizon-mods.txt.disabled")
         if (list.isFile && !HorizonManager.modsFile.exists()) list.renameTo(HorizonManager.modsFile) else list.delete()
     }
@@ -66,21 +62,10 @@ object Migrations {
         settings.borderCustom = false
     }
 
-    /** The launcher's color changed in 3.0.5 and in 5.0.1: whoever had an old default follows it. */
-    private fun color(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean("color_5_0_1", false)) return
-        prefs.edit().putBoolean("color_5_0_1", true).apply()
-        val settings = ControlSettings(context)
-        if (settings.accentColor != 0xFF8F09E6.toInt() && settings.accentColor != 0xFF362000.toInt()) return
-        settings.accentColor = com.wanderstest3.pojarush.ui.DefaultAccent.toArgb()
-        com.wanderstest3.pojarush.ui.UiPrefs.accent = com.wanderstest3.pojarush.ui.DefaultAccent
-    }
-
     private fun logs() {
         val home = HorizonManager.homeDir
-        RustFolders.merge(File(home, "logs"), HorizonManager.logsDir)
-        RustFolders.merge(File(home, "crash-reports"), HorizonManager.crashDir)
+        merge(File(home, "logs"), HorizonManager.logsDir)
+        merge(File(home, "crash-reports"), HorizonManager.crashDir)
     }
 
     /** Files nothing reads any more. */
@@ -99,11 +84,23 @@ object Migrations {
             File(Paths.publicRoot, "logs"),
             File(Paths.publicRoot, "crash-reports"),
         ).forEach { it.deleteRecursively() }
-        com.wanderstest3.pojarush.horizon.RustVersion.entries.forEach { of ->
-            GameFiles.list(PackKind.MOD, of).filter { it.id in HorizonManager.inTheGame }.forEach { it.file.deleteRecursively() }
-        }
+        GameFiles.list(PackKind.MOD).filter { it.id in HorizonManager.inTheGame }.forEach { it.file.deleteRecursively() }
         listOf(File(game, "horizon-native-mods"), File(Paths.publicRoot, "mod-projects")).forEach { dir ->
             if (dir.list()?.isEmpty() == true) dir.delete()
         }
+    }
+
+    /** Moves what [from] holds into [to] without writing over anything there. */
+    private fun merge(from: File, to: File) {
+        if (!from.isDirectory) return
+        if (!to.exists() && to.parentFile?.let { it.isDirectory || it.mkdirs() } == true && from.renameTo(to)) return
+        from.listFiles().orEmpty().forEach { f ->
+            val target = File(to, f.name)
+            when {
+                f.isDirectory -> { target.mkdirs(); merge(f, target) }
+                !target.exists() -> if (!f.renameTo(target)) runCatching { f.copyTo(target) }
+            }
+        }
+        from.deleteRecursively()
     }
 }

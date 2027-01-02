@@ -808,8 +808,6 @@ mod stubs {
     pub(super) struct BlockRim;
     pub(super) struct ColoredLight;
     pub(super) struct Minimap;
-    #[derive(Clone)]
-    pub(super) struct MinimapMarker;
     pub(super) struct PanelEvent;
     pub(super) struct Screen;
     pub(super) struct ModContainer;

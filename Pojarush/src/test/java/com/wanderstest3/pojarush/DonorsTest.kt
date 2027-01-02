@@ -19,7 +19,7 @@ class DonorsTest {
         val text = """
             {"donors": [
               {"id": "russoviller-20261214", "grant": "", "name": "RussoViller", "message": "Nascido para governar os 7 mares",
-               "amountUsd": 11.78, "amount": "R$ 1.067,67", "skin": "skins/russoviller-20261214.png", "slim": false,
+               "amountUsd": 11.78, "skin": "skins/russoviller-20261214.png", "slim": false,
                "start": "2026-12-14T07:28:16Z", "end": "2027-01-14T07:28:16Z"},
               {"id": "bad", "name": "X", "message": "y", "skin": "../evil.png", "start": "2026-12-14T07:28:16Z", "end": "2027-01-14T07:28:16Z"}
             ]}
@@ -30,13 +30,9 @@ class DonorsTest {
         assertEquals("RussoViller", d.name)
         assertEquals("Nascido para governar os 7 mares", d.message)
         assertEquals(11.78, d.amountUsd, 0.0001)
-        assertEquals(1067.67, d.amountBrl, 0.0001)
         assertFalse(d.slim)
         assertEquals(1797233296000L, d.start)
         assertEquals(1799911696000L, d.end)
-        assertEquals(31, d.daysLeft(d.start))
-        assertEquals(1, d.daysLeft(d.end - 1000))
-        assertEquals(0, d.daysLeft(d.end))
         assertTrue(Donors.parse("not json").isEmpty())
     }
 

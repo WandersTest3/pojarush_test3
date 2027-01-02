@@ -82,6 +82,10 @@ LEGACY_EXTRAS = 'combatFeel:legacy\ncombatIndicator:true\ncombatSounds:true\ncom
 CLIENTS = {'vanilla': 'vanilla', 'horizon': 'Horizon', 'horizon-legacy': 'Horizon Legacy'}
 
 
+def taps(key, ticks):
+    return {t: [f'key {key} tap'] for t in ticks}
+
+
 def merge(*parts):
     out = {}
     for part in parts:

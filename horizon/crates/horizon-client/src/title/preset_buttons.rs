@@ -116,7 +116,7 @@ impl Title {
                 .enumerate()
                 {
                     let mut button = b(
-                        cx - 46.0 + i as f32 * 24.0,
+                        cx - 34.0 + i as f32 * 24.0,
                         y + 72.0 + shift,
                         20.0,
                         &lang::get_or(key, plain),
@@ -154,9 +154,9 @@ impl Title {
                     .key("menu.quit")
                     .does(crate::widgets::Action::Exit),
                 );
-                // Pojarush: the Mods button, at the end of the icons: in a corner it was under the touch controls.
+                // Pojarush: a mod's icon button in the top right corner (Mod Menu's).
                 let mods = lang::get_or("horizon.mods.screen.title", "Mods");
-                buttons.push(b(cx + 26.0, y + 72.0 + shift, 20.0, &mods, true, 20));
+                buttons.push(b(w - 24.0, 4.0, 20.0, &mods, true, 20));
                 buttons
             }
             Mode::Select { worlds, selected } => {
@@ -439,7 +439,6 @@ impl Title {
                     ),
                 ]
             }
-            Mode::GraphicsApi(prompt) => self.graphics_api_buttons(w, h, prompt),
             Mode::LowDiskSpace { .. } => {
                 let y = confirm_top(h, self.message_lines.get())
                     + 41.0
@@ -505,29 +504,6 @@ impl Title {
                         103,
                     ),
                 ]
-            }
-            Mode::DatapackFailure { safe_failed, .. } => {
-                let y = (h / 6.0).floor() + 96.0;
-                let left = (w / 2.0).floor() - 155.0;
-                let back = b(
-                    if *safe_failed {
-                        left + 80.0
-                    } else {
-                        left + 160.0
-                    },
-                    y,
-                    150.0,
-                    &lang::get_or("gui.back", "Back"),
-                    true,
-                    107,
-                )
-                .does(crate::widgets::Action::Back);
-                if *safe_failed {
-                    vec![back]
-                } else {
-                    let safe = lang::get_or("datapackFailure.safeMode", "Safe Mode");
-                    vec![b(left, y, 150.0, &safe, true, 106), back]
-                }
             }
             Mode::MissingBiomeRegions { .. } => {
                 let y = confirm_top(h, self.message_lines.get())

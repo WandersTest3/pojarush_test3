@@ -1,10 +1,13 @@
 package com.wanderstest3.pojarush
 
 import android.content.Context
+import android.system.Os
 import okhttp3.Request
-import org.tukaani.xz.XZInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 
@@ -35,33 +38,26 @@ object JavaRuntime {
     private val versionFile: File get() = File(home, ".pojarush-version")
     private val downloads: File get() = File(Paths.runtimes, "download")
 
-    private val arm64: Boolean get() = android.os.Process.is64Bit()
-    private val wanted: String get() = VERSION + "-" + if (arm64) "arm64" else "arm"
-    private val parts: List<Part> get() = listOf(UNIVERSAL, if (arm64) ARM64 else ARM)
-    val size: Long get() = parts.sumOf { it.size }
-    val installed: Boolean get() = versionFile.isFile && versionFile.readText() == wanted && File(home, "lib/libjli.so").isFile
-
-    fun ensure(context: Context, progress: (String) -> Unit): File = ensure(
-        unpacking = { progress("Unpacking Java $MAJOR") },
-        progress = { read -> progress("Downloading Java $MAJOR (${read / 1_048_576} / ${size / 1_048_576} MB)") },
-    )
-
-    /** [progress] gets how much of [size] is here. */
-    fun ensure(unpacking: () -> Unit = {}, progress: (Long) -> Unit): File {
-        if (installed) {
+    fun ensure(context: Context, progress: (String) -> Unit): File {
+        val arm64 = android.os.Process.is64Bit()
+        val wanted = VERSION + "-" + if (arm64) "arm64" else "arm"
+        if (versionFile.isFile && versionFile.readText() == wanted && File(home, "lib/libjli.so").isFile) {
             if (!arm64) fixMath(File(home, "lib/server/libjvm.so"))
             return home
         }
+        val parts = listOf(UNIVERSAL, if (arm64) ARM64 else ARM)
+        val total = parts.sumOf { it.size }
         var done = 0L
         val files = parts.map { part ->
             val before = done
-            fetch(part) { read -> progress(before + read) }.also { done += part.size }
+            fetch(part) { read -> progress("Downloading Java $MAJOR (${(before + read) / 1_048_576} / ${total / 1_048_576} MB)") }
+                .also { done += part.size }
         }
-        unpacking()
+        progress("Unpacking Java $MAJOR")
         home.deleteRecursively()
         home.mkdirs()
         try {
-            files.forEach { file -> file.inputStream().use { Tar.unpack(XZInputStream(it.buffered()), home) } }
+            files.forEach { file -> file.inputStream().use { untarXz(it, home) } }
             if (!File(home, "lib/libjli.so").isFile) throw IOException("Java $MAJOR is incomplete after unpacking")
             if (!arm64) fixMath(File(home, "lib/server/libjvm.so"))
             versionFile.writeText(wanted)
@@ -144,5 +140,28 @@ object JavaRuntime {
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun untarXz(input: InputStream, dest: File) {
+        TarArchiveInputStream(XZCompressorInputStream(input.buffered())).use { tar ->
+            while (true) {
+                val entry = tar.nextEntry ?: break
+                val target = File(dest, entry.name).canonicalFile
+                if (!target.path.startsWith(dest.canonicalPath)) throw IOException("Unsafe entry ${entry.name}")
+                when {
+                    entry.isSymbolicLink -> {
+                        target.parentFile?.mkdirs()
+                        target.delete()
+                        Os.symlink(entry.linkName, target.absolutePath)
+                    }
+                    entry.isDirectory -> target.mkdirs()
+                    else -> {
+                        target.parentFile?.mkdirs()
+                        target.outputStream().use { tar.copyTo(it) }
+                        if (entry.mode and "100".toInt(8) != 0) target.setExecutable(true, false)
+                    }
+                }
+            }
+        }
     }
 }

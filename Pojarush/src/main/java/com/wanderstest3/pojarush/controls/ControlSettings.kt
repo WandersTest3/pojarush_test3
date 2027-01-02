@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import com.wanderstest3.pojarush.Paths
-import com.wanderstest3.pojarush.horizon.HorizonManager
-import com.wanderstest3.pojarush.horizon.RustVersion
 import java.io.File
 
 class ControlSettings(context: Context) {
@@ -70,39 +68,9 @@ class ControlSettings(context: Context) {
     var javaHeapMb: Int
         get() = prefs.getInt("java_heap_mb", 0)
         set(v) = prefs.edit().putInt("java_heap_mb", v).apply()
-    /** The renderer of every Java version without one of its own, or empty for the launcher's choice. */
-    var javaRenderer: String
-        get() = prefs.getString("java_renderer", "").orEmpty()
-        set(v) = prefs.edit().putString("java_renderer", v).apply()
-    /** Each Minecraft in Rust has its own: until it is chosen for one, it is the newest's. */
     var graphicsApi: String
-        get() = (prefs.getString(graphicsKey, null) ?: prefs.getString("graphics_api", null))?.takeIf { it in GRAPHICS_APIS } ?: "auto"
-        set(v) = prefs.edit().putString(graphicsKey, v).apply()
-    private val graphicsKey: String get() = HorizonManager.version.let { if (it == RustVersion.newest) "graphics_api" else "graphics_api-${it.game}" }
-    /** The Vulkan driver the games are drawn with (VulkanDrivers), or empty for the phone's own. */
-    var vulkanDriver: String
-        get() = prefs.getString("vulkan_driver", "").orEmpty()
-        set(v) = prefs.edit().putString("vulkan_driver", v).apply()
-    /** Whether Minecraft Java waits for the screen before each frame, one of [VSYNCS]. */
-    var javaVsync: String
-        get() = prefs.getString("java_vsync", "auto")?.takeIf { it in VSYNCS } ?: "auto"
-        set(v) = prefs.edit().putString("java_vsync", v).apply()
-    /** Minecraft Java is drawn away from the phone's slowest cores. */
-    var fastCores: Boolean
-        get() = prefs.getBoolean("fast_cores", false)
-        set(v) = prefs.edit().putBoolean("fast_cores", v).apply()
-    /** Minecraft Java is drawn on a TextureView, for phones where its usual window shows nothing or freezes. */
-    var textureView: Boolean
-        get() = prefs.getBoolean("texture_view", false)
-        set(v) = prefs.edit().putBoolean("texture_view", v).apply()
-    /** The phone keeps a speed it can hold, instead of a higher one until it gets hot. */
-    var steadySpeed: Boolean
-        get() = prefs.getBoolean("steady_speed", false)
-        set(v) = prefs.edit().putBoolean("steady_speed", v).apply()
-    /** The game also takes the part of the screen where the camera is. */
-    var aroundCamera: Boolean
-        get() = prefs.getBoolean("around_camera", true)
-        set(v) = prefs.edit().putBoolean("around_camera", v).apply()
+        get() = prefs.getString("graphics_api", "auto")?.takeIf { it in GRAPHICS_APIS } ?: "auto"
+        set(v) = prefs.edit().putString("graphics_api", v).apply()
     var cursorCenter: Boolean
         get() = prefs.getBoolean("cursor_center", false)
         set(v) = prefs.edit().putBoolean("cursor_center", v).apply()
@@ -142,7 +110,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getBoolean("hotbar_swap", true)
         set(v) = prefs.edit().putBoolean("hotbar_swap", v).apply()
     var menuSize: Float
-        get() = prefs.getFloat("menu_size", 40f).coerceIn(20f, 80f)
+        get() = prefs.getFloat("menu_size", 30f).coerceIn(20f, 80f)
         set(v) = prefs.edit().putFloat("menu_size", v.coerceIn(20f, 80f)).apply()
     var menuOpacity: Float
         get() = prefs.getFloat("menu_opacity", 0.50f).coerceIn(0.05f, 1.00f)
@@ -167,7 +135,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getInt("border_color", 0xFF57197F.toInt())
         set(v) = prefs.edit().putInt("border_color", v or 0xFF000000.toInt()).apply()
     var accentColor: Int
-        get() = prefs.getInt("accent_color", 0xFF57197F.toInt())
+        get() = prefs.getInt("accent_color", 0xFF8F09E6.toInt())
         set(v) = prefs.edit().putInt("accent_color", v or 0xFF000000.toInt()).apply()
     var savedColors: List<Int?>
         get() = (prefs.getString("saved_colors", "") ?: "").split(',').let { parts ->
@@ -222,71 +190,19 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("wallpaper_volume", 0f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("wallpaper_volume", v.coerceIn(0f, 1f)).apply()
     var menuMusicVolume: Float
-        get() = prefs.getFloat("menu_music_volume", 0.80f).coerceIn(0f, 1f)
+        get() = prefs.getFloat("menu_music_volume", 0.6f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("menu_music_volume", v.coerceIn(0f, 1f)).apply()
     var musicShuffle: Boolean
-        get() = prefs.getBoolean("music_shuffle", false)
+        get() = prefs.getBoolean("music_shuffle", true)
         set(v) = prefs.edit().putBoolean("music_shuffle", v).apply()
-    /** `OFF`, `ALL` or `ONE`. */
-    var musicRepeat: String
-        get() = prefs.getString("music_repeat", "ALL").orEmpty()
-        set(v) = prefs.edit().putString("music_repeat", v).apply()
-    /** The music sounds as from another room, and by how much. */
-    var musicMuffled: Boolean
-        get() = prefs.getBoolean("music_muffled", false)
-        set(v) = prefs.edit().putBoolean("music_muffled", v).apply()
-    var musicMuffle: Float
-        get() = prefs.getFloat("music_muffle", 0.40f).coerceIn(0f, 1f)
-        set(v) = prefs.edit().putFloat("music_muffle", v.coerceIn(0f, 1f)).apply()
-    var musicBassOn: Boolean
-        get() = prefs.getBoolean("music_bass_on", false)
-        set(v) = prefs.edit().putBoolean("music_bass_on", v).apply()
-    var musicBass: Float
-        get() = prefs.getFloat("music_bass", 0.80f).coerceIn(0f, 1f)
-        set(v) = prefs.edit().putFloat("music_bass", v.coerceIn(0f, 1f)).apply()
-    /** Other players of Pojarush always see this one's skin, cape and icon (Players), except a test's. */
-    val showToPlayers: Boolean get() = !com.wanderstest3.pojarush.BuildConfig.DEBUG || prefs.getBoolean("show_to_players", true)
-    var musicReverbOn: Boolean
-        get() = prefs.getBoolean("music_reverb_on", false)
-        set(v) = prefs.edit().putBoolean("music_reverb_on", v).apply()
-    var musicReverb: Float
-        get() = prefs.getFloat("music_reverb", 0.60f).coerceIn(0f, 1f)
-        set(v) = prefs.edit().putFloat("music_reverb", v.coerceIn(0f, 1f)).apply()
-    var musicSpeed: Float
-        get() = prefs.getFloat("music_speed", 1f).coerceIn(0.80f, 1.20f)
-        set(v) = prefs.edit().putFloat("music_speed", v.coerceIn(0.80f, 1.20f)).apply()
-    /** Whether the game shows what song comes on, how large and where: 0 to 1 from the left and from the top. */
-    var musicTitle: Boolean
-        get() = prefs.getBoolean("music_title", true)
-        set(v) = prefs.edit().putBoolean("music_title", v).apply()
-    var musicTitleSize: Float
-        get() = prefs.getFloat("music_title_size", 1f).coerceIn(0.50f, 2f)
-        set(v) = prefs.edit().putFloat("music_title_size", v.coerceIn(0.50f, 2f)).apply()
-    var musicTitleX: Float
-        get() = prefs.getFloat("music_title_x", 0.50f).coerceIn(0f, 1f)
-        set(v) = prefs.edit().putFloat("music_title_x", v.coerceIn(0f, 1f)).apply()
-    /** Right under the floating button, which starts at the top. */
-    var musicTitleY: Float
-        get() = prefs.getFloat("music_title_y", 0.15f).coerceIn(0f, 1f)
-        set(v) = prefs.edit().putFloat("music_title_y", v.coerceIn(0f, 1f)).apply()
-    /** A game was opened from the launcher, which the music doesn't come up from silence after. */
-    var musicGaveWay: Boolean
-        get() = prefs.getBoolean("music_gave_way", false)
-        set(v) = prefs.edit().putBoolean("music_gave_way", v).apply()
-    /** Whether the music goes on when the launcher or the game isn't on the screen. */
-    var musicBehind: Boolean
-        get() = prefs.getBoolean("music_behind", true)
-        set(v) = prefs.edit().putBoolean("music_behind", v).apply()
-    /** Whether a song's words are looked for on the internet. */
-    var musicWordsOnline: Boolean
-        get() = prefs.getBoolean("music_words_online", true)
-        set(v) = prefs.edit().putBoolean("music_words_online", v).apply()
-    /** How the player comes to the play page (Openings). */
-    var opening: String
-        get() = prefs.getString("opening", "none").orEmpty()
-        set(v) = prefs.edit().putString("opening", v).apply()
+    var musicInMenu: Boolean
+        get() = prefs.getBoolean("music_in_menu", true)
+        set(v) = prefs.edit().putBoolean("music_in_menu", v).apply()
+    var gameMusic: Boolean
+        get() = prefs.getBoolean("game_music", false)
+        set(v) = prefs.edit().putBoolean("game_music", v).apply()
     var gameMusicVolume: Float
-        get() = prefs.getFloat("game_music_volume", 0.60f).coerceIn(0f, 1f)
+        get() = prefs.getFloat("game_music_volume", 0.4f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("game_music_volume", v.coerceIn(0f, 1f)).apply()
     var keepAlive: Boolean
         get() = prefs.getBoolean("keep_alive", true)
@@ -296,25 +212,16 @@ class ControlSettings(context: Context) {
         set(v) = prefs.edit().putBoolean("wallpaper_onboarding_done", v).apply()
 
     fun renderSize(viewWidth: Int, viewHeight: Int): Pair<Int, Int> =
-        if (fixedResolution) fixedHeight.coerceIn(64, 4320).let { h -> (aspect?.let { (w, t) -> (h * w / t).coerceIn(64, 7680) } ?: fixedWidth.coerceIn(64, 7680)) to h }
+        if (fixedResolution) fixedWidth.coerceIn(64, 7680) to fixedHeight.coerceIn(64, 4320)
         else {
             val s = renderScale.coerceIn(0.01f, 1.00f)
-            val width = aspect?.let { (w, h) -> viewHeight * w / h.toFloat() } ?: viewWidth.toFloat()
-            (width * s).toInt().coerceAtLeast(16) to (viewHeight * s).toInt().coerceAtLeast(16)
+            (viewWidth * s).toInt().coerceAtLeast(16) to (viewHeight * s).toInt().coerceAtLeast(16)
         }
-
-    /** The shape of the game's picture, which then fills the screen: "16:9", "4:3", or empty for the screen's own. */
-    var aspectRatio: String
-        get() = prefs.getString("aspect_ratio", "").orEmpty().takeIf { it in ASPECTS }.orEmpty()
-        set(v) = prefs.edit().putString("aspect_ratio", v).apply()
-    private val aspect: Pair<Int, Int>? get() = aspectRatio.takeIf { it.isNotEmpty() }?.let { it.substringBefore(':').toInt() to it.substringAfter(':').toInt() }
 
     companion object {
         private const val PREFS = "pojarush_controls"
         const val FONT_SCALE = 0.85f
         val GRAPHICS_APIS = listOf("auto", "vulkan", "opengl")
-        val ASPECTS = listOf("", "16:9", "4:3")
-        val VSYNCS = listOf("auto", "on", "off")
         val INPUT_DEVICES = listOf("auto", "touch", "keyboard", "controller")
     }
 }
@@ -378,28 +285,16 @@ object ControlLayouts {
         return Entry("file:${file.name}", layout.name, true)
     }
 
-    /** Keeps the layout written in [text], from somewhere that knows its [name] and what [about] it
-     * the layout itself doesn't say. */
-    fun add(text: String, name: String, about: LayoutInfo): String {
-        val layout = ControlLayout.parse(text, name)
-        dir.mkdirs()
-        val file = freeFile(safeName(name))
-        val info = layout.info.copy(author = layout.info.author.ifBlank { about.author }, description = layout.info.description.ifBlank { about.description })
-        file.writeText(ControlLayout.write(layout.copy(name = file.nameWithoutExtension, info = info)))
-        return "file:${file.name}"
-    }
-
-    /** The layout [id] in Pojarush's format: one that is in it goes as it is, with whatever this
-     * version doesn't know of. */
-    fun text(context: Context, id: String, defaultName: String): String =
-        id.takeIf { it.startsWith("file:") }?.let { File(dir, it.removePrefix("file:")).readText() }?.takeIf { org.json.JSONObject(it).has("pojarush") }
-            ?: ControlLayout.write(load(context, id, defaultName))
-
     /** Writes the layout for [target]; with [withImages], a .zip of it and of the HUD icons it
      * uses, which are in a .zip of their own beside it. */
     fun export(context: Context, id: String, defaultName: String, uri: Uri, target: ExportTarget = ExportTarget.POJARUSH, withImages: Boolean = false) {
         val layout = load(context, id, defaultName)
-        val text = if (target == ExportTarget.POJARUSH) text(context, id, defaultName) else ControlExport.write(layout, target)
+        val text = when {
+            // One that is in Pojarush's format goes as it is, with whatever this version doesn't know of.
+            target == ExportTarget.POJARUSH && id.startsWith("file:") ->
+                File(dir, id.removePrefix("file:")).readText().takeIf { org.json.JSONObject(it).has("pojarush") } ?: ControlLayout.write(layout)
+            else -> ControlExport.write(layout, target)
+        }
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IllegalArgumentException("Cannot write")
         if (!withImages) {
             out.bufferedWriter().use { it.write(text) }

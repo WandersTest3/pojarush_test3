@@ -11,7 +11,6 @@ pub enum PoseOp {
     Scale(f32, f32),
     /// `Matrix3x2fStack.rotate(angle)`: radians, a positive angle turning +x toward +y
     /// (clockwise on the screen, whose y grows downward).
-    #[wire(since = 1)]
     Rotate(f32),
 }
 /// The render pipeline of a texture blit.
@@ -32,9 +31,9 @@ impl Blend {
     pub fn pipeline(self) -> &'static str {
         match self {
             Blend::Textured => "pipeline/gui_textured",
-            Blend::Vignette => "pipeline/gui_vignette",
+            Blend::Vignette => "pipeline/vignette",
             Blend::Nausea => "pipeline/gui_nausea_overlay",
-            Blend::Crosshair => "pipeline/gui_crosshair",
+            Blend::Crosshair => "pipeline/crosshair",
         }
     }
 }
@@ -95,7 +94,6 @@ pub enum GuiDraw {
     /// for a standalone texture outside the GUI atlas. `id` is the exact resource path
     /// (`assets/<namespace>/<path>`) from the active resource stack, never rewritten;
     /// a missing or undecodable image draws vanilla's missing texture in place.
-    #[wire(since = 3)]
     Texture {
         id: Identifier,
         x: i32,
@@ -151,7 +149,6 @@ pub enum GuiDraw {
     Pop,
     /// `PlayerFaceExtractor.extractRenderState`: a player's skin face by UUID,
     /// with optional hat layer, vertical flip, and ARGB tint.
-    #[wire(since = 3)]
     PlayerFace {
         uuid: u128,
         x: i32,
@@ -164,7 +161,6 @@ pub enum GuiDraw {
     /// Untextured triangles with a straight-alpha ARGB colour per corner, in the current pose
     /// and clip. Either winding draws. If any corner is non-finite (before or after the pose),
     /// nothing from this command is drawn.
-    #[wire(since = 3)]
     Triangles(Vec<[GuiVertex; 3]>),
 }
 
@@ -242,6 +238,7 @@ pub struct HudStatusFacts {
 }
 impl HudStatusFacts {
     /// Build the frame facts at the game boundary.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         can_hurt_player: bool,
         riding: bool,

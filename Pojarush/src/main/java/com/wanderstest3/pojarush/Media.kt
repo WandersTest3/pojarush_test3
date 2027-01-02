@@ -35,23 +35,6 @@ object Media {
             }
     }
 
-    /** Keeps the worlds' pictures out of the phone's gallery: Android leaves out every folder with a `.nomedia` in it. */
-    fun hideWorlds(context: android.content.Context, saves: File) {
-        val mark = File(saves, ".nomedia")
-        if (mark.exists()) return
-        runCatching {
-            saves.mkdirs()
-            mark.createNewFile()
-            // What the gallery knows already, it looks at again.
-            val known = saves.listFiles().orEmpty().map { File(it, "icon.png") }.filter { it.isFile }.map { it.path }
-            android.media.MediaScannerConnection.scanFile(context.applicationContext, (known + mark.path).toTypedArray(), null, null)
-        }
-    }
-
-    /** The same for every world in the launcher's folder. */
-    fun hideWorlds(context: android.content.Context) =
-        Paths.publicRoot.walkTopDown().maxDepth(5).filter { it.isDirectory && it.name == "saves" }.toList().forEach { hideWorlds(context, it) }
-
     /** A file a setting remembers from the old public folder, at its place in Android/data. */
     fun relocated(path: String, name: String): String {
         if (path.isEmpty() || File(path).isFile) return path

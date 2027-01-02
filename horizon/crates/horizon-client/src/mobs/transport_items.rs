@@ -37,23 +37,11 @@ enum Interaction {
     PlaceNoItem,
 }
 
-/// `TransportItemTarget`: the chest, its name and block state when it was
-/// chosen, and the identity of its block entity.
+/// `TransportItemTarget`: the chest and its block state when it was chosen.
 #[derive(Clone, Debug)]
 struct Target {
     pos: [i32; 3],
     name: String,
-    /// The block state at `pos` when the target was chosen, kept the way
-    /// vanilla keeps `TransportItemTarget.state`: the interaction range reads
-    /// its collision shape (`isWithinTargetDistance`). It is not the target's
-    /// identity: waterlogging or a copper chest's weathering step changes the
-    /// state without replacing the block entity.
-    state: horizon_world::registry::BlockStateId,
-    /// The identity of the block entity the target was chosen with
-    /// (`targetHasNotChanged` compares the block entity itself): the
-    /// `BlockEntities::generation` at `pos`, which changes only when the
-    /// block entity there is replaced, not when its block's state changes.
-    generation: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -99,42 +87,26 @@ fn name_at(w: &MobWorld, p: [i32; 3]) -> String {
         .name
         .to_string()
 }
-/// `ChestBlock`, by the block's class chain: the mob side reads the same chain
-/// the engine's `Behaviours::is_chest_block` answers for.
-fn is_chest_facts(
-    facts: &crate::blocks::BlockFacts,
-    state: horizon_world::registry::BlockStateId,
-) -> bool {
-    facts.get(state).has_class("ChestBlock")
-}
-fn is_chest_block(w: &MobWorld, p: [i32; 3]) -> bool {
-    is_chest_facts(w.facts, w.world.block(p[0], p[1], p[2]))
-}
-/// `ChestBlock.getOpenChestSound` / `getCloseChestSound` of a chest block: a
-/// copper chest's comes from `CopperChestBlock.getHingeSound`, by its weather
-/// state (a waxed chest's is its state's). Only a `ChestBlock` has them
-/// (`is_chest` is that class, which the caller asks of the block), and a content
-/// block's chest is its template's (`factory_block`), so its weather state is
-/// the template's too.
-pub fn chest_hinge_sound(block: &str, is_chest: bool, open: bool) -> Option<&'static str> {
-    if !is_chest {
-        return None;
-    }
-    let base = horizon_client::block_entity_types::factory_block(block)
+/// `ChestBlock.getOpenChestSound` / `getCloseChestSound` of a chest block:
+/// a copper chest's comes from `CopperChestBlock.getHingeSound`, by its
+/// weather state (a waxed chest's is its state's).
+pub fn chest_hinge_sound(block: &str, open: bool) -> &'static str {
+    let base = block
         .trim_start_matches("minecraft:")
         .trim_start_matches("waxed_");
-    Some(
-        match (base.ends_with("copper_chest"), base.split('_').next(), open) {
-            (false, _, true) => "minecraft:block.chest.open",
-            (false, _, false) => "minecraft:block.chest.close",
-            (true, Some("weathered"), true) => "minecraft:block.copper_chest_weathered.open",
-            (true, Some("weathered"), false) => "minecraft:block.copper_chest_weathered.close",
-            (true, Some("oxidized"), true) => "minecraft:block.copper_chest_oxidized.open",
-            (true, Some("oxidized"), false) => "minecraft:block.copper_chest_oxidized.close",
-            (true, _, true) => "minecraft:block.copper_chest.open",
-            (true, _, false) => "minecraft:block.copper_chest.close",
-        },
-    )
+    match (base.ends_with("copper_chest"), base.split('_').next(), open) {
+        (false, _, true) => "minecraft:block.chest.open",
+        (false, _, false) => "minecraft:block.chest.close",
+        (true, Some("weathered"), true) => "minecraft:block.copper_chest_weathered.open",
+        (true, Some("weathered"), false) => "minecraft:block.copper_chest_weathered.close",
+        (true, Some("oxidized"), true) => "minecraft:block.copper_chest_oxidized.open",
+        (true, Some("oxidized"), false) => "minecraft:block.copper_chest_oxidized.close",
+        (true, _, true) => "minecraft:block.copper_chest.open",
+        (true, _, false) => "minecraft:block.copper_chest.close",
+    }
+}
+fn is_chest_block(name: &str) -> bool {
+    crate::containers::is_chest_block(name)
 }
 /// `CopperGolemAi.TRANSPORT_ITEM_SOURCE_BLOCK` / `_DESTINATION_BLOCK`.
 fn wanted(w: &MobWorld, m: &Mob, name: &str) -> bool {
@@ -225,7 +197,7 @@ fn slots(w: &MobWorld, halves: &[[i32; 3]]) -> Vec<([i32; 3], usize, Option<Item
     halves
         .iter()
         .filter_map(|&h| {
-            if !is_chest_block(w, h) {
+            if !is_chest_block(&name_at(w, h)) {
                 return None;
             }
             match w.world.block_entities.get(&(h[0], h[1], h[2])) {
@@ -279,11 +251,9 @@ fn within(w: &MobWorld, m: &Mob, distance: f64, t: &Target, from: [f64; 3]) -> b
             from[2] + size.z / 2.0,
         ),
     );
-    // `isWithinTargetDistance`: `getCollisionShape` of the state the target
-    // was chosen with (`target.state`), which may differ from the block
-    // there now: a state change that keeps the block entity (waterlogging,
-    // weathering) does not drop the target.
-    let Some(shape) = w.collision_bounds_of(t.state, t.pos) else {
+    // getCollisionShape of the state the target was chosen with: the block
+    // there now (the target is dropped once it changes).
+    let Some(shape) = w.collision_bounds(t.pos) else {
         return false;
     };
     let p = Vec3::new(
@@ -388,14 +358,9 @@ fn open_or_close(cx: &mut Bx, p: [i32; 3], open: bool, mob: u32) {
             at[0] += f64::from(o[0] - p[0]) * 0.5;
             at[2] += f64::from(o[2] - p[2]) * 0.5;
         }
-        let is_chest = is_chest_block(w, p);
-        // `ChestBlockEntity.playSound`: only a `ChestBlock` has a hinge sound,
-        // so only it draws the pitch.
-        if let Some(sound) = chest_hinge_sound(&name_at(w, p), is_chest, open) {
-            let sound = sound.trim_start_matches("minecraft:");
-            let pitch = cx.level.random().next_float() * 0.1 + 0.9;
-            cx.events.push(MobEvent::Sound(sound, at, 0.5, pitch));
-        }
+        let sound = chest_hinge_sound(&name_at(w, p), open).trim_start_matches("minecraft:");
+        let pitch = cx.level.random().next_float() * 0.1 + 0.9;
+        cx.events.push(MobEvent::Sound(sound, at, 0.5, pitch));
     }
     cx.events.push(MobEvent::ChestOpen {
         chest: p,
@@ -404,27 +369,7 @@ fn open_or_close(cx: &mut Bx, p: [i32; 3], open: bool, mob: u32) {
     });
 }
 
-/// `TransportItemsBetweenContainers.targetHasNotChanged`: the chest block
-/// entity the target was chosen with is still the one at its position.
-/// Vanilla compares the block entity itself; here the identity is its
-/// `BlockEntities::generation`, which a replacement bumps and a block state
-/// change (waterlogging, a copper chest's weathering step) does not.
-fn target_unchanged(w: &MobWorld, t: &Target) -> bool {
-    matches!(
-        w.world.block_entities.get(&(t.pos[0], t.pos[1], t.pos[2])),
-        Some(BlockEntity::Chest(_))
-    ) && w
-        .world
-        .block_entities
-        .generation(&(t.pos[0], t.pos[1], t.pos[2]))
-        == t.generation
-}
-
 impl Transport {
-    /// Whether the golem is actively targeting, queuing at, or interacting with a container.
-    pub(super) fn is_active(&self) -> bool {
-        self.running && (self.target.is_some() || self.state != State::Travelling)
-    }
     /// `Behavior.tryStart`: no transport cooldown, not panicking, not
     /// leashed; the duration draw, then `start`.
     pub(super) fn try_start(&mut self, m: &mut Mob, cx: &mut Bx) -> bool {
@@ -513,11 +458,11 @@ impl Transport {
             return false;
         };
         let w = cx.w;
-        // `targetHasNotChanged` asks the identity of the block entity, not
-        // the block state, while `is_chest_block` / `wanted` / `container`
-        // confirm the current block and live double-chest halves are still valid.
         let current_name = name_at(w, t.pos);
-        let unchanged = target_unchanged(w, &t) && is_chest_block(w, t.pos);
+        let unchanged = matches!(
+            w.world.block_entities.get(&(t.pos[0], t.pos[1], t.pos[2])),
+            Some(BlockEntity::Chest(_))
+        ) && is_chest_block(&current_name);
         if !(wanted(w, m, &t.name) && wanted(w, m, &current_name) && unchanged)
             || container(w, t.pos).is_none()
         {
@@ -605,15 +550,7 @@ impl Transport {
                             }))
                             .any(|q| visited.contains(&q) || unreachable.contains(&q));
                     if wanted(w, m, &name) && !seen {
-                        best = Some((
-                            d,
-                            Target {
-                                pos: p,
-                                name,
-                                state: w.world.block(p[0], p[1], p[2]),
-                                generation: w.world.block_entities.generation(&(p[0], p[1], p[2])),
-                            },
-                        ));
+                        best = Some((d, Target { pos: p, name }));
                     }
                 }
             }
@@ -911,80 +848,6 @@ fn sees_a_side(w: &MobWorld, p: [i32; 3], eye: [f64; 3]) -> bool {
 mod tests {
     use super::*;
     use crate::mobs::world::with_built_test_world;
-
-    /// `TransportItemsBetweenContainers.targetHasNotChanged` compares the
-    /// block entity, not the block state: a copper golem keeps its target
-    /// through a state change that retains the block entity (waterlogging,
-    /// a copper chest's weathering step) and drops it once the block entity
-    /// is replaced or gone.
-    #[test]
-    #[ignore = "daily"]
-    fn a_target_survives_its_chests_state_change_but_not_its_replacement() {
-        let kept = std::cell::Cell::new(None);
-        let stale = std::cell::Cell::new(None);
-        let dry = std::cell::Cell::new(None);
-        let build = |world: &mut crate::world::World,
-                     registry: &horizon_world::registry::BlockRegistry| {
-            world.chunks.insert(
-                (0, 0),
-                std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
-            );
-            let dry_state = registry.default_state("minecraft:copper_chest").unwrap();
-            let mut wet_state = registry.state(dry_state).unwrap().clone();
-            wet_state
-                .properties
-                .insert("waterlogged".to_owned(), "true".to_owned());
-            let wet = registry.resolve(&wet_state).unwrap();
-            // (0, 64, 0): the chest the target was picked at, waterlogged
-            // since — a new block state id over the same block entity.
-            world.set(0, 64, 0, wet).unwrap();
-            world
-                .block_entities
-                .insert((0, 64, 0), BlockEntity::Chest(vec![None; 27]));
-            kept.set(world.block_entities.generation(&(0, 64, 0)));
-            // (2, 64, 0): a chest whose block entity was replaced after the
-            // pick, so the generation recorded then is stale.
-            world.set(2, 64, 0, dry_state).unwrap();
-            world
-                .block_entities
-                .insert((2, 64, 0), BlockEntity::Chest(vec![None; 27]));
-            stale.set(world.block_entities.generation(&(2, 64, 0)));
-            world
-                .block_entities
-                .replace((2, 64, 0), BlockEntity::Chest(vec![None; 27]));
-            // (4, 64, 0): a chest block with no block entity at all.
-            world.set(4, 64, 0, dry_state).unwrap();
-            dry.set(Some(dry_state));
-        };
-        assert!(
-            with_built_test_world(&[], build, |w, _| {
-                let dry = dry.get().unwrap();
-                // The scenario: the block at the target's position is not
-                // the state the target was picked with.
-                assert_ne!(w.world.block(0, 64, 0), dry);
-                let target = |pos, generation| Target {
-                    pos,
-                    name: "minecraft:copper_chest".to_owned(),
-                    state: dry,
-                    generation,
-                };
-                assert!(
-                    target_unchanged(w, &target([0, 64, 0], kept.get())),
-                    "a state change that keeps the block entity keeps the target"
-                );
-                assert!(
-                    !target_unchanged(w, &target([2, 64, 0], stale.get())),
-                    "a replaced block entity drops the target"
-                );
-                assert!(
-                    !target_unchanged(w, &target([4, 64, 0], kept.get())),
-                    "a position with no block entity drops the target"
-                );
-            }),
-            "vanilla data is missing"
-        );
-    }
-
     use std::sync::Arc;
 
     /// A cat at `(0.5, 65, 0.5)` -- on the chest at `(0, 64, 0)` -- in (or
@@ -1203,14 +1066,9 @@ mod tests {
                         waterlogged: false,
                         random_offset: false,
                         outline_offset: false,
-                        spawn_terrain_particles: true,
                         legacy_solid: *solid,
                         sturdy_full: 0,
-                        classes: if matches!(*name, "minecraft:copper_chest" | "minecraft:chest") {
-                            Arc::from([Arc::from("ChestBlock")])
-                        } else {
-                            Arc::from([])
-                        },
+                        classes: Arc::from([]),
                         outline: Arc::from([]),
                         outline_edges: Arc::from([]),
                         map_color: 0,
@@ -1415,7 +1273,7 @@ mod tests {
                 nearest_player: None,
                 others: &[],
                 live_mobs: None,
-                dragons: Vec::new(),
+                dragon: None,
                 armor_stands: &[],
                 leash_boats: &[],
                 who_lookup: None,
@@ -1427,7 +1285,6 @@ mod tests {
                 village: None,
                 species_slots: None,
                 others_solid: None,
-                solid_entities: &[],
                 daylight: true,
                 monsters_burn: false,
                 entity_tags: None,
@@ -1461,24 +1318,8 @@ mod tests {
                 asks_baby_spawn: false,
                 asks_is_ladder: false,
                 border: None,
-                compact_tickets: None,
                 section_writer: None,
             }
-        }
-
-        fn start_interaction(&mut self, golem: &mut Mob, left: [i32; 3]) -> Transport {
-            let mut transport = Transport::default();
-
-            // Tick 1: find_target selects `left` (closer than `right`).
-            self.step(&mut transport, golem, 1);
-            assert_eq!(transport.target.as_ref().map(|t| t.pos), Some(left));
-
-            // Ticks 2..=31: reach `left` and run 30 interaction ticks.
-            for t in 2..=31 {
-                self.step(&mut transport, golem, t);
-            }
-            assert_eq!(transport.state, State::Interacting);
-            transport
         }
 
         fn step(&mut self, transport: &mut Transport, golem: &mut Mob, now: i64) -> Vec<MobEvent> {
@@ -1497,18 +1338,21 @@ mod tests {
             }
             // Apply chest slot writes exactly as the host does (only to chest blocks).
             for event in &events {
-                if let MobEvent::ChestSlot { chest, slot, stack } = event
-                    && is_chest_facts(
-                        &self.res.facts,
-                        self.world.block(chest[0], chest[1], chest[2]),
-                    )
-                    && let Some(BlockEntity::Chest(items)) = self
-                        .world
-                        .block_entities
-                        .get_mut(&(chest[0], chest[1], chest[2]))
-                    && let Some(cell) = items.get_mut(*slot)
-                {
-                    *cell = stack.clone();
+                if let MobEvent::ChestSlot { chest, slot, stack } = event {
+                    let name = &self
+                        .res
+                        .facts
+                        .get(self.world.block(chest[0], chest[1], chest[2]))
+                        .name;
+                    if is_chest_block(name)
+                        && let Some(BlockEntity::Chest(items)) = self
+                            .world
+                            .block_entities
+                            .get_mut(&(chest[0], chest[1], chest[2]))
+                        && let Some(cell) = items.get_mut(*slot)
+                    {
+                        *cell = stack.clone();
+                    }
                 }
             }
             events
@@ -1562,7 +1406,17 @@ mod tests {
         );
 
         let mut golem = copper_golem_at(Vec3::new(0.5, 64.0, 1.3));
-        let mut transport = h.start_interaction(&mut golem, left);
+        let mut transport = Transport::default();
+
+        // Tick 1: find_target selects `left` (closer than `right`).
+        h.step(&mut transport, &mut golem, 1);
+        assert_eq!(transport.target.as_ref().map(|t| t.pos), Some(left));
+
+        // Ticks 2..=31: reach `left` and run 30 interaction ticks.
+        for t in 2..=31 {
+            h.step(&mut transport, &mut golem, t);
+        }
+        assert_eq!(transport.state, State::Interacting);
         assert_eq!(transport.ticks, 30);
 
         // Break the right half mid-interaction.
@@ -1615,7 +1469,15 @@ mod tests {
 
         let mut golem = copper_golem_at(Vec3::new(0.5, 64.0, 1.3));
         set_held(&mut golem, Some(ItemStack::new("minecraft:diamond", 5)));
-        let mut transport = h.start_interaction(&mut golem, left);
+        let mut transport = Transport::default();
+
+        h.step(&mut transport, &mut golem, 1);
+        assert_eq!(transport.target.as_ref().map(|t| t.pos), Some(left));
+
+        for t in 2..=31 {
+            h.step(&mut transport, &mut golem, t);
+        }
+        assert_eq!(transport.state, State::Interacting);
         assert_eq!(transport.ticks, 30);
 
         // Break the right half mid-interaction.
@@ -1668,7 +1530,14 @@ mod tests {
             );
 
             let mut golem = copper_golem_at(Vec3::new(0.5, 64.0, 1.3));
-            let mut transport = h.start_interaction(&mut golem, left);
+            let mut transport = Transport::default();
+
+            h.step(&mut transport, &mut golem, 1);
+            assert_eq!(transport.target.as_ref().map(|t| t.pos), Some(left));
+            for t in 2..=31 {
+                h.step(&mut transport, &mut golem, t);
+            }
+            assert_eq!(transport.state, State::Interacting);
 
             // Replace right half with a barrel holding 10 emeralds.
             h.world.set(right[0], right[1], right[2], h.barrel).unwrap();
@@ -1721,7 +1590,14 @@ mod tests {
 
             let mut golem = copper_golem_at(Vec3::new(0.5, 64.0, 1.3));
             set_held(&mut golem, Some(ItemStack::new("minecraft:gold_ingot", 4)));
-            let mut transport = h.start_interaction(&mut golem, left);
+            let mut transport = Transport::default();
+
+            h.step(&mut transport, &mut golem, 1);
+            assert_eq!(transport.target.as_ref().map(|t| t.pos), Some(left));
+            for t in 2..=31 {
+                h.step(&mut transport, &mut golem, t);
+            }
+            assert_eq!(transport.state, State::Interacting);
 
             // Replace right half with an empty hopper.
             h.world.set(right[0], right[1], right[2], h.hopper).unwrap();

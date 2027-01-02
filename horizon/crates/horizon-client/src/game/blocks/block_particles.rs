@@ -94,12 +94,9 @@ impl Game<'_> {
             .collect()
     }
 
-    /// ClientLevel.addDestroyBlockEffect: a burst per outline box, unless the
-    /// block spawns no terrain particles (`BlockBehaviour.Properties.noTerrainParticles`).
+    /// ClientLevel.addDestroyBlockEffect: a burst per outline box.
     pub(super) fn destroy_particles(&mut self, pos: [i32; 3], state: BlockStateId) {
-        if self.settings.extras.hide_block_particles
-            || !self.res.facts().get(state).spawn_terrain_particles
-        {
+        if self.settings.extras.hide_block_particles {
             return;
         }
         let Some((sprite, tint)) = self.debris_material(state, pos, None) else {
@@ -114,17 +111,9 @@ impl Game<'_> {
 }
 
 impl Game<'_> {
-    /// ClientLevel.addBreakingParticles, behind `addBreakingBlockEffects`'
-    /// guard: one crumb on the face being mined, for a visible render shape
-    /// that spawns terrain particles.
+    /// ClientLevel.addBreakingParticles: one crumb on the face being mined.
     pub(super) fn crack_particle(&mut self, pos: [i32; 3], face: [i32; 3], state: BlockStateId) {
         if self.settings.extras.hide_block_particles {
-            return;
-        }
-        let facts = self.res.facts().get(state);
-        if facts.render_shape == horizon_client::blocks::RenderShape::Invisible
-            || !facts.spawn_terrain_particles
-        {
             return;
         }
         let Some((sprite, tint)) = self.debris_material(state, pos, Some(face)) else {
@@ -188,10 +177,6 @@ impl Game<'_> {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "tests/block_particles_tests.rs"]
-mod block_particles_tests;
 
 impl Game<'_> {
     /// The block's first up face (or any face) and its fixed tint, for block

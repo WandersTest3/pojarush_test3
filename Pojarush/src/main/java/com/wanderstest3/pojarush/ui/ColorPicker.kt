@@ -136,7 +136,7 @@ fun ColorPanel(initial: Color, widthFraction: Float = PANEL_WIDTH, squareHeight:
             singleLine = true,
             label = { Text("HEX") },
             prefix = { Text("#") },
-            textStyle = MaterialTheme.typography.bodyMedium,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
             modifier = Modifier.width(118.dp),
         )
     }

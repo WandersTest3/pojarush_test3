@@ -1,9 +1,5 @@
 package com.wanderstest3.pojarush.ui
 
-import com.wanderstest3.pojarush.horizon.PackEntry
-import com.wanderstest3.pojarush.horizon.HorizonManager
-import com.wanderstest3.pojarush.horizon.GameFiles
-import com.wanderstest3.pojarush.horizon.ModKind
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -11,6 +7,8 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +19,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,38 +105,6 @@ object ModCompiles {
     }
 }
 
-/** Asks about each mod that was put in the folder as source code (`.hnmod`, or a native `.hmod`), once. */
-@Composable
-fun NativeModsHost(resumes: Int) {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("pojarush_native_mods", android.content.Context.MODE_PRIVATE) }
-    var found by remember { mutableStateOf<PackEntry?>(null) }
-    fun key(entry: PackEntry) = "${entry.file.name}:${entry.file.length()}"
-    LaunchedEffect(resumes, ModCompiles.finished, HorizonManager.version, found == null) {
-        if (found != null || ModCompiles.busy) return@LaunchedEffect
-        found = withContext(Dispatchers.IO) { runCatching { GameFiles.toCompile().firstOrNull { !prefs.contains(key(it)) } }.getOrNull() }
-    }
-    val entry = found ?: return
-    fun answered() {
-        prefs.edit().putBoolean(key(entry), true).apply()
-        found = null
-    }
-    val info = entry.info
-    if (info?.kind == ModKind.LEGACY) return NativeModDialog(info, null, ::answered) { entry.file.delete() }
-    PojarushAlert(
-        onDismissRequest = ::answered,
-        title = { Text(entry.file.name) },
-        text = { Text(stringResource(R.string.compile_found, entry.name)) },
-        confirmButton = {
-            TextButton(onClick = {
-                answered()
-                ModCompiles.request(context, entry.name) { entry.file.copyTo(ModCompiler.packageFile(), overwrite = true) }
-            }) { Text(stringResource(R.string.compile_button)) }
-        },
-        dismissButton = { TextButton(onClick = ::answered) { Text(stringResource(R.string.no)) } },
-    )
-}
-
 /** Asks before the first compile, which downloads the compiler. */
 @Composable
 fun CompilerQuestion() {
@@ -179,7 +146,7 @@ fun CompilerCard() {
                 }
             }
             Hint("$minutes min")
-            BusyBar()
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             AreaButton(stringResource(R.string.cancel)) { ModCompiler.cancel() }
             return@PojarushCard
         }

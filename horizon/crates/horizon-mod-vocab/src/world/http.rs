@@ -50,7 +50,7 @@ pub enum HttpOutcome {
     Response {
         /// The status code.
         status: u16,
-        /// The whole body, at most the admin's `max_body_kib`, or on a client the request's own limit.
+        /// The whole body, at most the admin's `max_body_kib`.
         body: Vec<u8>,
     },
     /// No response.

@@ -3,9 +3,8 @@
 
     python3 tools/ci/parity_issues.py --since 2026-10-15T03:00:00 [--dry-run]
 
-Reads tools/parity.py's state (.local/parity-runner/state.json) and compares it with the previous audit
-(.local/parity-runner/audit.json). A failing shard counts immediately. A pass requires every shard to have passed
-since --since.
+Reads tools/parity.py's state (.local/parity-runner/state.json) for the harnesses that finished since --since,
+shards merged into their harness, and compares them with the previous audit (.local/parity-runner/audit.json):
 
 - a harness that fails now and passed in the previous audit, or was in none before (one merged while its pull
   request's parity job failed or was skipped: nine by 2026-11-10, #15158, which no audit reported), gets one open
@@ -29,15 +28,8 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
-
-if __package__:
-    from .. import parity
-else:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    import parity
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = ROOT / ".local" / "parity-runner" / "state.json"
@@ -49,19 +41,14 @@ MASS_TITLE = "Nightly audit: "
 MASS_FAILURE = 20
 
 
-def results(state, since, entries):
-    """Report observed failures and complete passes for the configured harness entries."""
-    expected = {}
-    for name in entries:
-        expected.setdefault(parity.base_name(name), []).append(name)
-    finished = {name: record["status"] for name, record in state.get("harnesses", {}).items()
-                if record.get("finished", "") >= since and not record.get("shared")}
+def results(state, since):
+    """{harness: "pass" | "fail"} of the harnesses that finished since `since`; a harness fails if a shard does."""
     found = {}
-    for harness, names in expected.items():
-        if any(name in finished and finished[name] != "pass" for name in names):
-            found[harness] = "fail"
-        elif all(finished.get(name) == "pass" for name in names):
-            found[harness] = "pass"
+    for name, record in state.get("harnesses", {}).items():
+        if record.get("finished", "") < since or record.get("shared"):
+            continue
+        harness = name.split("#")[0]
+        found[harness] = "fail" if record["status"] != "pass" or found.get(harness) == "fail" else "pass"
     return found
 
 
@@ -125,10 +112,7 @@ def first_errors(lines=40):
 
 
 def log_tail(harness, lines=60):
-    # The runner writes NAME.log, NAME#N.log, and their .first-run.log retry witnesses.
-    # A name prefix alone also matches unrelated harnesses (food and food_properties).
-    filename = re.compile(re.escape(harness) + r"(?:#[1-9][0-9]*)?(?:\.first-run)?\.log")
-    logs = sorted(path for path in LOGS.glob("*.log") if filename.fullmatch(path.name))
+    logs = sorted(LOGS.glob(f"{harness}*.log"))
     text = "\n".join(path.read_text(errors="replace") for path in logs)
     return "\n".join(text.splitlines()[-lines:])
 
@@ -147,7 +131,7 @@ def main():
                         help="the audit ran every harness (not cancelled or timed out): only then are mass issues closed")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    now = results(json.loads(STATE.read_text()), args.since, parity.harnesses())
+    now = results(json.loads(STATE.read_text()), args.since)
     previous = json.loads(AUDIT.read_text()) if AUDIT.exists() else None
     listed = json.loads(gh("issue", "list", "--label", LABEL, "--state", "open", "--limit", "1000",
                            "--json", "number,title") or "[]")

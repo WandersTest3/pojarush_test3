@@ -2,6 +2,7 @@ package com.wanderstest3.pojarush.horizon
 
 import android.graphics.Bitmap
 import android.util.LruCache
+import com.wanderstest3.pojarush.BuildConfig
 import com.wanderstest3.pojarush.Http
 import com.wanderstest3.pojarush.Pictures
 import java.io.File
@@ -34,15 +35,13 @@ data class RegistryEntry(
     val problem: Problem? = null,
     /** The catalog's own file of a mod that doesn't run as it is: its source, to compile on the phone. */
     val packageUrl: String = "",
-    val banner: String? = null,
-    /** The catalog's whole entry, for its page. */
-    val json: JSONObject? = null,
 ) {
     /** Why a native mod has no compiled version. */
     enum class Problem { MIXIN, ERROR, LICENSE, WAITING }
 
     companion object {
         const val HORIZON = 0
+        const val MODRINTH = 1
         const val POJARUSH = 2
     }
 
@@ -63,14 +62,14 @@ object ModRegistry {
     private const val POJARUSH_INDEX = POJARUSH_SITE + "index.json"
 
     /** The mods of Horizon's catalog as this repository's "Compile mods" workflow builds them. */
-    private fun compiledFor(of: RustVersion) = "https://github.com/WandersTest3/Pojarush_Test3/releases/download/mods-${of.build}/"
+    private const val COMPILED = "https://github.com/WandersTest3/Pojarush_Test3/releases/download/mods-${BuildConfig.ENGINE}/"
 
     fun site(source: Int): String = if (source == RegistryEntry.POJARUSH) POJARUSH_SITE else SITE
 
     fun page(entry: RegistryEntry): String? =
         if (entry.source == RegistryEntry.POJARUSH) POJARUSH_SITE + "mod.html?id=" + android.net.Uri.encode(entry.id) else null
 
-    private val cached = ConcurrentHashMap<Pair<Int, RustVersion>, List<RegistryEntry>>()
+    private val cached = ConcurrentHashMap<Int, List<RegistryEntry>>()
 
     private fun json(url: String, force: Boolean): JSONObject {
         val request = Request.Builder().url(url).apply { if (force) cacheControl(CacheControl.FORCE_NETWORK) }.build()
@@ -80,12 +79,11 @@ object ModRegistry {
         }
     }
 
-    /** What [source] has, as it runs on [of]. */
-    fun fetch(source: Int, force: Boolean = false, of: RustVersion = HorizonManager.version): List<RegistryEntry> {
-        if (!force) cached[source to of]?.let { return it }
+    fun fetch(source: Int, force: Boolean = false): List<RegistryEntry> {
+        if (!force) cached[source]?.let { return it }
         val root = json(if (source == RegistryEntry.POJARUSH) POJARUSH_INDEX else INDEX, force)
         // Without the list of compiled mods the rest of the catalog still opens.
-        val compiled = if (source == RegistryEntry.HORIZON) runCatching { json(compiledFor(of) + "index.json", force).getJSONObject("mods") }.getOrNull() else null
+        val compiled = if (source == RegistryEntry.HORIZON) runCatching { json(COMPILED + "index.json", force).getJSONObject("mods") }.getOrNull() else null
         val revokedFiles = HashSet<String>()
         val revokedIds = HashSet<String>()
         root.optJSONArray("revoked").objects().forEach { r ->
@@ -94,17 +92,17 @@ object ModRegistry {
         }
         val out = root.getJSONArray("projects").objects()
             .filter { it.optString("id") !in revokedIds && it.optString("id") !in HorizonManager.inTheGame }
-            .mapNotNull { entry(it, source, revokedFiles, compiled, of) }
+            .mapNotNull { entry(it, source, revokedFiles, compiled) }
             .sortedWith(compareBy<RegistryEntry> { it.problem != null }.thenByDescending { it.downloads }.thenBy { it.name.lowercase() })
-        cached[source to of] = out
+        cached[source] = out
         return out
     }
 
     private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
-    private fun entry(p: JSONObject, source: Int, revoked: Set<String>, compiled: JSONObject?, of: RustVersion): RegistryEntry? {
+    private fun entry(p: JSONObject, source: Int, revoked: Set<String>, compiled: JSONObject?): RegistryEntry? {
         val versions = p.optJSONArray("versions").objects()
-        val v = versions.firstOrNull { it.optString("game") == of.game } ?: versions.firstOrNull() ?: return null
+        val v = versions.firstOrNull { it.optString("game") == HorizonManager.VERSION } ?: versions.firstOrNull() ?: return null
         val file = v.optJSONObject("file") ?: return null
         if (file.optString("sha256") in revoked) return null
         val authors = p.optJSONArray("authors")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } }.orEmpty()
@@ -123,14 +121,11 @@ object ModRegistry {
             sha256 = file.optString("sha256"),
             downloads = p.optLong("downloads", 0L),
             source = source,
-            banner = p.optJSONArray("screenshots").objects().firstOrNull()?.optString("url")?.takeIf { it.startsWith("https://") }
-                ?: p.optJSONArray("screenshots")?.optString(0)?.takeIf { it.startsWith("https://") },
-            json = p,
         )
         val native = base.kind == "native-mod"
         val build = compiled?.optJSONObject(base.id)
         if (build == null || build.optString("status") != "ok") {
-            if (!native && base.sha256 !in HorizonManager.outdatedMods(of)) return base
+            if (!native && base.sha256 !in HorizonManager.outdatedMods) return base
             val problem = when (build?.optString("status")) {
                 null -> RegistryEntry.Problem.WAITING
                 "mixin" -> RegistryEntry.Problem.MIXIN
@@ -145,7 +140,7 @@ object ModRegistry {
         return base.copy(
             version = build.optString("version").ifEmpty { base.version },
             fileName = name,
-            url = compiledFor(of) + name,
+            url = COMPILED + name,
             size = build.optLong("size"),
             sha256 = build.optString("sha256"),
             compiled = true,
@@ -153,6 +148,8 @@ object ModRegistry {
     }
 
     private val icons = LruCache<String, Bitmap>(160)
+
+    fun cachedIcon(url: String): Bitmap? = icons.get(url)
 
     fun icon(url: String): Bitmap? {
         icons.get(url)?.let { return it }
@@ -164,29 +161,29 @@ object ModRegistry {
     }
 
     /** The version of [entry] in the game's folder, as its own files say; null without one. */
-    fun installedVersion(entry: RegistryEntry, installed: List<PackEntry>, of: RustVersion): String? = when {
+    fun installedVersion(entry: RegistryEntry, installed: List<PackEntry>): String? = when {
         // One this game refuses is there to be replaced, by the same version too.
         entry.packKind == PackKind.MOD -> installed.firstOrNull { it.id == entry.id }
             ?.let { if (it.info?.kind == ModKind.OUTDATED) "" else it.info?.version.orEmpty() }
-        else -> installedFile(entry, of)?.let { entry.version }
+        else -> installedFile(entry)?.let { entry.version }
     }
 
-    private fun installedFile(entry: RegistryEntry, of: RustVersion): File? {
+    private fun installedFile(entry: RegistryEntry): File? {
         val kind = entry.packKind ?: return null
-        val dir = GameFiles.dir(kind, of)
-        val name = GameFiles.safeName(entry.fileName)
+        val dir = GameFiles.dir(kind)
+        val name = if (entry.source == RegistryEntry.MODRINTH) InstalledModrinth.file(entry.id) ?: return null else GameFiles.safeName(entry.fileName)
         val file = File(dir, name)
         return if (file.exists()) file else File(dir, name.substringBeforeLast('.')).takeIf { it.isDirectory }
     }
 
-    fun install(entry: RegistryEntry, of: RustVersion = HorizonManager.version, progress: (Float) -> Unit): PackEntry {
+    fun install(entry: RegistryEntry, progress: (Float) -> Unit): PackEntry {
         val kind = entry.packKind ?: throw IOException("Not supported on Android")
-        if (kind != PackKind.MOD) installedFile(entry, of)?.let { existing ->
-            return GameFiles.list(kind, of).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null)
+        if (kind != PackKind.MOD) installedFile(entry)?.let { existing ->
+            return GameFiles.list(kind).firstOrNull { it.file == existing } ?: PackEntry(existing, existing.name, null, null)
         }
         HorizonManager.ensureFolders()
-        val installed = GameFiles.install(kind, entry.fileName, of) { out -> download(entry, out, progress) }
-        if (kind == PackKind.MOD) installDependencies(installed.info, entry.source, of, HashSet<String>().apply { add(entry.id) })
+        val installed = GameFiles.install(kind, entry.fileName) { out -> download(entry, out, progress) }
+        if (kind == PackKind.MOD) installDependencies(installed.info, entry.source, HashSet<String>().apply { add(entry.id) })
         return installed
     }
 
@@ -195,20 +192,20 @@ object ModRegistry {
 
     /** The mods [info] can't run without, from the same catalog. One that isn't there is told
      * before the game starts ([ModChecks]). */
-    private fun installDependencies(info: ModInfo?, source: Int, of: RustVersion, seen: HashSet<String>) {
+    private fun installDependencies(info: ModInfo?, source: Int, seen: HashSet<String>) {
         for (dependency in info?.dependencies.orEmpty().filter { !it.optional }) {
             if (!seen.add(dependency.id)) continue
-            if (GameFiles.list(PackKind.MOD, of).any { it.id == dependency.id && ModVersions.matches(dependency.version, it.info?.version.orEmpty()) }) continue
-            val entry = find(dependency, source, of) ?: continue
-            val added = runCatching { GameFiles.install(PackKind.MOD, entry.fileName, of) { out -> download(entry, out) {} } }.getOrNull() ?: continue
-            installDependencies(added.info, entry.source, of, seen)
+            if (GameFiles.list(PackKind.MOD).any { it.id == dependency.id && ModVersions.matches(dependency.version, it.info?.version.orEmpty()) }) continue
+            val entry = find(dependency, source) ?: continue
+            val added = runCatching { GameFiles.install(PackKind.MOD, entry.fileName) { out -> download(entry, out) {} } }.getOrNull() ?: continue
+            installDependencies(added.info, entry.source, seen)
         }
     }
 
     /** What the catalogs have for a dependency, [first] looked in before the other one. */
-    fun find(dependency: ModDependency, first: Int = RegistryEntry.POJARUSH, of: RustVersion = HorizonManager.version): RegistryEntry? =
+    fun find(dependency: ModDependency, first: Int = RegistryEntry.POJARUSH): RegistryEntry? =
         listOf(first, RegistryEntry.POJARUSH, RegistryEntry.HORIZON).distinct().firstNotNullOfOrNull { source ->
-            runCatching { fetch(source, of = of) }.getOrNull()?.firstOrNull {
+            runCatching { fetch(source) }.getOrNull()?.firstOrNull {
                 it.id == dependency.id && it.packKind == PackKind.MOD && it.problem == null && ModVersions.matches(dependency.version, it.version)
             }
         }

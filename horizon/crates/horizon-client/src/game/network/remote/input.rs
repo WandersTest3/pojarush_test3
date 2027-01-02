@@ -59,7 +59,8 @@ impl Game<'_> {
                 .iter_mut()
                 .for_each(std::collections::VecDeque::clear);
             self.legacy_block_suppressed = None;
-            self.combo.clear();
+            self.slam_hits.clear();
+            self.slam_clicked = false;
             return;
         }
         if !self.right {
@@ -102,9 +103,9 @@ impl Game<'_> {
             input.merge_queued(std::mem::take(&mut r.input));
             r.input = input;
         }
-        // Pojarush's combos: this tick clicked with one slot, a later one does with the other.
-        if let Err(e) = self.next_combo_click() {
-            log::warn!("Horizon: a combo's click: {e}");
+        // Pojarush's Stun Slam: this tick attacked with one slot, the next does with the other.
+        if let Err(e) = self.next_slam_hit() {
+            log::warn!("Horizon: Stun Slam's hit: {e}");
         }
     }
 
@@ -200,13 +201,6 @@ impl Game<'_> {
     /// and whether it is living. A painting or item frame is not: on this
     /// client `skipAttackInteraction` hurts it and stops the attack there.
     pub(super) fn remote_attacked_object_body(&self, id: i32) -> Option<(String, bool)> {
-        if let Some(row) = self
-            .remote
-            .as_ref()
-            .and_then(|r| r.general_entities.shown(id))
-        {
-            return Some((row.kind.clone(), false));
-        }
         let id = id as u32;
         if let Some(b) = self.boats.iter().find(|b| b.id == id) {
             return Some((b.entity_type(), false));
@@ -512,7 +506,7 @@ impl Game<'_> {
     /// (ServerboundPlayerActionPacket SWAP_ITEM_WITH_OFFHAND at BlockPos.ZERO, facing down) and
     /// sends both slots back; nothing is predicted.
     pub(super) fn remote_swap_hands_body(&mut self) {
-        self.send_action(8);
+        self.send_action(7);
         // Equal stacks swap with no slot update to wait for.
         let (main, off) = (self.stack_in(self.selected), self.offhand.as_ref());
         let moves = !super::super::hand::matches_for_swap(main, off);

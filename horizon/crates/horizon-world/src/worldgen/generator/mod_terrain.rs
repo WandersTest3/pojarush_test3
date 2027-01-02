@@ -86,7 +86,8 @@ impl ModTerrain {
     }
 
     /// The fill of `buildTerrain`: the mod's blocks in `chunk`, which is air, within the noise's
-    /// `min_y` and `height` as the noise fill writes.
+    /// `min_y` and `height` as the noise fill writes, and the worldgen heightmaps the noise fill
+    /// keeps (`ChunkStatus.NOISE`'s), which the material rule and the carvers read.
     pub(super) fn fill(
         &self,
         chunk: &mut TerrainChunk<'_, GenBlockStates>,
@@ -107,7 +108,7 @@ impl ModTerrain {
             min_y,
             height,
         });
-        Ok(())
+        chunk.prime_heightmaps(&[HeightmapType::OceanFloorWg, HeightmapType::WorldSurfaceWg])
     }
 }
 

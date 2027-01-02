@@ -1,15 +1,14 @@
-# The names in a crash report are the ones in the source.
--dontobfuscate
--keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
-
-# Called by name from native code: java-engine/bridge/jni.c, falcon/bridge.cpp, the engine and GameActivity.
--keep class com.wanderstest3.pojarush.javaedition.JavaBridge { *; }
--keep class com.wanderstest3.pojarush.falcon.FalconBridge { *; }
+-keep class com.wanderstest3.pojarush.** { *; }
+-keepclasseswithmembernames class * { native <methods>; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -keep class com.wanderstest3.pojarush.horizon.HorizonBridge { *; }
+-keep class com.wanderstest3.pojarush.horizon.HorizonActivity { *; }
 -keep class com.google.androidgamesdk.** { *; }
--keep class com.wanderstest3.pojarush.discord.DiscordNative { *; }
--dontwarn com.discord.**
-
+-dontwarn org.brotli.dec.**
+-dontwarn com.github.luben.zstd.**
+-dontwarn org.objectweb.asm.**
+-dontwarn org.tukaani.xz.**
+-dontwarn org.apache.commons.compress.**
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**

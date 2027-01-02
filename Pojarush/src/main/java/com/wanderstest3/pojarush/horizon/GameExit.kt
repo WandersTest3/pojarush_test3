@@ -13,17 +13,10 @@ import java.util.Locale
 
 /** How the game last ended. The game itself leaves its exit code, and the reason when it
  * refused to start; one that died without a word is looked up in Android's own record of it. */
-object GameExit : ExitWatch(":horizon", { HorizonManager.homeDir }, { HorizonManager.crashDir }) {
-    override fun blame(context: Context, info: ApplicationExitInfo?, trace: File?): String? = PackGuard.look(context, info, trace)
-    override fun blame(context: Context, said: String): String? = PackGuard.look(context, said)
-}
-
-/** The same for the game of any of the launcher's processes: [process] is the end of its name. */
-open class ExitWatch(private val process: String, private val homeOf: () -> File, private val crashesOf: () -> File) {
+object GameExit {
     data class Crash(val started: Long, val reason: String)
 
-    private val home: File get() = homeOf()
-    private val crashDir: File get() = crashesOf()
+    private val home: File get() = HorizonManager.homeDir
     private val running: File get() = File(home, "running")
     private val code: File get() = File(home, "exit-code")
     private val refusal: File get() = File(home, "exit-reason")
@@ -45,7 +38,7 @@ open class ExitWatch(private val process: String, private val homeOf: () -> File
      * runs or was never started. */
     fun unseen(context: Context): Crash? = runCatching {
         val started = running.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull() ?: return null
-        if (running(context)) return null
+        if (HorizonManager.isGameRunning(context)) return null
         val exit = code.takeIf { it.isFile }?.readText()?.trim()
         if (exit == "0") {
             closed()
@@ -53,7 +46,7 @@ open class ExitWatch(private val process: String, private val homeOf: () -> File
         }
         if (exit != null) {
             val why = refusal.takeIf { it.isFile }?.readText()?.trim().orEmpty().ifEmpty { reportReason(started).orEmpty() }
-            return Crash(started, listOfNotNull(why, blame(context, why)).joinToString("\n\n"))
+            return Crash(started, why)
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return Crash(started, reportReason(started) ?: context.getString(R.string.crash_silent))
         val info = exits(context).firstOrNull { it.timestamp >= started }
@@ -62,26 +55,15 @@ open class ExitWatch(private val process: String, private val homeOf: () -> File
             closed()
             return null
         }
-        val trace = info?.let { saveTrace(it) }
-        val why = reason ?: reportReason(started) ?: context.getString(R.string.crash_silent)
-        Crash(started, listOfNotNull(why, blame(context, info, trace)).joinToString("\n\n"))
+        if (info != null) saveTrace(info)
+        Crash(started, reason ?: reportReason(started) ?: context.getString(R.string.crash_silent))
     }.getOrNull()
 
     fun seen() = closed()
 
-    /** What made the game end that the launcher did something about, in the player's words. */
-    protected open fun blame(context: Context, info: ApplicationExitInfo?, trace: File?): String? = null
-    /** The same for a game that ended by itself and [said] why. */
-    protected open fun blame(context: Context, said: String): String? = null
-
-    private fun running(context: Context): Boolean {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        return am.runningAppProcesses.orEmpty().any { it.processName == context.packageName + process }
-    }
-
     /** The first line of the crash report the game wrote since [started]. */
     private fun reportReason(started: Long): String? {
-        val report = crashDir.listFiles { f -> f.isFile }.orEmpty().maxByOrNull { it.lastModified() }
+        val report = HorizonManager.crashDir.listFiles { f -> f.isFile }.orEmpty().maxByOrNull { it.lastModified() }
         if (report == null || report.lastModified() < started) return null
         val lines = runCatching { report.readLines() }.getOrDefault(emptyList())
         val start = lines.indexOfFirst { it.startsWith("Description:") }
@@ -91,7 +73,7 @@ open class ExitWatch(private val process: String, private val homeOf: () -> File
     @RequiresApi(Build.VERSION_CODES.R)
     private fun exits(context: Context): List<ApplicationExitInfo> {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        return am.getHistoricalProcessExitReasons(context.packageName, 0, 16).filter { it.processName.endsWith(process) }
+        return am.getHistoricalProcessExitReasons(context.packageName, 0, 16).filter { it.processName.endsWith(":horizon") }
     }
 
     /** What Android says ended it, in the launcher's language; null when the player did. */
@@ -110,16 +92,18 @@ open class ExitWatch(private val process: String, private val homeOf: () -> File
     /** Android's trace of the crash (a tombstone, or the threads of a frozen game), kept with
      * the crash reports so that the shared logs carry it. */
     @RequiresApi(Build.VERSION_CODES.R)
-    private fun saveTrace(info: ApplicationExitInfo): File? = runCatching {
-        val stamp = SimpleDateFormat("yyyy-MM-dd_HH.mm.ss", Locale.US).format(Date(info.timestamp))
-        val anr = info.reason == ApplicationExitInfo.REASON_ANR
-        val target = File(crashDir, "android-$stamp" + if (anr) ".txt" else ".pb")
-        if (!target.exists()) info.traceInputStream?.use { input ->
-            target.parentFile?.mkdirs()
-            target.outputStream().use { input.copyTo(it) }
+    private fun saveTrace(info: ApplicationExitInfo) {
+        runCatching {
+            val stamp = SimpleDateFormat("yyyy-MM-dd_HH.mm.ss", Locale.US).format(Date(info.timestamp))
+            val anr = info.reason == ApplicationExitInfo.REASON_ANR
+            val target = File(HorizonManager.crashDir, "android-$stamp" + if (anr) ".txt" else ".pb")
+            if (target.exists()) return
+            info.traceInputStream?.use { input ->
+                target.parentFile?.mkdirs()
+                target.outputStream().use { input.copyTo(it) }
+            }
         }
-        target.takeIf { it.isFile }
-    }.getOrNull()
+    }
 
     /** The last times the game ended, for the shared logs. */
     fun history(context: Context): String {

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Makes a preparation bundle the app carries (Pojarush/src/main/assets/horizon for the engine in
-this repository, horizon-26.3 for the one of branch `engine-26.3`; outside Git): the exporters
-horizon-prepare runs with Java on the phone, already compiled, and their sources.
+"""Makes the preparation bundle the app carries (Pojarush/src/main/assets/horizon, outside Git): the
+exporters horizon-prepare runs with Java on the phone, already compiled, and their sources.
 
-    prepare_bundle.py ROOT [NAME]
+    prepare_bundle.py ROOT
 
 ROOT is a folder where `horizon-prepare --prepare --root ROOT` of this engine ran on a computer. It
 needs `research-lock.json` and `crates/horizon-prepare/src/exporters.rs` from horizon/, and
@@ -21,7 +20,7 @@ COMPILER = Path("crates/horizon-prepare/src/exporters.rs")
 LOCK = Path("research-lock.json")
 
 root = Path(sys.argv[1])
-out = Path(__file__).resolve().parent.parent / "Pojarush/src/main/assets" / (sys.argv[2] if len(sys.argv) > 2 else "horizon")
+out = Path(__file__).resolve().parent.parent / "Pojarush/src/main/assets/horizon"
 built = [m.parent for m in (root / ".local/exporters").glob("*/manifest.json")]
 if len(built) != 1:
     raise SystemExit(f"{len(built)} builds of the exporters in {root / '.local/exporters'}, not one")

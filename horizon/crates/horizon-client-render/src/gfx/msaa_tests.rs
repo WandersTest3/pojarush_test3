@@ -301,8 +301,6 @@ struct Color {
                 .to_f32()
             })
         };
-        // One step of the target's half floats: a GPU may cut a colour down to one, as AMD's cards do.
-        let step = |light: f32| light / 1024.0;
         let mut geometric_edges = 0;
         for y in 0..height {
             for x in 0..8 {
@@ -311,9 +309,7 @@ struct Color {
                 if x < 4 {
                     let expected = [2.0, half, 8.0, 8.0][x as usize];
                     assert!(
-                        color[0..3]
-                            .iter()
-                            .all(|c| (c - expected).abs() <= step(expected)),
+                        color[0..3].iter().all(|c| (c - expected).abs() < 1e-3),
                         "column {x}: {color:?}, not {expected}"
                     );
                     assert_eq!(
@@ -327,7 +323,7 @@ struct Color {
                     // Geometry covering half the pixel or more (its colour at `half` or past
                     // it) owns its depth and light code, as the pixel centre would; less, the sky
                     // keeps them, so what draws after the resolve isn't hidden behind the edge.
-                    let geometry = color[0] >= half - step(half);
+                    let geometry = color[0] >= half - 1e-3;
                     kept_by[usize::from(geometry)] += 1;
                     assert_eq!(
                         (color[3], depth),

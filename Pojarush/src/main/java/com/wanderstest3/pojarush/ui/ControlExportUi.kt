@@ -46,11 +46,11 @@ import com.wanderstest3.pojarush.horizon.ModRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The launcher's icon: from the app on the phone, or from its repository, which is kept for when there is no internet. */
+/** The launcher's icon: from the app on the phone or its own page when its logo is not ours to copy.
+ * One from a page is kept, for when there is no internet. */
 @Composable
 private fun LauncherIcon(launcher: LayoutLauncher, modifier: Modifier) {
     val context = LocalContext.current
-    if (launcher == LayoutLauncher.POJARUSH) return Image(painterResource(R.drawable.ic_launcher_art), contentDescription = null, modifier = modifier)
     val picture by produceState<ImageBitmap?>(null, launcher) {
         value = withContext(Dispatchers.IO) {
             launcher.app?.let { id -> runCatching { context.packageManager.getApplicationIcon(id).toBitmap(128, 128).asImageBitmap() }.getOrNull() }
@@ -67,7 +67,8 @@ private fun LauncherIcon(launcher: LayoutLauncher, modifier: Modifier) {
         }
     }
     val found = picture
-    if (found != null) Image(found, contentDescription = null, modifier = modifier) else LetterTile(launcher.title, modifier)
+    if (found != null) Image(found, contentDescription = null, modifier = modifier)
+    else Image(painterResource(launcher.icon), contentDescription = null, modifier = modifier)
 }
 
 /** Picks the format a layout is exported in, each with the launchers that read it (Pojarush's

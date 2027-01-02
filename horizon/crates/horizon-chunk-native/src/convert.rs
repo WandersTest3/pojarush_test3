@@ -231,6 +231,7 @@ fn preserve_failed_stage(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn stage_dimension(
     root: &Path,
     world: &Path,
@@ -578,10 +579,8 @@ impl Source<'_> {
         Ok(match format {
             Format::Native => {
                 let path = root.join(STORE_DIR);
-                let vfs: Arc<dyn horizon_chunk_store::vfs::Vfs> =
-                    Arc::new(RealVfs::new(SyncMode::Full));
                 let store = SectorStore::open(
-                    Arc::clone(&vfs),
+                    Arc::new(RealVfs::new(SyncMode::Full)),
                     &path,
                     SectorOptions {
                         read_only: true,
@@ -590,11 +589,9 @@ impl Source<'_> {
                 )?;
                 Source::Native(Box::new(NativeBackend::from_store(
                     store,
-                    vfs,
                     &path,
                     shape,
                     Arc::default(),
-                    true,
                 )))
             }
             Format::Anvil => Source::Anvil(root),

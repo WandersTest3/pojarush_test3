@@ -2,10 +2,12 @@
 """Compare registered effect particle/visibility synchronization and native data identity."""
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import platform
 import random
+import struct
 import subprocess
 
 try:

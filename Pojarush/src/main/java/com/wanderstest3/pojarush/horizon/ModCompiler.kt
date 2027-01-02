@@ -4,15 +4,17 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
 import android.system.Os
+import android.system.OsConstants
 import com.wanderstest3.pojarush.Http
 import com.wanderstest3.pojarush.Paths
-import com.wanderstest3.pojarush.Tar
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipFile
-import org.tukaani.xz.XZInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 
 /**
  * Compiles a mod's Rust source to WebAssembly on the phone: the official Rust compiler of the
@@ -147,8 +149,6 @@ object ModCompiler {
                 var offline = false
                 val code = run(context, "/sdk/target/mods/mod", listOf("/usr/local/bin/cargo-horizon-mod", "horizon-mod", "build", "--wasm"), jobs = jobs) { line ->
                     out.appendLine(line)
-                    // Android may end the launcher with it: the report has it all the same.
-                    out.flush()
                     tail.addLast(line)
                     if (tail.size > 6) tail.removeFirst()
                     val trimmed = line.trim()
@@ -157,7 +157,7 @@ object ModCompiler {
                     if (trimmed.startsWith("error") && "could not compile" !in trimmed && errors.size < 4) errors += trimmed
                     if (trimmed.startsWith("Compiling ") || trimmed.startsWith("Downloaded ")) report.update(Step.BUILD, trimmed.substringAfter(' ').substringBefore(" ("))
                 }
-                stop()
+                if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
                 if (code == 0 && result.isFile) break
                 out.appendLine("== exit $code, ${freeMemory(context)}")
                 out.flush()
@@ -173,16 +173,16 @@ object ModCompiler {
         }
         HorizonManager.ensureFolders()
         val name = "${info.id}-${info.version}.hmod".replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val entry = GameFiles.install(PackKind.MOD, name, RustVersion.newest) { out -> result.inputStream().use { it.copyTo(out) } }
+        val entry = GameFiles.install(PackKind.MOD, name) { out -> result.inputStream().use { it.copyTo(out) } }
         result.delete()
         replaceCopies(info.id, entry.file)
-        GameFiles.setEnabled(PackKind.MOD, entry.copy(id = info.id), true, RustVersion.newest)
+        GameFiles.setEnabled(PackKind.MOD, entry.copy(id = info.id), true)
         return entry
     }
 
     /** One copy of a mod in the game's folder: earlier builds go, and its source is kept beside it. */
     private fun replaceCopies(id: String, built: File) {
-        for (old in GameFiles.list(PackKind.MOD, RustVersion.newest)) {
+        for (old in GameFiles.list(PackKind.MOD)) {
             if (old.id != id || old.file == built || !old.file.isFile) continue
             if (old.info?.kind != ModKind.NATIVE) {
                 old.file.delete()
@@ -235,11 +235,11 @@ object ModCompiler {
             done += part.size
             report.update(Step.UNPACK, part.path.substringBefore(".tar"))
             if (part.path == alpine) {
-                GZIPInputStream(BufferedInputStream(file.inputStream())).use { Tar.unpack(it, rootfs, ::stop) }
+                GZIPInputStream(BufferedInputStream(file.inputStream())).use { untar(it, rootfs) { name -> name } }
             } else {
                 // <package>/<component>/<files>: the files go under /opt/rust.
-                XZInputStream(BufferedInputStream(file.inputStream())).use { input ->
-                    Tar.unpack(input, File(rootfs, "opt/rust").apply { mkdirs() }, ::stop) { name ->
+                XZCompressorInputStream(BufferedInputStream(file.inputStream())).use { input ->
+                    untar(input, File(rootfs, "opt/rust").apply { mkdirs() }) { name ->
                         name.split('/', limit = 3).getOrNull(2)?.takeIf { it != "manifest.in" }
                     }
                 }
@@ -264,7 +264,7 @@ object ModCompiler {
             noSeccomp(context, true)
             code = run(context, "/", add, false, line = keep)
         }
-        stop()
+        if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
         if (code != 0) throw IOException("apk: " + lines.joinToString("\n").take(600))
         val gcc = File(rootfs, "usr/lib/libgcc_s.so")
         if (!exists(gcc)) Os.symlink("libgcc_s.so.1", gcc.path)
@@ -292,10 +292,10 @@ object ModCompiler {
         sdk.mkdirs()
         java.util.zip.ZipInputStream(BufferedInputStream(context.assets.open(SDK))).use { zip ->
             while (true) {
-                stop()
+                if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
                 val entry = zip.nextEntry ?: break
                 if (entry.isDirectory) continue
-                val target = Tar.inside(sdk, entry.name)
+                val target = inside(sdk, entry.name)
                 target.parentFile?.mkdirs()
                 target.outputStream().use { zip.copyTo(it) }
             }
@@ -310,7 +310,7 @@ object ModCompiler {
         var last: Exception? = null
         repeat(8) { attempt ->
             if (attempt > 0) Thread.sleep((1_500L * attempt * attempt).coerceAtMost(20_000L))
-            stop()
+            if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
             try {
                 if (target.length() > part.size) target.delete()
                 var have = target.length()
@@ -328,7 +328,7 @@ object ModCompiler {
                             val buffer = ByteArray(1 shl 16)
                             val input = response.body.byteStream()
                             while (true) {
-                                stop()
+                                if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
                                 val n = input.read(buffer)
                                 if (n < 0) break
                                 out.write(buffer, 0, n)
@@ -365,15 +365,59 @@ object ModCompiler {
         throw IOException("${part.path}: ${last?.message}", last)
     }
 
-    private fun stop() {
-        if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
+    /**
+     * Unpacks a tar under [dest], each entry at the path [map] gives (or not at all). Nothing is
+     * written through a link, so a link can't send a later entry outside.
+     */
+    private fun untar(input: InputStream, dest: File, map: (String) -> String?) {
+        val tar = TarArchiveInputStream(input)
+        while (true) {
+            if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
+            val entry = tar.nextEntry ?: break
+            val path = map(entry.name.removePrefix("./"))?.trimEnd('/')
+            if (path.isNullOrEmpty() || path == ".") continue
+            val target = inside(dest, path)
+            when {
+                entry.isDirectory -> target.mkdirs()
+                entry.isSymbolicLink -> {
+                    target.parentFile?.mkdirs()
+                    target.delete()
+                    Os.symlink(entry.linkName, target.path)
+                }
+                entry.isLink -> {
+                    val from = map(entry.linkName.removePrefix("./")) ?: continue
+                    target.parentFile?.mkdirs()
+                    inside(dest, from).copyTo(target, overwrite = true)
+                    Os.chmod(target.path, entry.mode and 0x1ED or 0x180)
+                }
+                entry.isFile -> {
+                    target.parentFile?.mkdirs()
+                    target.delete()
+                    target.outputStream().use { tar.copyTo(it, 1 shl 16) }
+                    Os.chmod(target.path, entry.mode and 0x1ED or 0x180)
+                }
+            }
+        }
     }
+
+    private fun inside(dest: File, path: String): File {
+        val parts = path.split('/').filter { it.isNotEmpty() && it != "." }
+        if (path.startsWith("/") || parts.any { it == ".." }) throw IOException("Unsafe entry $path")
+        var at = dest
+        for ((i, part) in parts.withIndex()) {
+            at = File(at, part)
+            if (i < parts.lastIndex && isLink(at)) throw IOException("Unsafe entry $path")
+        }
+        return at
+    }
+
+    private fun isLink(file: File): Boolean = runCatching { OsConstants.S_ISLNK(Os.lstat(file.path).st_mode) }.getOrDefault(false)
 
     private fun exists(file: File): Boolean = runCatching { Os.lstat(file.path) }.isSuccess
 
     /** Deletes a folder without following the links in it. */
     private fun deleteTree(file: File) {
-        if (!Tar.isLink(file) && file.isDirectory) file.listFiles()?.forEach(::deleteTree)
+        if (!isLink(file) && file.isDirectory) file.listFiles()?.forEach(::deleteTree)
         file.delete()
     }
 
@@ -446,7 +490,6 @@ object ModCompiler {
             put("HOME", "/root")
             put("USER", "root")
             put("TMPDIR", "/tmp")
-            put("HORIZON_RUSTC", "/opt/wrap/rustc")
             put("CARGO_HOME", "/root/.cargo")
             put("CARGO_TERM_COLOR", "never")
             put("CARGO_HTTP_CAINFO", "/etc/ssl/certs/ca-certificates.crt")
@@ -463,7 +506,7 @@ object ModCompiler {
             process.inputStream.bufferedReader().forEachLine(line)
             return process.waitFor()
         } catch (e: IOException) {
-            stop()
+            if (cancelled) throw kotlin.coroutines.cancellation.CancellationException()
             throw e
         } finally {
             process.destroyForcibly()
@@ -478,7 +521,7 @@ object ModCompiler {
                 total += e.size.coerceAtLeast(0)
                 if (total > 512L shl 20) throw IOException("Unpacks to more than 512 MB")
                 if (e.name.isEmpty()) continue
-                val dest = Tar.inside(folder, e.name.trimEnd('/'))
+                val dest = inside(folder, e.name.trimEnd('/'))
                 if (dest == folder) continue
                 if (e.isDirectory) dest.mkdirs() else {
                     dest.parentFile?.mkdirs()

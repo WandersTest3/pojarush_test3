@@ -12,7 +12,6 @@ object LauncherId {
     private const val PREFS = "pojarush_identity"
     private const val KEY = "launcher_id"
     private const val BACKUP = ".launcher-id"
-    private const val OWNED = "google"
     private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
     private val FORMAT = Regex("^PJ-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$")
 
@@ -27,20 +26,9 @@ object LauncherId {
                 ?: readBackup()
                 ?: generate()
             if (prefs.getString(KEY, null) != id) prefs.edit().putString(KEY, id).commit()
-            // With a Google account to bring it back, it is in no file that others can read.
-            if (prefs.getBoolean(OWNED, false)) removeBackup() else writeBackup(id)
+            writeBackup(id)
             cached = id
             return id
-        }
-    }
-
-    /** Takes [id], which a Google account keeps (GoogleAccount). */
-    fun adopt(context: Context, id: String) {
-        require(FORMAT.matches(id))
-        synchronized(this) {
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, id).putBoolean(OWNED, true).commit()
-            removeBackup()
-            cached = id
         }
     }
 
@@ -75,10 +63,6 @@ object LauncherId {
     private fun readBackup(): String? = runCatching {
         backupFile()?.takeIf { it.isFile }?.readText()?.trim()?.takeIf(FORMAT::matches)
     }.getOrNull()
-
-    private fun removeBackup() {
-        runCatching { backupFile()?.delete() }
-    }
 
     private fun writeBackup(id: String) {
         runCatching {

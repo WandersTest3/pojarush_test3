@@ -23,20 +23,16 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
-      - &checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
           sparse-checkout: |
             horizon
             tools
 
-      - &rust
-        name: Rust
+      - name: Rust
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift
-          # The client and its tests, compiled at the same time, take more than the machine has.
-          sudo fallocate -l 12G /swap-tests && sudo chmod 600 /swap-tests && sudo mkswap /swap-tests > /dev/null && sudo swapon /swap-tests
           rustup toolchain install "$(cat horizon/tools/ci/rust-version)" --profile minimal
           sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev > /dev/null
 
@@ -53,7 +49,7 @@ jobs:
         working-directory: horizon
         run: |
           cargo "+$(cat tools/ci/rust-version)" test -p horizon-client --features mods --lib --bins -- \
-            cem hand_motion pojarush dynamic_light perspective voice mods_list slam chunk_cache bundle pause_icons pause_keyboard server_links_adds
+            cem hand_motion pojarush dynamic_light perspective voice mods_list slam chunk_cache bundle
 
       - uses: actions/setup-java@v4
         with:
@@ -81,24 +77,7 @@ jobs:
       - name: The client, with the game's files
         working-directory: horizon
         run: |
-          export HORIZON_TEST_RESOURCES="$(echo "$RUNNER_TEMP"/root/.local/horizon-client/*)"
+          export HORIZON_TEST_RESOURCES="$RUNNER_TEMP/root/.local/horizon-client/26.3"
           cargo "+$(cat tools/ci/rust-version)" test -p horizon-client --features mods --lib -- --ignored --test-threads 2 \
             own::tests hand_motion pojarush_mods voice_chat mod_models dynamic_lights \
             transient_old_cache_center a_travel_drops_columns replay_playback_keeps world_snapshot_keeps
-
-  # Its own machine: the test programs of both don't fit in one's disk.
-  library:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      CARGO_INCREMENTAL: '0'
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
-    steps:
-      - *checkout
-      - *rust
-
-      - name: The animations and the title screen
-        working-directory: horizon
-        run: |
-          cargo "+$(cat tools/ci/rust-version)" test -p horizon-client-lib --lib -- cem skin_layers classic_main_menu classic_logo

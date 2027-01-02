@@ -34,17 +34,6 @@ pub struct OwnProvider {
     pub(crate) handler: Arc<str>,
 }
 
-impl OwnProvider {
-    /// What a mod whose SDK has no such handler type gets: no lookup takes it.
-    #[cold]
-    fn unknown(handler: &str) -> Self {
-        Self {
-            provider: crate::wire::Unsupported::shared(),
-            handler: handler.into(),
-        }
-    }
-}
-
 /// The registrar's table, as the game reads it.
 pub(crate) struct InstalledProviders {
     _identity: u8,
@@ -261,12 +250,9 @@ pub(crate) fn installed_block_providers(
 /// continuing to the next candidate.
 pub(crate) fn ask_block_providers_ref<T: ?Sized + 'static>(
     host: &mut dyn ServerHost,
-    (entity_parts, block_parts): (
-        &[CapabilityPart<BlockProviderOf>],
-        &[CapabilityPart<BlockProviderOf>],
-    ),
+    entity_parts: &[CapabilityPart<BlockProviderOf>],
+    block_parts: &[CapabilityPart<BlockProviderOf>],
     at: BlockSide,
-    crossing: Option<&super::BlockCrossing<T>>,
     game: impl FnOnce(&mut dyn ServerHost) -> bool,
 ) -> Answer<T> {
     let mut game = Some(game);
@@ -278,7 +264,7 @@ pub(crate) fn ask_block_providers_ref<T: ?Sized + 'static>(
         {
             return Answer::Game;
         }
-        let Some(provider) = part.provider.get::<T>(crossing) else {
+        let Some(provider) = part.provider.get::<T>() else {
             continue;
         };
         let _guard = crate::mark_mod(part.mod_id, "block_capability");
@@ -313,6 +299,7 @@ pub(crate) fn ask_block_providers_ref<T: ?Sized + 'static>(
 /// Providers are asked in [`LevelRef::capability`]'s exact order (`before_game`, then `builtin`,
 /// then regular). Each provider runs under its owning mod's crash mark inside a recovery scope;
 /// a panicking provider registration is disabled for the session and lookup continues.
+#[allow(clippy::too_many_arguments)]
 pub fn has_block_capability<T: ?Sized + 'static>(
     key: &CapabilityKey<T>,
     level: &dyn crate::LevelHost,
@@ -346,7 +333,7 @@ pub fn has_block_capability<T: ?Sized + 'static>(
         let Some(provider) = &part.discovery else {
             continue;
         };
-        if part.provider.get::<T>(key.crossing.as_ref()).is_none() {
+        if part.provider.get::<T>().is_none() {
             continue;
         }
         let _guard = crate::mark_mod(part.mod_id, "block_capability");
@@ -415,32 +402,21 @@ impl CapabilitiesCapabilityProviders for InstalledProviders {
         }
     }
     fn block_capability_proxyable(&self, name: &str) -> bool {
-        match installed() {
-            Some(installed) => installed
-                .keys
-                .block_capability_metadata
-                .get(name)
-                .is_some_and(|(_, proxyable)| *proxyable == Some(true)),
-            None => {
-                crate::parts::installation::builtin_block_capability_proxyable(name) == Some(true)
-            }
-        }
+        installed()
+            .and_then(|installed| installed.keys.block_capability_metadata.get(name))
+            .is_some_and(|(_, proxyable)| *proxyable == Some(true))
     }
     fn block_capability_proxyable_names(&self) -> Vec<String> {
-        match installed() {
-            Some(installed) => installed
-                .keys
-                .block_capability_order
-                .iter()
-                .filter(|name| self.block_capability_proxyable(name))
-                .map(|name| (*name).to_owned())
-                .collect(),
-            None => providers_of::builtin_block_capabilities()
-                .into_iter()
-                .filter(|(name, _)| self.block_capability_proxyable(name))
-                .map(|(name, _)| name.to_owned())
-                .collect(),
-        }
+        let Some(installed) = installed() else {
+            return Vec::new();
+        };
+        installed
+            .keys
+            .block_capability_order
+            .iter()
+            .filter(|name| self.block_capability_proxyable(name))
+            .map(|name| (*name).to_owned())
+            .collect()
     }
     fn mods_switched(&self) -> u64 {
         crate::runtime::mods_switched()
@@ -506,7 +482,3 @@ mod tests {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "capabilities/revision_tests.rs"]
-mod revision_tests;

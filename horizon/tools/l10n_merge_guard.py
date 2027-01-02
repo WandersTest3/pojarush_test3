@@ -138,24 +138,25 @@ def entries(text: str, path: str) -> dict[str, str]:
 
 
 def at_revision(revision: str, path: str) -> dict[str, str]:
-    """The file's text in `revision`, or nothing when that revision does not have it.
-
-    Any other failure to read it stops the check: an empty catalog would have nothing to proofread.
-    """
-    def read(*command: str) -> str:
-        result = subprocess.run(["git", *command], cwd=ROOT, capture_output=True, encoding="utf-8")
-        if result.returncode != 0:
-            raise RuntimeError(f"git cannot read {revision}:{path}: {result.stderr.strip()}")
-        return result.stdout
-
-    if not read("ls-tree", "--name-only", revision, "--", path):
+    """The file's text in `revision`, or nothing when that revision does not have it."""
+    result = subprocess.run(["git", "show", f"{revision}:{path}"], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode != 0:
         return {}
-    return entries(read("show", f"{revision}:{path}"), f"{revision}:{path}")
+    return entries(result.stdout, f"{revision}:{path}")
+
+
+def at_head(path: str, head: str = "HEAD") -> dict[str, str]:
+    if head != "HEAD":
+        return at_revision(head, path)
+    file = ROOT / path
+    if not file.exists():
+        return {}
+    return entries(file.read_text(encoding="utf-8"), path)
 
 
 def rewrote(base: str, head: str, path: str) -> list[str]:
     """The keys this range gives a new text (an empty value is a gap, so it never counts)."""
-    before, after = at_revision(base, path), at_revision(head, path)
+    before, after = at_revision(base, path), at_head(path, head)
     return sorted(key for key, value in after.items()
                   if value.strip() and before.get(key) != value)
 
@@ -163,8 +164,8 @@ def rewrote(base: str, head: str, path: str) -> list[str]:
 def unmarked(path: str, keys: list[str], head: str = "HEAD",
              review: str = REVIEW) -> list[str]:
     """The keys among `keys` the record does not carry in their present text."""
-    text = at_revision(head, path)
-    record = at_revision(head, f"{review}/{PurePosixPath(path).stem}.json")
+    text = at_head(path, head)
+    record = at_head(f"{review}/{PurePosixPath(path).stem}.json", head)
     return [key for key in keys if record.get(key) != text.get(key)]
 
 
@@ -196,7 +197,7 @@ def approved_file(approved: str, stem: str) -> Path | None:
 
 def unproven(path: str, keys: list[str], approved: str, head: str = "HEAD") -> list[str]:
     """The keys among `keys` this run's proofreader-approved export does not carry in their present text."""
-    text = at_revision(head, path)
+    text = at_head(path, head)
     file = approved_file(approved, PurePosixPath(path).stem)
     proof = entries(file.read_text(encoding="utf-8"), str(file)) if file is not None else {}
     return [key for key in keys if proof.get(key) != text.get(key)]

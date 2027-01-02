@@ -21,26 +21,9 @@ data class Donor(
     val start: Long,
     val end: Long,
     val grant: String,
-    val amountBrl: Double = 0.0,
-) {
-    /** What was given, in reais for who reads the launcher in Brazil's Portuguese and in dollars for all others. */
-    fun money(context: Context): String = money(context, amountUsd, amountBrl)
+)
 
-    /** The days the card still has, today's included. */
-    fun daysLeft(now: Long = System.currentTimeMillis()): Int = ((end - now + DAY - 1) / DAY).toInt().coerceAtLeast(0)
-
-    private companion object {
-        const val DAY = 24L * 3600 * 1000
-    }
-}
-
-fun money(context: Context, usd: Double, brl: Double): String {
-    val locale = context.resources.configuration.locales[0]
-    val brazil = locale.language == "pt" && locale.country == "BR"
-    return if (brazil && brl > 0) "R$ " + com.wanderstest3.pojarush.ui.usd(brl) else if (usd > 0) "US$ " + com.wanderstest3.pojarush.ui.usd(usd) else ""
-}
-
-data class Grant(val id: String, val hash: String, val amountUsd: Double, val claimed: Boolean, val amountBrl: Double = 0.0)
+data class Grant(val id: String, val hash: String, val amountUsd: Double, val claimed: Boolean)
 
 object Donors {
     private const val REFRESH_MS = 10 * 60_000L
@@ -75,18 +58,8 @@ object Donors {
                 start = start,
                 end = end,
                 grant = o.optString("grant"),
-                amountBrl = brl(o),
             )
         }
-    }
-
-    /** The donation in reais: its own number, or what was written of it ("R$ 10,00"). */
-    private fun brl(o: JSONObject): Double {
-        o.optDouble("amountBrl", 0.0).takeIf { it.isFinite() && it > 0 }?.let { return it }
-        val said = o.optString("amount").trim()
-        if (!said.startsWith("R$")) return 0.0
-        val number = said.removePrefix("R$").trim()
-        return (if (',' in number) number.replace(".", "").replace(',', '.') else number).toDoubleOrNull() ?: 0.0
     }
 
     private fun instant(text: String): Long? = runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
@@ -119,28 +92,10 @@ object Donors {
                 if (isPng(bytes)) replace(file, bytes)
             }
             replace(listFile, text.toByteArray())
-            Backend.fetchText(Backend.DATA + "grants.json")?.let { given(context, it) }
             val keep = donors.filter { now < it.end }.map { skinFile(it).name }.toSet()
             skinsDir.listFiles()?.forEach { if (it.name !in keep) it.delete() }
         }
     }
-
-    private const val PREFS = "pojarush_donors"
-    private const val REAIS = "reais"
-
-    /** Keeps what this launcher donated in all, for when there is no connection. */
-    private fun given(context: Context, grants: String) {
-        if (runCatching { JSONObject(grants).getJSONArray("grants") }.isFailure) return
-        val hash = LauncherId.hash(LauncherId.get(context))
-        val reais = parseGrants(grants).filter { it.hash == hash }.sumOf { if (it.amountBrl > 0) it.amountBrl else it.amountUsd * REAIS_PER_DOLLAR }
-        prefs(context).edit().putFloat(REAIS, reais.toFloat()).apply()
-    }
-
-    private const val REAIS_PER_DOLLAR = 5.5
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
-    /** Whether what [reais] give is for this launcher: its player donated that much in all, or made it. */
-    fun opens(context: Context, reais: Int): Boolean = prefs(context).getFloat(REAIS, 0f) >= reais - 0.01 || Developer.isHere(context)
 
     fun parseGrants(text: String?): List<Grant> {
         val array = runCatching { JSONObject(text.orEmpty()).optJSONArray("grants") }.getOrNull() ?: return emptyList()
@@ -151,7 +106,6 @@ object Donors {
                 hash = o.optString("hash").lowercase(),
                 amountUsd = o.optDouble("amountUsd", 0.0).takeIf { it.isFinite() } ?: 0.0,
                 claimed = !o.isNull("claimed") && o.optString("claimed").isNotBlank(),
-                amountBrl = brl(o),
             )
         }
     }

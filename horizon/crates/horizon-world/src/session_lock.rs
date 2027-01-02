@@ -2,17 +2,13 @@ use std::{fs, io, path::Path};
 
 /// `DirectoryLock`: `session.lock` holds "\u{2603}" (UTF-16BE) under an exclusive
 /// file lock for as long as the world is open, so two instances cannot share it.
-#[derive(Clone)]
-pub struct SessionLock(std::sync::Arc<LockedFile>);
-struct LockedFile {
-    file: fs::File,
-}
-impl Drop for LockedFile {
+pub struct SessionLock(fs::File);
+impl Drop for SessionLock {
     /// `DirectoryLock.close`: release the lock, then close the file. Closing
     /// alone keeps the lock while any copy of the descriptor lives on, such as
     /// the one a process spawned on another thread holds until its `exec`.
     fn drop(&mut self) {
-        let _ = unlock(&self.file);
+        let _ = unlock(&self.0);
     }
 }
 /// The lock vanilla's `DirectoryLock` takes, `FileChannel.tryLock()`, is a POSIX
@@ -65,7 +61,7 @@ fn unlock(file: &fs::File) -> std::io::Result<()> {
 }
 impl SessionLock {
     pub fn file(&self) -> &fs::File {
-        &self.0.file
+        &self.0
     }
 
     fn open_file(path: &Path, create: bool) -> io::Result<fs::File> {
@@ -100,7 +96,7 @@ impl SessionLock {
                 world.display()
             ))
         })?;
-        Ok(Some(Self(std::sync::Arc::new(LockedFile { file }))))
+        Ok(Some(Self(file)))
     }
 
     pub fn acquire(world: &Path) -> io::Result<Self> {
@@ -121,7 +117,7 @@ impl SessionLock {
         file.set_len(0)?;
         file.write_all(&[0x26, 0x03])?;
         file.flush()?;
-        Ok(Self(std::sync::Arc::new(LockedFile { file })))
+        Ok(Self(file))
     }
     /// `DirectoryLock.isLocked`: another copy holds the world's `session.lock`.
     /// A world without the file is not locked; one whose file may not be opened

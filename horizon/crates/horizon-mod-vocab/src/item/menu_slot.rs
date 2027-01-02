@@ -72,6 +72,5 @@ pub enum MenuSlotKind {
     Other,
     /// A machine feed slot, including fuel and brewing stand slots, or a content
     /// menu slot declared in `inputs`.
-    #[wire(since = 3, absent = Self::Other)]
     Input,
 }
