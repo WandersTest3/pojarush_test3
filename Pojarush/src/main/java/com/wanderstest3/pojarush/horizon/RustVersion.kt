@@ -2,11 +2,12 @@ package com.wanderstest3.pojarush.horizon
 
 import android.content.Context
 import android.os.Bundle
+import com.wanderstest3.pojarush.BuildConfig
 import com.wanderstest3.pojarush.javaedition.Components
 import java.io.File
 
-/** A Minecraft the launcher plays in Rust. Each has an engine of its own and its files prepared
- * apart from the other's; worlds, packs and mods are the same. */
+/** A Minecraft the launcher plays in Rust. Each has an engine of its own, its files prepared apart from the
+ * other's and a game folder of its own: worlds, packs, mods and settings. */
 enum class RustVersion(
     val game: String,
     /** Its preparation files among the APK's. */
@@ -14,15 +15,25 @@ enum class RustVersion(
     val prepareLibrary: String,
     /** Where it is prepared. */
     val folder: String,
+    /** Its game folder, under `horizon/`. */
+    val gameFolder: String,
     /** The format of the prepared files its engine reads (`OUTPUT_VERSION`, horizon-prepare). */
     val format: Int,
     /** The part its engine is downloaded as (branch `java`), empty for the APK's own. */
     val engine: String = "",
+    /** The commit its engine was built at, which the mods compiled for it are published under. */
+    val build: String = BuildConfig.ENGINE,
 ) {
-    V26_4_1("26.4.1", "horizon", "libhorizon_prepare.so", "prepare-26.4.1", 6),
-    V26_3("26.3", "horizon-26.3", "libhorizon_prepare_263.so", "prepare", 5, "rust-26.3");
+    V26_4_1("26.4.1", "horizon", "libhorizon_prepare.so", "prepare-26.4.1", "game", 6),
+    V26_3("26.3", "horizon-26.3", "libhorizon_prepare_263.so", "prepare", "game-26.3", 5, "rust-26.3-5", "c666da0");
 
     private val component get() = Components.find(engine)
+    val gameDir: File get() = File(HorizonManager.publicRoot, gameFolder)
+    /** Its mods: a compiled one is made for one engine, and the other refuses it. */
+    val modsDir: File get() = File(gameDir, "mods")
+    /** Which of them are on. */
+    val modsFile: File get() = File(gameDir, "horizon-mods.txt")
+
     /** The downloaded engine, or null when it isn't there. */
     val engineFile: File? get() = if (engine.isEmpty()) null else File(com.wanderstest3.pojarush.javaedition.JavaFiles.components, "$engine/libhorizon_android.so").takeIf { it.isFile }
     val engineReady: Boolean get() = engine.isEmpty() || engineFile != null
@@ -35,6 +46,8 @@ enum class RustVersion(
         Components.refresh(context)
         val part = component ?: if (engineReady) return else throw java.io.IOException("Minecraft $game's engine could not be found: is there internet?")
         if (!part.installed) runCatching { Components.install(part) { progress(it, part.size) } }.onFailure { if (!engineReady) throw it }
+        // An engine the launcher can't talk to any more, or that has a newer one, has another id.
+        com.wanderstest3.pojarush.javaedition.JavaFiles.components.listFiles { f -> f.name.startsWith("rust-") && entries.none { it.engine == f.name } }.orEmpty().forEach { it.deleteRecursively() }
     }
 
     companion object {

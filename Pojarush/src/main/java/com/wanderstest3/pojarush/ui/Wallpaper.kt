@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
-import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -18,11 +17,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,10 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -61,9 +55,8 @@ fun WallpaperBackground() {
     val version = WallpaperState.version
     val path = remember(version) { settings.wallpaper }
     val dim = remember(version) { settings.wallpaperDim }
-    val music = remember(version) { settings.musicInMenu && com.wanderstest3.pojarush.MusicLibrary.tracks(context).isNotEmpty() }
-    val volume = remember(version) { if (music) 0f else settings.wallpaperVolume }
-    MenuMusic(music, version)
+    val music = com.wanderstest3.pojarush.music.MusicPlayer.of(context).playing
+    val volume = remember(version, music) { if (music) 0f else settings.wallpaperVolume }
     val found = remember(path, version) { File(path).takeIf { path.isNotEmpty() && it.isFile } }
     val file = found ?: return
     val stamp = file.lastModified()
@@ -88,7 +81,7 @@ fun WallpaperBackground() {
                         }
                     },
                     modifier = media,
-                    onRelease = { (it.drawable as? AnimatedImageDrawable)?.stop() }
+                    onRelease = { com.wanderstest3.pojarush.Pictures.move(it.drawable, false) }
                 )
             }
         }
@@ -103,7 +96,7 @@ private fun loadDrawable(context: Context, file: File): Drawable? = runCatching 
             val longest = maxOf(info.size.width, info.size.height)
             val limit = 2560
             if (longest > limit) decoder.setTargetSampleSize((longest + limit - 1) / limit)
-        }.also { if (it is AnimatedImageDrawable) { it.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; it.start() } }
+        }.also { com.wanderstest3.pojarush.Pictures.move(it, true) }
     } else {
         val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
         BitmapFactory.decodeFile(file.absolutePath, opts)?.let { android.graphics.drawable.BitmapDrawable(context.resources, it) }
@@ -257,7 +250,7 @@ fun InterfaceSettings(settings: ControlSettings) {
         val fontName = when {
             mode == "custom" && custom.isNotEmpty() -> File(custom).nameWithoutExtension
             mode == "system" -> stringResource(R.string.system_font)
-            else -> stringResource(R.string.minecraft_font)
+            else -> stringResource(R.string.font_pixel)
         }
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxWidth(),
@@ -269,7 +262,7 @@ fun InterfaceSettings(settings: ControlSettings) {
                 OutlinedButton(onClick = { fontMenu = true }) { OneLine(fontName) }
                 androidx.compose.material3.DropdownMenu(expanded = fontMenu, onDismissRequest = { fontMenu = false }) {
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.minecraft_font)) },
+                        text = { Text(stringResource(R.string.font_pixel)) },
                         onClick = { fontMenu = false; choose("minecraft", "") }
                     )
                     androidx.compose.material3.DropdownMenuItem(
@@ -442,7 +435,7 @@ fun WallpaperOption(settings: ControlSettings) {
                 WallpaperState.version++
             }
         }
-        if (path.isNotEmpty() && ControlLayouts.isVideo(File(path).name) && !(settings.musicInMenu && com.wanderstest3.pojarush.MusicLibrary.tracks(context).isNotEmpty())) {
+        if (path.isNotEmpty() && ControlLayouts.isVideo(File(path).name) && !com.wanderstest3.pojarush.music.MusicPlayer.of(context).playing) {
             SettingSlider(stringResource(R.string.wallpaper_volume), settings.wallpaperVolume, 0f..1f, 0.05f, { "${Math.round(it * 100)}%" }, default = 0f) {
                 settings.wallpaperVolume = it
                 WallpaperState.version++
@@ -526,8 +519,7 @@ fun OfficialWallpaperDownload(settings: ControlSettings, onDownloaded: () -> Uni
     val dl = downloading
     if (dl != null) {
         Text(dl, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-        if (progress > 0f) androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-        else androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        if (progress > 0f) ProgressBar(progress) else BusyBar()
     } else {
         error?.let { Hint(it) }
         val base = "https://github.com/WandersTest3/Pojarush_Test3/releases/download/Pojarush-Wallpaper/"
@@ -563,37 +555,3 @@ fun OnboardingWallpaperStep(onFinished: () -> Unit) {
         }) { Text(stringResource(R.string.onboarding_wallpaper_skip)) }
     }
 }
-
-
-@Composable
-private fun MenuMusic(enabled: Boolean, version: Int) {
-    val context = LocalContext.current
-    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val settings = remember { ControlSettings(context) }
-    val player = remember { com.wanderstest3.pojarush.PlaylistPlayer(context, { settings.menuMusicVolume }, { settings.musicShuffle }) }
-    androidx.compose.runtime.LaunchedEffect(player, enabled, version) {
-        if (enabled) {
-            player.reload()
-            player.applyVolume()
-            if (owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) player.start()
-        } else {
-            player.stop()
-        }
-    }
-    androidx.compose.runtime.DisposableEffect(player, owner, enabled) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> if (enabled) player.start()
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> player.stop()
-                else -> {}
-            }
-        }
-        owner.lifecycle.addObserver(observer)
-        onDispose {
-            owner.lifecycle.removeObserver(observer)
-            player.stop()
-            player.release()
-        }
-    }
-}
-

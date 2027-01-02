@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.ui.vulkanSupport
+import org.json.JSONObject
 import java.io.File
 
 /** What turns the game's OpenGL into what the phone's GPU has: one of the launcher's components, or
@@ -34,6 +36,8 @@ data class Renderer(
 }
 
 object Renderers {
+    /** A version that takes the launcher's choice even where the player has a renderer for all of them. */
+    const val AUTOMATIC = "auto"
     private const val FCL = "fclPlugin"
     private const val ZALITH = "zalithRendererPlugin"
 
@@ -101,6 +105,7 @@ object Renderers {
     fun forVersion(context: Context, version: InstalledVersion): Renderer? {
         val all = all(context)
         val chosen = all.firstOrNull { it.id == version.settings.renderer }
+            ?: all.firstOrNull { version.settings.renderer != AUTOMATIC && it.id == ControlSettings(context).javaRenderer && it.fits(version.game) }
             ?: all.filter { it.best != null && it.fits(version.game) && (it.best.isEmpty() || Mojang.compare(version.game, it.best) >= 0) }
                 .maxWithOrNull { a, b -> if (a.best!!.isEmpty() || b.best!!.isEmpty()) a.best!!.length.compareTo(b.best!!.length) else Mojang.compare(a.best, b.best) }
             ?: all.firstOrNull { it.component != null && it.fits(version.game) } ?: all.firstOrNull()
@@ -125,4 +130,35 @@ object GraphicsApi {
         }.getOrDefault(0)
         return Vulkan(version, number >= LEAST)
     }
+}
+
+/** What the player chose for MobileGlues, which it reads from its own folder when it starts. */
+object MobileGlues {
+    const val ID = "mobileglues"
+    /** The OpenGL versions it can say it has; 0 for its own choice. */
+    val VERSIONS = listOf(0, 32, 33, 40, 41, 42, 43, 44, 45, 46)
+    const val CACHE = 64
+    /** What it only says it has when asked to. */
+    val EXTENSIONS = listOf("enableExtComputeShader" to "GL_ARB_compute_shader", "enableExtDirectStateAccess" to "GL_ARB_direct_state_access", "enableExtTimerQuery" to "GL_ARB_timer_query")
+
+    private fun file(folder: File) = File(folder, "config.json")
+    private val folder: File get() = File(JavaFiles.root, ID)
+
+    fun read(folder: File = this.folder): JSONObject = runCatching { JSONObject(file(folder).readText()) }.getOrDefault(JSONObject())
+
+    fun set(key: String, value: Int) = file(folder.apply { mkdirs() }).writeText(read().put(key, value).toString(2))
+
+    /** Its shader cache holds what one build of it made of the shaders: another one's isn't kept. */
+    fun prepare(folder: File, renderer: Renderer) {
+        folder.mkdirs()
+        val config = read(folder)
+        if (!config.has(SHADER_CACHE)) file(folder).writeText(config.put(SHADER_CACHE, CACHE).toString(2))
+        val build = renderer.component?.version ?: renderer.name
+        val stamp = File(folder, "glsl_cache.version")
+        if (runCatching { stamp.readText() }.getOrNull() == build) return
+        File(folder, "glsl_cache.tmp").delete()
+        stamp.writeText(build)
+    }
+
+    const val SHADER_CACHE = "maxGlslCacheSize"
 }

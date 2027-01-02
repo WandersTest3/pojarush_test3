@@ -1,13 +1,9 @@
 package com.wanderstest3.pojarush.ui
 
-import androidx.compose.ui.graphics.toArgb
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -32,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -135,7 +130,7 @@ fun LayoutSettings(settings: ControlSettings, onEdit: (() -> Unit)?, onChange: (
             ) {
                 RadioButton(selected = isSelected, onClick = { choose(e.id) })
                 androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-                    Text(e.name, modifier = Modifier.basicMarquee(), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    OneLine(e.name, style = MaterialTheme.typography.bodyMedium)
                     val summary = layoutSummary(e.info, by)
                     if (summary.isNotEmpty()) {
                         Text(summary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -416,6 +411,7 @@ fun ResolutionSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
     var percent by remember { mutableIntStateOf(Math.round(settings.renderScale * 100)) }
     var widthText by remember { mutableStateOf(settings.fixedWidth.toString()) }
     var heightText by remember { mutableStateOf(settings.fixedHeight.toString()) }
+    var aspect by remember { mutableStateOf(settings.aspectRatio) }
     var version by remember { mutableIntStateOf(0) }
     fun applyPercent(p: Int) {
         val v = p.coerceIn(1, 100)
@@ -453,6 +449,18 @@ fun ResolutionSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
         }
         if (!fixed) {
             SettingSlider(stringResource(R.string.graphics_mode_percent), percent.toFloat(), 1f..100f, 1f, { "${it.toInt()}%" }, default = 100f) { applyPercent(it.toInt()) }
+            Text(stringResource(R.string.graphics_aspect), style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ControlSettings.ASPECTS.forEach { one ->
+                    FilterChip(selected = aspect == one, onClick = {
+                        aspect = one
+                        settings.aspectRatio = one
+                        version++
+                        onChange(Change.RESOLUTION)
+                    }, label = { Text(one.ifEmpty { stringResource(R.string.graphics_aspect_screen) }) })
+                }
+            }
+            if (aspect.isNotEmpty()) Hint(stringResource(R.string.graphics_aspect_desc))
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -524,6 +532,7 @@ fun GraphicsApiSettings(settings: ControlSettings) {
             style = MaterialTheme.typography.bodySmall,
             color = if (vulkan != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
         )
+        if (api == "opengl" && remember { com.wanderstest3.pojarush.horizon.OpenGl.broken(context) }) Text(stringResource(R.string.gl_broken), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Hint(stringResource(R.string.graphics_api_desc))
     }
     if (warn) {

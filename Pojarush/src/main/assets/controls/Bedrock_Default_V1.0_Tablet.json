@@ -1014,7 +1014,8 @@
         "image": "joystick_frame",
         "imagePressed": "joystick_knob",
         "opacity": 0.5
-      }
+      },
+      "floatArea": 1.0
     }
   ]
 }

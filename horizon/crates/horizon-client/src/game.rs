@@ -2276,10 +2276,11 @@ struct Game<'a> {
     pmods: pojarush_mods::PojarushMods,
     /// Pojarush's own zoom and FPS counter (`game/pojarush/own.rs`).
     own: own::Own,
-    /// The hits left of the Stun Slams asked for (`slam` control command): their slots, one a
-    /// tick, and whether the one clicked last still waits for its tick.
-    slam_hits: std::collections::VecDeque<usize>,
-    slam_clicked: bool,
+    /// What is left of the launcher's two-slot combo (`slam` and `pearl` control commands), one
+    /// click at a tick's end for the next.
+    combo: std::collections::VecDeque<hand::ComboClick>,
+    /// The ticks a hit still waits for somebody to be in the crosshair.
+    combo_patience: u32,
     /// The models Pojarush's mods registered (`game/pojarush/mod_models.rs`).
     mod_models: mod_models::ModModels,
     /// Voice Chat (`game/pojarush/voice_chat.rs`).
@@ -12395,8 +12396,8 @@ impl<'a> Game<'a> {
             frame_drawn: true,
             pmods: Default::default(),
             own: Default::default(),
-            slam_hits: Default::default(),
-            slam_clicked: false,
+            combo: Default::default(),
+            combo_patience: 0,
             mod_models: Default::default(),
             voice_chat: Default::default(),
             world_icon: None,

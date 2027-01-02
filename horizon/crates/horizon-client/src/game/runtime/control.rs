@@ -103,7 +103,8 @@ const HELP: &[&str] = &[
     "turn DYAW DPITCH               rotate the view",
     "tp X Y Z                       teleport the player",
     "hotbar 1-9                     select a hotbar slot",
-    "slam 1-9 1-9                   attack with one slot, then with the other a tick later",
+    "slam 1-9 1-9 [ticks]           attack with one slot, then with the other",
+    "pearl 1-9 1-9 [ticks]          use one slot's item, then the other's",
     "give ITEM [COUNT]              add items to the inventory",
     "render-distance N              chunks, 2..128",
     "lod-distance N                 far surface chunks, 0 disables, up to1024",
@@ -1470,24 +1471,24 @@ impl Game<'_> {
                     Err(format!("can't play emote {id} now (not owned, or not standing)").into())
                 }
             },
-            // Pojarush's Stun Slam: the first slot's attack on the next tick, the second slot's on
-            // the tick after, whatever the frame rate (two timed commands can land in one tick).
-            // One asked for during another comes after it, whole.
-            "slam" => {
+            // Pojarush's combos: the first slot's click on the next tick, the second slot's so many
+            // ticks after, whatever the frame rate (two timed commands can land in one tick).
+            combo @ ("slam" | "pearl") => {
                 let first: usize = arg(1)?.parse()?;
                 let second: usize = arg(2)?.parse()?;
+                let gap: u32 = arg(3).ok().map_or(Ok(1), str::parse)?;
                 if !(1..=9).contains(&first) || !(1..=9).contains(&second) {
-                    return Err("slam slots must be 1..9".into());
+                    return Err(format!("{combo} slots must be 1..9").into());
                 }
                 self.require_world()?;
                 if self.screen != Screen::Playing {
                     return Err(format!(
-                        "slam needs the playing screen, not {}",
+                        "{combo} needs the playing screen, not {}",
                         self.screen_name()
                     )
                     .into());
                 }
-                self.queue_slam([first - 1, second - 1])?;
+                self.start_combo([first - 1, second - 1], gap.min(40), combo == "pearl")?;
                 ok()
             }
             "hotbar" => {

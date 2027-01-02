@@ -2381,6 +2381,7 @@ dependencies = [
  "horizon-mods",
  "horizon-platform",
  "jni 0.21.1",
+ "libc",
  "log",
 ]
 

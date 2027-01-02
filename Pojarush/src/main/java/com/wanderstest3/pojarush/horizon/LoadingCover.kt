@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -16,18 +17,21 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import com.wanderstest3.pojarush.Donor
 import com.wanderstest3.pojarush.Donors
 import com.wanderstest3.pojarush.EditorBackgroundView
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.SkinData
+import com.wanderstest3.pojarush.Ticks
+import androidx.compose.ui.graphics.toArgb
+import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.controls.Games
 import com.wanderstest3.pojarush.ui.SkinPainter
-import com.wanderstest3.pojarush.ui.usd
+import com.wanderstest3.pojarush.ui.preciseAccent
 
-class LoadingCover(context: Context) : FrameLayout(context) {
+/** [onCancel] ends the game before it opens. */
+class LoadingCover(context: Context, onCancel: () -> Unit) : FrameLayout(context) {
     private val handler = Handler(Looper.getMainLooper())
     private val started = SystemClock.uptimeMillis()
     private val status: TextView
@@ -52,6 +56,7 @@ class LoadingCover(context: Context) : FrameLayout(context) {
         addView(EditorBackgroundView(context, interactive = true), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         val dp = resources.displayMetrics.density
         val font = runCatching { com.wanderstest3.pojarush.ui.launcherTypeface(context) }.getOrNull()
+        val accent = preciseAccent(androidx.compose.ui.graphics.Color(ControlSettings(context).accentColor)).toArgb()
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -59,7 +64,7 @@ class LoadingCover(context: Context) : FrameLayout(context) {
             background = GradientDrawable().apply {
                 cornerRadius = 12 * dp
                 setColor(Color.argb(150, 0, 0, 0))
-                setStroke((1 * dp).toInt().coerceAtLeast(1), Color.argb(200, 0x57, 0x19, 0x7f))
+                setStroke((1 * dp).toInt().coerceAtLeast(1), accent)
             }
         }
         status = TextView(context).apply {
@@ -91,14 +96,31 @@ class LoadingCover(context: Context) : FrameLayout(context) {
             status.setPadding(0, (4 * dp).toInt(), 0, 0)
             column.addView(status)
         }
-        column.addView(ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.rgb(0x9b, 0x4d, 0xd0))
-        }, LinearLayout.LayoutParams(if (donors.isEmpty()) (150 * dp).toInt() else ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = (6 * dp).toInt()
+        column.addView(Bar(context, accent), LinearLayout.LayoutParams(if (donors.isEmpty()) (150 * dp).toInt() else ViewGroup.LayoutParams.MATCH_PARENT, (4 * dp).toInt()).apply {
+            topMargin = (10 * dp).toInt()
         })
         addView(column, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = (16 * dp).toInt()
+        })
+        addView(TextView(context).apply {
+            text = context.getString(R.string.cancel_opening)
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            typeface = font ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding((14 * dp).toInt(), (9 * dp).toInt(), (14 * dp).toInt(), (9 * dp).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 12 * dp
+                setColor(Color.argb(170, 0, 0, 0))
+                setStroke((1 * dp).toInt().coerceAtLeast(1), accent)
+            }
+            setOnClickListener {
+                isEnabled = false
+                onCancel()
+            }
+        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+            leftMargin = (16 * dp).toInt()
+            bottomMargin = (16 * dp).toInt()
         })
     }
 
@@ -151,35 +173,43 @@ class LoadingCover(context: Context) : FrameLayout(context) {
         private val skin = SkinTurntable(context)
         private val name = TextView(context).apply {
             setTextColor(Color.WHITE)
-            textSize = 16f
+            textSize = 12f
             typeface = font ?: Typeface.DEFAULT_BOLD
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         private val amount = TextView(context).apply {
             setTextColor(Color.rgb(0x58, 0xD6, 0x8D))
-            textSize = 12f
+            textSize = 9f
             typeface = font ?: Typeface.DEFAULT_BOLD
             maxLines = 1
             setPadding(0, (1 * dp).toInt(), 0, (3 * dp).toInt())
         }
         private val message = TextView(context).apply {
             setTextColor(Color.argb(235, 255, 255, 255))
-            textSize = 13f
+            textSize = 10f
             typeface = font ?: Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = (240 * dp).toInt()
+            maxWidth = (180 * dp).toInt()
+        }
+        private val days = TextView(context).apply {
+            setTextColor(Color.argb(170, 255, 255, 255))
+            textSize = 8f
+            typeface = font ?: Typeface.DEFAULT
+            maxLines = 1
+            setPadding(0, (2 * dp).toInt(), 0, 0)
         }
 
         init {
-            root.addView(skin, LinearLayout.LayoutParams((64 * dp).toInt(), (88 * dp).toInt()))
+            root.addView(skin, LinearLayout.LayoutParams((48 * dp).toInt(), (66 * dp).toInt()))
             val texts = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding((10 * dp).toInt(), 0, (4 * dp).toInt(), 0)
                 addView(name)
                 addView(amount)
                 addView(message)
+                addView(days)
             }
             root.addView(texts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -188,9 +218,11 @@ class LoadingCover(context: Context) : FrameLayout(context) {
             val (donor, data) = entry
             skin.data = data
             name.text = donor.name
-            amount.text = root.context.getString(R.string.loading_donor_amount, usd(donor.amountUsd))
-            amount.visibility = if (donor.amountUsd > 0) View.VISIBLE else View.GONE
-            message.text = "“${donor.message}”"
+            val money = donor.money(root.context)
+            amount.text = root.context.getString(R.string.loading_donor_amount, money)
+            amount.visibility = if (money.isNotEmpty()) View.VISIBLE else View.GONE
+            message.text = donor.message
+            days.text = root.context.getString(R.string.donor_days_left, donor.daysLeft())
         }
 
         fun swap(entry: Pair<Donor, SkinData>) {
@@ -214,7 +246,28 @@ class LoadingCover(context: Context) : FrameLayout(context) {
             val skin = data ?: return
             val seconds = (SystemClock.uptimeMillis() - begin) / 1000f
             painter.draw(canvas, width.toFloat(), height.toFloat(), skin, 25f + seconds * 37.5f, seconds * 20f)
-            if (isAttachedToWindow) postInvalidateDelayed(FRAME_MS)
+            if (isAttachedToWindow) postInvalidateDelayed(Ticks.wait(Ticks.SKIN))
+        }
+    }
+
+    /** That something is going on: Android's own bar moves on every picture the screen shows. */
+    private class Bar(context: Context, private val accent: Int) : View(context) {
+        private val paint = Paint()
+
+        /** As wide as what it is under, which it doesn't make any wider. */
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) =
+            setMeasuredDimension(if (MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthSpec) else 0, MeasureSpec.getSize(heightSpec))
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            paint.color = Color.argb(50, 255, 255, 255)
+            canvas.drawRect(0f, 0f, w, h, paint)
+            paint.color = accent
+            val part = w * 0.3f
+            val left = (w + part) * (SystemClock.uptimeMillis() % BAR_MS) / BAR_MS - part
+            canvas.drawRect(left.coerceAtLeast(0f), 0f, (left + part).coerceAtMost(w), h, paint)
+            if (isAttachedToWindow) postInvalidateDelayed(Ticks.wait(Ticks.DRIFT))
         }
     }
 
@@ -223,6 +276,6 @@ class LoadingCover(context: Context) : FrameLayout(context) {
         const val SLOW_MS = 25_000L
         const val MAX_WAIT_MS = 180_000L
         const val SWAP_MS = 7_000L
-        const val FRAME_MS = 33L
+        const val BAR_MS = 1_800L
     }
 }

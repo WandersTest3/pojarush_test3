@@ -39,6 +39,8 @@ object HorizonBridge : GameLink {
     override fun hudDragStart(x: Float, y: Float): Boolean = runCatching { nativeHudDragStart(x, y) }.getOrDefault(false)
     override fun hudDragMove(x: Float, y: Float, done: Boolean) { runCatching { nativeHudDragMove(x, y, done) } }
     override fun isReady(): Boolean = runCatching { nativeIsReady() }.getOrDefault(false)
+    private val options = com.wanderstest3.pojarush.controls.GameOptions { java.io.File(HorizonManager.gameDir, "options.txt") }
+    override fun keeps(keyCode: Int): Boolean = options.keeps(keyCode)
     /** The id of the mod whose code is being compiled, on the first start with it. */
     override fun compilingMod(): String? = runCatching { nativeCompilingMod() }.getOrNull()
 }

@@ -178,6 +178,17 @@ fn in_attack_range(distance: f64, (min, max, margin): (f32, f32, f32), buffer: f
     .contains(distance, buffer)
 }
 
+/// How many ticks a combo's hit waits for its target: most of a fall toward it.
+const COMBO_PATIENCE: u32 = 15;
+
+/// A click of the launcher's two-slot combo.
+#[derive(Clone, Copy)]
+pub(super) struct ComboClick {
+    slot: usize,
+    wait: u32,
+    throws: bool,
+}
+
 impl Game<'_> {
     /// `getAttributeValue` of an interaction range of the player in place (a
     /// guest swapped in on a server): creative's modifiers are on it
@@ -308,9 +319,8 @@ impl Game<'_> {
         self.request_remote_mining_stop();
         self.mining = None;
     }
-    /// One attack click, as `mouse left click` makes it.
-    pub(super) fn slam_click(&mut self) -> Result<()> {
-        let button = winit::event::MouseButton::Left;
+    /// A click of `button`, as `mouse left click` makes it.
+    fn combo_click(&mut self, button: winit::event::MouseButton) -> Result<()> {
         self.extras_mouse(button, true);
         self.mod_mouse_key(button, true);
         self.extras_mouse(button, false);
@@ -318,27 +328,47 @@ impl Game<'_> {
         self.play_mouse(button, true)?;
         self.play_mouse(button, false)
     }
-    /// A Stun Slam: a hit with each slot, one a tick. Faster taps than that wait their turn, as
-    /// many as make the button answer without going on long after it is let go.
-    pub(super) fn queue_slam(&mut self, slots: [usize; 2]) -> Result<()> {
-        const WAITING: usize = 4;
-        if self.slam_hits.len() + slots.len() <= WAITING {
-            self.slam_hits.extend(slots);
+    /// A Stun Slam hits with `slots`' first and then the other, `gap` ticks later. A hit on nothing
+    /// keeps the next ones from landing for half a second (`missTime`), so each waits for somebody
+    /// to be in the crosshair and the combo ends if nobody comes. A Pearl Catch (`throws`) uses
+    /// both slots' items instead. A tap during a combo is the same combo.
+    pub(super) fn start_combo(&mut self, slots: [usize; 2], gap: u32, throws: bool) -> Result<()> {
+        if !self.combo.is_empty() {
+            return Ok(());
         }
-        if self.slam_clicked { Ok(()) } else { self.next_slam_hit() }
+        let [first, second] = slots;
+        self.combo = [(first, 0), (second, gap.max(1) - 1)]
+            .map(|(slot, wait)| ComboClick { slot, wait, throws })
+            .into();
+        self.combo_patience = COMBO_PATIENCE;
+        self.next_combo_click()
     }
-    /// After a tick's attacks: the next hit's slot and its click, for the next tick.
-    pub(super) fn next_slam_hit(&mut self) -> Result<()> {
-        self.slam_clicked = false;
+    /// After a tick's clicks: the combo's next, for the next tick.
+    pub(super) fn next_combo_click(&mut self) -> Result<()> {
         if self.screen != Screen::Playing {
-            self.slam_hits.clear();
+            self.combo.clear();
         }
-        if let Some(slot) = self.slam_hits.pop_front() {
-            self.selected = slot;
-            self.slam_clicked = true;
-            self.slam_click()?;
+        let Some(&click) = self.combo.front() else {
+            return Ok(());
+        };
+        if click.wait > 0 {
+            self.combo[0].wait -= 1;
+            return Ok(());
         }
-        Ok(())
+        if !click.throws && !self.entity_targeted() {
+            match self.combo_patience.checked_sub(1) {
+                Some(left) => self.combo_patience = left,
+                None => self.combo.clear(),
+            }
+            return Ok(());
+        }
+        self.combo.pop_front();
+        self.combo_patience = COMBO_PATIENCE;
+        self.selected = click.slot;
+        self.combo_click(match click.throws {
+            true => winit::event::MouseButton::Right,
+            false => winit::event::MouseButton::Left,
+        })
     }
     /// Mirror the local swing onto the player model, so a frame drawn before
     /// the next `tick_player_model` reads the live swing state: set the moment

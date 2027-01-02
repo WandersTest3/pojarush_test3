@@ -23,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -614,12 +612,19 @@ private fun ButtonEditor(
     if (b.spam) {
         SettingSlider(stringResource(R.string.editor_spam_cps), b.spamCps, 1f..40f, 1f, { "${Math.round(it)} CPS" }, default = 12f) { v -> onChange { it.copy(spamCps = v) } }
     }
-    SettingSwitch(stringResource(R.string.editor_stun_slam), b.stunSlam, stringResource(R.string.editor_stun_slam_desc)) { v -> onChange { it.copy(stunSlam = v) } }
+    SettingSwitch(stringResource(R.string.editor_stun_slam), b.stunSlam, stringResource(R.string.editor_stun_slam_desc)) { v -> onChange { it.copy(stunSlam = v, pearlCatch = false, comboGap = 1) } }
     if (b.stunSlam) {
         // The spear's and the mace's slots are never the same: a value landing on the other's
         // slot skips past it, the way the slider or its + and - went.
         SlotSlider(stringResource(R.string.editor_slam_breaker), b.slamBreaker, b.slamMace, 1) { v -> onChange { it.copy(slamBreaker = v) } }
         SlotSlider(stringResource(R.string.editor_slam_mace), b.slamMace, b.slamBreaker, 2) { v -> onChange { it.copy(slamMace = v) } }
+        ComboGap(b.comboGap, 1) { v -> onChange { it.copy(comboGap = v) } }
+    }
+    SettingSwitch(stringResource(R.string.editor_pearl_catch), b.pearlCatch, stringResource(R.string.editor_pearl_catch_desc)) { v -> onChange { it.copy(pearlCatch = v, stunSlam = false, comboGap = if (v) 4 else 1) } }
+    if (b.pearlCatch) {
+        SlotSlider(stringResource(R.string.editor_pearl_slot), b.pearlSlot, b.windSlot, 1) { v -> onChange { it.copy(pearlSlot = v) } }
+        SlotSlider(stringResource(R.string.editor_wind_slot), b.windSlot, b.pearlSlot, 2) { v -> onChange { it.copy(windSlot = v) } }
+        ComboGap(b.comboGap, 4) { v -> onChange { it.copy(comboGap = v) } }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = onDuplicate) { Text(stringResource(R.string.editor_duplicate)) }
@@ -652,6 +657,11 @@ private fun EditorSection(title: String, content: @Composable () -> Unit) {
         if (open) Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
 }
+
+/** The time from a combo's first click to its second, in game ticks. */
+@Composable
+private fun ComboGap(ticks: Int, default: Int, onChange: (Int) -> Unit) =
+    SettingSlider(stringResource(R.string.editor_combo_gap), ticks.toFloat(), 1f..20f, 1f, { "${Math.round(it) * 50} ms" }, default = default.toFloat()) { onChange(Math.round(it)) }
 
 /** A hotbar slot (1 to 9) that skips [other]'s. */
 @Composable

@@ -56,10 +56,10 @@ object Skins {
 
     fun importCape(context: Context, profile: Profile, uri: Uri) {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Empty file")
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inScaled = false })
-            ?: throw IOException("Not a PNG image")
+        val bitmap = decode(bytes) ?: throw IOException(context.getString(com.wanderstest3.pojarush.R.string.cape_size))
         if (bitmap.width < 64 || bitmap.width != bitmap.height * 2) throw IOException(context.getString(com.wanderstest3.pojarush.R.string.cape_size))
-        replace(capeFile(profile), bytes)
+        // The game only reads PNG.
+        replace(capeFile(profile), if (isPng(bytes)) bytes else png(bitmap))
     }
 
     fun clearCape(profile: Profile) {
@@ -185,14 +185,41 @@ object Skins {
 
     fun importLocal(context: Context, profile: Profile, uri: Uri) {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Empty file")
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            ?: throw IOException("Not a PNG image")
+        replace(localFile(profile), skinOf(context, bytes))
+    }
+
+    /** The skin in a picture of any kind the phone reads, as the game's PNG. */
+    fun skinOf(context: Context, bytes: ByteArray): ByteArray {
+        val bitmap = decode(bytes) ?: throw IOException(context.getString(com.wanderstest3.pojarush.R.string.donor_skin_invalid))
         val ok = bitmap.width >= 64 && (bitmap.height == bitmap.width || bitmap.height * 2 == bitmap.width)
-        if (!ok) throw IOException("A skin is 64x64 or 64x32 pixels (or the same ratio at a higher resolution)")
-        replace(localFile(profile), forGame(bytes) ?: throw IOException("Not a PNG image"))
+        if (!ok) throw IOException(context.getString(com.wanderstest3.pojarush.R.string.donor_skin_invalid))
+        return forGame(bytes) ?: throw IOException(context.getString(com.wanderstest3.pojarush.R.string.donor_skin_invalid))
     }
 
     private val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+
+    private fun isPng(bytes: ByteArray) = bytes.size > PNG.size && PNG.indices.all { bytes[it] == PNG[it] }
+
+    private fun png(bitmap: Bitmap): ByteArray = java.io.ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+
+    /** Where a skin's second layer is: the hat, the jacket, the sleeves and the trousers. */
+    private fun second(x: Int, y: Int) = if (y < 16) x >= 32 else if (y in 32..47) x < 56 else y >= 48 && (x < 16 || x >= 48)
+    /** What no part of a skin uses. */
+    private fun unused(x: Int, y: Int) = y < 8 && (x < 8 || x in 24..39 || x >= 56) || y in 16..19 && (x < 4 || x in 12..19 || x in 36..43 || x >= 52) || y in 20..31 && x >= 56
+
+    /** A JPEG has nothing see-through: what its unused places were painted with would cover the player from the second
+     * layer. That color, or what the compression made of it, goes from there. */
+    internal fun clear(pixels: IntArray, width: Int) {
+        val empty = pixels.indices.filter { unused(it % width, it / width) }.map { pixels[it] }
+        fun middle(shift: Int) = empty.map { (it shr shift) and 0xFF }.sorted()[empty.size / 2]
+        val back = intArrayOf(middle(16), middle(8), middle(0))
+        fun far(color: Int) = maxOf(kotlin.math.abs(((color shr 16) and 0xFF) - back[0]), kotlin.math.abs(((color shr 8) and 0xFF) - back[1]), kotlin.math.abs((color and 0xFF) - back[2]))
+        for (i in pixels.indices) {
+            val x = i % width
+            val y = i / width
+            if ((unused(x, y) || second(x, y)) && far(pixels[i]) < 44) pixels[i] = 0
+        }
+    }
 
     /** The skin as the game reads it, a PNG 64 pixels wide: any other picture or size left the
      * player with the default skin. */
@@ -202,8 +229,7 @@ object Skins {
             inPremultiplied = false
         }
         val skin = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
-        val png = bytes.size > PNG.size && PNG.indices.all { bytes[it] == PNG[it] }
-        if (png && skin.width == 64) return bytes
+        if (isPng(bytes) && skin.width == 64) return bytes
         val width = 64
         val height = if (skin.height == skin.width) 64 else 32
         val pixels = IntArray(width * height) { i ->
@@ -211,6 +237,7 @@ object Skins {
             val y = (i / width * 2 + 1) * skin.height / (height * 2)
             skin.getPixel(x, y)
         }
+        if (!skin.hasAlpha()) clear(pixels, width)
         val small = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         small.isPremultiplied = false
         small.setPixels(pixels, 0, width, 0, 0, width, height)

@@ -14,23 +14,29 @@ class PojarushApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Paths.init(this)
+        if (process == "driver") return
         com.wanderstest3.pojarush.horizon.HorizonManager.attach(this)
         Accounts.init(this)
         com.wanderstest3.pojarush.ui.UiPrefs.load(this)
+        // Two processes can't share WebView's folder.
+        if (inGame && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) android.webkit.WebView.setDataDirectorySuffix(process)
         if (!inGame) Thread {
-            Migrations.run(this)
-            if (com.wanderstest3.pojarush.controls.ControlSettings(this).cleanLogs) com.wanderstest3.pojarush.horizon.HorizonManager.pruneLogs()
-            com.wanderstest3.pojarush.controls.HudImages.installBundled(this)
+            // None of it is worth not opening for.
+            runCatching { Migrations.run(this) }
+            runCatching { if (com.wanderstest3.pojarush.controls.ControlSettings(this).cleanLogs) com.wanderstest3.pojarush.horizon.HorizonManager.pruneLogs() }
+            runCatching { com.wanderstest3.pojarush.controls.HudImages.installBundled(this) }
         }.start()
     }
 
     companion object {
-        /** Whether this is the game's process, which this class starts in as well. */
-        val inGame: Boolean by lazy {
-            val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getProcessName()
-            else runCatching { File("/proc/self/cmdline").readText().substringBefore('\u0000') }.getOrDefault("")
-            name.endsWith(":horizon") || name.endsWith(":java")
+        /** What this process is, by the name after the package's: `horizon`, `java`, `falcon`, `driver`, or empty for the launcher itself. */
+        val process: String by lazy {
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getProcessName() else runCatching { File("/proc/self/cmdline").readText().substringBefore('\u0000') }.getOrDefault(""))
+                .substringAfter(':', "")
         }
+
+        /** Whether this is a game's process, which this class starts in as well. */
+        val inGame: Boolean get() = process == "horizon" || process == "java" || process == "falcon"
     }
 }
 

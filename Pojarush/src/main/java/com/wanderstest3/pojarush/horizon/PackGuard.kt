@@ -25,6 +25,7 @@ object PackGuard {
         val driver = exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && trace != null && Tombstone.libraries(trace.readBytes()).let { frames ->
             frames.take(12).any { it.startsWith("/vendor/") || it.startsWith("/odm/") || "/egl/" in it || "libvulkan" in it }
         }
+        if (exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && trace != null && OpenGl.blame(context, trace.readBytes())) return context.getString(R.string.gl_broken)
         if (!driver && exit.reason != ApplicationExitInfo.REASON_ANR) return null
         val log = HorizonManager.gameLog.takeIf { it.isFile && it.lastModified() >= exit.timestamp - 10 * 60_000L }?.readLines() ?: return null
         val pack = shaderPack(log)
@@ -37,6 +38,14 @@ object PackGuard {
             return context.getString(R.string.crash_pack_shaders)
         }
         null
+    }.getOrNull()
+
+    /** The game gives up when the graphics driver stops twice: a shader pack that was on is turned off then too. */
+    fun look(context: Context, said: String): String? = runCatching {
+        if ("graphics device was lost" !in said) return null
+        val pack = shaderPack(HorizonManager.gameLog.takeIf { it.isFile }?.readLines() ?: return null) ?: return null
+        GameFiles.turnOffShaderPack()
+        context.getString(R.string.crash_shader_pack, pack)
     }.getOrNull()
 
     /** The shader pack that was drawing when the log ends. */

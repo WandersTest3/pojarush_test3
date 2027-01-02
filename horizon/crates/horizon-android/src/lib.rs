@@ -11,6 +11,7 @@ use jni::{
 };
 use std::sync::atomic::Ordering;
 
+mod refused;
 mod tls;
 
 /// The mod API level this game serves, kept in the library for the launcher to read without
@@ -62,6 +63,7 @@ fn exit_now(code: i32) -> ! {
 
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
+    refused::answer_refused_calls();
     let _ = EXIT.set(exit_now);
     let _ = APP.set(app);
     if let Some(dir) = std::env::var_os("POJARUSH_GAME_DIR").filter(|d| !d.is_empty()) {

@@ -1,6 +1,9 @@
 package com.wanderstest3.pojarush.javaedition
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.wanderstest3.pojarush.KeepAliveService
 import com.wanderstest3.pojarush.PrepareKeepAliveService
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +33,9 @@ object Work {
     @Volatile private var title = ""
 
     val busy: Boolean get() = _state.value is State.Running
+
+    /** A version that was just downloaded, until the player is asked whether to open it. */
+    var ready by mutableStateOf<String?>(null)
 
     fun step(text: String, progress: Float? = null) {
         if (busy) _state.value = State.Running(title, text, progress)
@@ -87,7 +93,7 @@ object Installer {
             wanted += Fetch(library.url, library.file, library.sha1, library.size)
         }
         Fetcher.all(wanted, thorough, Work.bytes("Minecraft ${version.game}"))
-        assets(version, thorough)
+        assets(version, thorough, Versions.settingsOf(id).music)
     }
 
     /** The game's own jar, the one of the version all the others inherit from. */
@@ -97,7 +103,12 @@ object Installer {
         return File(JavaFiles.versions, "${version.game}/${version.game}.jar")
     }
 
-    private suspend fun assets(version: VersionJson, thorough: Boolean) {
+    /** The game's music and its records, by their names in any version's list. */
+    private val MUSIC = Regex("^(minecraft/sounds/(music|records)/|(new)?music/|records/).*")
+
+    internal fun isMusic(asset: String) = MUSIC.matches(asset)
+
+    private suspend fun assets(version: VersionJson, thorough: Boolean, music: Boolean) {
         val index = version.assetIndex ?: return
         val id = index.getString("id")
         val file = File(JavaFiles.assets, "indexes/$id.json")
@@ -106,16 +117,17 @@ object Installer {
         }
         val json = JSONObject(file.readText())
         val objects = json.getJSONObject("objects")
-        val wanted = objects.keys().asSequence().map { key ->
+        val keys = objects.keys().asSequence().filter { music || !isMusic(it) }.toList()
+        val wanted = keys.map { key ->
             val o = objects.getJSONObject(key)
             val hash = o.getString("hash")
             Fetch("${Mojang.RESOURCES}${hash.take(2)}/$hash", File(JavaFiles.assets, "objects/${hash.take(2)}/$hash"), hash, o.getLong("size"))
-        }.toList()
+        }
         Fetcher.all(wanted, thorough, Work.bytes("Minecraft ${version.game}: sounds and languages"))
         // Old versions read them by their names.
         if (json.optBoolean("virtual") || json.optBoolean("map_to_resources")) {
             val named = legacyAssets(id)
-            for (key in objects.keys()) {
+            for (key in keys) {
                 val o = objects.getJSONObject(key)
                 val target = File(named, key)
                 if (target.isFile && target.length() == o.getLong("size")) continue
@@ -128,10 +140,11 @@ object Installer {
     fun legacyAssets(index: String) = File(JavaFiles.assets, "virtual/$index")
 
     /** Puts [game] in the list by itself. */
-    suspend fun vanilla(game: String) {
+    suspend fun vanilla(game: String, music: Boolean = true) {
         Work.step("Minecraft $game")
         Mojang.versionFile(game)
         Versions.markBase(game, false)
+        Versions.keepMusic(game, music)
         complete(game)
     }
 
@@ -163,9 +176,9 @@ object Installer {
     }
 
     /** Installs [loader] and gives the new version's name. */
-    suspend fun install(context: Context, game: String, loader: Loader, number: String, name: String): String {
+    suspend fun install(context: Context, game: String, loader: Loader, number: String, name: String, music: Boolean = true): String {
         if (loader == Loader.VANILLA) {
-            vanilla(game)
+            vanilla(game, music)
             return game
         }
         val id = freeName(name)
@@ -174,9 +187,10 @@ object Installer {
                 Loader.FABRIC, Loader.QUILT -> Loaders.fabricLike(loader, game, number, id)
                 Loader.FORGE, Loader.NEOFORGE -> ForgeInstaller.install(context, loader, game, number, id)
                 Loader.OPTIFINE -> OptiFine.install(context, game, number, id)
-                Loader.NYX -> Loaders.nyx(game, number, id)
+                Loader.NYX -> Nyx.install(game, number, id)
                 Loader.VANILLA -> {}
             }
+            Versions.keepMusic(id, music)
             complete(id)
         } catch (e: Throwable) {
             if (!Versions.exists(id)) File(JavaFiles.versions, id).deleteRecursively()

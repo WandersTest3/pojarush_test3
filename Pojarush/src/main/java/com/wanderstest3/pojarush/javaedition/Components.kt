@@ -1,15 +1,14 @@
 package com.wanderstest3.pojarush.javaedition
 
 import android.content.Context
-import android.system.Os
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.wanderstest3.pojarush.JavaRuntime
 import com.wanderstest3.pojarush.Paths
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
+import com.wanderstest3.pojarush.Tar
+import org.tukaani.xz.XZInputStream
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -101,6 +100,22 @@ object Components {
     val needed: List<Component> get() = all.filter { it.needed }
     val ready: Boolean get() = all.isNotEmpty() && needed.all { it.present }
 
+    /** All of Minecraft Java's that isn't here yet; the Rust area's engines aren't its own. */
+    val missing: List<Component> get() = all.filter { it.kind != "rust" && !it.present }
+
+    /** Downloads everything Minecraft Java may need, at once. */
+    fun fetchAll(context: Context, title: String) = Work.start(context, title) {
+        refresh(context.applicationContext)
+        if (all.isEmpty()) throw IOException("The list of parts could not be downloaded: is there internet?")
+        val wanted = missing
+        val total = wanted.sumOf { it.size }.coerceAtLeast(1)
+        var before = 0L
+        wanted.forEach { part ->
+            install(part) { done -> Work.step("${part.name} (${(before + done) / 1_048_576} / ${(total + 1_048_575) / 1_048_576} MB)", (before + done).toFloat() / total) }
+            before += part.size
+        }
+    }
+
     @Synchronized
     fun install(component: Component, progress: (Long) -> Unit = {}): File {
         if (component.installed) return component.folder
@@ -121,7 +136,7 @@ object Components {
         fresh.deleteRecursively()
         fresh.mkdirs()
         try {
-            files.forEach { file -> file.inputStream().use { untarXz(it, fresh) } }
+            files.forEach { file -> file.inputStream().use { Tar.unpack(XZInputStream(it.buffered(1 shl 16)), fresh) } }
             component.folder.deleteRecursively()
             if (!fresh.renameTo(component.folder)) throw IOException("${component.name} could not be put in place")
             component.done()
@@ -137,31 +152,5 @@ object Components {
     fun remove(component: Component) {
         component.folder.deleteRecursively()
         changes++
-    }
-
-    fun untarXz(input: java.io.InputStream, dest: File) {
-        val root = dest.canonicalPath + File.separator
-        TarArchiveInputStream(XZCompressorInputStream(input.buffered(1 shl 16))).use { tar ->
-            while (true) {
-                val entry = tar.nextEntry ?: break
-                val name = entry.name.removePrefix("./")
-                if (name.isEmpty()) continue
-                val target = File(dest, name)
-                if (!(target.canonicalPath + File.separator).startsWith(root)) throw IOException("Unsafe entry ${entry.name}")
-                when {
-                    entry.isSymbolicLink -> {
-                        target.parentFile?.mkdirs()
-                        target.delete()
-                        Os.symlink(entry.linkName, target.absolutePath)
-                    }
-                    entry.isDirectory -> target.mkdirs()
-                    else -> {
-                        target.parentFile?.mkdirs()
-                        target.outputStream().use { tar.copyTo(it) }
-                        if (entry.mode and "100".toInt(8) != 0) target.setExecutable(true, false)
-                    }
-                }
-            }
-        }
     }
 }

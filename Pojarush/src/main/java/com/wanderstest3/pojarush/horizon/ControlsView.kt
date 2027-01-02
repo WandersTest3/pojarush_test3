@@ -14,7 +14,6 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -407,6 +406,8 @@ class ControlsView(
         class Hotbar(val slot: Int) : Role() {
             var repeat: Runnable? = null
         }
+        /** A click on a menu. */
+        data object Menu : Role()
         data object Ignore : Role()
     }
 
@@ -428,7 +429,7 @@ class ControlsView(
     }
 
     private fun loadMenuIcon() {
-        (menuDrawable as? AnimatedImageDrawable)?.stop()
+        com.wanderstest3.pojarush.Pictures.move(menuDrawable, false)
         menuDrawable?.callback = null
         menuDrawable = null
         val file = File(settings.menuIcon)
@@ -437,10 +438,7 @@ class ControlsView(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 small(file).also { d ->
                     d.callback = this
-                    if (d is AnimatedImageDrawable) {
-                        d.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                        d.start()
-                    }
+                    com.wanderstest3.pojarush.Pictures.move(d, true)
                 }
             } else {
                 com.wanderstest3.pojarush.Pictures.decode(file, ICON_PX)?.let { BitmapDrawable(resources, it) }
@@ -576,7 +574,7 @@ class ControlsView(
         toggles.forEachIndexed { i, on ->
             if (on && i < toggled.size && i < layout.buttons.size) {
                 toggled[i] = true
-                layout.buttons[i].toggle.forEach(::down)
+                steady { layout.buttons[i].toggle.forEach(::down) }
             }
         }
         locks?.forEachIndexed { i, on ->
@@ -584,7 +582,7 @@ class ControlsView(
                 val s = layout.sticks[i]
                 stickLocked[i] = true
                 setStickActions(i, s.directions[ControlLayout.NORTH].orEmpty())
-                s.lock.forEach(::down)
+                steady { s.lock.forEach(::down) }
                 stickKnob[i][0] = 0f
                 stickKnob[i][1] = -stickCenters[i][2]
             }
@@ -634,7 +632,7 @@ class ControlsView(
         toggled.fill(false)
         stickSneak.fill(false)
         val hadInput = heldKeys.isNotEmpty() || heldMouse.any { it > 0 }
-        heldKeys.keys.filter { it !in kept }.forEach { host.sendKey(it, false) }
+        heldKeys.keys.filter { it !in kept }.forEach { send(it, false) }
         heldKeys.clear()
         for (b in 0..2) { if (heldMouse[b] > 0) mouse(b, false) }
         heldMouse.fill(0)
@@ -650,7 +648,7 @@ class ControlsView(
     }
 
     private fun loadCursor() {
-        (cursorDrawable as? AnimatedImageDrawable)?.stop()
+        com.wanderstest3.pojarush.Pictures.move(cursorDrawable, false)
         cursorDrawable?.callback = null
         cursorDrawable = null
         cursorMovie = null
@@ -662,10 +660,7 @@ class ControlsView(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val d = small(file)
                 d.callback = this
-                if (d is AnimatedImageDrawable) {
-                    d.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                    d.start()
-                }
+                com.wanderstest3.pojarush.Pictures.move(d, true)
                 cursorDrawable = d
             } else if (file.name.endsWith(".gif", true)) {
                 @Suppress("DEPRECATION")
@@ -747,16 +742,34 @@ class ControlsView(
 
     private fun types(code: Int): Boolean = charMap.get(code, 0) >= 32
 
+    /** What is held is held by the controls, not by a finger: a button that stays on, or running with the stick. */
+    private var steady = false
+    /** Keys of those that the game itself keeps on or off at each press (its "Sprint: Toggle"). */
+    private val tapped = HashSet<Int>()
+
+    private fun steady(work: () -> Unit) {
+        steady = true
+        work()
+        steady = false
+    }
+
+    private fun send(code: Int, down: Boolean) {
+        if (down && steady && Games.link.keeps(code)) tapped += code
+        else if (down || !tapped.remove(code)) return host.sendKey(code, down)
+        host.sendKey(code, true)
+        host.sendKey(code, false)
+    }
+
     private fun key(code: Int, down: Boolean) {
         val count = heldKeys[code] ?: 0
         if (down && count == 0 && !textActions && !captured && types(code) && (typing || Games.link.isTyping())) return
         if (down) {
             heldKeys[code] = count + 1
-            if (count == 0) host.sendKey(code, true)
+            if (count == 0) send(code, true)
         } else if (count > 0) {
             if (count == 1) {
                 heldKeys.remove(code)
-                host.sendKey(code, false)
+                send(code, false)
             } else heldKeys[code] = count - 1
         }
     }
@@ -958,23 +971,21 @@ class ControlsView(
         uiHandler.post(r)
     }
 
-    private fun stunSlam(b: ControlButton) {
-        if (!captured || editMode) return
-        val breaker = b.slamBreaker.coerceIn(1, 9)
-        val mace = b.slamMace.coerceIn(1, 9)
-        Games.link.command("slam $breaker $mace")
+    private fun combo(what: String) {
+        if (captured && !editMode) Games.link.command(what)
     }
 
     private fun pressButton(i: Int) {
         val b = layout.buttons[i]
         pressed[i]++
         vibrate()
-        if (b.stunSlam) stunSlam(b)
+        val combo = b.combo
+        if (combo != null) combo(combo)
         else if (b.spam && b.press.isNotEmpty()) startSpam(i, b) else inTicks(b.press, ::down)
         if (b.toggle.isNotEmpty()) {
             toggled[i] = !toggled[i]
             savedToggles?.let { if (i < it.size) it[i] = toggled[i] }
-            if (toggled[i]) b.toggle.forEach(::down) else b.toggle.forEach(::up)
+            steady { if (toggled[i]) b.toggle.forEach(::down) else b.toggle.forEach(::up) }
         }
         invalidate()
     }
@@ -982,7 +993,7 @@ class ControlsView(
     private fun releaseButton(i: Int, tapped: Boolean) {
         val b = layout.buttons[i]
         if (pressed[i] > 0) pressed[i]--
-        if (b.stunSlam) Unit
+        if (b.combo != null) Unit
         else if (b.spam && b.press.isNotEmpty()) stopSpam(i, b) else b.press.distinct().forEach(::up)
         if (tapped) inTicks(b.tap, ::tap)
         invalidate()
@@ -999,7 +1010,7 @@ class ControlsView(
                     roles.keys.toList().forEach { pointerUp(it, e.eventTime, true) }
                 }
                 val index = e.actionIndex
-                if (!pointerDown(e.getPointerId(index), e.getX(index), e.getY(index), e.eventTime)) return false
+                if (!pointerDown(e.getPointerId(index), e.getX(index), e.getY(index), e.eventTime, e.actionMasked == MotionEvent.ACTION_DOWN)) return false
             }
             MotionEvent.ACTION_MOVE -> for (index in 0 until e.pointerCount) pointerMove(e.getPointerId(index), e.getX(index), e.getY(index))
             MotionEvent.ACTION_POINTER_UP -> {
@@ -1116,7 +1127,8 @@ class ControlsView(
     private var lastHoverX = Float.NaN
     private var lastHoverY = Float.NaN
 
-    private fun pointerDown(id: Int, x: Float, y: Float, time: Long): Boolean {
+    /** [first]: no other finger is down. */
+    private fun pointerDown(id: Int, x: Float, y: Float, time: Long, first: Boolean): Boolean {
         if (showHandle && menuRect.contains(x, y)) {
             roles[id] = Role.Handle(x, y, x - menuRect.left, y - menuRect.top)
             return true
@@ -1216,15 +1228,26 @@ class ControlsView(
             return true
         }
         if (!virtualMouse) {
-            onMenuClick?.invoke(y / height.coerceAtLeast(1))
-            if (roles.isEmpty()) return false
-            roles[id] = Role.Ignore
+            if (first) {
+                onMenuClick?.invoke(y / height.coerceAtLeast(1))
+                return false
+            }
+            // Another finger is still down since before the menu opened (on the camera or on a button that is
+            // held), so the game never hears of this one: it clicks through here.
+            if (roles.values.any { it is Role.Menu }) roles[id] = Role.Ignore
+            else {
+                roles[id] = Role.Menu
+                cursorX = x
+                cursorY = y
+                Games.link.cursor(x, y)
+                mouse(0, true)
+            }
             return true
         }
-        val first = roles.values.firstOrNull { it is Role.Mouse } as Role.Mouse?
-        if (first != null) {
-            first.consumed = true
-            first.longPress?.let(uiHandler::removeCallbacks)
+        val pointer = roles.values.firstOrNull { it is Role.Mouse } as Role.Mouse?
+        if (pointer != null) {
+            pointer.consumed = true
+            pointer.longPress?.let(uiHandler::removeCallbacks)
             roles[id] = Role.Scroll(y, time)
             return true
         }
@@ -1340,6 +1363,11 @@ class ControlsView(
                 }
             }
             is Role.Stick -> stickMove(role.index, x, y)
+            is Role.Menu -> {
+                cursorX = x
+                cursorY = y
+                Games.link.cursor(x, y)
+            }
             is Role.Look -> {
                 val dx = x - role.lastX
                 val dy = y - role.lastY
@@ -1418,6 +1446,7 @@ class ControlsView(
             }
             is Role.Btn -> releaseButton(role.index, !cancel)
             is Role.Stick -> stickUp(role.index)
+            is Role.Menu -> mouse(0, false)
             is Role.Hotbar -> role.repeat?.let(uiHandler::removeCallbacks)
             is Role.Look -> {
                 role.longPress?.let(uiHandler::removeCallbacks)
@@ -1457,7 +1486,7 @@ class ControlsView(
     private fun setStickActions(i: Int, next: List<Action>) {
         val old = stickHeld[i]
         old.filter { it !in next }.forEach(::up)
-        next.filter { it !in old }.forEach(::down)
+        steady { next.filter { it !in old }.forEach(::down) }
         stickHeld[i] = next
     }
 
@@ -1494,7 +1523,7 @@ class ControlsView(
             stickArmed[i] = false
             stickLocked[i] = true
             setStickActions(i, s.directions[ControlLayout.NORTH].orEmpty())
-            s.lock.forEach(::down)
+            steady { s.lock.forEach(::down) }
             stickKnob[i][0] = 0f
             stickKnob[i][1] = -stickCenters[i][2]
         } else {

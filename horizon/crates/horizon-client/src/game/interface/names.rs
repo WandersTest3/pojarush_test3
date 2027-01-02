@@ -431,6 +431,11 @@ impl Game<'_> {
                 let shown = text
                     .map(|text| Text::untrusted(text).resolve_legacy())
                     .unwrap_or(shown);
+                // Pojarush: the icon of the launcher they play with.
+                let shown = match self.remote_player_uuid(m.id).filter(|_| player) {
+                    Some(uuid) => horizon_client::players::decorated(&name, uuid, shown),
+                    None => shown,
+                };
                 let mut lines = Vec::new();
                 // EntityRenderer.extractNameTags: the score shows within the
                 // per-entity below-name distance (10 by default), under the name.

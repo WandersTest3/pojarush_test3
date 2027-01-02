@@ -7,14 +7,13 @@ import java.io.File
  * it and, once, with 3.0.0, over the ones people had. What is personal stays: keys, language,
  * resource packs, the shader pack and the skin's parts aren't in those files. */
 object GameDefaults {
-    private val marker: File get() = File(HorizonManager.gameDir, ".pojarush-settings")
-
-    fun apply(context: Context) {
-        HorizonManager.gameDir.mkdirs()
+    fun apply(context: Context, of: RustVersion = HorizonManager.version) {
+        RustFolders.split()
+        val folder = of.gameDir.apply { mkdirs() }
         // Marked first: what the player changes from here on is never written over again.
-        if (runCatching { marker.createNewFile() }.getOrDefault(false).not()) return
-        runCatching { modSettings() }
-        context.assets.list("game-defaults").orEmpty().forEach { name -> runCatching { write(context, name) } }
+        if (runCatching { File(folder, ".pojarush-settings").createNewFile() }.getOrDefault(false).not()) return
+        runCatching { modSettings(folder) }
+        context.assets.list("game-defaults").orEmpty().forEach { name -> runCatching { write(context, folder, name) } }
     }
 
     /** Where the game reads them from, for the options that go back to them. */
@@ -35,19 +34,19 @@ object GameDefaults {
             // Six chunk threads are for eight cores; on fewer the game counts them itself.
             .filterNot { it.startsWith("workers:") && Runtime.getRuntime().availableProcessors() < 8 }
 
-    private fun write(context: Context, name: String) {
+    private fun write(context: Context, folder: File, name: String) {
         val wanted = lines(context, name)
-        val file = File(HorizonManager.gameDir, name)
+        val file = File(folder, name)
         val keys = wanted.mapTo(HashSet()) { it.substringBefore(':') }
         val kept = if (file.isFile) file.readLines().filter { it.substringBefore(':') !in keys } else emptyList()
         file.writeText((kept + wanted).joinToString("\n", postfix = "\n"))
     }
 
     /** What the zoom and the FPS counter were set to while they were mods. */
-    private fun modSettings() {
-        val file = File(HorizonManager.gameDir, "horizon-pojarush.txt")
+    private fun modSettings(folder: File) {
+        val file = File(folder, "horizon-pojarush.txt")
         if (file.exists()) return
-        fun settings(id: String) = File(HorizonManager.modDataDir, "$id/$id.txt").takeIf { it.isFile }?.readLines().orEmpty()
+        fun settings(id: String) = File(folder, "config/$id/$id.txt").takeIf { it.isFile }?.readLines().orEmpty()
             .mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
         val zoom = settings("pojarush_zoom").mapKeys { (key, _) -> if (key == "toggle") "zoom.key" else "zoom.$key" }
         val fps = settings("pojarush_fps").mapKeys { (key, _) ->

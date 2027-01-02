@@ -103,16 +103,16 @@ def usd_per_brl():
                 return float(pick(json.load(r)))
         except Exception:
             continue
-    sys.exit("Could not read the dollar rate: pass --usd instead of --brl.")
+    sys.exit("Could not read the dollar rate: is there internet?")
 
 
 def amounts(args):
-    if args.usd is not None:
-        return round(args.usd, 2), f"US$ {args.usd:.2f}"
     rate = usd_per_brl()
+    if args.usd is not None:
+        return round(args.usd, 2), round(args.usd * rate, 2), f"US$ {args.usd:.2f}"
     brl = args.brl
     print(f"1 USD = {rate:.4f} BRL: R$ {brl:.2f} = US$ {brl / rate:.2f}")
-    return round(brl / rate, 2), "R$ " + f"{brl:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return round(brl / rate, 2), round(brl, 2), "R$ " + f"{brl:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def slug(name):
@@ -128,11 +128,12 @@ def png_size(data):
 
 def cmd_grant(args):
     hashed = id_hash(args.launcher_id)
-    usd, text = amounts(args)
+    usd, brl, text = amounts(args)
     grant = {
         "id": "g-" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d") + "-" + secrets.token_hex(3),
         "hash": hashed,
         "amountUsd": usd,
+        "amountBrl": brl,
         "amount": text,
         "granted": iso(dt.datetime.now(dt.timezone.utc)),
         "claimed": None,
@@ -155,7 +156,7 @@ def cmd_add(args):
     message = " ".join(args.message.split())
     if not 1 <= len(message) <= 32:
         sys.exit("The message has 1 to 32 characters.")
-    usd, text = amounts(args)
+    usd, brl, text = amounts(args)
     start = parse_iso(args.start) if args.start else dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     day = iso(start)[:10].replace("-", "")
     entry_id = f"{slug(args.name)}-{day}"
@@ -166,6 +167,7 @@ def cmd_add(args):
         "name": args.name[:16],
         "message": message,
         "amountUsd": usd,
+        "amountBrl": brl,
         "amount": text,
         "skin": skin_path,
         "slim": args.slim,

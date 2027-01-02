@@ -1,16 +1,17 @@
 package com.wanderstest3.pojarush.ui
 
 import android.content.Context
-import android.widget.Toast
+import com.wanderstest3.pojarush.falcon.Falcon
+import android.content.Intent
+import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,53 +19,50 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderstest3.pojarush.Paths
 import com.wanderstest3.pojarush.Pictures
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.horizon.HorizonManager
 import com.wanderstest3.pojarush.horizon.RustVersion
+import com.wanderstest3.pojarush.javaedition.BlockIcons
 import com.wanderstest3.pojarush.javaedition.Components
 import com.wanderstest3.pojarush.javaedition.Fetch
 import com.wanderstest3.pojarush.javaedition.Fetcher
 import com.wanderstest3.pojarush.javaedition.InstalledVersion
 import com.wanderstest3.pojarush.javaedition.Loader
-import com.wanderstest3.pojarush.javaedition.Modpacks
 import com.wanderstest3.pojarush.javaedition.Versions
 import com.wanderstest3.pojarush.javaedition.Work
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Which Minecraft the launcher is for now: the one in Rust or Minecraft Java. */
-enum class Area { RUST, JAVA }
+/** Which Minecraft the launcher is for now: the one in Rust, Minecraft Java, or Falcon, the one in C++. */
+enum class Area { RUST, JAVA, CPP }
 
 object Areas {
     private const val PREFS = "pojarush_launcher"
@@ -77,12 +75,27 @@ object Areas {
     var accepted by mutableStateOf(false)
         private set
     val java: Boolean get() = current == Area.JAVA
+    val cpp: Boolean get() = current == Area.CPP
+    /** The tab of what isn't told yet is open. */
+    var soon by mutableStateOf(false)
+
+    /** Whether everything Java needs was fetched, or is being, since the player chose it. */
+    fun fetchOnce(context: Context): Boolean {
+        if (prefs(context).getBoolean("java_fetched", false)) return false
+        prefs(context).edit().putBoolean("java_fetched", true).apply()
+        return true
+    }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun load(context: Context) {
         accepted = prefs(context).getBoolean(ACCEPTED, false)
-        current = if (accepted && prefs(context).getString(KEY, null) == Area.JAVA.name) Area.JAVA else Area.RUST
+        val stored = prefs(context).getString(KEY, null)
+        current = when {
+            stored == Area.CPP.name -> Area.CPP
+            accepted && stored == Area.JAVA.name -> Area.JAVA
+            else -> Area.RUST
+        }
     }
 
     fun choose(context: Context, area: Area) {
@@ -92,17 +105,17 @@ object Areas {
     }
 }
 
-/** The buttons at the top of the launcher, joined in one: Rust, Java and what isn't told yet. */
+/** The buttons at the top of the launcher, joined in one: Rust, Java, C++ and what isn't told yet. */
 @Composable
 fun AreaSwitch(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var ask by remember { mutableStateOf(false) }
-    val soon = stringResource(R.string.area_soon)
+    var falcon by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     if (ask) PojarushAlert(
         onDismissRequest = { ask = false },
         title = { Text(stringResource(R.string.java_ask_title)) },
-        text = { Text(stringResource(R.string.java_ask_body)) },
+        text = { Text(stringResource(R.string.java_ask_body, if (Components.missing.isEmpty()) "110 MB" else megabytes(Components.missing.sumOf { it.size }))) },
         confirmButton = {
             TextButton(onClick = {
                 ask = false
@@ -111,17 +124,45 @@ fun AreaSwitch(modifier: Modifier = Modifier) {
         },
         dismissButton = { TextButton(onClick = { ask = false }) { Text(stringResource(R.string.no)) } },
     )
+    if (falcon) PojarushAlert(
+        onDismissRequest = { falcon = false },
+        title = { Text("Falcon") },
+        text = { Text(stringResource(R.string.falcon_about, Falcon.GAME) + "\n\n" + Falcon.CREDIT) },
+        confirmButton = {
+            TextButton(onClick = {
+                falcon = false
+                Falcon.tell(context)
+                Areas.choose(context, Area.CPP)
+            }) { Text(stringResource(R.string.yes)) }
+        },
+        dismissButton = { TextButton(onClick = { falcon = false }) { Text(stringResource(R.string.no)) } },
+    )
     Row(modifier.liquidGlass(shape).clip(shape), verticalAlignment = Alignment.CenterVertically) {
-        AreaTab("Rust", !Areas.java) { Areas.choose(context, Area.RUST) }
+        AreaTab("Rust", Areas.current == Area.RUST) { Areas.choose(context, Area.RUST) }
         AreaTab("Java", Areas.java) { if (Areas.accepted) Areas.choose(context, Area.JAVA) else ask = true }
-        AreaTab("???", false) { Toast.makeText(context, soon, Toast.LENGTH_SHORT).show() }
+        AreaTab("C++", Areas.current == Area.CPP) { if (Falcon.told(context)) Areas.choose(context, Area.CPP) else falcon = true }
+        AreaTab("???", false) { Areas.soon = true }
+    }
+}
+
+/** What the ??? tab has for now: the launcher gone dark, and that. A tap takes it away. */
+@Composable
+fun SoonCover() {
+    if (!Areas.soon) return
+    androidx.activity.compose.BackHandler { Areas.soon = false }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f))
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { Areas.soon = false },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(R.string.area_soon), color = Color.White, fontSize = 104.sp, lineHeight = 112.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 private fun AreaTab(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.background(if (selected) Purple else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp),
+        Modifier.background(if (selected) Strong else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = if (selected) Color.White else AccentText, maxLines = 1, softWrap = false)
@@ -129,6 +170,11 @@ private fun AreaTab(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 private val pictures = android.util.LruCache<String, ImageBitmap>(80)
+
+/** The file of a picture of the internet, downloaded to the launcher's cache the first time, or of the phone's. */
+fun pictureFile(url: String): File = if (url.startsWith("/")) File(url) else File(Paths.cache, "pictures/" + Integer.toHexString(url.hashCode()) + url.length).also {
+    if (!it.isFile) Fetcher.one(Fetch(url, it))
+}
 
 /** A picture of the internet, kept in the launcher's cache. */
 @Composable
@@ -138,10 +184,7 @@ fun rememberPicture(url: String?, side: Int): ImageBitmap? {
         if (value != null || url.isNullOrEmpty()) return@produceState
         value = withContext(Dispatchers.IO) {
             runCatching {
-                val file = if (url.startsWith("/")) File(url) else File(Paths.cache, "pictures/" + Integer.toHexString(url.hashCode()) + url.length).also {
-                    if (!it.isFile) Fetcher.one(Fetch(url, it))
-                }
-                Pictures.decode(file, side)?.asImageBitmap()
+                Pictures.decode(pictureFile(url), side)?.asImageBitmap()
             }.getOrNull()
         }?.also { pictures.put(key, it) }
     }
@@ -156,8 +199,7 @@ fun WorkCard() {
         is Work.State.Running -> PojarushCard {
             OneLine(s.title, style = MaterialTheme.typography.titleSmall, color = AccentText)
             if (s.step.isNotEmpty()) Text(s.step, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-            if (s.progress != null) LinearProgressIndicator(progress = { s.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (s.progress != null) ProgressBar(s.progress) else BusyBar()
             Hint(stringResource(R.string.java_work_background))
             AreaButton(stringResource(R.string.cancel)) { Work.cancel() }
         }
@@ -170,114 +212,45 @@ fun WorkCard() {
     }
 }
 
-/** A version's picture: its modpack's, or its loader's letter on the launcher's color. */
+/** A version's picture: its modpack's, or the block it is known by. */
 @Composable
 fun VersionIcon(version: InstalledVersion, size: Int = 40) {
-    val icon = rememberPicture(File(version.folder, Modpacks.ICON).takeIf { it.isFile }?.absolutePath, 128)
-    val shape = RoundedCornerShape(8.dp)
-    if (icon != null) Image(icon, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size.dp).clip(shape))
-    else LoaderIcon(version.loader, size)
+    val icon = rememberPicture(version.icon.takeIf { it.isFile }?.absolutePath, 128)
+    if (icon != null) Image(icon, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size.dp).clip(RoundedCornerShape(8.dp)))
+    else BlockIcon(BlockIcons.of(version), size, version.loader.title)
 }
 
 @Composable
-fun LoaderIcon(loader: Loader, size: Int = 40) {
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape(8.dp)).background(loaderColor(loader)), contentAlignment = Alignment.Center) {
-        Text(loader.title.take(1), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+fun LoaderIcon(loader: Loader, size: Int = 40) = BlockIcon(BlockIcons.of(loader), size, loader.title)
+
+private val blocks = android.util.LruCache<BlockIcons.Block, ImageBitmap>(16)
+
+/** One of Minecraft's blocks or a loader's own icon, or [name]'s first letter while there is nowhere to take it from. */
+@Composable
+fun BlockIcon(block: BlockIcons.Block, size: Int, name: String) {
+    if (block == BlockIcons.Block.NYX) return PixelPicture(ImageBitmap.imageResource(R.drawable.nyx), size)
+    // Looked for again when a version was downloaded.
+    val there = Versions.all.size + if (HorizonManager.state.collectAsStateWithLifecycle().value is HorizonManager.State.Done) 1 else 0
+    val picture by produceState(blocks.get(block), block, there) {
+        if (value == null) value = withContext(Dispatchers.IO) { runCatching { BlockIcons.file(block)?.let { Pictures.decode(it, 96)?.asImageBitmap() } }.getOrNull() }?.also { blocks.put(block, it) }
     }
+    val shown = picture
+    if (shown != null) PixelPicture(shown, size)
+    else LetterTile(name, Modifier.size(size.dp).clip(RoundedCornerShape(8.dp)))
 }
 
-private fun loaderColor(loader: Loader): Color = when (loader) {
-    Loader.VANILLA -> Color(0xFF3C8527)
-    Loader.FABRIC -> Color(0xFFB59B6F)
-    Loader.QUILT -> Color(0xFF9722FF)
-    Loader.FORGE -> Color(0xFF3B4A66)
-    Loader.NEOFORGE -> Color(0xFFD7742F)
-    Loader.OPTIFINE -> Color(0xFFB3261E)
-    Loader.NYX -> Color(0xFF57197F)
+/** [name]'s first letter, for what has no picture here. */
+@Composable
+fun LetterTile(name: String, modifier: Modifier) = Box(modifier.background(Strong), contentAlignment = Alignment.Center) {
+    Text(name.take(1), color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
 }
+
+/** A picture that may be of a few pixels, which then stay sharp. */
+@Composable
+private fun PixelPicture(picture: ImageBitmap, size: Int) =
+    Image(picture, contentDescription = null, modifier = Modifier.size(size.dp), filterQuality = if (picture.width <= 32) FilterQuality.None else FilterQuality.Low)
 
 fun megabytes(bytes: Long): String = if (bytes >= 1L shl 30) "%.1f GB".format(bytes / 1073741824.0) else "${(bytes + 1_048_575) / 1_048_576} MB"
-
-/** What Minecraft Java runs on: Java, the window's libraries and the renderers. */
-@Composable
-fun JavaParts(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val state by Work.state.collectAsStateWithLifecycle()
-    var failed by remember { mutableStateOf(false) }
-    val title = stringResource(R.string.java_parts_title)
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { runCatching { Components.refresh(context.applicationContext) } }
-        failed = Components.all.isEmpty()
-    }
-    // Read again when something is installed.
-    Components.changes
-    val busy = state is Work.State.Running
-    fun fetch(parts: List<Components.Component>) = Work.start(context, title) {
-        parts.filter { !it.installed }.forEach { part ->
-            Components.install(part) { done -> Work.step("${part.name} (${done / 1_048_576} / ${megabytes(part.size)})", done.toFloat() / part.size.coerceAtLeast(1)) }
-        }
-    }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PojarushCard {
-            CardTitle(title)
-            Hint(stringResource(R.string.java_parts_body))
-            val missing = Components.needed.filter { !it.present }
-            if (failed) {
-                Text(stringResource(R.string.java_parts_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                AreaButton(stringResource(R.string.refresh)) {
-                    scope.launch {
-                        withContext(Dispatchers.IO) { runCatching { Components.refresh(context.applicationContext) } }
-                        failed = Components.all.isEmpty()
-                    }
-                }
-            } else if (missing.isNotEmpty() && !busy) {
-                AreaButton(stringResource(R.string.java_parts_needed, megabytes(missing.sumOf { it.size }))) { fetch(missing) }
-            }
-        }
-        WorkCard()
-        Components.all.filter { it.kind != "rust" }.forEach { part ->
-            val shape = RoundedCornerShape(12.dp)
-            Row(
-                Modifier.fillMaxWidth().liquidGlass(shape).clip(shape).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    painterResource(if (part.kind == "java") R.drawable.ic_px_play else if (part.kind == "renderer") R.drawable.ic_px_graphics else R.drawable.ic_px_others),
-                    contentDescription = null, tint = AccentText, modifier = Modifier.size(22.dp),
-                )
-                Column(Modifier.weight(1f)) {
-                    OneLine(part.name, style = MaterialTheme.typography.titleSmall)
-                    OneLine(partDetail(part), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                when {
-                    part.installed -> IconAction(R.drawable.ic_px_trash, stringResource(R.string.controls_delete), size = 30.dp) { if (!busy) Components.remove(part) }
-                    part.present -> AreaButton(stringResource(R.string.registry_update), enabled = !busy) { fetch(listOf(part)) }
-                    else -> AreaButton(stringResource(R.string.registry_tab_download), enabled = !busy) { fetch(listOf(part)) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun partDetail(part: Components.Component): String {
-    val use = when (part.id) {
-        "jre-8" -> "Minecraft ≤ 1.16.5"
-        "jre-17" -> "Minecraft 1.17 – 1.20.4"
-        "jre-21" -> "Minecraft 1.20.5 – 1.21.11"
-        "jre-25" -> "Minecraft ≥ 26.1"
-        "natives" -> stringResource(R.string.java_part_natives)
-        "shaders" -> stringResource(R.string.java_part_shaders)
-        else -> if (part.kind == "renderer") {
-            val from = part.json.optString("min")
-            val to = part.json.optString("max")
-            listOf(stringResource(R.string.java_renderer), if (from.isEmpty() && to.isEmpty()) "" else "Minecraft " + (if (to.isEmpty()) "≥ $from" else if (from.isEmpty()) "≤ $to" else "$from – $to")).filter { it.isNotEmpty() }.joinToString(" · ")
-        } else ""
-    }
-    return listOf(use, part.version, megabytes(part.size)).filter { it.isNotEmpty() }.joinToString(" · ")
-}
 
 /** The button beside Play: which Minecraft it opens. */
 @Composable
@@ -291,12 +264,12 @@ fun VersionButton(onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (java && version != null) VersionIcon(version, 28)
+        if (java) version?.let { VersionIcon(it, 28) } else BlockIcon(BlockIcons.of(HorizonManager.VERSION), 28, "Minecraft")
         Column {
             Text(stringResource(R.string.java_versions), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(
+            OneLine(
                 if (!java) "Minecraft ${HorizonManager.VERSION}" else version?.id ?: stringResource(R.string.java_no_version),
-                style = MaterialTheme.typography.labelLarge, color = AccentText, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee(),
+                style = MaterialTheme.typography.labelLarge, color = AccentText,
             )
         }
     }
@@ -304,47 +277,39 @@ fun VersionButton(onOpen: () -> Unit) {
 
 /** The Rust area's two Minecrafts. */
 @Composable
-fun RustVersionsDialog(onDismiss: () -> Unit) {
+fun RustVersionsDialog(onDismiss: () -> Unit, onDownload: () -> Unit, onManage: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val state by HorizonManager.state.collectAsStateWithLifecycle()
-    var changed by remember { mutableStateOf(0) }
     val busy = state is HorizonManager.State.Running
     PojarushAlert(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.java_versions)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.rust_versions_body))
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 RustVersion.entries.forEach { version ->
-                    val prepared = remember(changed, state) { HorizonManager.isPrepared(version) }
-                    val taken by produceState(0L, changed, prepared) { value = withContext(Dispatchers.IO) { if (prepared) HorizonManager.sizeOf(version) else 0L } }
-                    val shape = RoundedCornerShape(12.dp)
-                    Row(
-                        Modifier.fillMaxWidth().clip(shape).clickable(enabled = !busy) { HorizonManager.choose(context, version) }.padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = HorizonManager.version == version, enabled = !busy, onClick = { HorizonManager.choose(context, version) })
-                        Column(Modifier.weight(1f)) {
-                            Text("Minecraft ${version.game}", style = MaterialTheme.typography.titleSmall)
-                            Hint(
-                                when {
-                                    prepared && version.engineReady -> stringResource(R.string.rust_version_ready, megabytes(taken))
-                                    prepared -> stringResource(R.string.rust_version_engine, megabytes(version.engineSize))
-                                    else -> stringResource(R.string.rust_version_absent)
-                                }
-                            )
-                        }
-                        if (prepared && HorizonManager.version != version) IconAction(R.drawable.ic_px_trash, stringResource(R.string.controls_delete), size = 30.dp) {
-                            scope.launch {
-                                withContext(Dispatchers.IO) { HorizonManager.removePrepared(version) }
-                                changed++
-                            }
-                        }
-                    }
+                    ChoiceRow(
+                        HorizonManager.version == version, "Minecraft ${version.game}", rustDetail(version),
+                        icon = { BlockIcon(BlockIcons.of(version.game), 34, "Minecraft") },
+                        more = { AreaButton(stringResource(R.string.java_manage), onClick = onManage) },
+                    ) { if (!busy) HorizonManager.choose(context, version) }
                 }
+                Hint(stringResource(R.string.rust_versions_body))
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDownload) { Text(stringResource(R.string.registry_tab_download)) } },
     )
+}
+
+/** Whether a Rust version is ready, and how much it takes. */
+@Composable
+fun rustDetail(version: RustVersion): String {
+    val state by HorizonManager.state.collectAsStateWithLifecycle()
+    val prepared = remember(state, HorizonManager.changes) { HorizonManager.isPrepared(version) }
+    val taken by produceState(0L, prepared, HorizonManager.changes) { value = withContext(Dispatchers.IO) { if (prepared) HorizonManager.sizeOf(version) else 0L } }
+    return when {
+        prepared && version.engineReady -> stringResource(R.string.rust_version_ready, megabytes(taken))
+        prepared -> stringResource(R.string.rust_version_engine, megabytes(version.engineSize))
+        else -> stringResource(R.string.rust_version_absent)
+    }
 }

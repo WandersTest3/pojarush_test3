@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.horizon.PackKind
 import com.wanderstest3.pojarush.javaedition.Imports
+import com.wanderstest3.pojarush.javaedition.Content
 import com.wanderstest3.pojarush.javaedition.ModCheck
 import com.wanderstest3.pojarush.javaedition.ModFiles
 import com.wanderstest3.pojarush.javaedition.Versions
@@ -54,19 +54,22 @@ private val Imports.What.label: Int
     }
 
 /** Takes any file: a mod, a pack, a world, a modpack, a loader's installer, a layout, a skin or music.
- * On the Rust game's page of [rust], what that page keeps goes in without a question, [direct]. */
+ * On the Rust game's page of [rust], what that page keeps goes in without a question, [direct]; on a
+ * version's list of [kind], so does what the list is of, in [into]. */
 @Composable
-fun ImportAnything(rust: PackKind? = null, direct: suspend (Uri) -> Unit = {}, onDone: () -> Unit = {}) {
+fun ImportAnything(rust: PackKind? = null, direct: suspend (Uri) -> Unit = {}, into: Imports.Place? = null, kind: Content? = null, onDone: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var waiting by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var item by remember { mutableStateOf<Imports.Item?>(null) }
     val failed = stringResource(R.string.controls_import_failed, "%s")
+    val imported = stringResource(R.string.registry_installed_toast, "%s")
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { waiting = it }
     LaunchedEffect(waiting, item) {
         if (item != null) return@LaunchedEffect
         val next = waiting.firstOrNull() ?: return@LaunchedEffect
-        runCatching { withContext(Dispatchers.IO) { Imports.read(context, next) } }.onSuccess {
+        runCatching {
+            val it = withContext(Dispatchers.IO) { Imports.read(context, next) }
             val here = when (it.what) {
                 Imports.What.RUST_MOD -> rust == PackKind.MOD
                 Imports.What.RESOURCE -> rust == PackKind.RESOURCE
@@ -74,17 +77,31 @@ fun ImportAnything(rust: PackKind? = null, direct: suspend (Uri) -> Unit = {}, o
                 Imports.What.UNKNOWN -> rust != null
                 else -> false
             }
-            if (here) {
+            val listed = into != null && when (it.what) {
+                Imports.What.WORLD -> kind == Content.WORLD
+                Imports.What.RESOURCE -> kind == Content.RESOURCE
+                Imports.What.SHADER -> kind == Content.SHADER
+                Imports.What.JAVA_MOD -> kind == Content.MOD && into.version != null && ModCheck.fits(ModFiles.read(it.file), into.version)
+                else -> false
+            }
+            if (listed) {
+                val name = withContext(Dispatchers.IO) { Imports.put(context, it, into) }
+                it.file.delete()
+                Toast.makeText(context, imported.replace("%s", name), Toast.LENGTH_SHORT).show()
+                onDone()
+                waiting = waiting.drop(1)
+            } else if (here) {
                 it.file.delete()
                 direct(next)
                 waiting = waiting.drop(1)
             } else item = it
         }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
             Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show()
             waiting = waiting.drop(1)
         }
     }
-    AreaButton(stringResource(if (rust != null) R.string.mods_import else R.string.import_any)) { picker.launch(arrayOf("*/*")) }
+    AreaButton(stringResource(if (rust != null || into != null) R.string.mods_import else R.string.import_any)) { picker.launch(arrayOf("*/*")) }
     item?.let { one ->
         ImportDialog(one) {
             item = null
@@ -124,7 +141,7 @@ private fun ImportDialog(item: Imports.Item, onDone: () -> Unit) {
                 items(places, key = { it.id + (it.version == null) }) { one ->
                     val wrong = mod != null && one.version != null && !ModCheck.fits(mod, one.version)
                     ChoiceRow(
-                        place == one, one.version?.id ?: "Rust · Minecraft ${com.wanderstest3.pojarush.horizon.HorizonManager.VERSION}",
+                        place == one, one.id,
                         if (wrong) stringResource(R.string.import_wrong, mod!!.loaders.joinToString(", ") { it.title }) else one.version?.label.orEmpty(),
                         icon = one.version?.let { v -> { VersionIcon(v, 28) } },
                     ) {
@@ -138,7 +155,7 @@ private fun ImportDialog(item: Imports.Item, onDone: () -> Unit) {
                     items(worlds, key = { "world:$it" }) { name -> ChoiceRow(world == name, name, "") { world = name } }
                 }
                 error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-                if (busy) item { LinearProgressIndicator() }
+                if (busy) item { BusyBar() }
             }
         },
         confirmButton = {
@@ -152,6 +169,7 @@ private fun ImportDialog(item: Imports.Item, onDone: () -> Unit) {
                         withContext(Dispatchers.Main) {
                             Versions.refresh(context)
                             Versions.select(context, id)
+                            Work.ready = id
                         }
                     }
                     onDone()

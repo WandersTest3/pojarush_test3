@@ -18,6 +18,14 @@ class_name = "ReportLimit"
 name = "INBOX"
 class_name = "Inbox"
 
+[[durable_objects.bindings]]
+name = "PLAYERS"
+class_name = "Players"
+
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Accounts"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ReportLimit"]
@@ -25,3 +33,11 @@ new_sqlite_classes = ["ReportLimit"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Inbox"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Players"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Accounts"]

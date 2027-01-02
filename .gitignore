@@ -38,6 +38,10 @@ horizon/mods/horizon/src/test/
 horizon/tests/java/
 horizon/tools/JfrSummary.java
 
+# Discord's library, which may only be given out inside an app, and what is built with it (discord/README.md).
+discord/*.aar
+discord/jniLibs/
+
 # Python
 __pycache__/
 
@@ -46,3 +50,9 @@ Pojarush/src/main/jniLibs/*/libhorizon_android.so
 
 # The mod compiler for the emulator, built by tools/mods/build_compiler.sh.
 Pojarush/src/main/jniLibs/x86_64/
+
+# Built by falcon/build.sh
+falcon/build/
+libfalcon_game.so
+Pojarush/src/main/assets/falcon/
+discord/*.enc

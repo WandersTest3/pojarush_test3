@@ -28,6 +28,8 @@ import com.google.androidgamesdk.GameActivity
 import com.wanderstest3.pojarush.GameKeepAliveService
 import com.wanderstest3.pojarush.KeepAliveService
 import com.wanderstest3.pojarush.controls.ControlSettings
+import com.wanderstest3.pojarush.controls.fromMouse
+import com.wanderstest3.pojarush.controls.prepareGameWindow
 import java.io.File
 
 open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.GameHost {
@@ -117,6 +119,9 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         Process.killProcess(Process.myPid())
     }
 
+    private var player: String? = null
+    private var beat: kotlinx.coroutines.Job? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState != null || !intent.hasExtra(EXTRA_ARGS)) backToLauncher()
         val args = intent.getStringArrayListExtra(EXTRA_ARGS).orEmpty()
@@ -129,7 +134,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         Os.setenv("HORIZON_ANDROID_ARGS", args.joinToString("\u001f"), true)
         Os.setenv("POJARUSH_GAME_DIR", gameDir, true)
         // From the launch intent: this process's own copy of the settings may be older than the launcher's.
-        val settings = com.wanderstest3.pojarush.controls.ControlSettings(this)
+        val settings = ControlSettings(this)
         (intent.getStringExtra(EXTRA_DATE) ?: settings.gameDate).let { if (it.isEmpty()) Os.unsetenv("POJARUSH_DATE") else Os.setenv("POJARUSH_DATE", it, true) }
         Os.setenv("POJARUSH_EXIT_FILE", File(home, "exit-code").absolutePath, true)
         Os.setenv("HORIZON_HOME", home, true)
@@ -151,6 +156,14 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         (intent.getStringExtra(EXTRA_GRAPHICS_API) ?: settings.graphicsApi).let {
             if (it == "auto") Os.unsetenv("HORIZON_GRAPHICS_API") else Os.setenv("HORIZON_GRAPHICS_API", it, true)
         }
+        player = com.wanderstest3.pojarush.Accounts.profile.value?.name
+        runCatching {
+            val resources = args.getOrNull(args.indexOf("--resources") + 1)?.let(::File)
+            if (resources != null && com.wanderstest3.pojarush.Players.letters(this, resources)) Os.setenv("POJARUSH_PLAYER_ICONS", "1", true)
+            com.wanderstest3.pojarush.Backend.api(this)?.let { Os.setenv("POJARUSH_PLAYERS", it, true) }
+        }
+        beat = player?.let { com.wanderstest3.pojarush.Players.beat(this, it) }
+        com.wanderstest3.pojarush.discord.Discord.play(this, "Minecraft ${HorizonManager.version.game} · Rust")
         if (PackGuard.holdsShaders(this)) Os.setenv("POJARUSH_NO_PACK_SHADERS", "1", true)
         Os.setenv("HOME", home, true)
         com.wanderstest3.pojarush.LinkOpener.start(this, File(home))
@@ -175,17 +188,9 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         HorizonManager.modDataDir.mkdirs()
         Os.setenv("POJARUSH_MOD_DATA_DIR", HorizonManager.modDataDir.absolutePath, true)
         GameExit.started()
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (ControlSettings(this).keepAlive) KeepAliveService.start(this, GameKeepAliveService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
-            }
-        }
+        prepareGameWindow(settings)
+        if (settings.keepAlive) KeepAliveService.start(this, GameKeepAliveService::class.java)
+        com.wanderstest3.pojarush.VulkanDrivers.apply(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         super.onCreate(savedInstanceState)
@@ -221,7 +226,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
     private var overlay: HorizonOverlay<HorizonActivity>? = null
     private var backDown = false
 
-    override val music by lazy { GameMusic(this) }
+    private val music by lazy { com.wanderstest3.pojarush.music.MusicOnScreen(this) }
 
     override fun onResume() {
         super.onResume()
@@ -244,7 +249,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
     }
 
     private fun coverWhileLoading() {
-        val cover = LoadingCover(this)
+        val cover = LoadingCover(this, ::cancelOpening)
         addContentView(
             cover,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -258,7 +263,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         val vh = surface.height
         if (vw <= 0 || vh <= 0) return
         val settings = ControlSettings(this)
-        val full = !settings.fixedResolution && settings.renderScale >= 0.995f
+        val full = !settings.fixedResolution && settings.aspectRatio.isEmpty() && settings.renderScale >= 0.995f
         if (full) {
             surface.holder.setSizeFromLayout()
             HorizonBridge.setScale(1f, 1f)
@@ -271,7 +276,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
+            if (event.fromMouse) {
                 if (event.repeatCount == 0) overlay?.mouseButton(1, true)
                 return true
             }
@@ -286,7 +291,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
+            if (event.fromMouse) {
                 overlay?.mouseButton(1, false)
                 return true
             }
@@ -344,8 +349,23 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         }
     }
 
+    /** Ends the game while it still opens, back to the launcher and without it counting as a crash. */
+    private fun cancelOpening() {
+        GameExit.closed()
+        KeepAliveService.stop(this, GameKeepAliveService::class.java)
+        finish()
+        startActivity(
+            android.content.Intent(this, com.wanderstest3.pojarush.MainActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
+        Process.killProcess(Process.myPid())
+    }
+
     override fun onDestroy() {
         micHandler.removeCallbacks(micPoll)
+        beat?.cancel()
+        com.wanderstest3.pojarush.discord.Discord.close()
+        player?.let { com.wanderstest3.pojarush.Players.gone(this, it) }
         music.release()
         KeepAliveService.stop(this, GameKeepAliveService::class.java)
         GameExit.closed()

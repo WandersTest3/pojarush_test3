@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import com.wanderstest3.pojarush.Paths
+import com.wanderstest3.pojarush.horizon.HorizonManager
+import com.wanderstest3.pojarush.horizon.RustVersion
 import java.io.File
 
 class ControlSettings(context: Context) {
@@ -68,9 +70,39 @@ class ControlSettings(context: Context) {
     var javaHeapMb: Int
         get() = prefs.getInt("java_heap_mb", 0)
         set(v) = prefs.edit().putInt("java_heap_mb", v).apply()
+    /** The renderer of every Java version without one of its own, or empty for the launcher's choice. */
+    var javaRenderer: String
+        get() = prefs.getString("java_renderer", "").orEmpty()
+        set(v) = prefs.edit().putString("java_renderer", v).apply()
+    /** Each Minecraft in Rust has its own: until it is chosen for one, it is the newest's. */
     var graphicsApi: String
-        get() = prefs.getString("graphics_api", "auto")?.takeIf { it in GRAPHICS_APIS } ?: "auto"
-        set(v) = prefs.edit().putString("graphics_api", v).apply()
+        get() = (prefs.getString(graphicsKey, null) ?: prefs.getString("graphics_api", null))?.takeIf { it in GRAPHICS_APIS } ?: "auto"
+        set(v) = prefs.edit().putString(graphicsKey, v).apply()
+    private val graphicsKey: String get() = HorizonManager.version.let { if (it == RustVersion.newest) "graphics_api" else "graphics_api-${it.game}" }
+    /** The Vulkan driver the games are drawn with (VulkanDrivers), or empty for the phone's own. */
+    var vulkanDriver: String
+        get() = prefs.getString("vulkan_driver", "").orEmpty()
+        set(v) = prefs.edit().putString("vulkan_driver", v).apply()
+    /** Whether Minecraft Java waits for the screen before each frame, one of [VSYNCS]. */
+    var javaVsync: String
+        get() = prefs.getString("java_vsync", "auto")?.takeIf { it in VSYNCS } ?: "auto"
+        set(v) = prefs.edit().putString("java_vsync", v).apply()
+    /** Minecraft Java is drawn away from the phone's slowest cores. */
+    var fastCores: Boolean
+        get() = prefs.getBoolean("fast_cores", false)
+        set(v) = prefs.edit().putBoolean("fast_cores", v).apply()
+    /** Minecraft Java is drawn on a TextureView, for phones where its usual window shows nothing or freezes. */
+    var textureView: Boolean
+        get() = prefs.getBoolean("texture_view", false)
+        set(v) = prefs.edit().putBoolean("texture_view", v).apply()
+    /** The phone keeps a speed it can hold, instead of a higher one until it gets hot. */
+    var steadySpeed: Boolean
+        get() = prefs.getBoolean("steady_speed", false)
+        set(v) = prefs.edit().putBoolean("steady_speed", v).apply()
+    /** The game also takes the part of the screen where the camera is. */
+    var aroundCamera: Boolean
+        get() = prefs.getBoolean("around_camera", true)
+        set(v) = prefs.edit().putBoolean("around_camera", v).apply()
     var cursorCenter: Boolean
         get() = prefs.getBoolean("cursor_center", false)
         set(v) = prefs.edit().putBoolean("cursor_center", v).apply()
@@ -135,7 +167,7 @@ class ControlSettings(context: Context) {
         get() = prefs.getInt("border_color", 0xFF57197F.toInt())
         set(v) = prefs.edit().putInt("border_color", v or 0xFF000000.toInt()).apply()
     var accentColor: Int
-        get() = prefs.getInt("accent_color", 0xFF8F09E6.toInt())
+        get() = prefs.getInt("accent_color", 0xFF362000.toInt())
         set(v) = prefs.edit().putInt("accent_color", v or 0xFF000000.toInt()).apply()
     var savedColors: List<Int?>
         get() = (prefs.getString("saved_colors", "") ?: "").split(',').let { parts ->
@@ -190,19 +222,55 @@ class ControlSettings(context: Context) {
         get() = prefs.getFloat("wallpaper_volume", 0f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("wallpaper_volume", v.coerceIn(0f, 1f)).apply()
     var menuMusicVolume: Float
-        get() = prefs.getFloat("menu_music_volume", 0.6f).coerceIn(0f, 1f)
+        get() = prefs.getFloat("menu_music_volume", 0.40f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("menu_music_volume", v.coerceIn(0f, 1f)).apply()
     var musicShuffle: Boolean
-        get() = prefs.getBoolean("music_shuffle", true)
+        get() = prefs.getBoolean("music_shuffle", false)
         set(v) = prefs.edit().putBoolean("music_shuffle", v).apply()
-    var musicInMenu: Boolean
-        get() = prefs.getBoolean("music_in_menu", true)
-        set(v) = prefs.edit().putBoolean("music_in_menu", v).apply()
-    var gameMusic: Boolean
-        get() = prefs.getBoolean("game_music", false)
-        set(v) = prefs.edit().putBoolean("game_music", v).apply()
+    /** `OFF`, `ALL` or `ONE`. */
+    var musicRepeat: String
+        get() = prefs.getString("music_repeat", "ALL").orEmpty()
+        set(v) = prefs.edit().putString("music_repeat", v).apply()
+    /** The music sounds as from another room, and by how much. */
+    var musicMuffled: Boolean
+        get() = prefs.getBoolean("music_muffled", false)
+        set(v) = prefs.edit().putBoolean("music_muffled", v).apply()
+    var musicMuffle: Float
+        get() = prefs.getFloat("music_muffle", 0.40f).coerceIn(0f, 1f)
+        set(v) = prefs.edit().putFloat("music_muffle", v.coerceIn(0f, 1f)).apply()
+    var musicBassOn: Boolean
+        get() = prefs.getBoolean("music_bass_on", false)
+        set(v) = prefs.edit().putBoolean("music_bass_on", v).apply()
+    var musicBass: Float
+        get() = prefs.getFloat("music_bass", 0.60f).coerceIn(0f, 1f)
+        set(v) = prefs.edit().putFloat("music_bass", v.coerceIn(0f, 1f)).apply()
+    /** Whether other players of Pojarush see this one's skin, cape and icon (Players). */
+    var showToPlayers: Boolean
+        get() = prefs.getBoolean("show_to_players", true)
+        set(v) = prefs.edit().putBoolean("show_to_players", v).apply()
+    var musicReverbOn: Boolean
+        get() = prefs.getBoolean("music_reverb_on", false)
+        set(v) = prefs.edit().putBoolean("music_reverb_on", v).apply()
+    var musicReverb: Float
+        get() = prefs.getFloat("music_reverb", 0.40f).coerceIn(0f, 1f)
+        set(v) = prefs.edit().putFloat("music_reverb", v.coerceIn(0f, 1f)).apply()
+    var musicSpeed: Float
+        get() = prefs.getFloat("music_speed", 1f).coerceIn(0.5f, 1.5f)
+        set(v) = prefs.edit().putFloat("music_speed", v.coerceIn(0.5f, 1.5f)).apply()
+    /** Whether the music goes on when the launcher or the game isn't on the screen. */
+    var musicBehind: Boolean
+        get() = prefs.getBoolean("music_behind", true)
+        set(v) = prefs.edit().putBoolean("music_behind", v).apply()
+    /** Whether a song's words are looked for on the internet. */
+    var musicWordsOnline: Boolean
+        get() = prefs.getBoolean("music_words_online", true)
+        set(v) = prefs.edit().putBoolean("music_words_online", v).apply()
+    /** How the player comes to the play page (Openings). */
+    var opening: String
+        get() = prefs.getString("opening", "none").orEmpty()
+        set(v) = prefs.edit().putString("opening", v).apply()
     var gameMusicVolume: Float
-        get() = prefs.getFloat("game_music_volume", 0.4f).coerceIn(0f, 1f)
+        get() = prefs.getFloat("game_music_volume", 0.60f).coerceIn(0f, 1f)
         set(v) = prefs.edit().putFloat("game_music_volume", v.coerceIn(0f, 1f)).apply()
     var keepAlive: Boolean
         get() = prefs.getBoolean("keep_alive", true)
@@ -215,13 +283,22 @@ class ControlSettings(context: Context) {
         if (fixedResolution) fixedWidth.coerceIn(64, 7680) to fixedHeight.coerceIn(64, 4320)
         else {
             val s = renderScale.coerceIn(0.01f, 1.00f)
-            (viewWidth * s).toInt().coerceAtLeast(16) to (viewHeight * s).toInt().coerceAtLeast(16)
+            val width = aspect?.let { (w, h) -> viewHeight * w / h.toFloat() } ?: viewWidth.toFloat()
+            (width * s).toInt().coerceAtLeast(16) to (viewHeight * s).toInt().coerceAtLeast(16)
         }
+
+    /** The shape of the game's picture, which then fills the screen: "16:9", "4:3", or empty for the screen's own. */
+    var aspectRatio: String
+        get() = prefs.getString("aspect_ratio", "").orEmpty().takeIf { it in ASPECTS }.orEmpty()
+        set(v) = prefs.edit().putString("aspect_ratio", v).apply()
+    private val aspect: Pair<Int, Int>? get() = aspectRatio.takeIf { it.isNotEmpty() }?.let { it.substringBefore(':').toInt() to it.substringAfter(':').toInt() }
 
     companion object {
         private const val PREFS = "pojarush_controls"
         const val FONT_SCALE = 0.85f
         val GRAPHICS_APIS = listOf("auto", "vulkan", "opengl")
+        val ASPECTS = listOf("", "16:9", "4:3")
+        val VSYNCS = listOf("auto", "on", "off")
         val INPUT_DEVICES = listOf("auto", "touch", "keyboard", "controller")
     }
 }

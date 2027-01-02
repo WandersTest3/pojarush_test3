@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -127,7 +126,7 @@ private fun HudSending() {
                 HudSite.Step.LIVE -> R.string.hud_step_live
             }
             Text("${s.name}: ${stringResource(words)}", style = MaterialTheme.typography.bodySmall)
-            LinearProgressIndicator(progress = { (s.step.ordinal + 0.5f) / HudSite.Step.entries.size }, modifier = Modifier.fillMaxWidth())
+            ProgressBar((s.step.ordinal + 0.5f) / HudSite.Step.entries.size)
         }
         is HudSite.State.Done -> Ended(stringResource(if (s.page == null) R.string.hud_deleted else R.string.hud_done, s.name), false, s.page?.let { page -> { openPage(context, page) } })
         is HudSite.State.Refused -> Ended(stringResource(R.string.hud_refused, s.why), true, null)
@@ -185,7 +184,16 @@ private fun HudRow(hud: HudSite.Hud, buttons: @Composable () -> Unit) {
 
 /** Every HUD of the site: a tap on Download puts it among the player's layouts and picks it. */
 @Composable
-private fun HudCatalogDialog(onDismiss: () -> Unit, onGot: (String) -> Unit) {
+private fun HudCatalogDialog(onDismiss: () -> Unit, onGot: (String) -> Unit) = PojarushAlert(
+    onDismissRequest = onDismiss,
+    modifier = Modifier.fillMaxWidth(),
+    title = { Text(stringResource(R.string.hud_site_title)) },
+    text = { HudCatalog(onGot = onGot) },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+)
+
+@Composable
+fun HudCatalog(modifier: Modifier = Modifier, onGot: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
@@ -194,42 +202,34 @@ private fun HudCatalogDialog(onDismiss: () -> Unit, onGot: (String) -> Unit) {
     val found = rememberHuds(version)
     val got = stringResource(R.string.hud_site_got, "%s")
     val failed = stringResource(R.string.registry_failed, "%s")
-    PojarushAlert(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.fillMaxWidth(),
-        title = { Text(stringResource(R.string.hud_site_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchField(query, Modifier.fillMaxWidth()) { query = it }
-                val words = query.trim().lowercase()
-                val shown = found?.getOrNull()?.filter { hud -> words.isEmpty() || (listOf(hud.name, hud.summary) + hud.owners).any { words in it.lowercase() } }
-                if (found == null) LoadingRow()
-                found?.exceptionOrNull()?.let {
-                    Hint(failed.replace("%s", it.message.orEmpty()))
-                    AreaButton(stringResource(R.string.registry_refresh)) { version++ }
-                }
-                if (shown != null && shown.isEmpty()) Hint(stringResource(R.string.registry_empty))
-                LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(shown.orEmpty(), key = { it.id }) { hud ->
-                        HudRow(hud) {
-                            AreaButton(stringResource(R.string.registry_tab_download), enabled = getting == null) {
-                                getting = hud.id
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) { runCatching { HudSite.download(hud) } }
-                                    getting = null
-                                    result.onSuccess {
-                                        onGot(it)
-                                        Toast.makeText(context, got.replace("%s", hud.name), Toast.LENGTH_LONG).show()
-                                    }.onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
-                                }
-                            }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SearchField(query, Modifier.fillMaxWidth()) { query = it }
+        val words = query.trim().lowercase()
+        val shown = found?.getOrNull()?.filter { hud -> words.isEmpty() || (listOf(hud.name, hud.summary) + hud.owners).any { words in it.lowercase() } }
+        if (found == null) LoadingRow()
+        found?.exceptionOrNull()?.let {
+            Hint(failed.replace("%s", it.message.orEmpty()))
+            AreaButton(stringResource(R.string.registry_refresh)) { version++ }
+        }
+        if (shown != null && shown.isEmpty()) Hint(stringResource(R.string.registry_empty))
+        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(shown.orEmpty(), key = { it.id }) { hud ->
+                HudRow(hud) {
+                    AreaButton(stringResource(R.string.registry_tab_download), enabled = getting == null) {
+                        getting = hud.id
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) { runCatching { HudSite.download(hud) } }
+                            getting = null
+                            result.onSuccess {
+                                onGot(it)
+                                Toast.makeText(context, got.replace("%s", hud.name), Toast.LENGTH_LONG).show()
+                            }.onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
                         }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
-    )
+        }
+    }
 }
 
 /** The question before a sign-in, which happens in the player's browser. */

@@ -7,6 +7,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,7 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,8 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderstest3.pojarush.R
-import com.wanderstest3.pojarush.javaedition.Fetch
-import com.wanderstest3.pojarush.javaedition.Fetcher
+import com.wanderstest3.pojarush.javaedition.Art
+import com.wanderstest3.pojarush.javaedition.BlockIcons
 import com.wanderstest3.pojarush.javaedition.Installer
 import com.wanderstest3.pojarush.javaedition.Loader
 import com.wanderstest3.pojarush.javaedition.Loaders
@@ -76,15 +77,21 @@ class GameCatalog {
     var games by mutableStateOf<List<Mojang.Game>>(emptyList())
     var pictures by mutableStateOf<Map<String, String>>(emptyMap())
     var kind by mutableStateOf(Mojang.Kind.RELEASE)
+    /** Only those made for April's first. */
+    var jokes by mutableStateOf(false)
     var query by mutableStateOf("")
     var error by mutableStateOf<String?>(null)
     var loading by mutableStateOf(false)
     var reload by mutableIntStateOf(0)
     var chosen by mutableStateOf<Mojang.Game?>(null)
+    /** Only the versions this loader has something for, which are [able] once they were asked for. */
+    var loader by mutableStateOf<Loader?>(null)
+    var able by mutableStateOf<Set<String>?>(null)
     /** What is written comes first by itself, then the releases that have it. */
     val shown: List<Mojang.Game> get() = query.trim().let { words ->
-        if (words.isEmpty()) games.filter { it.kind == kind }
-        else games.filter { words in it.id }.sortedBy { if (it.id == words) 0 else if (it.kind == Mojang.Kind.RELEASE) 1 else 2 }
+        val all = able?.let { some -> games.filter { it.id in some } } ?: games
+        if (words.isEmpty()) all.filter { if (jokes) Mojang.isJoke(it) else it.kind == kind }
+        else all.filter { words in it.id }.sortedBy { if (it.id == words) 0 else if (it.kind == Mojang.Kind.RELEASE) 1 else 2 }
     }
 }
 
@@ -98,81 +105,130 @@ fun GameCatalogControls(c: GameCatalog) {
             c.error = it.message ?: it.javaClass.simpleName
         }
         c.loading = false
-        c.pictures = withContext(Dispatchers.IO) { Mojang.pictures() }
+        c.pictures = withContext(Dispatchers.IO) { Art.of(c.games) }
+    }
+    LaunchedEffect(c.loader, c.reload) {
+        val loader = c.loader
+        c.able = null
+        if (loader != null) runCatching { withContext(Dispatchers.IO) { Loaders.games(loader) } }.onSuccess { c.able = it }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            c.error = it.message ?: it.javaClass.simpleName
+        }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
         listOf(Mojang.Kind.RELEASE to R.string.java_kind_release, Mojang.Kind.SNAPSHOT to R.string.java_kind_snapshot, Mojang.Kind.OLD to R.string.java_kind_old).forEach { (kind, label) ->
-            FilterChip(selected = c.kind == kind && c.query.isBlank(), onClick = { c.kind = kind; c.query = "" }, label = { OneLine(stringResource(label)) })
+            FilterChip(selected = !c.jokes && c.kind == kind && c.query.isBlank(), onClick = { c.kind = kind; c.jokes = false; c.query = "" }, label = { OneLine(stringResource(label)) })
         }
+        FilterChip(selected = c.jokes && c.query.isBlank(), onClick = { c.jokes = true; c.query = "" }, label = { OneLine(stringResource(R.string.java_kind_jokes)) })
+        LoaderFilter(c.loader) { c.loader = it }
     }
     SearchField(c.query, Modifier.fillMaxWidth()) { c.query = it }
     c.error?.let {
         Hint(stringResource(R.string.registry_failed, it))
         AreaButton(stringResource(R.string.registry_refresh)) { c.reload++ }
     }
-    if (c.loading && c.games.isEmpty()) LoadingRow()
+    if (c.loading && c.games.isEmpty() || c.loader != null && c.able == null && c.error == null) LoadingRow()
+}
+
+/** The loader a catalog is filtered by, in a chip that opens the list of them. */
+@Composable
+private fun LoaderFilter(chosen: Loader?, onPick: (Loader?) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    if (picking) PojarushAlert(
+        onDismissRequest = { picking = false },
+        title = { Text(stringResource(R.string.filter_loader)) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(listOf(null) + Loader.entries.filter { it != Loader.VANILLA }) { loader ->
+                    ChoiceRow(chosen == loader, loader?.title ?: stringResource(R.string.filter_all), "", icon = { LoaderIcon(loader ?: Loader.VANILLA, 28) }) {
+                        picking = false
+                        onPick(loader)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.cancel)) } },
+    )
+    FilterChip(
+        selected = chosen != null, onClick = { picking = true }, label = { OneLine(chosen?.title ?: stringResource(R.string.filter_loader)) },
+        leadingIcon = chosen?.let { { LoaderIcon(it, 18) } },
+        trailingIcon = { Icon(painterResource(R.drawable.ic_px_chevron_down), contentDescription = null, tint = AccentText, modifier = Modifier.size(12.dp)) },
+    )
+}
+
+/** The loaders to filter by; a tap on the one that is on turns the filter off. */
+@Composable
+fun LoaderChips(loaders: List<Loader>, chosen: Loader?, onPick: (Loader?) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        loaders.forEach { loader ->
+            FilterChip(
+                selected = chosen == loader, onClick = { onPick(if (chosen == loader) null else loader) },
+                leadingIcon = { LoaderIcon(loader, 18) }, label = { OneLine(loader.title) },
+            )
+        }
+    }
 }
 
 @Composable
 fun SearchField(query: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onChange,
-        singleLine = true,
-        placeholder = { Text(stringResource(R.string.registry_search)) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_px_search), contentDescription = null, tint = AccentText, modifier = Modifier.size(18.dp)) },
-        trailingIcon = { if (query.isNotEmpty()) IconAction(R.drawable.ic_px_close, stringResource(R.string.cancel), size = 26.dp) { onChange("") } },
-        modifier = modifier,
-    )
+    val shape = RoundedCornerShape(12.dp)
+    androidx.compose.foundation.text.BasicTextField(
+        value = query, onValueChange = onChange, singleLine = true, modifier = modifier.height(38.dp),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(AccentText),
+    ) { field ->
+        Row(
+            Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_px_search), contentDescription = null, tint = AccentText, modifier = Modifier.size(16.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) Text(stringResource(R.string.registry_search), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                field()
+            }
+            if (query.isNotEmpty()) IconAction(R.drawable.ic_px_close, stringResource(R.string.cancel), size = 26.dp) { onChange("") }
+        }
+    }
 }
 
 @Composable
 fun LoadingRow() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        BusyIcon()
         Hint(stringResource(R.string.registry_loading))
     }
 }
 
-private const val COLUMNS = 3
-
-/** The versions with their pictures, three to a row. */
-fun LazyListScope.gameCatalog(c: GameCatalog) {
-    items(c.shown.chunked(COLUMNS), key = { row -> "game:" + row[0].id }) { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { game -> GameCard(game, Mojang.pictureOf(game.id, c.pictures), Modifier.weight(1f)) { c.chosen = game } }
-            repeat(COLUMNS - row.size) { Box(Modifier.weight(1f)) }
-        }
-    }
+/** The versions with their pictures, in rows. */
+fun LazyListScope.gameCatalog(c: GameCatalog, columns: Int) {
+    grid(c.shown, columns, { "game:" + it.id }) { game, modifier -> GameCard(game.id, game.day, c.pictures[game.id], modifier) { c.chosen = game } }
 }
 
 @Composable
-private fun GameCard(game: Mojang.Game, picture: String?, modifier: Modifier, onClick: () -> Unit) {
+fun GameCard(title: String, detail: String, picture: String?, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    val image = rememberPicture(picture, 420)
+    val image = rememberPicture(picture, 720)
     Box(modifier.aspectRatio(1.9f).liquidGlass(shape).clip(shape).clickable(onClick = onClick)) {
         if (image != null) Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Purple.copy(alpha = 0.75f), Color(0xFF14101C)))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 7.dp)) {
-            OneLine(game.id, style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.Bold)
-            Text(game.day, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+        Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            BlockIcon(BlockIcons.of(title), 28, "Minecraft")
+            Column {
+                OneLine(title, style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(detail, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+            }
         }
-        if (Versions.all.any { it.game == game.id }) Text(
-            stringResource(R.string.registry_installed),
-            style = MaterialTheme.typography.labelSmall, color = Color.White,
-            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).background(Purple, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-        )
     }
 }
 
 /** What to install [game] with, and under which name. */
 @Composable
-fun InstallDialog(game: Mojang.Game, onDismiss: () -> Unit) {
+fun InstallDialog(game: Mojang.Game, wanted: Loader? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val busy = Work.state.collectAsStateWithLifecycle().value is Work.State.Running
-    var loader by remember { mutableStateOf(Loader.VANILLA) }
+    var loader by remember { mutableStateOf(wanted ?: Loader.VANILLA) }
     // The loaders that have something for this version; null while they are asked.
     var there by remember { mutableStateOf<Set<Loader>?>(null) }
     var builds by remember { mutableStateOf<List<Loaders.Build>?>(null) }
@@ -181,7 +237,11 @@ fun InstallDialog(game: Mojang.Game, onDismiss: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
     var typed by remember { mutableStateOf(false) }
+    /** OptiFine's page, for when the launcher doesn't find the file there by itself. */
     var page by remember { mutableStateOf<String?>(null) }
+    var looking by remember { mutableStateOf(false) }
+    var askMusic by remember { mutableStateOf(false) }
+    var music by remember { mutableStateOf(true) }
 
     LaunchedEffect(game) {
         there = withContext(Dispatchers.IO) {
@@ -206,31 +266,43 @@ fun InstallDialog(game: Mojang.Game, onDismiss: () -> Unit) {
     val suggested = if (loader == Loader.VANILLA) game.id else "${game.id} ${loader.title}"
     val chosenName = if (typed) name else suggested
 
-    fun install(number: String) {
+    fun install(number: String, before: () -> Unit = {}) {
         Work.start(context, "Minecraft $chosenName", then = { Versions.refresh(context) }) {
-            val id = Installer.install(context, game.id, loader, number, chosenName)
+            Work.step(number)
+            before()
+            val id = Installer.install(context, game.id, loader, number, chosenName, music)
             withContext(Dispatchers.Main) {
                 Versions.refresh(context)
                 Versions.select(context, id)
+                Work.ready = id
             }
         }
         onDismiss()
     }
 
+    fun optifine(file: String) {
+        if (OptiFine.downloaded(file).isFile) return install(file)
+        looking = true
+        scope.launch {
+            val link = withContext(Dispatchers.IO) { OptiFine.link(file) }
+            looking = false
+            if (link == null) page = file else install(file) { OptiFine.fetch(link, OptiFine.downloaded(file)) }
+        }
+    }
+
     page?.let { file ->
         OptiFinePage(file, onDismiss = { page = null }) { url, cookies, agent ->
             page = null
-            val target = OptiFine.downloaded(file)
-            Work.start(context, "OptiFine", then = { Versions.refresh(context) }) {
-                Work.step(file)
-                OptiFine.fetch(url, cookies, agent, target)
-                val id = Installer.install(context, game.id, loader, file, chosenName)
-                withContext(Dispatchers.Main) {
-                    Versions.refresh(context)
-                    Versions.select(context, id)
-                }
-            }
-            onDismiss()
+            install(file) { OptiFine.fetch(url, OptiFine.downloaded(file), cookies, agent) }
+        }
+        return
+    }
+    if (askMusic) {
+        MusicDialog(onDismiss = { askMusic = false }) { chosen ->
+            askMusic = false
+            music = chosen
+            val number = build?.version.orEmpty()
+            if (loader == Loader.OPTIFINE) optifine(number) else install(number)
         }
         return
     }
@@ -266,7 +338,6 @@ fun InstallDialog(game: Mojang.Game, onDismiss: () -> Unit) {
                         AreaButton(build?.version.orEmpty(), Modifier.weight(1f, fill = false)) { picking = true }
                     }
                 }
-                if (loader == Loader.OPTIFINE) Hint(stringResource(R.string.java_optifine_page))
                 if (loader != Loader.VANILLA) OutlinedTextField(
                     value = chosenName,
                     onValueChange = {
@@ -280,10 +351,7 @@ fun InstallDialog(game: Mojang.Game, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && (loader == Loader.VANILLA || build != null) && chosenName.isNotBlank(), onClick = {
-                val number = build?.version.orEmpty()
-                scope.launch { if (loader == Loader.OPTIFINE && !OptiFine.downloaded(number).isFile) page = number else install(number) }
-            }) { Text(stringResource(R.string.registry_install)) }
+            TextButton(enabled = !busy && !looking && (loader == Loader.VANILLA || build != null) && chosenName.isNotBlank(), onClick = { askMusic = true }) { Text(stringResource(R.string.registry_install)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
@@ -291,11 +359,13 @@ fun InstallDialog(game: Mojang.Game, onDismiss: () -> Unit) {
 
 /** One of a list, which may be long. */
 @Composable
-fun PickDialog(title: String, options: List<String>, selected: String?, onDismiss: () -> Unit, label: (String) -> String = { it }, onPick: (String) -> Unit) {
+fun PickDialog(title: String, options: List<String>, selected: String?, onDismiss: () -> Unit, label: (String) -> String = { it }, top: (@Composable () -> Unit)? = null, onPick: (String) -> Unit) {
     PojarushAlert(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
+            Column {
+            top?.invoke()
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 items(options) { option ->
                     Row(
@@ -306,6 +376,7 @@ fun PickDialog(title: String, options: List<String>, selected: String?, onDismis
                         OneLine(label(option))
                     }
                 }
+            }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
@@ -320,6 +391,8 @@ private fun OptiFinePage(file: String, onDismiss: () -> Unit, onFile: (url: Stri
         onDismissRequest = onDismiss,
         title = { Text("OptiFine") },
         text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Hint(stringResource(R.string.java_optifine_page))
             AndroidView(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 460.dp).clip(RoundedCornerShape(10.dp)),
                 factory = { context ->
@@ -342,6 +415,7 @@ private fun OptiFinePage(file: String, onDismiss: () -> Unit, onFile: (url: Stri
                 },
                 onRelease = { it.destroy() },
             )
+            }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )

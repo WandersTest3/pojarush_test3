@@ -15,19 +15,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -161,10 +156,10 @@ fun AccountsDialog(onDismiss: () -> Unit) {
 
 /** A small square button with one of the launcher's icons. */
 @Composable
-fun IconAction(icon: Int, description: String, size: androidx.compose.ui.unit.Dp = 30.dp, tint: Color = AccentText, onClick: () -> Unit) {
+fun IconAction(icon: Int, description: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 30.dp, tint: Color = AccentText, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Box(
-        Modifier.size(size).clip(shape).border(1.dp, tint.copy(alpha = 0.6f), shape).clickable(onClick = onClick),
+        modifier.size(size).clip(shape).border(1.dp, tint.copy(alpha = 0.6f), shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = description, tint = tint, modifier = Modifier.size(size * 0.62f))
@@ -300,11 +295,19 @@ fun AccountsCard() {
 /** The skin and cape of an offline (or Ely.by) account: pick a file, remove it, Steve or Alex arms. */
 @Composable
 fun SkinOptions(profile: Profile) {
+    val context = LocalContext.current
+    val settings = remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }
+    var shown by remember { mutableStateOf(settings.showToPlayers) }
+    LaunchedEffect(shown, profile.key, SkinState.version) { com.wanderstest3.pojarush.Players.tell(context) }
+    SettingSwitch(stringResource(R.string.players_show), shown) {
+        shown = it
+        settings.showToPlayers = it
+    }
+    Hint(stringResource(R.string.players_show_desc))
     if (profile.microsoft) {
         Hint(stringResource(R.string.skin_microsoft_note))
         return
     }
-    val context = LocalContext.current
     val failed = stringResource(R.string.controls_import_failed, "%s")
     var hasLocal by remember(profile.key, SkinState.version) { mutableStateOf(Skins.localFile(profile).isFile) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -324,17 +327,16 @@ fun SkinOptions(profile: Profile) {
             .onSuccess { SkinState.version++ }
             .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
     }
-    val settings = remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }
     var model by remember { mutableStateOf(settings.skinModel) }
     Text(stringResource(R.string.skin_title, profile.name), style = MaterialTheme.typography.titleSmall, color = AccentText, fontWeight = FontWeight.Bold)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        AreaButton(stringResource(R.string.skin_choose)) { picker.launch(arrayOf("image/png")) }
+        AreaButton(stringResource(R.string.skin_choose)) { picker.launch(arrayOf("image/*")) }
         if (hasLocal) AreaButton(stringResource(R.string.skin_remove)) {
             Skins.clearLocal(profile)
             hasLocal = false
             SkinState.version++
         }
-        AreaButton(stringResource(R.string.cape_choose)) { capePicker.launch(arrayOf("image/png")) }
+        AreaButton(stringResource(R.string.cape_choose)) { capePicker.launch(arrayOf("image/*")) }
         if (hasCape) AreaButton(stringResource(R.string.cape_remove)) {
             Skins.clearCape(profile)
             hasCape = false
@@ -346,7 +348,6 @@ fun SkinOptions(profile: Profile) {
         FilterChip(selected = model == "wide", onClick = { model = "wide"; settings.skinModel = "wide"; Skins.writeModel(profile, "wide"); SkinState.version++ }, label = { OneLine(stringResource(R.string.skin_arms_steve)) })
         FilterChip(selected = model == "slim", onClick = { model = "slim"; settings.skinModel = "slim"; Skins.writeModel(profile, "slim"); SkinState.version++ }, label = { OneLine(stringResource(R.string.skin_arms_alex)) })
     }
-    Hint(stringResource(R.string.skin_offline_note))
 }
 
 /** The account's face, front on and still. */
@@ -357,12 +358,15 @@ fun StaticHead(profile: Profile, size: androidx.compose.ui.unit.Dp) {
     else Box(Modifier.size(size))
 }
 
-/** The player's whole skin, turning, on the play page; it crouches while it is held. */
+/** The player's whole skin on the play page, looking a little to the right; it crouches while it is held, and a drag turns it. */
 @Composable
 fun HomeSkin(profile: Profile?, modifier: Modifier = Modifier) {
     val data = rememberSkin(profile)
-    if (data?.skin != null) SkinViewer(data, modifier, crouches = true)
-    else Box(modifier)
+    if (data?.skin == null) return Box(modifier)
+    if (Openings.waiting) {
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Openings.waiting = false } }
+        PlayerOpening(data, modifier) { Openings.waiting = false }
+    } else SkinViewer(data, modifier, crouches = true, spin = false, startAngle = OpeningScene.LOOKS, smooth = true)
 }
 
 /** What each account's skin was last read as: several places show the same one at once. */

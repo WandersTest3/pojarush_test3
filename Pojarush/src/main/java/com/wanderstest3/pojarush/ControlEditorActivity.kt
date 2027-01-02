@@ -1,12 +1,9 @@
 package com.wanderstest3.pojarush
 
-import android.animation.ArgbEvaluator
-import android.animation.ValueAnimator
-import android.graphics.drawable.GradientDrawable
-import android.view.animation.LinearInterpolator
 import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
@@ -29,7 +26,7 @@ class ControlEditorActivity : ComponentActivity(), ControlsHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Fullscreen.apply(this)
-        Thread { com.wanderstest3.pojarush.controls.HudImages.installBundled(this) }.start()
+        Thread { runCatching { com.wanderstest3.pojarush.controls.HudImages.installBundled(this) } }.start()
         val settings = ControlSettings(this)
         val controls = ControlsView(
             this,
@@ -55,8 +52,9 @@ class ControlEditorActivity : ComponentActivity(), ControlsHost {
 }
 
 object Fullscreen {
-    fun apply(activity: ComponentActivity) {
-        val window = activity.window
+    fun apply(activity: ComponentActivity) = apply(activity.window)
+
+    fun apply(window: Window) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {

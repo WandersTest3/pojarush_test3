@@ -59,8 +59,7 @@ impl Game<'_> {
                 .iter_mut()
                 .for_each(std::collections::VecDeque::clear);
             self.legacy_block_suppressed = None;
-            self.slam_hits.clear();
-            self.slam_clicked = false;
+            self.combo.clear();
             return;
         }
         if !self.right {
@@ -103,9 +102,9 @@ impl Game<'_> {
             input.merge_queued(std::mem::take(&mut r.input));
             r.input = input;
         }
-        // Pojarush's Stun Slam: this tick attacked with one slot, the next does with the other.
-        if let Err(e) = self.next_slam_hit() {
-            log::warn!("Horizon: Stun Slam's hit: {e}");
+        // Pojarush's combos: this tick clicked with one slot, a later one does with the other.
+        if let Err(e) = self.next_combo_click() {
+            log::warn!("Horizon: a combo's click: {e}");
         }
     }
 

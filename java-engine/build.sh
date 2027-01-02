@@ -2,7 +2,7 @@
 # Builds what Minecraft Java needs on a phone from its sources (README.md):
 #   ANDROID_NDK_HOME=/path/to/ndk ./java-engine/build.sh <output folder> [parts...]
 #   ABIS="arm64-v8a" builds one of them only; x86_64 is for an emulator.
-# Parts: bridge glfw lwjgl lwjgl2 java8 awt cacio jna openal freetype sdl shaders mobileglues krypton gl4es ltw mesa.
+# Parts: bridge driver glfw lwjgl lwjgl2 java8 awt cacio jna openal freetype sdl shaders mobileglues krypton gl4es ltw mesa.
 # MAVEN is another address of Maven Central, for cacio and jna.
 # lwjgl2 and java8 need a JDK 8 in JAVA8_HOME (and ant), the renderers a newer NDK (r27).
 set -euo pipefail
@@ -59,6 +59,12 @@ build_bridge() {
     -Wl,-soname,libpojarush_java.so -o "$LIB/libpojarush_java.so" -llog -landroid -ldl -lm
   "$CC" -O2 -fPIE -pie -Wall -Wl,-z,max-page-size=16384 "$HERE/open/open.c" -o "$LIB/libpojaopen.so"
   "$STRIP" "$LIB/libpojarush_java.so" "$LIB/libpojaopen.so"
+}
+
+build_driver() {
+  "$CC" "${CFLAGS[@]}" -std=gnu11 -Wall -Wextra -Werror "$HERE/driver/driver.c" "${LDFLAGS[@]}" \
+    -Wl,-soname,libvulkan.so -o "$LIB/libpojarush_vulkan.so" -llog -ldl
+  "$STRIP" "$LIB/libpojarush_vulkan.so"
 }
 
 build_glfw() {
@@ -144,7 +150,9 @@ lwjgl_natives() { # version
   for file in "$core"/main/c/*.c "$core"/generated/c/*.c "$core"/generated/c/linux/*.c; do
     case "$file" in *liburing*) ;; *) files+=("$file") ;; esac
   done
-  "$CC" "${CFLAGS[@]}" "${flags[@]}" "${include[@]}" -include pojarush_bionic.h -I"$core/main/c/libffi" -I"$core/main/c/libffi/$ffi" \
+  # Until Android 10 who calls dlopen decides which files it may open, and what Java compiles may open none: the call has to
+  # come from this library, and not be handed on by it.
+  "$CC" "${CFLAGS[@]}" -fno-optimize-sibling-calls "${flags[@]}" "${include[@]}" -include pojarush_bionic.h -I"$core/main/c/libffi" -I"$core/main/c/libffi/$ffi" \
     "${files[@]}" "$FFI" "${LDFLAGS[@]}" -Wl,-soname,liblwjgl.so -o "$lib/liblwjgl.so" -ldl -llog
   local module
   for module in opengl stb tinyfd vma nanovg; do

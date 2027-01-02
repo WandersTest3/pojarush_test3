@@ -6,15 +6,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.Editable
-import android.text.InputType
-import android.text.TextWatcher
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,31 +25,25 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.controls.ControlLayouts
@@ -275,7 +264,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
 
     @Composable
     private fun QuickChip(label: String, selected: Boolean = false, onClick: () -> Unit) {
-        FilterChip(selected = selected, onClick = onClick, label = { Text(label, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee()) })
+        FilterChip(selected = selected, onClick = onClick, label = { com.wanderstest3.pojarush.ui.OneLine(label) })
     }
 
     private enum class Tab(val label: Int, val icon: Int) {
@@ -283,12 +272,15 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
         Mouse(R.string.nav_mouse, R.drawable.ic_px_mouse),
         Graphics(R.string.nav_graphics, R.drawable.ic_px_graphics),
         Music(R.string.nav_music, R.drawable.ic_px_music),
+        Download(R.string.registry_tab_download, R.drawable.ic_px_packs),
+        Multiplayer(R.string.multiplayer_title, R.drawable.ic_px_accounts),
+        Discord(R.string.discord_title, R.drawable.ic_px_message),
     }
 
     @Composable
     private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
         Row(
-            modifier = Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(14.dp), selected = selected).clickable(onClick = onClick)
+            modifier = Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(14.dp), selected = selected).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
                 .padding(horizontal = 8.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -298,8 +290,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                 tint = if (selected) Color.White else com.wanderstest3.pojarush.ui.AccentText,
                 modifier = Modifier.size(22.dp),
             )
-            Text(stringResource(tab.label), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee(),
-                style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
+            com.wanderstest3.pojarush.ui.OneLine(stringResource(tab.label), style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
         }
     }
 
@@ -313,7 +304,7 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-            Text(label, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee(), style = MaterialTheme.typography.labelLarge, color = tint)
+            com.wanderstest3.pojarush.ui.OneLine(label, style = MaterialTheme.typography.labelLarge, color = tint)
         }
     }
 
@@ -339,14 +330,20 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                     modifier = Modifier.width(118.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Tab.entries.forEach { t -> TabItem(t, tab == t) { tab = t } }
+                    Tab.entries.filter { it != Tab.Discord || com.wanderstest3.pojarush.discord.Discord.available }.forEach { t -> TabItem(t, tab == t) { tab = t } }
                 }
                 Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // The catalog and the player need the height, so there the two buttons are side by side.
+                        val tall = tab == Tab.Download || tab == Tab.Music
+                        if (tall) {
+                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            PanelButton(R.drawable.ic_px_close_game, stringResource(R.string.overlay_close_game), danger = true) { confirmClose = true }
+                            PanelButton(R.drawable.ic_px_close, stringResource(R.string.overlay_close)) { panel = Panel.NONE }
+                        } else androidx.compose.foundation.layout.FlowRow(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             QuickChip(stringResource(R.string.overlay_send_key)) {
                                 panel = Panel.SEND_KEY
@@ -365,12 +362,14 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                                 toggleKeyboard()
                             }
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
+                        if (!tall) Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
                             PanelButton(R.drawable.ic_px_close, stringResource(R.string.overlay_close)) { panel = Panel.NONE }
                             PanelButton(R.drawable.ic_px_close_game, stringResource(R.string.overlay_close_game), danger = true) { confirmClose = true }
                         }
                     }
-                    Column(
+                    if (tab == Tab.Download) com.wanderstest3.pojarush.ui.InGameDownloads(settings) { apply(Change.LAYOUT) }
+                    else if (tab == Tab.Music) com.wanderstest3.pojarush.ui.MusicPage()
+                    else Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -381,54 +380,12 @@ class HorizonOverlay<A>(private val activity: A) : FrameLayout(activity), Contro
                                 com.wanderstest3.pojarush.ui.MenuButtonSettings(settings, ::apply)
                             }
                             Tab.Mouse -> MouseSettings(settings, ::apply)
-                            Tab.Music -> {
-                                com.wanderstest3.pojarush.ui.PojarushCard { MusicSettings() }
-                                com.wanderstest3.pojarush.ui.MusicPage { activity.music.refresh() }
-                            }
+                            Tab.Music, Tab.Download -> {}
+                            Tab.Multiplayer -> com.wanderstest3.pojarush.ui.MultiplayerPage()
+                            Tab.Discord -> com.wanderstest3.pojarush.ui.DiscordCall(activity)
                             Tab.Graphics -> ResolutionSettings(settings, ::apply)
                         }
                     }
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun MusicSettings() {
-        val music = activity.music
-        var enabled by remember { mutableStateOf(settings.gameMusic) }
-        var paused by remember { mutableStateOf(music.paused) }
-        var shuffle by remember { mutableStateOf(settings.musicShuffle) }
-        if (!music.available) {
-            Text(stringResource(R.string.game_music_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.game_music_enable), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            androidx.compose.material3.Switch(checked = enabled, onCheckedChange = {
-                enabled = it
-                settings.gameMusic = it
-                music.refresh()
-            })
-        }
-        if (enabled && music.available) {
-            com.wanderstest3.pojarush.ui.SettingSlider(
-                stringResource(R.string.game_music_volume), settings.gameMusicVolume, 0f..1f, 0.05f, { "${Math.round(it * 100)}%" }, default = 0.4f
-            ) {
-                settings.gameMusicVolume = it
-                music.refresh()
-            }
-            music.nowPlaying?.let {
-                Text(stringResource(R.string.music_now_playing, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickChip(stringResource(if (paused) R.string.game_music_play else R.string.game_music_pause), paused) {
-                    paused = !paused
-                    music.setPaused(paused)
-                }
-                QuickChip(stringResource(R.string.music_next)) { music.next() }
-                QuickChip(stringResource(R.string.music_shuffle), shuffle) {
-                    shuffle = !shuffle
-                    settings.musicShuffle = shuffle
                 }
             }
         }

@@ -871,6 +871,11 @@ impl Game<'_> {
                         // Avatar.DATA_PLAYER_MODE_CUSTOMISATION: the skin layers
                         // the player shows (PlayerModelPart bits).
                         if let (16, Value::Byte(bits)) = (index, value)
+                            && let Some(uuid) = self.remote.as_ref().and_then(|r| r.level_players.get(&p.id))
+                        {
+                            horizon_client::players::set_parts(*uuid, *bits as u8);
+                        }
+                        if let (16, Value::Byte(bits)) = (index, value)
                             && let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32)
                         {
                             m.extra.hidden_model_parts = !(*bits as u8) & 0x7F;

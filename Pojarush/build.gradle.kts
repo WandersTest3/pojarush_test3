@@ -11,7 +11,10 @@ plugins {
 fun secret(env: String, file: String): String =
     System.getenv(env) ?: rootProject.file(file).takeIf { it.isFile }?.readText()?.trim() ?: ""
 
+val discord = rootProject.file("discord/discord_partner_sdk.aar").takeIf { it.isFile && rootProject.file("discord/jniLibs").isDirectory }
+
 android {
+    if (discord != null) sourceSets["main"].jniLibs.directories.add(rootProject.file("discord/jniLibs").path)
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -29,9 +32,9 @@ android {
         versionCode = (project.property("pojarush_version_code") as String).toInt()
         versionName = project.property("pojarush_version_name") as String
         // The engine the compiled mods are for: their release is mods-<this> (.github/workflows/mods.yml).
+        // Without Discord's library (discord/README.md) the launcher is built without its pages.
+        buildConfigField("boolean", "DISCORD", "${discord != null}")
         buildConfigField("String", "ENGINE", "\"${rootProject.file("horizon/ENGINE").readText().trim().take(7)}\"")
-        // The engine's source the phone's mod compiler builds against (ModCompiler.kt).
-        buildConfigField("String", "OAUTH_CLIENT_ID", "\"${secret("OAUTH_CLIENT_ID", ".oauth_client_id.txt")}\"")
     }
 
     signingConfigs {
@@ -77,6 +80,10 @@ android {
 
     androidResources {
         noCompress += listOf("xz", "zip")
+        // The launcher's own languages (Locales.kt): the libraries bring some eighty.
+        localeFilters += listOf(
+            "en", "ar", "de", "es", "fr", "in", "it", "ja", "ko", "pl", "pt", "pt-rBR", "ru", "th", "tr", "uk", "vi", "zh-rCN", "zh-rTW",
+        )
     }
 
     compileOptions {
@@ -90,7 +97,7 @@ android {
     }
 }
 
-/** The licenses of the engine and of the code in it, which the Others page shows. */
+/** The licenses of everything in the APK, and of what the Java area downloads, which the launcher shows. */
 abstract class StageLicenses : DefaultTask() {
     @get:InputFiles
     abstract val texts: ConfigurableFileCollection
@@ -102,15 +109,18 @@ abstract class StageLicenses : DefaultTask() {
     fun stage() {
         val folder = output.get().asFile.resolve("licenses")
         folder.deleteRecursively()
-        texts.files.forEach { it.copyTo(folder.resolve(if (it.name == "LICENSE") "Horizon (LGPL-3.0-or-later).txt" else it.name)) }
+        val named = mapOf("horizon/LICENSE" to "Horizon (LGPL-3.0-or-later).txt", "falcon/LICENSE" to "Falcon (GPL-3.0).txt", "falcon/NOTICE" to "Falcon notice.txt", "terracotta/LICENSE" to "Terracotta (AGPL-3.0).txt")
+        texts.files.forEach { it.copyTo(folder.resolve(named["${it.parentFile.name}/${it.name}"] ?: it.name)) }
     }
 }
 
 val stageLicenses = tasks.register<StageLicenses>("stageLicenses") {
     val engine = rootProject.file("horizon")
-    texts.from(engine.resolve("LICENSE"), engine.resolve("THIRD_PARTY_NOTICES.md"), engine.resolve("LICENSES/MIT.txt"))
+    texts.from(engine.resolve("LICENSE"), engine.resolve("THIRD_PARTY_NOTICES.md"), engine.resolve("LICENSES/MIT.txt"), engine.resolve("LICENSES/GPL-3.0.txt"))
+    texts.from(fileTree("licenses"))
     texts.from(rootProject.fileTree("tools/mods/licenses"))
     texts.from(rootProject.fileTree("java-engine/licenses"))
+    texts.from(rootProject.files("falcon/LICENSE", "falcon/NOTICE", "terracotta/LICENSE"))
 }
 
 /** What a mod compiled on the phone is built against (tools/mods/sdk-files.txt): the mod API of this very engine. */
@@ -156,10 +166,99 @@ val packModSdk = tasks.register<PackModSdk>("packModSdk") {
     })
 }
 
+/** What Minecraft Java is started with to show the other players (java-agent/): a jar for the game's own Java, from version 8 on. */
+abstract class BuildAgent : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val classes = temporaryDir.resolve("classes").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val compiler = checkNotNull(javax.tools.ToolProvider.getSystemJavaCompiler()) { "java-agent/ needs a JDK" }
+        val arguments = listOf("-nowarn", "-Xlint:-options", "--release", "8", "-encoding", "UTF-8", "-d", classes.path) + sources.files.map { it.path }.sorted()
+        check(compiler.run(null, null, null, *arguments.toTypedArray()) == 0) { "java-agent/ did not compile" }
+        val target = output.get().asFile.resolve("java/agent.jar")
+        target.parentFile.mkdirs()
+        ZipOutputStream(target.outputStream().buffered()).use { zip ->
+            fun put(name: String, bytes: ByteArray) {
+                zip.putNextEntry(ZipEntry(name).apply { time = 315_532_800_000L })
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            put("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nPremain-Class: com.wanderstest3.pojarush.agent.Agent\r\nCan-Redefine-Classes: true\r\n\r\n".toByteArray())
+            classes.walkTopDown().filter { it.isFile }.sortedBy { it.path }.forEach { put(it.relativeTo(classes).invariantSeparatorsPath, it.readBytes()) }
+        }
+    }
+}
+
+val buildAgent = tasks.register<BuildAgent>("buildAgent") {
+    sources.from(rootProject.fileTree("java-agent/src") { include("**/*.java") })
+}
+
+/** The program that runs Terracotta beside the game (terracotta/), for Android's own Java. */
+abstract class BuildTerracotta : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val sdk: DirectoryProperty
+
+    @get:Input
+    abstract val tools: Property<String>
+
+    @get:Input
+    abstract val platform: Property<String>
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:javax.inject.Inject
+    abstract val programs: ExecOperations
+
+    @TaskAction
+    fun build() {
+        val classes = temporaryDir.resolve("classes").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val android = sdk.get().asFile.resolve("platforms/${platform.get()}/android.jar")
+        val compiler = checkNotNull(javax.tools.ToolProvider.getSystemJavaCompiler()) { "terracotta/ needs a JDK" }
+        val arguments = listOf("-nowarn", "-Xlint:-options", "--release", "8", "-encoding", "UTF-8", "-classpath", android.path, "-d", classes.path) + sources.files.map { it.path }.sorted()
+        check(compiler.run(null, null, null, *arguments.toTypedArray()) == 0) { "terracotta/ did not compile" }
+        val folder = output.get().asFile.resolve("terracotta").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        programs.javaexec {
+            classpath(sdk.get().asFile.resolve("build-tools/${tools.get()}/lib/d8.jar"))
+            mainClass.set("com.android.tools.r8.D8")
+            args("--release", "--min-api", "26", "--lib", android.path, "--output", folder.resolve("terracotta.jar").path)
+            args(classes.walkTopDown().filter { it.extension == "class" }.map { it.path }.sorted().toList())
+        }
+    }
+}
+
+val buildTerracotta = tasks.register<BuildTerracotta>("buildTerracotta") {
+    sources.from(rootProject.fileTree("terracotta/src") { include("**/*.java") })
+    sdk.set(androidComponents.sdkComponents.sdkDirectory)
+    tools.set(android.buildToolsVersion)
+    platform.set("android-37.2")
+}
+
 androidComponents {
     onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(buildTerracotta, BuildTerracotta::output)
         variant.sources.assets?.addGeneratedSourceDirectory(stageLicenses, StageLicenses::output)
         variant.sources.assets?.addGeneratedSourceDirectory(packModSdk, PackModSdk::output)
+        variant.sources.assets?.addGeneratedSourceDirectory(buildAgent, BuildAgent::output)
         val base = (project.property("pojarush_version_code") as String).toInt()
         variant.outputs.forEach { output ->
             val abi = output.filters.find { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }?.identifier
@@ -191,8 +290,11 @@ dependencies {
     implementation(libs.androidx.games.activity)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
-    implementation(libs.commons.compress)
     implementation(libs.xz)
+    if (discord != null) {
+        implementation(files(discord))
+        implementation("androidx.browser:browser:1.8.0")
+    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

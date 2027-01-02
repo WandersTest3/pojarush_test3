@@ -80,7 +80,20 @@ data class ControlButton(
     val stunSlam: Boolean = false,
     val slamBreaker: Int = 1,
     val slamMace: Int = 2,
-)
+    /** Ticks from a combo's first click to its second. */
+    val comboGap: Int = 1,
+    val pearlCatch: Boolean = false,
+    val pearlSlot: Int = 1,
+    val windSlot: Int = 2,
+) {
+    /** What the button asks of the game instead of its actions. */
+    val combo: String?
+        get() = when {
+            stunSlam -> "slam $slamBreaker $slamMace $comboGap"
+            pearlCatch -> "pearl $pearlSlot $windSlot $comboGap"
+            else -> null
+        }
+}
 
 data class ControlStick(
     val id: String,
@@ -101,7 +114,7 @@ data class ControlStick(
     val floatArea: Float = 0f,
 ) {
     companion object {
-        const val MAX_FLOAT_AREA = 6f
+        const val MAX_FLOAT_AREA = 2f
     }
 }
 
@@ -1130,6 +1143,7 @@ private object PojarushFormat {
         .put("swipe", b.swipe).put("penetrable", b.penetrable).put("interactive", b.interactive)
         .put("spam", b.spam).put("spamCps", b.spamCps.toDouble())
         .put("stunSlam", b.stunSlam).put("slamBreaker", b.slamBreaker).put("slamMace", b.slamMace)
+        .put("comboGap", b.comboGap).put("pearlCatch", b.pearlCatch).put("pearlSlot", b.pearlSlot).put("windSlot", b.windSlot)
         .apply { style(b.style)?.let { put("style", it) } }
 
     private fun stick(s: ControlStick): JSONObject = JSONObject()
@@ -1161,6 +1175,8 @@ private object PojarushFormat {
                 spam = b.optBoolean("spam", false), spamCps = b.optDouble("spamCps", 12.0).toFloat(),
                 stunSlam = b.optBoolean("stunSlam", false),
                 slamBreaker = b.optInt("slamBreaker", 1).coerceIn(1, 9), slamMace = b.optInt("slamMace", 2).coerceIn(1, 9),
+                comboGap = b.optInt("comboGap", if (b.optBoolean("pearlCatch")) 4 else 1).coerceIn(1, 20), pearlCatch = b.optBoolean("pearlCatch", false),
+                pearlSlot = b.optInt("pearlSlot", 1).coerceIn(1, 9), windSlot = b.optInt("windSlot", 2).coerceIn(1, 9),
             )
         },
         sticks = json.list("sticks").map { s ->
