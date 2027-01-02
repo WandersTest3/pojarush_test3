@@ -17,23 +17,23 @@
     ],
     "arm64-v8a": [
      {
-      "path": "natives/arm64-v8a-2.tar.xz",
-      "sha256": "1f9efd2fa0966a1e1400da1d2525a4718b42f00a5ab10ae9b2233d2424181725",
-      "size": 1982444
+      "path": "natives/arm64-v8a-3.tar.xz",
+      "sha256": "f88170a6695be9abdb4d12da3c9928606b19f8b227fb9982a0d1d8caf5aa067f",
+      "size": 1982368
      }
     ],
     "armeabi-v7a": [
      {
-      "path": "natives/armeabi-v7a-2.tar.xz",
-      "sha256": "26673016b04b9aa584cb114698e655f778f20cb3ac17500815471c8b7af836f8",
-      "size": 1847968
+      "path": "natives/armeabi-v7a-3.tar.xz",
+      "sha256": "2784396f2d0143c1d6cc36f487f0497368c93bdb7d36b63db44236f2564ea6f5",
+      "size": 1844804
      }
     ],
     "x86_64": [
      {
-      "path": "natives/x86_64-2.tar.xz",
-      "sha256": "f5a14606756d74fbe63746979fd0b2d7b35f8abf860cebb354b60396feb04336",
-      "size": 2340920
+      "path": "natives/x86_64-3.tar.xz",
+      "sha256": "06bec736cddfcd5fb27d69f755fa3d9c2d3a0c5c4f071318a0aab73c009b72aa",
+      "size": 2339808
      }
     ]
    }
@@ -445,6 +445,29 @@
       "path": "rust-26.3/armeabi-v7a.tar.xz",
       "sha256": "32cc644fef70ec1e320bdf7ebd41f26aef6342f14b8b4d0c808b91b509ab8ec4",
       "size": 40694684
+     }
+    ]
+   }
+  },
+  {
+   "id": "rust-26.3-5",
+   "kind": "rust",
+   "name": "Minecraft 26.3 (Rust)",
+   "version": "1",
+   "needed": false,
+   "files": {
+    "arm64-v8a": [
+     {
+      "path": "rust-26.3-5/arm64-v8a.tar.xz",
+      "sha256": "8f68e0ed3467e231b313b8975174e8906fddffc6786aafb9459d3a7cb248d07d",
+      "size": 40188432
+     }
+    ],
+    "armeabi-v7a": [
+     {
+      "path": "rust-26.3-5/armeabi-v7a.tar.xz",
+      "sha256": "eb19c64aaee51d866ffea20f718164f8e5f21060c3746617508407a4091cfc07",
+      "size": 40681944
      }
     ]
    }
