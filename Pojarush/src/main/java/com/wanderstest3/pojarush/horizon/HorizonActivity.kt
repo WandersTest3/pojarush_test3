@@ -164,6 +164,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         }
         beat = player?.let { com.wanderstest3.pojarush.Players.beat(this, it) }
         com.wanderstest3.pojarush.discord.Discord.play(this, "Minecraft ${HorizonManager.version.game} · Rust")
+        com.wanderstest3.pojarush.multiplayer.Friends.playing(this, File(logsRoot, "logs/latest.log"), "Rust ${HorizonManager.version.game}")
         if (PackGuard.holdsShaders(this)) Os.setenv("POJARUSH_NO_PACK_SHADERS", "1", true)
         Os.setenv("HOME", home, true)
         com.wanderstest3.pojarush.LinkOpener.start(this, File(home))
@@ -366,6 +367,7 @@ open class HorizonActivity : GameActivity(), com.wanderstest3.pojarush.controls.
         beat?.cancel()
         com.wanderstest3.pojarush.discord.Discord.close()
         player?.let { com.wanderstest3.pojarush.Players.gone(this, it) }
+        com.wanderstest3.pojarush.multiplayer.Friends.stopped(this)
         music.release()
         KeepAliveService.stop(this, GameKeepAliveService::class.java)
         GameExit.closed()

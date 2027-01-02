@@ -8,8 +8,13 @@ The numbers in docs/performance/terrain-storage.md come from it.
 
 Needs Python 3.14 (`compression.zstd`) and `pip install lz4`. Dev tool only.
 """
-import os, random, struct, sys, zlib, math, time
+import os, random, struct, sys, zlib, math
 from multiprocessing import Pool
+from compression import zstd
+import lz4.block, time
+
+REGION = sys.argv[1]
+N = int(sys.argv[2]) if len(sys.argv) > 2 else 12
 
 
 def nbt(buf, i, t):
@@ -44,8 +49,7 @@ def nbt(buf, i, t):
 
 
 def chunks(path):
-    with open(path, 'rb') as stream:
-        f = stream.read()
+    f = open(path, 'rb').read()
     for k in range(1024):
         o = int.from_bytes(f[k * 4:k * 4 + 3], 'big')
         if not o: continue
@@ -56,7 +60,7 @@ def chunks(path):
             d, _ = nbt(raw, 3 + struct.unpack_from('>H', raw, 1)[0], 10)
         except Exception:
             continue
-        if d.get('status', d.get('Status')) != 'minecraft:full': continue
+        if d.get('Status') != 'minecraft:full': continue
         yield d
 
 
@@ -107,8 +111,6 @@ def brick_sparse(arr):
 
 
 def ydelta_zstd(arr, c):
-    from compression import zstd
-
     out = bytearray(arr[:128])
     for i in range(128, 2048): out.append(arr[i] ^ arr[i - 128])
     return len(c.compress(bytes(out), zstd.ZstdCompressor.FLUSH_FRAME))
@@ -124,9 +126,6 @@ def rows_pow2(arr):
 
 
 def analyze(path):
-    from compression import zstd
-    import lz4.block
-
     zc = zstd.ZstdCompressor(level=1)
     st = dict(chunks=0, light_arrays=0, light_raw=0, light_zstd=0, light_zlib=0, light_row=0, light_layer=0,
               light_layerdd=0, light_brick=0, light_ydz=0, light_rowdistinct=0, light_best_direct=0,
@@ -196,8 +195,6 @@ def analyze(path):
 
 
 if __name__ == '__main__':
-    REGION = sys.argv[1]
-    N = int(sys.argv[2]) if len(sys.argv) > 2 else 12
     files = sorted(f for f in os.listdir(REGION) if f.endswith('.mca') and os.path.getsize(os.path.join(REGION, f)) > 2 << 20)
     if not files:
         print(f'error: no qualifying region files in {REGION}', file=sys.stderr)

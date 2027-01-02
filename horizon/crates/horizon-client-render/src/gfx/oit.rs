@@ -412,9 +412,7 @@ impl Oit {
                     buffers,
                 },
                 primitive: wgpu::PrimitiveState {
-                    cull_mode: (vertex.starts_with("vs_terrain")
-                        || vertex.starts_with("vs_section"))
-                    .then_some(wgpu::Face::Back),
+                    cull_mode: vertex.starts_with("vs_terrain").then_some(wgpu::Face::Back),
                     ..Default::default()
                 },
                 depth_stencil,
@@ -432,79 +430,57 @@ impl Oit {
                 cache: None,
             })
         };
-        // Where flat page groups exist, the section draws read the arena page (`vs_section`).
-        let pulled_buffers = [None, buffers[1].clone()];
-        let terrain_pipeline = |label, vertex, fragment, stage: Stage| {
-            let layout = match flat {
-                Some(draw) => device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                    label: Some("Improved transparency pulled terrain"),
-                    bind_group_layouts: &[
-                        Some(terrain),
-                        Some(draw),
-                        Some(&layouts[stage as usize]),
-                    ],
-                    ..Default::default()
-                }),
-                None => pipeline_layout(Some(terrain), stage as usize),
-            };
+        let terrain_pipeline = |label, vertex, fragment, stage| {
             pipeline(
                 label,
-                &layout,
+                &pipeline_layout(Some(terrain), stage as usize),
                 vertex,
                 fragment,
-                if flat.is_some() {
-                    &pulled_buffers[..]
-                } else {
-                    buffers
-                },
+                buffers,
                 &stage_targets(stage),
                 depth(false),
             )
         };
-        let (alpha, color) = if flat.is_some() {
-            ("vs_section_oit_alpha", "vs_section")
-        } else {
-            ("vs_terrain_oit_alpha", "vs_terrain")
-        };
         let terrain_pipelines = [
             terrain_pipeline(
                 "OIT depth bounds",
-                alpha,
+                "vs_terrain_oit_alpha",
                 "fs_oit_bounds",
                 Stage::DepthBounds,
             ),
             terrain_pipeline(
                 "OIT transmittance",
-                alpha,
+                "vs_terrain_oit_alpha",
                 "fs_oit_transmittance",
                 Stage::Transmittance,
             ),
             terrain_pipeline(
                 "OIT accumulate",
-                color,
+                "vs_terrain",
                 "fs_oit_accumulate",
                 Stage::Accumulate,
             ),
         ];
-        // The same fragments over `vs_section_flat` / `vs_section_flat_oit_alpha`:
-        // no vertex buffers, and the draw table at group 1.
+        // The same fragments over `vs_terrain_flat` / `vs_terrain_flat_oit_alpha`:
+        // one vertex buffer, and the draw table at group 1.
         let flat_pipelines = flat.map(|draw| {
+            let flat_buffers = &buffers[..1];
             [
                 (
                     "OIT depth bounds (flat)",
-                    "vs_section_flat_oit_alpha",
+                    "vs_terrain_flat_oit_alpha",
                     "fs_oit_bounds",
                     Stage::DepthBounds,
                 ),
                 (
                     "OIT transmittance (flat)",
-                    "vs_section_flat_oit_alpha",
+                    "vs_terrain_flat_oit_alpha",
                     "fs_oit_transmittance",
                     Stage::Transmittance,
                 ),
                 (
                     "OIT accumulate (flat)",
-                    "vs_section_flat",
+                    "vs_terrain_flat",
                     "fs_oit_accumulate",
                     Stage::Accumulate,
                 ),
@@ -524,7 +500,7 @@ impl Oit {
                     &layout,
                     vertex,
                     fragment,
-                    &[],
+                    flat_buffers,
                     &stage_targets(stage),
                     depth(false),
                 )
@@ -587,6 +563,12 @@ impl Oit {
                 (super::entity_shader() + include_str!("../oit.wgsl") + &cloud_source).into(),
             ),
         });
+        let cloud_attributes = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x2,2=>Uint32,3=>Unorm8x4,4=>Uint8x4,5=>Snorm8x4,6=>Float32x2];
+        let cloud_buffers = [Some(wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<super::Vertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &cloud_attributes,
+        })];
         let cloud_pipeline = |label, vertex, fragment, stage: Stage| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
@@ -605,7 +587,7 @@ impl Oit {
                     module: &cloud_shader,
                     entry_point: Some(vertex),
                     compilation_options: Default::default(),
-                    buffers: &crate::clouds::INSTANCES,
+                    buffers: &cloud_buffers,
                 },
                 primitive: wgpu::PrimitiveState {
                     cull_mode: Some(wgpu::Face::Back),
@@ -816,6 +798,7 @@ impl Oit {
     /// `LevelRenderer.executeOit` stages 1–3 (`DepthBounds`, depth-only cull,
     /// `Transmittance`, `Accumulate`). The caller then opens the world pass
     /// (coalesced with `World after OIT`) and calls [`Self::draw_composite`].
+    #[allow(clippy::too_many_arguments)]
     pub fn run_stages(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -1032,6 +1015,7 @@ impl Oit {
     /// `CloudRenderer.renderOit` for one stage. The bounds stage first copies
     /// the world's depth (after the cull) and draws into it, so the later
     /// stages, which only read it, keep each pixel's nearest cloud face.
+    #[allow(clippy::too_many_arguments)]
     fn render_clouds(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -1285,8 +1269,7 @@ mod tests {
                 &(crate::gfx::terrain_shader() + include_str!("../oit.wgsl") + &world),
                 &[
                     "vs_terrain_oit_alpha",
-                    "vs_section_oit_alpha",
-                    "vs_section_flat_oit_alpha",
+                    "vs_terrain_flat_oit_alpha",
                     "fs_oit_bounds",
                     "fs_oit_transmittance",
                     "fs_oit_accumulate",

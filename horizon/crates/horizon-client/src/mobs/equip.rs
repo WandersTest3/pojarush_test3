@@ -400,7 +400,6 @@ pub fn preferred_weapon_tag(species: Species) -> Option<&'static str> {
             Some("minecraft:skeleton_preferred_weapons")
         }
         Species::Drowned => Some("minecraft:drowned_preferred_weapons"),
-        Species::Frostbite => Some("minecraft:frostbite_preferred_weapons"),
         _ => None,
     }
 }
@@ -418,11 +417,7 @@ fn is_skeleton(s: Species) -> bool {
 fn is_zombie(s: Species) -> bool {
     matches!(
         s,
-        Species::Zombie
-            | Species::Husk
-            | Species::Drowned
-            | Species::Frostbite
-            | Species::ZombieVillager
+        Species::Zombie | Species::Husk | Species::Drowned | Species::ZombieVillager
     )
 }
 
@@ -455,7 +450,6 @@ pub fn wants_to_pick_up(
         Species::Zombie
             | Species::Husk
             | Species::Drowned
-            | Species::Frostbite
             | Species::ZombieVillager
             | Species::ZombifiedPiglin
             | Species::PiglinBrute

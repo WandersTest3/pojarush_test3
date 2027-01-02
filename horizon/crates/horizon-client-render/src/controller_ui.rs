@@ -119,7 +119,6 @@ fn choice_description(opt: Opt, pad: &PadSettings) -> Option<&'static str> {
             GlyphStyle::Xbox => "Always shows Xbox buttons.",
             GlyphStyle::PlayStation => "Always shows PlayStation buttons.",
             GlyphStyle::Nintendo => "Always shows Nintendo buttons.",
-            GlyphStyle::Steam => "Always shows Steam buttons.",
         },
         Opt::PadNintendoButtons => {
             if pad.nintendo_letters {
@@ -419,7 +418,6 @@ fn glyphs_name(style: GlyphStyle) -> String {
         GlyphStyle::Xbox => "horizon.options.glyphs.xbox",
         GlyphStyle::PlayStation => "horizon.options.glyphs.playstation",
         GlyphStyle::Nintendo => "horizon.options.glyphs.nintendo",
-        GlyphStyle::Steam => "horizon.options.glyphs.steam",
     })
 }
 

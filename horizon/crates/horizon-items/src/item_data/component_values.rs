@@ -156,7 +156,9 @@ fn decode_patch(patch: &Compound, persistent: bool, reg: &Registries) -> Result<
                         )
                         .ok_or("Not a number")?;
                         if !(0..=255).contains(&slot_number) {
-                            return Err(format!("Value {slot_number} outside of range [0:255]"));
+                            return Err(format!(
+                                "Value must be within range [0;255]: {slot_number}"
+                            ));
                         }
                         slot.get("item").ok_or_else(|| no_key("item", slot))?;
                         map_fields(slot, |key, field| {

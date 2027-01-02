@@ -65,16 +65,9 @@ impl Crowd {
 
 /// `Player.isPushable` for another guest, as the check asks it: alive, not a spectator and not on a ladder or vine
 /// (`Player.onClimbable` is false while flying); and placed in the level in place (`here`) and loaded.
-fn guest_pushable(hub: &horizon_client::lan::hub::Hub, acting: Option<u32>, g: &Guest) -> bool {
+fn guest_pushable(here: bool, g: &Guest) -> bool {
     let climbing = !g.abilities.flying && g.motion.as_ref().is_some_and(|m| m.on_climbable);
-    hub.here(g)
-        && g.loaded
-        && !g.dead
-        && !g.spectator()
-        && !climbing
-        && acting
-            .and_then(|conn| hub.guest(conn))
-            .is_none_or(|viewer| hub.sees_from(viewer, g.uuid))
+    here && g.loaded && !g.dead && !g.spectator() && !climbing
 }
 
 impl Game<'_> {
@@ -138,7 +131,7 @@ impl Game<'_> {
         if let Some(host) = self.lan.as_ref() {
             for g in host.hub.guests.iter() {
                 if Some(g.conn) != self.lan_acting
-                    && guest_pushable(&host.hub, self.lan_acting, g)
+                    && guest_pushable(host.hub.here(g), g)
                     && g.bounds().intersects(own)
                     && pushable_by(own_team, self.score.board.players_team(&g.name), true)
                 {
@@ -177,7 +170,7 @@ impl Game<'_> {
             host.hub.guests.each_meeting(own, |_, g| {
                 if crowd.all < enough
                     && Some(g.conn) != acting
-                    && guest_pushable(&host.hub, acting, g)
+                    && guest_pushable(host.hub.here(g), g)
                     && team.is_none_or(|t| pushable_by(t, board.players_team(&g.name), true))
                 {
                     crowd.add(g.vehicle.is_some());

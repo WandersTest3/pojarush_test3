@@ -244,14 +244,11 @@ static CURRENT: RwLock<Weak<Configs>> = RwLock::new(Weak::new());
 static PREPARED: OnceLock<Arc<Configs>> = OnceLock::new();
 
 impl Configs {
-    pub fn bind(
-        files: &crate::lan::data::world::Definitions,
-    ) -> Result<Self, crate::lan::data::world::Refused> {
-        use crate::lan::data::world::Refused;
+    pub fn bind(files: &crate::lan::data::world::Definitions) -> Result<Self, String> {
         let mut out = Self::default();
         for (id, value) in files.entries("trial_spawner") {
             let config = registry_entry(value)
-                .ok_or_else(|| Refused::new("trial_spawner", id, "invalid config"))?;
+                .ok_or_else(|| format!("trial_spawner {id}: invalid config"))?;
             out.0.insert(id.to_owned(), config);
         }
         Ok(out)
@@ -562,6 +559,7 @@ pub trait TrialSpawnerExt: Sized {
         pos: [i32; 3],
     ) -> Option<[f64; 3]>;
     /// `TrialSpawner.tickServer`: the next state of the block.
+    #[allow(clippy::too_many_arguments)]
     fn server_tick<L: TrialSpawnerLevel, R: RandomSource>(
         &mut self,
         l: &L,
@@ -574,6 +572,7 @@ pub trait TrialSpawnerExt: Sized {
         events: &mut Vec<TrialEvent>,
     ) -> TrialState;
     /// `TrialSpawnerState.tickAndGetNext`.
+    #[allow(clippy::too_many_arguments)]
     fn tick_and_get_next<L: TrialSpawnerLevel, R: RandomSource>(
         &mut self,
         l: &L,
@@ -985,6 +984,7 @@ impl TrialSpawnerExt for TrialSpawner {
         l.no_block_collision(down.map(|v| v.floor() as i32))
             .then_some(down)
     }
+    #[allow(clippy::too_many_arguments)]
     fn server_tick<L: TrialSpawnerLevel, R: RandomSource>(
         &mut self,
         l: &L,
@@ -1011,6 +1011,7 @@ impl TrialSpawnerExt for TrialSpawner {
         }
         self.tick_and_get_next(l, random, pos, state, spawn, eject, events)
     }
+    #[allow(clippy::too_many_arguments)]
     fn tick_and_get_next<L: TrialSpawnerLevel, R: RandomSource>(
         &mut self,
         l: &L,

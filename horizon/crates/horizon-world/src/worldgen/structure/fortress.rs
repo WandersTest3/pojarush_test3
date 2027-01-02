@@ -132,6 +132,7 @@ impl Builder {
         Some(piece)
     }
     /// NetherBridgePiece.generatePiece.
+    #[allow(clippy::too_many_arguments)]
     fn generate_piece(
         &mut self,
         castle: bool,
@@ -184,6 +185,7 @@ impl Builder {
         self.create(Kind::BridgeEndFiller, r, foot, d, depth)
     }
     /// NetherBridgePiece.generateAndAddPiece.
+    #[allow(clippy::too_many_arguments)]
     fn add(
         &mut self,
         r: &mut impl RandomSource,
@@ -224,6 +226,7 @@ impl Builder {
         };
         self.add(r, foot, o, depth, castle);
     }
+    #[allow(clippy::too_many_arguments)]
     fn side(
         &mut self,
         r: &mut impl RandomSource,

@@ -1,6 +1,5 @@
 #include <dlfcn.h>
 #include <jni.h>
-#include <malloc.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,7 +47,7 @@ typedef struct {
 } Program;
 
 static void *open_java8(const char *home) {
-    static const char *const names[] = {"libtinyiconv.so", "libverify.so", "libjava.so", "libnet.so", "libnio.so", "libzip.so", NULL};
+    static const char *const names[] = {"libverify.so", "libjava.so", "libnet.so", "libnio.so", "libzip.so", NULL};
     for (int i = 0; PLACES[i]; i++) {
         char name[128];
         snprintf(name, sizeof name, "%s/server/libjvm.so", PLACES[i]);
@@ -129,15 +128,7 @@ static int launch_java8(const char *home, int argc, char **argv) {
     _exit(program.code);
 }
 
-/* Android 11 and newer mark the top byte of every address `malloc` gives, and Java keeps addresses
- * without it: the first one it frees ends the process. An app turns that off in its manifest, a
- * program it starts does it by itself. */
-#ifndef M_BIONIC_SET_HEAP_TAGGING_LEVEL
-#define M_BIONIC_SET_HEAP_TAGGING_LEVEL (-204)
-#endif
-
 int main(int argc, char **argv) {
-    mallopt(M_BIONIC_SET_HEAP_TAGGING_LEVEL, 0);
     open_beside_self("libc++_shared.so");
     const char *home = getenv("POJARUSH_JAVA_HOME");
     if (!home || !*home) {

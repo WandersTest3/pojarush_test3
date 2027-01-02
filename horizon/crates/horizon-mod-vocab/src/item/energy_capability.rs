@@ -23,9 +23,7 @@ pub trait EnergyHandler: Send + Sync {
 /// Energy, as NeoForge 26.3's `Capabilities.Energy.BLOCK`: a block entity's energy as one side
 /// reaches it. The game answers it for a mod block entity's buffer (`Registrar::block_energy`, as
 /// `SimpleEnergyHandler`): its capacity, the most one insert and one extract move, and the sides
-/// a fill comes through and a drain leaves by. Where neither a provider nor the game answers,
-/// [`ENERGY_LONG`](crate::ENERGY_LONG)'s answer, its amount and capacity saturating at
-/// `u32::MAX` ([`ClampingEnergyHandler`](crate::ClampingEnergyHandler)).
+/// a fill comes through and a drain leaves by.
 pub const ENERGY: CapabilityKey<dyn EnergyHandler> = CapabilityKey {
     name: "horizon:energy",
     default: Some(|host, at| {
@@ -33,8 +31,6 @@ pub const ENERGY: CapabilityKey<dyn EnergyHandler> = CapabilityKey {
             .and_then(|backend| backend.energy_amount(at))
             .map(|_| Box::new(GameEnergy(at)) as Box<dyn EnergyHandler>)
     }),
-    fallback: Some(super::long_energy_capability::clamped_block),
-    crossing: None,
     handler: PhantomData,
 };
 
@@ -42,15 +38,9 @@ pub const ENERGY: CapabilityKey<dyn EnergyHandler> = CapabilityKey {
 /// one place, found with [`ItemPlace::capability`](crate::ItemPlace::capability), whose changes
 /// rewrite the item there with an [`exchange`](crate::ItemPlace::exchange) of one, so from a stack
 /// of more than one the changed item splits off. Vanilla has no energy items, so only mods answer
-/// it. Where none answers, [`ITEM_ENERGY_LONG`](crate::ITEM_ENERGY_LONG)'s answer, its amount
-/// and capacity saturating at `u32::MAX`.
-pub const ITEM_ENERGY: ItemCapabilityKey<dyn EnergyHandler> = ItemCapabilityKey {
-    name: "horizon:item_energy",
-    default: None,
-    fallback: Some(super::long_energy_capability::clamped_item),
-    crossing: None,
-    handler: PhantomData,
-};
+/// it.
+pub const ITEM_ENERGY: ItemCapabilityKey<dyn EnergyHandler> =
+    ItemCapabilityKey::new("horizon:item_energy");
 
 /// The game's own [`ENERGY`]: a mod block entity's buffer, as `.side` reaches it.
 struct GameEnergy(BlockSide);

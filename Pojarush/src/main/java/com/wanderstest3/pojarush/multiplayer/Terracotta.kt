@@ -31,8 +31,7 @@ object Terracotta {
     sealed interface State {
         data object Off : State
         data class Downloading(val part: Float) : State
-        /** Without [port], it waits for the player to open the world to the LAN. */
-        data class Opening(val port: Int) : State
+        data object Opening : State
         data object Joining : State
         data class Hosting(val room: String, val players: List<String>) : State
         /** The friend's world answers at [address] on this phone. */
@@ -48,41 +47,29 @@ object Terracotta {
         "x86_64" to Pair("3f404d3edfc7feca5fdeb165ab79294d6dbcf9b59205b91b47eb0da151b8675c", 9_061_792L),
     )
     /** Where Minecraft tells the LAN about its worlds. */
-    private const val LAN = 4445
+    const val LAN = 4445
 
     private val _state = MutableStateFlow<State>(State.Off)
     val state = _state.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
-    @Volatile private var port = 0
 
     private val abi: String get() = android.os.Build.SUPPORTED_ABIS.first { it in LIBRARIES && (it == "armeabi-v7a") != android.os.Process.is64Bit() }
 
     /** What the program reads of it: it is sixteen letters and numbers, whatever came with them when it was copied. */
     fun roomIn(text: String): String? = Regex("U/[0-9A-Z]{4}(-[0-9A-Z]{4}){3}").find(text.uppercase())?.value
 
-    /** Makes a room for the world the player opens to the LAN: [log] is where the game says its port. */
-    fun host(context: Context, player: String, log: File?) = run(context) { program ->
-        port = 0
-        val from = log?.length() ?: 0
-        val before = log?.let { portIn(it, 0) } ?: 0
+    /** Makes a room whose server is at [port] of this phone (Door). */
+    fun host(context: Context, player: String, port: Int) = run(context) { program ->
+        _state.value = State.Opening
         if (program.ask("host\t$player") != "ok") throw IOException("Terracotta")
         DatagramSocket().use { socket ->
             follow(program) { state ->
-                if (state != "host-scanning") return@follow
-                // The world may have been opened before; then its port is the last one the game said.
-                if (port == 0) port = log?.let { portIn(it, if (it.length() < from) 0 else from) }?.takeIf { it > 0 } ?: before
-                _state.value = State.Opening(port)
-                // On mobile data the game's own word to the LAN goes nowhere, so Terracotta hears it from here.
-                if (port > 0) "[MOTD]Pojarush[/MOTD][AD]$port[/AD]".toByteArray().let { socket.send(DatagramPacket(it, it.size, InetAddress.getByName("127.0.0.1"), LAN)) }
+                // It looks for a world of the LAN, and hears of the room's server from here.
+                if (state == "host-scanning") "[MOTD]Pojarush[/MOTD][AD]$port[/AD]".toByteArray().let { socket.send(DatagramPacket(it, it.size, InetAddress.getByName("127.0.0.1"), LAN)) }
             }
         }
-    }
-
-    /** The port of a world that the launcher didn't find by itself. */
-    fun at(number: Int) {
-        port = number
     }
 
     fun join(context: Context, room: String, player: String) = run(context) { program ->
@@ -131,7 +118,7 @@ object Terracotta {
             when (now) {
                 "host-ok" -> _state.value = State.Hosting(said.getString("room"), players(said))
                 "guest-ok" -> _state.value = State.Joined(said.getString("url"), players(said))
-                "host-starting" -> _state.value = State.Joining
+                "host-starting" -> _state.value = State.Opening
                 "exception" -> throw IOException(FAILURES.getOrElse(said.optInt("type")) { "?" })
                 "waiting" -> return
             }
@@ -146,16 +133,6 @@ object Terracotta {
         val list = said.optJSONArray("profiles") ?: return emptyList()
         return (0 until list.length()).mapNotNull { list.optJSONObject(it)?.optString("name")?.takeIf(String::isNotEmpty) }
     }
-
-    /** The port the game last said, after [from] in its log: "Started serving on 51234". */
-    internal fun portIn(log: File, from: Long): Int = runCatching {
-        log.inputStream().use { input ->
-            input.skip(from)
-            input.bufferedReader().useLines { lines -> lines.mapNotNull { SAID.find(it) }.lastOrNull()?.groupValues?.get(1)?.toInt() ?: 0 }
-        }
-    }.getOrDefault(0)
-
-    private val SAID = Regex("(?:Started serving on|Started on|hosted on port) \\[?(\\d{2,5})")
 
     /** The program itself, which answers each line with one. */
     private class Program(context: Context, library: File) : AutoCloseable {

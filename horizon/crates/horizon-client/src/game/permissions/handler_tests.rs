@@ -124,17 +124,7 @@ fn duplicate_handler_ids_fail_and_publish_nothing() {
     assert!(matches!(result, Err(PermissionError::DuplicateHandler)));
     // A failed setup is its own state: node usages are refused, not run at their levels.
     assert_eq!(service.node_policy(), NodePolicy::Refused);
-    let query = service.query_with(
-        &node(PermissionValueType::Boolean),
-        None,
-        1,
-        &[],
-        &mut Reply {
-            mod_id: "garden",
-            value: None,
-            providers: Vec::new(),
-        },
-    );
+    let query = service.query(&node(PermissionValueType::Boolean), None, 1, &[]);
     assert!(matches!(query, Err(PermissionError::HandlerFailed)));
 }
 

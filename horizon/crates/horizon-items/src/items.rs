@@ -3,8 +3,6 @@
 //! for the condition, entry and modifier types used by block drops).
 #[path = "ingredient_defaults.rs"]
 mod ingredient_defaults;
-#[path = "loot_functions.rs"]
-mod loot_functions;
 #[path = "loot_query.rs"]
 mod loot_query;
 use crate::{Result, blocks::BlockFacts};
@@ -15,15 +13,12 @@ use horizon_world::{
     loot::{MAX_LOOT_LEVEL, PackOverlay},
     worldgen::tags::TagDefinitions,
 };
-pub use loot_functions::{
-    has_pending_map, holds_pending_map, put_pending_map, take_pending_map, take_shared_map,
-};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
     fs,
     path::Path,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 mod loot_conditions;
@@ -101,11 +96,11 @@ pub fn parse_consumable(
     Ok(ItemConsumable {
         seconds: cons["consume_seconds"].as_f64().map_or(1.6, |s| s as f32),
         animation: crate::use_animation::consumable_animation(cons),
-        // 26.4 `optionalFieldOf("sound")` has no default: absent is silent.
         sound: cons["sound"]
             .as_str()
             .or_else(|| cons["sound"]["sound_id"].as_str())
-            .map(str::to_owned),
+            .unwrap_or("minecraft:entity.generic.eat")
+            .to_owned(),
         particles: json_flag(&cons["has_consume_particles"]).unwrap_or(true),
         effects: cons["on_consume_effects"]
             .as_array()
@@ -209,9 +204,6 @@ pub struct ItemInfo {
     /// Prototype damage, cached when default components are loaded.
     pub damage: i32,
     pub block: Option<BlockStateId>,
-    /// `Block.byItem(item) instanceof ShulkerBoxBlock`: such an item never goes
-    /// inside a container item, whatever its id.
-    pub places_shulker_box: bool,
     pub tool: Vec<ToolRule>,
     pub tool_default_speed: f32,
     /// The `tool` component's `damage_per_block`, when the item has the
@@ -257,8 +249,6 @@ pub struct ItemInfo {
     pub blocks_attacks: Option<BlocksAttacks>,
     /// The arm pose a mod item declares for a humanoid holding it (`arm_pose`).
     pub arm_pose: Option<horizon_core::arm_pose::ArmPose>,
-    /// Shrink by one on the logical server after this many uninterrupted use ticks.
-    pub shrink_after_ticks: Option<std::num::NonZeroU16>,
     /// `weapon.disable_blocking_for_seconds` (axes).
     pub disable_blocking_seconds: f32,
     /// `weapon.item_damage_per_attack`, when the item is a weapon.
@@ -333,8 +323,6 @@ pub const MOD_CRAFT_REMAINDERS: &str = "horizon-mod-craft-remainders.json";
 pub const MOD_ITEM_TEMPLATES: &str = "horizon-mod-item-templates.json";
 /// The mod items' declared arm poses (`arm_pose`): item id to the pose's name.
 pub const MOD_ITEM_ARM_POSES: &str = "horizon-mod-item-arm-poses.json";
-/// Mod item id to the duration of its server-side shrink action.
-pub const MOD_ITEM_TIMED_SHRINK: &str = "horizon-mod-item-timed-shrink.json";
 /// Explicit item-to-block mappings from content mods (not block drops).
 pub const MOD_ITEM_BLOCKS: &str = "horizon-mod-item-blocks.json";
 /// A reduction of `blocks_attacks.damage_reductions`.
@@ -604,23 +592,7 @@ pub struct Items {
     /// Entity type tag name -> member type ids, a world's data packs' over the game's own
     /// (`TagLoader.loadTagsForExistingRegistries`): what `Entity.is(TagKey)` reads.
     pub entity_type_tags: Arc<HashMap<String, HashSet<String>>>,
-    /// Block entity type tag name -> member type ids, a world's data packs' over the game's
-    /// own: what a mod listing a block entity type's tags reads.
-    pub block_entity_type_tags: Arc<HashMap<String, HashSet<String>>>,
-    /// Entity type tags in `TagLoader` order (nested tags expanded in place, first occurrence
-    /// kept): the order `LootTags::members` reports.
-    pub entity_type_tag_order: HashMap<String, Vec<String>>,
-    /// Block entity type tags in the same order.
-    pub block_entity_type_tag_order: HashMap<String, Vec<String>>,
-    /// Whether the entity type tag table is authoritative. A remote client clears this when
-    /// its server's tags did not name the registry.
-    pub entity_type_tags_available: bool,
-    /// Whether the block entity type tag table is authoritative.
-    pub block_entity_type_tags_available: bool,
     loot: Arc<horizon_world::loot::LootTables>,
-    shared_loot: loot_functions::SharedLoot,
-    /// NeoForge global loot modifiers, in the order they apply.
-    global_loot_modifiers: horizon_world::loot::GlobalLootModifiers,
     /// `Registries.PREDICATE`: what a table's string condition names, which a
     /// pack replaces or adds to (`LootItemCondition.CODEC`).
     predicates: Arc<HashMap<String, Value>>,
@@ -637,15 +609,15 @@ pub struct Items {
     pub enchantments: Arc<crate::enchant::Enchantments>,
 }
 impl Items {
-    /// This table with a server's block, item, entity type and block entity type tags in
-    /// place of its own (`ClientboundUpdateTagsPacket`): each tag's members in the order
-    /// sent, which is `TagLoader`'s. `None` keeps this table's tags of that kind.
+    /// This table with a server's block, item and entity type tags in place
+    /// of its own (`ClientboundUpdateTagsPacket`): each tag's members in the
+    /// order sent, which is `TagLoader`'s. `None` keeps this table's tags of
+    /// that kind.
     pub fn with_tags(
         &self,
         block_tags: Option<HashMap<String, Vec<String>>>,
         item_tags: Option<HashMap<String, Vec<String>>>,
         entity_type_tags: Option<HashMap<String, Vec<String>>>,
-        block_entity_type_tags: Option<HashMap<String, Vec<String>>>,
     ) -> Self {
         let mut items = self.clone();
         if let Some(tags) = block_tags {
@@ -664,21 +636,10 @@ impl Items {
         }
         if let Some(tags) = entity_type_tags {
             items.entity_type_tags = Arc::new(
-                tags.iter()
-                    .map(|(name, members)| (name.clone(), members.iter().cloned().collect()))
+                tags.into_iter()
+                    .map(|(name, members)| (name, members.into_iter().collect()))
                     .collect(),
             );
-            items.entity_type_tag_order = tags;
-            items.entity_type_tags_available = true;
-        }
-        if let Some(tags) = block_entity_type_tags {
-            items.block_entity_type_tags = Arc::new(
-                tags.iter()
-                    .map(|(name, members)| (name.clone(), members.iter().cloned().collect()))
-                    .collect(),
-            );
-            items.block_entity_type_tag_order = tags;
-            items.block_entity_type_tags_available = true;
         }
         items
     }
@@ -707,8 +668,6 @@ pub struct Instrument {
     pub range: f32,
     /// Durability the horn loses each time it plays (`Instrument.durabilityDamage`).
     pub durability_damage: i32,
-    /// `Instrument.description`: text component shown in the horn's tooltip.
-    pub description: Option<Value>,
 }
 impl Instrument {
     /// `InstrumentItem.getUseDuration`: `Mth.floor(useDuration * 20)`.
@@ -767,7 +726,6 @@ pub fn parse_instrument(v: &Value) -> Instrument {
             .as_i64()
             .unwrap_or(0)
             .clamp(0, i32::MAX as i64) as i32,
-        description: v.get("description").cloned(),
     }
 }
 #[path = "condition_files.rs"]
@@ -805,14 +763,10 @@ pub fn load_tags(
     kind: &str,
     overlay: &PackOverlay,
 ) -> Result<HashMap<String, HashSet<String>>> {
-    Ok(tag_sets(&load_tag_lists(root, kind, overlay)?))
-}
-/// The same tags as sets, for membership reads over an ordered tag map.
-pub(crate) fn tag_sets(lists: &HashMap<String, Vec<String>>) -> HashMap<String, HashSet<String>> {
-    lists
-        .iter()
-        .map(|(name, members)| (name.clone(), members.iter().cloned().collect()))
-        .collect()
+    Ok(load_tag_lists(root, kind, overlay)?
+        .into_iter()
+        .map(|(k, v)| (k, v.into_iter().collect()))
+        .collect())
 }
 /// The fluid tags of `root` and `overlay` (`data/<ns>/tags/fluid`): each tag
 /// id to the fluids it names, in the sources' order. What a recipe load puts
@@ -829,7 +783,7 @@ pub enum TagRegistry {
 }
 /// Every tag's contents in `TagLoader.tryBuildTag` order (a `LinkedHashSet`).
 /// `overlay` adds a world's data packs over the game's own tag files.
-pub fn load_tag_lists(
+pub(crate) fn load_tag_lists(
     root: &Path,
     kind: &str,
     overlay: &PackOverlay,
@@ -841,22 +795,17 @@ pub fn load_tag_lists(
         crate::content_namespaces::tag_namespaces(root)
     };
     let definitions = load_tag_definitions(root, &namespaces, kind, overlay);
-    let known = match kind {
-        // The instrument registry is data-driven, so its members are the
-        // instruments the packs define (`load_instruments`), not a frozen
-        // export's: a tag element naming no loaded instrument is missing like
-        // any other registry's (`ElementLookup.fromFrozenRegistry` over the
-        // registry being built). A root carrying no instrument files at all
-        // keeps every element, as a root without the export does above.
-        "instrument" => {
-            let ids: HashSet<String> = load_instruments(root, overlay).into_keys().collect();
-            (!ids.is_empty()).then_some(ids)
-        }
-        "block" | "item" | "fluid" | "entity_type" | "block_entity_type" | "potion"
-        | "game_event" => {
-            horizon_world::tag_layers::frozen_registry_ids(root, &[kind]).remove(kind)
-        }
-        _ => None,
+    // The instrument registry is data-driven, so its members are the
+    // instruments the packs define (`load_instruments`), not a frozen
+    // export's: a tag element naming no loaded instrument is missing like
+    // any other registry's (`ElementLookup.fromFrozenRegistry` over the
+    // registry being built). A root carrying no instrument files at all
+    // keeps every element, as a root without the export does above.
+    let known = if kind == "instrument" {
+        let ids: HashSet<String> = load_instruments(root, overlay).into_keys().collect();
+        (!ids.is_empty()).then_some(ids)
+    } else {
+        frozen_registry_ids(root, kind)
     };
     Ok(definitions
         .build_resources(|id| {
@@ -910,30 +859,6 @@ pub fn load_tag_definitions_with(
             log::warn!("Horizon: tag {id} from {source} skipped: {e}");
         }
     };
-    // Vanilla 26.4's `#jukebox_containers`: the pinned 26.3 data has no such
-    // tag, so seed the blocks a jukebox plays a playlist from before any file
-    // loads: data and packs extend, replace or remove it like any vanilla tag.
-    if kind == "block" && !overlay.hides("minecraft", "tags/block/jukebox_containers.json") {
-        let values = [
-            "minecraft:chest",
-            "minecraft:trapped_chest",
-            "minecraft:copper_chest",
-            "minecraft:exposed_copper_chest",
-            "minecraft:weathered_copper_chest",
-            "minecraft:oxidized_copper_chest",
-            "minecraft:waxed_copper_chest",
-            "minecraft:waxed_exposed_copper_chest",
-            "minecraft:waxed_weathered_copper_chest",
-            "minecraft:waxed_oxidized_copper_chest",
-        ];
-        apply(
-            "minecraft:jukebox_containers",
-            serde_json::json!({ "values": values })
-                .to_string()
-                .as_bytes(),
-            "minecraft",
-        );
-    }
     for namespace in namespaces {
         let dir = root.join("data").join(namespace).join(&folder);
         let files = match horizon_world::json_folder::read(&dir) {
@@ -979,6 +904,87 @@ pub fn load_tag_definitions_with(
         }
     }
     definitions
+}
+/// The fluids the loaded mods declared with `declare_fluid`, plugged in by
+/// the game layer at startup (an engine crate cannot depend on the mod
+/// vocabulary): a tank-only fluid is in no registry export, but vanilla
+/// registers every declared fluid, so a fluid tag may name it.
+static DECLARED_FLUIDS: OnceLock<fn() -> Vec<String>> = OnceLock::new();
+
+/// Install the declared-fluids source once; a second installation keeps
+/// the first.
+pub fn install_declared_fluids(source: fn() -> Vec<String>) {
+    let _ = DECLARED_FLUIDS.set(source);
+}
+
+fn declared_fluid_ids() -> Vec<String> {
+    DECLARED_FLUIDS
+        .get()
+        .map_or_else(Vec::new, |source| source())
+}
+
+/// The ids of the built-in registry `kind`'s tags name, which a tag's
+/// elements are checked against (`ElementLookup.fromFrozenRegistry`): the
+/// blocks, items and fluids of `command-registries.json`, which content mods'
+/// join, the entity types of `entity-types.json`, which holds the mods'
+/// too, and the bootstrap potions. None for a data-driven registry, or a
+/// root without the export: then every element is taken.
+fn frozen_registry_ids(root: &Path, kind: &str) -> Option<HashSet<String>> {
+    let qualify = |id: &str| {
+        if id.contains(':') {
+            id.to_owned()
+        } else {
+            format!("minecraft:{id}")
+        }
+    };
+    if kind == "potion" {
+        // The potion registry is frozen at bootstrap (`Potions.bootstrap`):
+        // a tag entry naming no registered potion is omitted when optional
+        // and fails its tag when required, as for the other frozen kinds.
+        // An explicit `options` id or list in a loot function is not a tag
+        // entry and is unaffected.
+        return Some(
+            horizon_world::loot::VANILLA_POTIONS
+                .iter()
+                .copied()
+                .map(str::to_owned)
+                .collect(),
+        );
+    }
+    if kind == "entity_type"
+        && let Ok(bytes) = fs::read(root.join("entity-types.json"))
+    {
+        let rows: HashMap<String, serde::de::IgnoredAny> = serde_json::from_slice(&bytes)
+            .inspect_err(|e| log::warn!("Horizon: entity-types.json is unreadable: {e}"))
+            .ok()?;
+        return Some(rows.keys().map(|id| qualify(id)).collect());
+    }
+    if !matches!(kind, "block" | "item" | "fluid" | "entity_type") {
+        return None;
+    }
+    #[derive(serde::Deserialize)]
+    struct Export<'a> {
+        #[serde(borrow, default)]
+        by_registry: HashMap<String, &'a serde_json::value::RawValue>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Ids {
+        ids: Vec<String>,
+    }
+    let bytes = fs::read(root.join("command-registries.json")).ok()?;
+    let export: Export = serde_json::from_slice(&bytes)
+        .inspect_err(|e| log::warn!("Horizon: command-registries.json is unreadable: {e}"))
+        .ok()?;
+    let ids: Ids =
+        serde_json::from_str(export.by_registry.get(&format!("minecraft:{kind}"))?.get()).ok()?;
+    let mut known: HashSet<String> = ids.ids.iter().map(|id| qualify(id)).collect();
+    if kind == "fluid" {
+        // A tank-only fluid a mod declared with `declare_fluid` is in no
+        // export, but vanilla registers every declared fluid, so a tag may
+        // name it (`c:steam` and its kin).
+        known.extend(declared_fluid_ids());
+    }
+    Some(known)
 }
 /// An entity type id or `#tag` as the set of entity type ids it names.
 fn entity_spec(tags: &HashMap<String, HashSet<String>>, spec: &str) -> HashSet<String> {
@@ -1116,11 +1122,6 @@ impl Items {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("{}: {e}", path.display()).into()),
         }
-        for info in Arc::make_mut(&mut items.items).values_mut() {
-            if let Some(block) = info.block {
-                info.places_shulker_box = facts.get(block).has_class("ShulkerBoxBlock");
-            }
-        }
         Ok(items)
     }
     /// Every item's defaults, tags and block-to-item identities, without
@@ -1152,10 +1153,7 @@ impl Items {
         overlay: &PackOverlay,
         defaults: &ItemDefaults,
     ) -> Result<Self> {
-        let entity_tag_order = load_tag_lists(root, "entity_type", overlay)?;
-        let entity_tags = tag_sets(&entity_tag_order);
-        let block_entity_tag_order = load_tag_lists(root, "block_entity_type", overlay)?;
-        let block_entity_tags = tag_sets(&block_entity_tag_order);
+        let entity_tags = load_tags(root, "entity_type", overlay)?;
         let by_item = |name: &str| -> Result<HashMap<String, String>> {
             let path = root.join(name);
             match fs::read(&path) {
@@ -1175,14 +1173,6 @@ impl Items {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => HashMap::new(),
                 Err(e) => return Err(format!("{}: {e}", path.display()).into()),
             };
-        let path = root.join(MOD_ITEM_TIMED_SHRINK);
-        let timed_items: HashMap<String, std::num::NonZeroU16> = match fs::read(&path) {
-            Ok(bytes) => {
-                serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => HashMap::new(),
-            Err(e) => return Err(format!("{}: {e}", path.display()).into()),
-        };
         let mut items = HashMap::new();
         let mut order = Vec::new();
         let mut mob_visibility = HashMap::new();
@@ -1236,11 +1226,6 @@ impl Items {
                     max_damage: c["minecraft:max_damage"].as_u64().unwrap_or(0) as u32,
                     damage: c["minecraft:damage"].as_i64().unwrap_or(0).max(0) as i32,
                     block: block_for_item.get(name.as_str()).copied(),
-                    // A catalog places no block: vanilla's shulker boxes are
-                    // known by id, and `load` asks every placed block instead.
-                    places_shulker_box: name
-                        .strip_prefix("minecraft:")
-                        .is_some_and(|path| path.ends_with("shulker_box")),
                     tool,
                     tool_default_speed: c["minecraft:tool"]["default_mining_speed"]
                         .as_f64()
@@ -1352,7 +1337,6 @@ impl Items {
                         .unwrap_or(true),
                     blocks_attacks: BlocksAttacks::parse(&c["minecraft:blocks_attacks"]),
                     arm_pose: mod_arm_poses.get(name).copied(),
-                    shrink_after_ticks: timed_items.get(name).copied(),
                     disable_blocking_seconds: c["minecraft:weapon"]["disable_blocking_for_seconds"]
                         .as_f64()
                         .unwrap_or(0.0) as f32,
@@ -1410,8 +1394,6 @@ impl Items {
         // (content mods' tables, docs/modpacks.md), with the packs' over the
         // game's own: one map with the loot data of the same root and packs.
         let loot = horizon_world::loot::shared_tables(root, overlay)?;
-        let global_loot_modifiers =
-            horizon_world::loot::load_global_loot_modifiers(root, overlay, &loot);
         let predicates = horizon_world::loot::load_predicates(root, overlay)?;
         let registry_order = registry_order(root, &order);
         let enchantments = Arc::new(crate::enchant::Enchantments::load_with(
@@ -1440,15 +1422,8 @@ impl Items {
             biome_tag_order: load_tag_lists(root, "worldgen/biome", overlay)?,
             structure_tag_order: load_tag_lists(root, "worldgen/structure", overlay)?,
             potion_tag_order: load_tag_lists(root, "potion", overlay)?,
-            shared_loot: Default::default(),
             entity_type_tags: Arc::new(entity_tags),
-            entity_type_tag_order: entity_tag_order,
-            entity_type_tags_available: true,
-            block_entity_type_tags: Arc::new(block_entity_tags),
-            block_entity_type_tag_order: block_entity_tag_order,
-            block_entity_type_tags_available: true,
             loot,
-            global_loot_modifiers,
             predicates: Arc::new(predicates),
             songs: load_songs(root, overlay),
             instruments: load_instruments(root, overlay),
@@ -1474,13 +1449,6 @@ impl Items {
     /// Use the server's loaded loot-table snapshot for item and block drops.
     pub fn set_loot_tables(&mut self, tables: Arc<horizon_world::loot::LootTables>) {
         self.loot = tables;
-    }
-    /// Use the server's loaded global loot modifiers for item and block drops.
-    pub fn set_global_loot_modifiers(
-        &mut self,
-        modifiers: horizon_world::loot::GlobalLootModifiers,
-    ) {
-        self.global_loot_modifiers = modifiers;
     }
 
     pub fn get(&self, id: &str) -> Option<&ItemInfo> {
@@ -1546,15 +1514,8 @@ impl Items {
             biome_tag_order: HashMap::new(),
             structure_tag_order: HashMap::new(),
             potion_tag_order: HashMap::new(),
-            shared_loot: Default::default(),
             entity_type_tags: Default::default(),
-            entity_type_tag_order: HashMap::new(),
-            entity_type_tags_available: true,
-            block_entity_type_tags: Default::default(),
-            block_entity_type_tag_order: HashMap::new(),
-            block_entity_type_tags_available: true,
             loot: Default::default(),
-            global_loot_modifiers: Default::default(),
             predicates: Default::default(),
             songs: HashMap::new(),
             instruments: HashMap::new(),
@@ -1886,9 +1847,22 @@ impl Items {
     ) -> Vec<ItemStack> {
         let empty = horizon_world::chunk::BlockProperties::new();
         let ctx = LootContext {
+            query: horizon_world::loot::query::current_query(),
+            items: self,
+            block: "",
+            properties: &empty,
             held,
+            killed_by_player: false,
+            luck: 0.0,
+            explosion_radius: None,
+            this_entity: false,
+            entity_levels: None,
+            block_levels: None,
+            target: None,
+            interact_target: None,
+            interact_actor: None,
+            location: None,
             keep_empty,
-            ..LootContext::new(self, "", &empty)
         };
         ctx.evaluate_root(table, random)
     }
@@ -2022,7 +1996,6 @@ impl Items {
         out
     }
 
-    #[cfg(test)]
     fn roll_block_table<R: RandomSource>(
         &self,
         table: &Value,
@@ -2031,31 +2004,37 @@ impl Items {
         roll: BlockLootRoll<'_>,
         random: &mut R,
     ) -> Vec<ItemStack> {
-        self.roll_block_root(None, table, block, properties, roll, random)
+        self.roll_block_table_at(table, block, properties, roll, random, roll.location)
     }
-    fn roll_block_root<R: RandomSource>(
+    fn roll_block_table_at<R: RandomSource>(
         &self,
-        id: Option<&str>,
         table: &Value,
         block: &str,
         properties: &horizon_world::chunk::BlockProperties,
         roll: BlockLootRoll<'_>,
         random: &mut R,
+        location: Option<&dyn Fn(&Value) -> Option<bool>>,
     ) -> Vec<ItemStack> {
         let ask = |_: &mut R, id: &str, level: u32| roll.levels.map_or(level, |ask| ask(id, level));
         let ctx = LootContext {
+            query: horizon_world::loot::query::current_query(),
+            items: self,
+            block,
+            properties,
             held: roll.held,
+            killed_by_player: false,
+            luck: 0.0,
             explosion_radius: roll.explosion,
             this_entity: roll.breaker,
+            entity_levels: None,
             block_levels: roll.levels.map(|_| &ask as &LootLevels<'_, R>),
-            location: roll.location,
+            target: None,
+            interact_target: None,
+            interact_actor: None,
+            location,
             keep_empty: roll.keep_empty,
-            ..LootContext::new(self, block, properties)
         };
-        let mut out = Vec::new();
-        let aborted = ctx.evaluate_into(table, random, &mut out);
-        ctx.finish_root(id, aborted, random, &mut out);
-        out
+        ctx.evaluate(table, random)
     }
     /// Evaluate an entity's loot table (`minecraft:entities/<name>`).
     /// Evaluate any loot table by id (e.g. `minecraft:gameplay/chicken_lay`).
@@ -2187,22 +2166,28 @@ impl Items {
         let table = self.loot.get(id)?;
         let empty = horizon_world::chunk::BlockProperties::new();
         let ctx = LootContext {
+            query: horizon_world::loot::query::current_query(),
+            items: self,
+            block: "",
+            properties: &empty,
             held,
             killed_by_player,
+            luck: 0.0,
+            explosion_radius: None,
             this_entity,
+            entity_levels: None,
+            block_levels: None,
             target: slots.this,
             interact_target: slots.target,
             interact_actor: slots.interacting,
             location: slots.location,
             keep_empty,
-            ..LootContext::new(self, "", &empty)
         };
         // LootTable.getRandomItemsRaw visits the table itself first.
         NESTED_ROLLS.with(|v| v.borrow_mut().push(id.to_owned()));
-        let mut out = Vec::new();
-        let aborted = ctx.roll_into(table, random, &mut out);
+        let out = ctx.roll(table, random);
+        ctx.query.finish(Some(id));
         NESTED_ROLLS.with(|v| v.borrow_mut().pop());
-        ctx.finish_root(Some(id), aborted, random, &mut out);
         Some(out)
     }
     /// The server random sequence a loot table draws from (`random_sequence`):
@@ -2214,13 +2199,30 @@ impl Items {
     }
     fn interact_roll<R: RandomSource>(
         &self,
-        id: &str,
         table: &Value,
         block: &str,
         properties: &horizon_world::chunk::BlockProperties,
         random: &mut R,
     ) -> Vec<ItemStack> {
-        LootContext::new(self, block, properties).evaluate_named_root(table, random, id)
+        let ctx = LootContext {
+            query: horizon_world::loot::query::current_query(),
+            items: self,
+            block,
+            properties,
+            held: None,
+            killed_by_player: false,
+            luck: 0.0,
+            explosion_radius: None,
+            this_entity: false,
+            entity_levels: None,
+            block_levels: None,
+            target: None,
+            interact_target: None,
+            interact_actor: None,
+            location: None,
+            keep_empty: false,
+        };
+        ctx.roll(table, random)
     }
     /// `loot_table` drawing from any random (a random sequence).
     pub fn loot_table_from(
@@ -2250,9 +2252,22 @@ impl Items {
             return vec![];
         };
         let ctx = LootContext {
+            query: horizon_world::loot::query::current_query(),
+            items: self,
+            block,
+            properties,
             held,
             killed_by_player,
-            ..LootContext::new(self, block, properties)
+            luck: 0.0,
+            explosion_radius: None,
+            this_entity: false,
+            entity_levels: None,
+            block_levels: None,
+            target: None,
+            interact_target: None,
+            interact_actor: None,
+            location: None,
+            keep_empty: false,
         };
         ctx.evaluate_named_root(table, random, id)
     }
@@ -2312,6 +2327,7 @@ impl Items {
         )
     }
     /// Command drops with a live entity predicate context.
+    #[allow(clippy::too_many_arguments)]
     pub fn entity_drops_with_target<R: RandomSource>(
         &self,
         entity: &str,
@@ -2333,6 +2349,7 @@ impl Items {
         )
     }
     /// Command drops with a live target and an answer at each enchanted-level read.
+    #[allow(clippy::too_many_arguments)]
     pub fn entity_drops_asked_with_target<R: RandomSource>(
         &self,
         entity: &str,
@@ -2375,12 +2392,22 @@ impl Items {
         };
         let empty = horizon_world::chunk::BlockProperties::new();
         let ctx = LootContext {
+            query: horizon_world::loot::query::current_query(),
+            items: self,
+            block: "",
+            properties: &empty,
             held,
             killed_by_player,
+            luck: 0.0,
+            explosion_radius: None,
+            this_entity: false,
             entity_levels: levels,
+            block_levels: None,
             target,
+            interact_target: None,
+            interact_actor: None,
+            location: None,
             keep_empty,
-            ..LootContext::new(self, "", &empty)
         };
         ctx.evaluate_named_root(table, random, &format!("minecraft:entities/{name}"))
     }
@@ -2391,34 +2418,29 @@ impl<R: RandomSource> LootContext<'_, R> {
     /// `LootTable.getRandomItems`: the table's stacks through
     /// `LootTable.createStackSplitter`, so none is larger than its stack size.
     /// The splitter draws nothing from `random`. A nested table entry rolls
-    /// `getRandomItemsRaw` ([`Self::evaluate_into`]), unsplit. Appends to `out`; true when the
-    /// roll aborted ([`Self::evaluate_inner`]).
-    fn roll_into(&self, table: &Value, random: &mut R, out: &mut Vec<ItemStack>) -> bool {
-        let mut raw = Vec::new();
-        let aborted = self.evaluate_into(table, random, &mut raw);
+    /// `getRandomItemsRaw` ([`Self::evaluate`]), unsplit.
+    fn roll(&self, table: &Value, random: &mut R) -> Vec<ItemStack> {
+        let raw = self.evaluate(table, random);
+        let mut out = Vec::with_capacity(raw.len());
         for stack in raw {
             // A `minecraft:dynamic` marker becomes the dynamic drops later, whatever its count.
             if stack.item.starts_with(DYNAMIC) {
                 out.push(stack);
             } else {
-                split_stack(self.items, stack, out);
+                split_stack(self.items, stack, &mut out);
             }
         }
-        aborted
-    }
-    #[cfg(test)]
-    fn evaluate(&self, table: &Value, random: &mut R) -> Vec<ItemStack> {
-        let mut out = Vec::new();
-        self.evaluate_into(table, random, &mut out);
         out
     }
-    /// `LootTable.getRandomItemsRaw`, appended to `out`; true when the roll aborted.
-    fn evaluate_into(&self, table: &Value, random: &mut R, out: &mut Vec<ItemStack>) -> bool {
+    /// `LootTable.getRandomItemsRaw`.
+    fn evaluate(&self, table: &Value, random: &mut R) -> Vec<ItemStack> {
+        let mut out = Vec::new();
         let mut sink = |_random: &mut R, stack: ItemStack, _emitted: bool| -> bool {
             out.push(stack);
             false
         };
-        self.evaluate_inner(table, random, &mut sink)
+        self.evaluate_inner(table, random, &mut sink);
+        out
     }
     /// `LootTable.getRandomItemsRaw` into `sink`: each stack goes to the
     /// sink as soon as this table's pool and table modifiers have run on
@@ -2428,7 +2450,7 @@ impl<R: RandomSource> LootContext<'_, R> {
     /// stay sunk (including a nested table's pre-throw stacks, with their
     /// modifiers applied), the throwing stack is discarded, and no later
     /// pool or roll draws -- the partial result stands in for the
-    /// exception, which `evaluate_into`'s callers cannot receive.
+    /// exception, which `evaluate`'s callers cannot receive.
     fn evaluate_inner(&self, table: &Value, random: &mut R, sink: &mut LootSink<'_, R>) -> bool {
         let ctx = self;
         for pool in table["pools"].as_array().into_iter().flatten() {
@@ -2447,8 +2469,8 @@ impl<R: RandomSource> LootContext<'_, R> {
                 // A throw in this pool's or the table's functions unwinds
                 // before the stack is accepted: discard it, roll no more.
                 let mut pool_sink = |random: &mut R, mut stack: ItemStack, emitted: bool| -> bool {
-                    if ctx.modify(&pool["modifier"], &mut stack, random)
-                        || ctx.modify(&table["modifier"], &mut stack, random)
+                    if ctx.modifiers(&pool["modifier"], &mut stack, random)
+                        || ctx.modifiers(&table["modifier"], &mut stack, random)
                     {
                         return true;
                     }
@@ -2495,9 +2517,6 @@ fn split_stack(items: &Items, stack: ItemStack, out: &mut Vec<ItemStack>) {
     while count > 0 {
         let mut copy = stack.clone();
         copy.count = max.min(count);
-        if count < stack.count {
-            loot_functions::share_pending_map(&mut copy);
-        }
         count -= copy.count;
         out.push(copy);
     }
@@ -2514,8 +2533,7 @@ pub type BlockLootLevels<'a> = dyn Fn(&str, u32) -> u32 + 'a;
 /// `BlockState.getDrops` is given them).
 #[derive(Clone, Copy, Default)]
 pub struct BlockLootRoll<'a> {
-    /// Answers a `location_check` from the level, None for one it does not
-    /// cover. The game's rolls bind it; a roll without a level has none.
+    /// Location predicate reader for command block loot, absent for ordinary breaks.
     pub location: Option<&'a dyn Fn(&Value) -> Option<bool>>,
     /// Retain emitted empty slots for command replacement output.
     pub keep_empty: bool,
@@ -2572,36 +2590,10 @@ struct LootContext<'a, R> {
     /// `LootContextParams.INTERACTING_ENTITY` (`"interacting_entity"`):
     /// who used on `interact_target`; none for a dispenser.
     interact_actor: Option<EntityTarget<'a>>,
-    /// [`BlockLootRoll::location`], or `ENTITY_INTERACT`'s missing ORIGIN.
+    /// Bound only for the actual loot-mine location subset.
     location: Option<&'a dyn Fn(&Value) -> Option<bool>>,
     /// Command replacement consumes the emitted list positions, including empty stacks.
     keep_empty: bool,
-}
-impl<'a, R> LootContext<'a, R> {
-    fn new(
-        items: &'a Items,
-        block: &'a str,
-        properties: &'a horizon_world::chunk::BlockProperties,
-    ) -> Self {
-        Self {
-            query: horizon_world::loot::query::current_query(),
-            items,
-            block,
-            properties,
-            held: None,
-            killed_by_player: false,
-            luck: 0.0,
-            explosion_radius: None,
-            this_entity: false,
-            entity_levels: None,
-            block_levels: None,
-            target: None,
-            interact_target: None,
-            interact_actor: None,
-            location: None,
-            keep_empty: false,
-        }
-    }
 }
 /// Where a finished stack goes, with the roll's random for the modifiers
 /// still to run on it. Returns true when a downstream modifier threw, so
@@ -2657,12 +2649,13 @@ impl<R: RandomSource> LootContext<'_, R> {
                         min + random.next_float() * (max - min)
                     }
                 }
-                "minecraft:from_int" => {
-                    Self::int_number(o.get("input").unwrap_or(&Value::Null), random) as f32
+                "minecraft:binomial" => {
+                    let n = Self::number(o.get("n").unwrap_or(&Value::Null), random) as u32;
+                    let p = Self::number(o.get("p").unwrap_or(&Value::Null), random);
+                    (0..n).filter(|_| random.next_float() < p).count() as f32
                 }
                 // An unknown type gives 0, as in loot.rs `int` and `float`.
-                _ => horizon_world::loot::number_math::float(v, |x| Self::number(x, random))
-                    .unwrap_or(0.0),
+                _ => 0.0,
             },
             _ => 0.0,
         }
@@ -2681,18 +2674,6 @@ impl<R: RandomSource> LootContext<'_, R> {
             } else {
                 min + random.next_int_bound(max - min + 1).unwrap_or(0)
             };
-        }
-        if v["type"].as_str() == Some("minecraft:from_float") {
-            return horizon_world::loot::number_math::from_float(Self::number(&v["input"], random));
-        }
-        if let Some(n) = horizon_world::loot::number_math::int(v, |x| Self::int_number(x, random)) {
-            return n;
-        }
-        // An int provider only, whose `n` is one too.
-        if v["type"].as_str() == Some("minecraft:binomial") {
-            let n = Self::int_number(&v["n"], random);
-            let p = Self::number(&v["p"], random);
-            return (0..n).filter(|_| random.next_float() < p).count() as i32;
         }
         // An int provider's constant goes through Codec.INT, which takes
         // `Number.intValue`: 2.5 is 2 and -2.5 is -2, not rounded.
@@ -2716,9 +2697,6 @@ impl<R: RandomSource> LootContext<'_, R> {
         Self::number(v, random).round() as i32
     }
     fn condition(&self, c: &Value, random: &mut R) -> bool {
-        let Some(_level) = horizon_world::loot::nesting::enter() else {
-            return false;
-        };
         if let Some(holds) = self.stock_condition(c) {
             return holds;
         }
@@ -2746,21 +2724,7 @@ impl<R: RandomSource> LootContext<'_, R> {
                 .into_iter()
                 .flatten()
                 .all(|t| self.condition(t, random)),
-            "minecraft:int_value_check" => {
-                horizon_world::loot::value_in_range(&c["test"], &c["value"], |v| {
-                    Self::int_number(v, random)
-                })
-            }
-            "minecraft:float_value_check" => {
-                horizon_world::loot::value_in_range(&c["test"], &c["value"], |v| {
-                    Self::number(v, random)
-                })
-            }
-            "minecraft:random_chance" => {
-                // The chance is drawn before the roll it is compared with.
-                let chance = Self::number(&c["chance"], random);
-                random.next_float() < chance
-            }
+            "minecraft:random_chance" => random.next_float() < Self::number(&c["chance"], random),
             "minecraft:table_bonus" => {
                 // BonusLevelTableCondition: chances[min(level, len - 1)].
                 let level =
@@ -2861,40 +2825,33 @@ impl<R: RandomSource> LootContext<'_, R> {
             // Entity flags, equipment and damage-source predicates: none hold
             // for an unenchanted player kill without fire or lightning.
             "minecraft:entity_properties" | "minecraft:damage_source_properties" => false,
-            "minecraft:time_check" | "minecraft:weather_check" => {
-                let place = horizon_world::loot::current_native_loot_place();
-                horizon_world::loot::level_checks::evaluate_level_check(
-                    c,
-                    place.as_deref(),
-                    &mut |v| Some(Self::int_number(v, random)),
-                )
-            }
-            // The roll's reader answers from the level: `tall_grass` and
-            // `large_fern` ask for the other half at an offset
-            // (`BlockLootSubProvider.createDoublePlantWithSeedDrops`). What it
-            // leaves open at the origin reads the place the game captured
-            // around the roll, whose missing facts fail, as `loot.rs`
-            // requires. The rest (a roll without a level, or an offset
-            // predicate the reader does not cover) keeps this engine's
-            // historical answer of true.
-            "minecraft:location_check" => self
-                .location
-                .and_then(|location| location(c))
-                .unwrap_or_else(|| {
-                    ["offsetX", "offsetY", "offsetZ"]
-                        .iter()
-                        .any(|axis| c[*axis].as_i64().is_some_and(|n| n != 0))
-                        || horizon_world::loot::current_native_loot_place()
-                            .as_deref()
-                            .is_none_or(|place| {
-                                horizon_world::loot::evaluate_location_check(
-                                    c,
-                                    Some(place),
-                                    None,
-                                    &|registry, value| self.items.holder_set(registry, value),
-                                )
-                            })
-                }),
+            // A command's block-loot roll binds its own reader. Every other
+            // roll reads the place the game captured around it (a broken
+            // block's drops, an explosion's): the fields it holds answer, and
+            // the ones it cannot answer fail, as `loot.rs` requires. A roll
+            // with no captured place keeps this engine's historical answer of
+            // true (a double plant's other half is taken as there). The place
+            // holds the origin's facts only, so a check at an offset has
+            // nothing to read and keeps that answer too: `tall_grass` and
+            // `large_fern` gate each pool on the other half one block up or
+            // down (`BlockLootSubProvider.createDoublePlantWithSeedDrops`).
+            // Unknown types fail, as in loot.rs.
+            "minecraft:location_check" => match self.location {
+                Some(location) => location(c).unwrap_or(true),
+                None => horizon_world::loot::current_native_loot_place()
+                    .as_deref()
+                    .is_none_or(|place| {
+                        ["offsetX", "offsetY", "offsetZ"]
+                            .iter()
+                            .any(|axis| c[*axis].as_i64().is_some_and(|n| n != 0))
+                            || horizon_world::loot::evaluate_location_check(
+                                c,
+                                Some(place),
+                                None,
+                                &|registry, value| self.items.holder_set(registry, value),
+                            )
+                    }),
+            },
             // A mod's own kind: the condition hook answers.
             k if !c.is_null() && k.contains(':') && !k.starts_with("minecraft:") => {
                 let ctx = self.native_loot_context(random);
@@ -2947,9 +2904,6 @@ impl<R: RandomSource> LootContext<'_, R> {
         random: &mut R,
         out: &mut Vec<ItemStack>,
     ) -> std::result::Result<bool, ()> {
-        let Some(_level) = horizon_world::loot::nesting::enter() else {
-            return Ok(false);
-        };
         if !self.conditions(e, random) {
             return Ok(false);
         }
@@ -2959,7 +2913,7 @@ impl<R: RandomSource> LootContext<'_, R> {
                     return Ok(false);
                 };
                 let mut stack = ItemStack::new(name, 1);
-                if self.modify(&e["modifier"], &mut stack, random) {
+                if self.modifiers(&e["modifier"], &mut stack, random) {
                     return Err(());
                 }
                 split_stack(self.items, stack, out);
@@ -2977,7 +2931,7 @@ impl<R: RandomSource> LootContext<'_, R> {
                 }
                 for item in &items {
                     let mut stack = ItemStack::new(item, 1);
-                    if self.modify(&e["modifier"], &mut stack, random) {
+                    if self.modifiers(&e["modifier"], &mut stack, random) {
                         return Err(());
                     }
                     split_stack(self.items, stack, out);
@@ -3029,9 +2983,6 @@ impl<R: RandomSource> LootContext<'_, R> {
         random: &mut R,
         out: &mut Vec<(i32, ItemStack, Value, bool)>,
     ) -> bool {
-        let Some(_level) = horizon_world::loot::nesting::enter() else {
-            return false;
-        };
         if !self.conditions(e, random) {
             return false;
         }
@@ -3042,7 +2993,18 @@ impl<R: RandomSource> LootContext<'_, R> {
                     return false;
                 };
                 if weight > 0 {
-                    out.push((weight, ItemStack::new(name, 1), e["modifier"].clone(), true));
+                    out.push((
+                        weight,
+                        ItemStack {
+                            stack_id: horizon_core::provenance::StackId::NONE,
+                            item: Arc::from(name),
+                            count: 1,
+                            damage: 0,
+                            extra: None,
+                        },
+                        e["modifier"].clone(),
+                        true,
+                    ));
                 }
                 true
             }
@@ -3074,10 +3036,16 @@ impl<R: RandomSource> LootContext<'_, R> {
                 if weight > 0 {
                     out.push((
                         weight,
-                        ItemStack::new_arc(
-                            Arc::from(format!("{DYNAMIC}{}", e["name"].as_str().unwrap_or(""))),
-                            1,
-                        ),
+                        ItemStack {
+                            stack_id: horizon_core::provenance::StackId::NONE,
+                            item: Arc::from(format!(
+                                "{DYNAMIC}{}",
+                                e["name"].as_str().unwrap_or("")
+                            )),
+                            count: 1,
+                            damage: 0,
+                            extra: None,
+                        },
                         Value::Null,
                         false,
                     ));
@@ -3088,7 +3056,18 @@ impl<R: RandomSource> LootContext<'_, R> {
             // then rolls its table (an id or inline) and applies its functions.
             "minecraft:loot_table" => {
                 if weight > 0 {
-                    out.push((weight, ItemStack::new(NESTED, 1), e.clone(), true));
+                    out.push((
+                        weight,
+                        ItemStack {
+                            stack_id: horizon_core::provenance::StackId::NONE,
+                            item: Arc::from(NESTED),
+                            count: 1,
+                            damage: 0,
+                            extra: None,
+                        },
+                        e.clone(),
+                        true,
+                    ));
                 }
                 true
             }
@@ -3096,7 +3075,13 @@ impl<R: RandomSource> LootContext<'_, R> {
                 if weight > 0 {
                     out.push((
                         weight,
-                        ItemStack::new("minecraft:air", 0),
+                        ItemStack {
+                            stack_id: horizon_core::provenance::StackId::NONE,
+                            item: Arc::from("minecraft:air"),
+                            count: 0,
+                            damage: 0,
+                            extra: None,
+                        },
                         Value::Null,
                         false,
                     ));
@@ -3111,14 +3096,31 @@ impl<R: RandomSource> LootContext<'_, R> {
                         for item in self.tag_items(&e["items"]) {
                             out.push((
                                 weight,
-                                ItemStack::new_arc(Arc::from(item), 1),
+                                ItemStack {
+                                    stack_id: horizon_core::provenance::StackId::NONE,
+                                    item: Arc::from(item),
+                                    count: 1,
+                                    damage: 0,
+                                    extra: None,
+                                },
                                 e["modifier"].clone(),
                                 true,
                             ));
                         }
                     }
                 } else if weight > 0 {
-                    out.push((weight, ItemStack::new(TAG, 1), e.clone(), true));
+                    out.push((
+                        weight,
+                        ItemStack {
+                            stack_id: horizon_core::provenance::StackId::NONE,
+                            item: Arc::from(TAG),
+                            count: 1,
+                            damage: 0,
+                            extra: None,
+                        },
+                        e.clone(),
+                        true,
+                    ));
                 }
                 true
             }
@@ -3197,8 +3199,14 @@ impl<R: RandomSource> LootContext<'_, R> {
         }
         if &*stack.item == TAG {
             for item in self.tag_items(&modifiers["items"]) {
-                let mut stack = ItemStack::new_arc(Arc::from(item), 1);
-                if self.modify(&modifiers["modifier"], &mut stack, random) {
+                let mut stack = ItemStack {
+                    stack_id: horizon_core::provenance::StackId::NONE,
+                    item: Arc::from(item),
+                    count: 1,
+                    damage: 0,
+                    extra: None,
+                };
+                if self.modifiers(&modifiers["modifier"], &mut stack, random) {
                     return true;
                 }
                 if sink(random, stack, true) {
@@ -3207,7 +3215,7 @@ impl<R: RandomSource> LootContext<'_, R> {
             }
             return false;
         }
-        if self.modify(&modifiers, &mut stack, random) {
+        if self.modifiers(&modifiers, &mut stack, random) {
             return true;
         }
         sink(random, stack, emitted)
@@ -3218,27 +3226,21 @@ impl<R: RandomSource> LootContext<'_, R> {
     /// next stack is created, as vanilla's stream does. A table already
     /// rolling further out adds nothing.
     fn nested(&self, entry: &Value, random: &mut R, sink: &mut LootSink<'_, R>) -> bool {
-        let Some(_level) = horizon_world::loot::nesting::enter() else {
-            return false;
-        };
         let (name, table) = match &entry["value"] {
-            Value::String(name) => (Some(name.as_str()), self.items.loot.get(name.as_str())),
-            // An inline table is its own node of the JSON that holds it: it cannot loop.
-            inline @ Value::Object(_) => (None, Some(inline)),
+            Value::String(name) => (name.as_str(), self.items.loot.get(name.as_str())),
+            inline @ Value::Object(_) => ("<inline>", Some(inline)),
             _ => return false,
         };
         let Some(table) = table else {
             return false;
         };
-        let entered = name.is_none_or(|name| {
-            NESTED_ROLLS.with(|v| {
-                let mut v = v.borrow_mut();
-                let fresh = !v.iter().any(|n| n == name);
-                if fresh {
-                    v.push(name.to_owned());
-                }
-                fresh
-            })
+        let entered = NESTED_ROLLS.with(|v| {
+            let mut v = v.borrow_mut();
+            let fresh = !v.iter().any(|n| n == name);
+            if fresh {
+                v.push(name.to_owned());
+            }
+            fresh
         });
         if !entered {
             return false;
@@ -3248,15 +3250,13 @@ impl<R: RandomSource> LootContext<'_, R> {
         // was created, as in vanilla and the world engine); a throw from
         // any of them unwinds the inner roll and aborts the outer one.
         let mut entry_sink = |random: &mut R, mut stack: ItemStack, _emitted: bool| -> bool {
-            if self.modify(&entry["modifier"], &mut stack, random) {
+            if self.modifiers(&entry["modifier"], &mut stack, random) {
                 return true;
             }
             sink(random, stack, true)
         };
         let aborted = self.evaluate_inner(table, random, &mut entry_sink);
-        if name.is_some() {
-            NESTED_ROLLS.with(|v| v.borrow_mut().pop());
-        }
+        NESTED_ROLLS.with(|v| v.borrow_mut().pop());
         aborted
     }
     /// An enchantment function's `options` (`HolderSet`): a tag, a list or
@@ -3275,29 +3275,13 @@ impl<R: RandomSource> LootContext<'_, R> {
     /// further draws, the throwing stack is discarded by the caller (it
     /// was never accepted), and the roll aborts. A legitimately empty
     /// selection (`Ok(None)` from `weighted`) does not abort.
-    /// `map` is the exploration map the stack waits for ([`Self::modify`]).
-    fn modifiers(
-        &self,
-        m: &Value,
-        stack: &mut ItemStack,
-        map: &mut Option<horizon_world::loot::ExplorationMap>,
-        random: &mut R,
-    ) -> bool {
-        let Some(_level) = horizon_world::loot::nesting::enter() else {
-            return false;
-        };
+    fn modifiers(&self, m: &Value, stack: &mut ItemStack, random: &mut R) -> bool {
         let list: Vec<&Value> = match m {
             Value::Array(a) => a.iter().collect(),
-            Value::Object(_) | Value::String(_) => vec![m],
+            Value::Object(_) => vec![m],
             _ => return false,
         };
         for f in list {
-            if f.is_string() {
-                if self.run_named(f, stack, map, random) {
-                    return true;
-                }
-                continue;
-            }
             if !self.conditions(f, random) {
                 continue;
             }
@@ -3310,10 +3294,7 @@ impl<R: RandomSource> LootContext<'_, R> {
                         0
                     };
                     let total = base.saturating_add(n).max(0);
-                    // `ItemStack.getCount` of a discarded stack stays 0.
-                    if &*stack.item != "minecraft:air" {
-                        stack.count = total as u32;
-                    }
+                    stack.count = total as u32;
                 }
                 // SetItemDamageFunction.run: check damageability before the
                 // float provider, so ineligible stacks do not draw randomness.
@@ -3486,11 +3467,13 @@ impl<R: RandomSource> LootContext<'_, R> {
                     stack.enchant(&id, level);
                 }
                 "minecraft:limit_count" => {
-                    let count =
-                        horizon_world::loot::limited_count(&f["limit"], stack.count as i32, |v| {
-                            Self::int_number(v, random)
-                        });
-                    stack.count = count.max(0) as u32;
+                    let limit = &f["limit"];
+                    if let Some(min) = limit["min"].as_i64() {
+                        stack.count = stack.count.max(min as u32);
+                    }
+                    if let Some(max) = limit["max"].as_i64() {
+                        stack.count = stack.count.min(max as u32);
+                    }
                 }
                 // SetNameFunction.run: the component the target names
                 // (custom_name by default), set as a chest's roll sets it. As in
@@ -3708,7 +3691,7 @@ impl<R: RandomSource> LootContext<'_, R> {
                             if inner.count == 0 || &*inner.item == "minecraft:air" {
                                 continue;
                             }
-                            if self.modify(&f["modifier"], &mut inner, random) {
+                            if self.modifiers(&f["modifier"], &mut inner, random) {
                                 return true;
                             }
                             if inner.count == 0 || &*inner.item == "minecraft:air" {
@@ -3822,7 +3805,7 @@ impl<R: RandomSource> LootContext<'_, R> {
                         })
                     };
                     let data = stack.data_mut();
-                    let explosion = data.firework_explosion.get_or_insert_default();
+                    let explosion = data.firework_explosion.get_or_insert_with(Default::default);
                     if let Some(shape) = f["shape"].as_str() {
                         explosion.shape = crate::firework::FireworkShape::from_name(shape);
                     }
@@ -3963,40 +3946,7 @@ impl<R: RandomSource> LootContext<'_, R> {
                         stack.data_mut().potion = Some(Arc::from(id.as_str()));
                     }
                 }
-                "minecraft:set_components" => {
-                    let applied = apply_components(stack, &f["components"], self.items);
-                    // The patch replaces or removes the `map_id` the search would set.
-                    if applied
-                        && f["components"]
-                            .as_object()
-                            .into_iter()
-                            .flatten()
-                            .any(|(key, _)| {
-                                loot_namespaced(key.trim_start_matches('!')) == "minecraft:map_id"
-                            })
-                    {
-                        *map = None;
-                    }
-                }
-                "minecraft:sequence" => {
-                    if self.modifiers(&f["functions"], stack, map, random) {
-                        return true;
-                    }
-                }
-                "minecraft:filtered" => {
-                    if self.filtered(f, stack, map, random) {
-                        return true;
-                    }
-                }
-                "minecraft:discard" => {
-                    *stack = ItemStack::new("minecraft:air", 0);
-                    *map = None;
-                }
-                "minecraft:exploration_map" => {
-                    if !stack.is_empty() {
-                        *map = Some(horizon_world::loot::ExplorationMap::from_json(f));
-                    }
-                }
+                "minecraft:set_components" => apply_components(stack, &f["components"], self.items),
                 // A mod's own kind: the function hook changes the stack, as it
                 // does in the main loot engine.
                 k if k.contains(':') && !k.starts_with("minecraft:") => {
@@ -4007,8 +3957,7 @@ impl<R: RandomSource> LootContext<'_, R> {
                         );
                     });
                 }
-                // Every other vanilla function is the world's loot engine's.
-                _ => self.shared_function(f, stack, map, random),
+                _ => {}
             }
         }
         false
@@ -4028,7 +3977,7 @@ fn loot_namespaced(id: &str) -> String {
 /// pre-patch stack whole, as vanilla's `restorePatch` does. The validating
 /// port is the one `/item modify` uses; modelled components (a potion's
 /// contents, a book's pages) land in their fields through it too.
-fn apply_components(stack: &mut ItemStack, patch: &Value, items: &Items) -> bool {
+fn apply_components(stack: &mut ItemStack, patch: &Value, items: &Items) {
     use horizon_core::nbt::Tag;
     let mut compound = horizon_core::nbt::Compound::new();
     for (key, value) in patch.as_object().into_iter().flatten() {
@@ -4048,7 +3997,7 @@ fn apply_components(stack: &mut ItemStack, patch: &Value, items: &Items) -> bool
         };
         compound.insert(key.as_str().into(), value);
     }
-    crate::item_data::apply_components_and_validate(stack, &compound, items)
+    crate::item_data::apply_components_and_validate(stack, &compound, items);
 }
 
 /// The items engine's stack as the loot engine's (`LootStack`), for a mod's
@@ -4383,7 +4332,7 @@ mod bucket_use_tests {
 #[cfg(test)]
 pub(crate) fn prepared_items() -> Option<Items> {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.local/horizon-client/26.4.1");
+        .join("../../.local/horizon-client/26.3");
     if !root.join("items.json").exists() {
         return None;
     }
@@ -4789,57 +4738,6 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
-    #[test]
-    fn jukebox_container_defaults_respect_filters_and_higher_packs() {
-        let root = std::env::temp_dir().join(format!("horizon-jukebox-tag-{}", std::process::id()));
-        let tag = "minecraft:jukebox_containers";
-        let defaults = load_tag_lists(&root, "block", &PackOverlay::NONE).unwrap();
-        assert!(defaults[tag].iter().any(|id| id == "minecraft:chest"));
-        let hidden = [horizon_world::pack_filter::PackFilter::from_meta(
-            "file/test",
-            &json!({"filter":{"block":[{"namespace":"minecraft","path":"^tags/block/jukebox_containers[.]json$"}]}}),
-        ).unwrap()];
-        let filtered = PackOverlay {
-            hidden: &hidden,
-            ..PackOverlay::NONE
-        };
-        assert!(
-            !load_tag_lists(&root, "block", &filtered)
-                .unwrap()
-                .contains_key(tag)
-        );
-        let files = [(
-            "tags/minecraft:block/jukebox_containers".to_owned(),
-            vec![
-                json!({"values":["minecraft:barrel"]})
-                    .to_string()
-                    .into_bytes(),
-            ],
-        )];
-        let higher = PackOverlay {
-            files: &files,
-            ..filtered
-        };
-        assert_eq!(
-            load_tag_lists(&root, "block", &higher).unwrap()[tag],
-            ["minecraft:barrel"]
-        );
-        let files = [(
-            "tags/minecraft:block/jukebox_containers".to_owned(),
-            vec![json!({"replace":true,"values":[]}).to_string().into_bytes()],
-        )];
-        let removed = PackOverlay {
-            files: &files,
-            ..PackOverlay::NONE
-        };
-        assert!(
-            load_tag_lists(&root, "block", &removed)
-                .unwrap()
-                .get(tag)
-                .is_none_or(|values| values.is_empty())
-        );
-    }
-
     /// A pack's `filter` hides the root's own tag file: only the pack's
     /// entries are left, as if the pack had `"replace": true`.
     #[test]
@@ -4900,31 +4798,6 @@ mod tests {
         assert!(loaded["test:things"].is_empty());
         assert_eq!(loaded["test:other"], ["minecraft:sand"]);
         fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn potion_tags_resolve_both_freezing_potions() {
-        let root = std::env::temp_dir().join(format!("horizon-potion-tags-{}", std::process::id()));
-        let dir = root.join("data/minecraft/tags/potion");
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(
-            dir.join("tradeable.json"),
-            json!({"values": ["minecraft:swiftness", "minecraft:freezing", "minecraft:long_freezing"]}).to_string(),
-        )
-        .unwrap();
-        let tags = load_tag_lists(&root, "potion", &PackOverlay::NONE).unwrap();
-        fs::remove_dir_all(root).unwrap();
-        assert_eq!(
-            tags.get("minecraft:tradeable").map(Vec::as_slice),
-            Some(
-                [
-                    "minecraft:swiftness".to_owned(),
-                    "minecraft:freezing".to_owned(),
-                    "minecraft:long_freezing".to_owned()
-                ]
-                .as_slice()
-            )
-        );
     }
 
     #[test]
@@ -5859,55 +5732,6 @@ mod tests {
         );
     }
 
-    /// `IntValueCheck` and `FloatValueCheck` test a number against a range.
-    #[test]
-    fn value_checks_test_their_range() {
-        let items = Items::for_tests(HashMap::new());
-        let props = horizon_world::chunk::BlockProperties::new();
-        for (condition, holds) in [
-            (
-                json!({"type":"minecraft:int_value_check","value":3,"test":3}),
-                true,
-            ),
-            (
-                json!({"type":"minecraft:int_value_check","value":3,"test":{"min":4}}),
-                false,
-            ),
-            (
-                json!({"type":"minecraft:float_value_check","value":0.5,"test":{"max":0.75}}),
-                true,
-            ),
-            (
-                json!({"type":"minecraft:float_value_check","value":0.5,"test":{"max":0.25}}),
-                false,
-            ),
-        ] {
-            let table = json!({"pools":[{"rolls":1,"condition":condition,
-                "entries":[{"type":"minecraft:item","name":"minecraft:stick"}]}]});
-            let drops = ctx(&items, None, &props, "").evaluate(&table, &mut LegacyRandom::new(1));
-            assert_eq!(!drops.is_empty(), holds, "{condition}");
-        }
-        // With no bounds the value is not drawn: the counts vanilla 26.4.1 draws next.
-        let any = json!({"type":"minecraft:uniform","min":1,"max":64});
-        let table = json!({"pools":[{"rolls":1,
-            "condition":{"type":"minecraft:int_value_check","value":any,"test":{}},
-            "entries":[{"type":"minecraft:item","name":"minecraft:stick",
-                "modifier":{"type":"minecraft:set_count","count":any}}]}]});
-        for (seed, count) in [(1, 47), (17, 47), (1234, 42)] {
-            let drops =
-                ctx(&items, None, &props, "").evaluate(&table, &mut LegacyRandom::new(seed));
-            assert_eq!(drops[0].count, count, "seed {seed}");
-        }
-        // A binomial's `n` is an int provider, whose uniform reaches both ends.
-        let trials = json!({"type":"minecraft:binomial","p":1.0,
-            "n":{"type":"minecraft:uniform","min":1,"max":2}});
-        let mut random = LegacyRandom::new(1);
-        let drawn: std::collections::BTreeSet<i32> = (0..50)
-            .map(|_| LootContext::int_number(&trials, &mut random))
-            .collect();
-        assert_eq!(drawn.into_iter().collect::<Vec<_>>(), [1, 2]);
-    }
-
     #[test]
     fn location_context_preserves_unaffected_rolls_and_rng_continuation() {
         let registry = BlockRegistry::from_facts_json(&br#"{"defaults":{"minecraft:stone":0},"states":[["stone",false,false,"","minecraft:stone"]]}"#[..]).unwrap();
@@ -6813,30 +6637,6 @@ mod tests {
         assert!(saved.get("!minecraft:food").is_some());
     }
 
-    /// `LimitCount`: one number is both bounds, and a bound may be a provider.
-    #[test]
-    fn limit_count_reads_exact_and_provider_bounds() {
-        let items = Items::for_tests(HashMap::new());
-        let props = horizon_world::chunk::BlockProperties::new();
-        let constant = |n: i32| json!({"type":"minecraft:constant","value":n});
-        for (limit, expected) in [
-            (json!(3), 3),
-            (json!(12), 12),
-            (json!({"max": constant(4)}), 4),
-            (json!({"min": constant(11)}), 11),
-            (json!({"min": 1, "max": 20}), 10),
-            (json!({"max": -1}), 0),
-        ] {
-            let table = json!({"pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"minecraft:stick",
-            "modifier":[
-                {"type":"minecraft:set_count","count":10},
-                {"type":"minecraft:limit_count","limit":limit}]}]}]});
-            let drops = ctx(&items, None, &props, "").evaluate(&table, &mut LegacyRandom::new(1));
-            let count: u32 = drops.iter().map(|s| s.count).sum();
-            assert_eq!(count, expected, "{limit}");
-        }
-    }
-
     /// `SetAttributesFunction`: a modifier replaces the entry with its
     /// attribute and id; `replace` starts from no modifiers.
     #[test]
@@ -7254,19 +7054,6 @@ mod tests {
             let drops = ctx(&items, None, &props, "").evaluate(&table, &mut LegacyRandom::new(1));
             assert!(drops.is_empty(), "active={active}");
         }
-    }
-
-    /// A count may be computed from other providers.
-    #[test]
-    fn a_count_reads_an_arithmetic_provider() {
-        let items = Items::for_tests(HashMap::new());
-        let props = horizon_world::chunk::BlockProperties::new();
-        let table = json!({"pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"minecraft:stick",
-            "modifier":{"type":"minecraft:set_count","count":
-                {"type":"minecraft:add","inputs":[2, {"type":"minecraft:from_float","input":
-                    {"type":"minecraft:mul","inputs":[1.5, 3.0]}}]}}}]}]});
-        let drops = ctx(&items, None, &props, "").evaluate(&table, &mut LegacyRandom::new(1));
-        assert_eq!(drops[0].count, 6);
     }
 
     /// `SetComponentsFunction`/`applyComponentsAndValidate`: a patch that

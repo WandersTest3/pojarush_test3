@@ -10,11 +10,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-if __package__:
-    from .environment import workflow_bash
-else:
-    from environment import workflow_bash
-
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "packaging/server"
 EGG = SERVER / "pterodactyl-egg.json"
@@ -103,15 +98,14 @@ class EggTests(unittest.TestCase):
 
     def test_scripts_parse(self):
         shell = shutil.which("sh")
-        bash = workflow_bash()
-        if not shell or not bash:
-            self.skipTest("needs sh and bash")
+        if not shell:
+            self.skipTest("no sh")
         install = self.egg["scripts"]["installation"]["script"]
         with tempfile.TemporaryDirectory() as tmp:
             for name, text in (("install.sh", install), ("start.sh", START.read_text(encoding="utf-8"))):
                 path = Path(tmp) / name
                 path.write_text(text)
-                interpreter = bash if name == "install.sh" else shell
+                interpreter = shutil.which("bash") if name == "install.sh" else shell
                 result = subprocess.run([interpreter, "-n", str(path)], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -137,7 +131,7 @@ class EggTests(unittest.TestCase):
                               cwd=tmp, env=env, capture_output=True, text=True)
 
     def test_the_install_script_rejects_a_version_that_is_not_a_release_tag(self):
-        bash = workflow_bash()
+        bash = shutil.which("bash")
         if not bash:
             self.skipTest("no bash")
         with tempfile.TemporaryDirectory() as tmp:
@@ -163,7 +157,7 @@ class EggTests(unittest.TestCase):
     def test_the_install_script_installs_what_install_sh_installs(self):
         """The release install.sh puts in `<dir>/current` becomes ./horizon, without the installer's game-files link,
         and the version asked for reaches install.sh."""
-        bash = workflow_bash()
+        bash = shutil.which("bash")
         if not bash:
             self.skipTest("no bash")
         with tempfile.TemporaryDirectory() as tmp:
@@ -197,7 +191,7 @@ class EggTests(unittest.TestCase):
 
     def test_the_install_script_falls_back_to_a_second_host_for_the_installer(self):
         """When dl.playhorizon.dev can't serve install.sh, the egg fetches it from GitHub and still installs."""
-        bash = workflow_bash()
+        bash = shutil.which("bash")
         if not bash:
             self.skipTest("no bash")
         with tempfile.TemporaryDirectory() as tmp:

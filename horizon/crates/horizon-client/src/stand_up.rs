@@ -227,12 +227,8 @@ impl StandUpLevel<'_, '_> {
             })
         };
         let below = [pos[0], pos[1] - 1, pos[2]];
-        // isBunkBed: an AbstractBedBlock below.
-        if self
-            .facts
-            .get(self.world.block(below[0], below[1], below[2]))
-            .has_class("AbstractBedBlock")
-        {
+        // isBunkBed: a bed below.
+        if self.name(below).ends_with("_bed") {
             return at(pos, &surround, true)
                 .or_else(|| at(below, &surround, true))
                 .or_else(|| at(pos, &above, true))

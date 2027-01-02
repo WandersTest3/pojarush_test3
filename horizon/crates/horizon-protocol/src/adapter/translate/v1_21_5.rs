@@ -168,12 +168,7 @@ mod tests {
     #[test]
     fn hanging_fields_move_but_other_entity_fields_stay() {
         let session = Session::new(ServerVersion::V1_21_5);
-        for kind in [
-            entity::GLOW_ITEM_FRAME,
-            entity::ITEM_FRAME,
-            entity::PAINTING,
-            entity::PLAYER,
-        ] {
+        for kind in [61, 74, 94, 159] {
             session.kinds.lock().unwrap().insert(42, kind);
             let mut data = play::SetEntityData {
                 id: 42,
@@ -187,7 +182,7 @@ mod tests {
             let indices: Vec<_> = data.values.iter().map(|v| v.0).collect();
             assert_eq!(
                 indices,
-                if kind == entity::PLAYER {
+                if kind == 159 {
                     vec![0, 8, 9]
                 } else {
                     vec![0, 9, 10]
@@ -234,7 +229,7 @@ mod tests {
             panic!("chunk")
         };
         assert_eq!((p.x, p.z), (2, -3));
-        let sections = p.chunk.noise_sections(2, 16, 6).unwrap();
+        let sections = p.chunk.sections(2, 16, 6).unwrap();
         assert_eq!(
             (
                 sections[0].states.get(0),
@@ -289,9 +284,9 @@ mod tests {
                 .iter()
                 .map(|n| n.parser.as_ref().unwrap().0)
                 .collect::<Vec<_>>(),
-            [6, 58, 43]
+            [18, 43, 46]
         );
-        assert_eq!(p.nodes[1].parser.as_ref().unwrap().1, [1, 0, 0, 0, 20]);
+        assert_eq!(p.nodes[1].parser.as_ref().unwrap().1, 20i32.to_be_bytes());
         assert_eq!(p.nodes[2].name, "item");
     }
 }

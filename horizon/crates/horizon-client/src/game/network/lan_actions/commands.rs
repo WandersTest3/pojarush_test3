@@ -164,11 +164,11 @@ impl Game<'_> {
         true
     }
 
-    /// The guests' queued commands and message commands, run with the hub in `self.lan`.
+    /// The guests' queued commands, run with the hub in `self.lan` so that
+    /// they reach the other players too (`/give Bob`, `/tp Bob`, `/kick`).
     pub(in crate::game) fn run_guest_commands(&mut self) {
         self.retry_deferred_commands();
         loop {
-            self.send_guest_chats();
             let Some(host) = self.lan.as_mut() else {
                 return;
             };
@@ -192,10 +192,6 @@ impl Game<'_> {
         &mut self,
         c: GuestCommand,
     ) -> Option<(bool, Vec<horizon_client::text::Text>)> {
-        // Let go by the watchdog: its players are gone, and what they typed with them.
-        if self.region_abandoned() {
-            return None;
-        }
         let swap = self.enter_guest(c.conn)?;
         let (mut ok, mut lines, scattered, routed) = self.in_entered_turn(swap, |game| {
             game.chat_capture = Some(Vec::new());
@@ -320,7 +316,6 @@ impl Game<'_> {
                     );
                 }
             }),
-            self.regions.abandoned.as_deref(),
         );
     }
 
@@ -406,8 +401,13 @@ impl Game<'_> {
         };
         // The players this viewer may see (local and in the server's other regions).
         if let Some(viewer) = host.hub.guest(conn) {
-            let seen = host.hub.visible_online_players(Some(viewer));
-            players.extend(seen.into_iter().map(|(_, name)| name));
+            players.extend(
+                host.hub
+                    .online_players()
+                    .filter(|g| g.uuid == viewer.uuid || host.hub.sees_from(viewer, g.uuid))
+                    .map(|g| g.name.clone()),
+            );
+            players.extend(host.hub.roster_player_names(viewer));
         }
         let (ops, banned_players, banned_ips, whitelisted) = match &self.server_lists {
             Some(lists) => {
@@ -653,10 +653,7 @@ mod merge_tests {
         let loop_ctx = Arc::new(
             LoadContext::new(
                 DataLoadOrigin::ServerDataLoad,
-                Arc::new(LoadInputs::new(
-                    Default::default(),
-                    std::path::PathBuf::new(),
-                )),
+                Arc::new(LoadInputs::new(Default::default(), std::path::PathBuf::new())),
                 [],
             )
             .loop_context(LoopSide::Server, []),

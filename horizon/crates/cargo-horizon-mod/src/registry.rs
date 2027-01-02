@@ -221,11 +221,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
                     .transpose()
             };
             let (notes, signature) = (read("--notes")?, read("--signature")?);
-            let (entries, revoked) = registry::load(Path::new(checkout)).map_err(lines)?;
-            let entry = entries
-                .iter()
-                .find(|e| e.id == *id && e.repo.is_some())
-                .ok_or_else(|| format!("{id}: no entry with a repo"))?;
+            let entry = entry_of(checkout, id)?;
             let path = Path::new(file);
             let cache = registry::Cache::read(Path::new(checkout), id)?;
             let entry = entry.resolved(&cache.page);
@@ -253,18 +249,10 @@ pub fn main(args: &[String]) -> Result<(), String> {
                     published,
                     notes: notes.as_deref().unwrap_or(""),
                     asset: parsed.value("--name").unwrap_or(name),
-                    game: parsed
-                        .value("--game")
-                        .unwrap_or(horizon_mod_package::index::PINNED_GAME),
+                    game: parsed.value("--game").unwrap_or("26.3"),
                     signature: signature.as_deref(),
                 },
                 path,
-            )?;
-            registry::check_release_dependencies(
-                Path::new(checkout),
-                &entries,
-                &revoked,
-                &version,
             )?;
             println!(
                 "{}",

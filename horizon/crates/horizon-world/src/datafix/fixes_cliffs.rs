@@ -1229,8 +1229,10 @@ fn predict_status_before_surface(level: &mut Tag, blocks: &mut Vec<String>) {
         Some("liquid_carvers")
     } else if current == "noise" || has_non_air {
         Some("noise")
+    } else if current == "biomes" {
+        Some("structure_references")
     } else {
-        (current == "biomes").then_some("structure_references")
+        None
     };
     if let Some(new) = new {
         set(level, "Status", string(new));

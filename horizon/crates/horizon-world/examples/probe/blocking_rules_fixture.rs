@@ -44,9 +44,6 @@ impl TypeMatchWorld for World<'_> {
             _ => panic!("set"),
         })
     }
-    fn invalid_damage_clamp(&mut self) -> io::Error {
-        io::Error::other("invalid damage clamp range")
-    }
 }
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arg = crate::args().nth(1).unwrap();
@@ -93,8 +90,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         )?;
         writeln!(w.out, "item {}", rules.item_damage.apply(damage))?;
         match rules.resolve(&mut w, damage, number(&f["angle"])) {
-            Ok(Some(v)) => writeln!(w.out, "blocked {:08x}\nresult ok", f32_bits(v))?,
-            Ok(None) => writeln!(w.out, "blocked empty\nresult ok")?,
+            Ok(v) => writeln!(w.out, "blocked {:08x}\nresult ok", f32_bits(v))?,
             Err(_) => writeln!(w.out, "result error")?,
         };
         writeln!(w.out, "queries {} {}", w.calls, w.changed)?;

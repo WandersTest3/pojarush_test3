@@ -104,6 +104,7 @@ pub(in crate::game) fn parts(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parts_with(
     kind: &str,
     context: SpecialModelContext,

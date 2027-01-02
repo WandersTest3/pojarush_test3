@@ -13,14 +13,14 @@ use {
 };
 
 /// MineshaftStructure.Type: wood, planks, fence, and the blocks pieces keep.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct Wood {
     log: &'static str,
     planks: &'static str,
     fence: &'static str,
     keep: &'static [&'static str],
 }
-pub static NORMAL: Wood = Wood {
+pub const NORMAL: Wood = Wood {
     log: "minecraft:oak_log",
     planks: "minecraft:oak_planks",
     fence: "minecraft:oak_fence",
@@ -31,7 +31,7 @@ pub static NORMAL: Wood = Wood {
         "minecraft:iron_chain",
     ],
 };
-pub static MESA: Wood = Wood {
+pub const MESA: Wood = Wood {
     log: "minecraft:dark_oak_log",
     planks: "minecraft:dark_oak_planks",
     fence: "minecraft:dark_oak_fence",
@@ -63,7 +63,7 @@ pub struct MineshaftPiece {
     kind: Kind,
     frame: PieceFrame,
     depth: i32,
-    wood: &'static Wood,
+    wood: Wood,
     blocking: Arc<BTreeSet<BiomeId>>,
 }
 
@@ -348,7 +348,7 @@ pub fn generate(
         [west, 50, north],
         [west + 7 + int(r, 6), 54 + int(r, 6), north + 7 + int(r, 6)],
     );
-    let wood = if mesa { &MESA } else { &NORMAL };
+    let wood = if mesa { MESA } else { NORMAL };
     let mut frame = PieceFrame::new(room, None);
     frame.keep = wood.keep;
     let mut builder = Builder {
@@ -524,6 +524,7 @@ impl MineshaftPiece {
         }
         Ok(())
     }
+    #[allow(clippy::too_many_arguments)]
     fn corridor(
         &self,
         c: &mut PieceContext<'_>,
@@ -743,9 +744,9 @@ impl MineshaftPiece {
     ) -> Option<Self> {
         // MineshaftStructure.Type.byId: everything but MESA (1) is NORMAL.
         let wood = if super::saved_legacy::int(tag, "MST") == 1 {
-            &MESA
+            MESA
         } else {
-            &NORMAL
+            NORMAL
         };
         let int = |key| super::saved_legacy::int(tag, key);
         let flag = |key| super::saved_legacy::flag(tag, key);
@@ -797,7 +798,7 @@ impl MineshaftPiece {
     #[cfg(test)]
     pub(crate) fn saved_test_pieces(blocking: Arc<BTreeSet<BiomeId>>) -> Vec<Box<dyn LegacyPiece>> {
         let mut out = Vec::new();
-        for (i, wood) in [&NORMAL, &MESA].into_iter().enumerate() {
+        for (i, wood) in [NORMAL, MESA].into_iter().enumerate() {
             let kinds = [
                 Kind::Room(vec![
                     BoundingBox::new([1, 2, 3], [4, 5, 6]),

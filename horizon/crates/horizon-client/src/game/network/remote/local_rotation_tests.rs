@@ -22,7 +22,6 @@ pub(super) fn finish_login(server: &mut Connection) {
                     properties: vec![],
                 },
                 session: 1,
-                options: 0,
             })
             .encode(),
         )

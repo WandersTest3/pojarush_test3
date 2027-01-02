@@ -158,7 +158,6 @@ classes! {
     Frogspawn = "FrogspawnBlock" => "horizon:class/frogspawn",
     Ice = "IceBlock" => "horizon:class/ice",
     FrostedIce = "FrostedIceBlock" => "horizon:class/frosted_ice",
-    BrittleIce = "BrittleIceBlock" => "horizon:class/brittle_ice",
     AbstractFurnace = "AbstractFurnaceBlock" => "horizon:class/abstract_furnace",
     GlazedTerracotta = "GlazedTerracottaBlock" => "horizon:class/glazed_terracotta",
     Multiface = "MultifaceBlock" => "horizon:class/multiface",
@@ -293,8 +292,6 @@ classes! {
     Slime = "SlimeBlock" => "horizon:class/slime",
     HeavyCore = "HeavyCoreBlock" => "horizon:class/heavy_core",
     CryingObsidian = "CryingObsidianBlock" => "horizon:class/crying_obsidian",
-    Icicle = "IcicleBlock" => "horizon:class/icicle",
-    AbstractCrystalCluster = "AbstractCrystalClusterBlock" => "horizon:class/abstract_crystal_cluster",
 }
 
 /// Java interfaces Horizon's port consults through `instanceof`.

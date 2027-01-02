@@ -856,6 +856,7 @@ object HorizonManager {
             args += listOf("--session-file", session.absolutePath)
         }
         if (profile != null && !profile.microsoft) com.wanderstest3.pojarush.Skins.prepareForGame(profile)
+        com.wanderstest3.pojarush.multiplayer.Friends.destination(version.game)?.let { args += listOf("--quickPlayMultiplayer", it) }
         val engine = version.engineFile
         return Intent(context, if (engine == null) HorizonActivity::class.java else DownloadedEngineActivity::class.java)
             .putStringArrayListExtra(HorizonActivity.EXTRA_ARGS, args)
@@ -880,6 +881,6 @@ object HorizonManager {
         // Said even in automatic mode: the game's own video settings may ask for OpenGL.
         if (chosen != "vulkan" && OpenGl.broken(context)) return "vulkan"
         if (chosen != "auto") return chosen
-        return if (com.wanderstest3.pojarush.ui.vulkanSupport(context) == null) "opengl" else "auto"
+        return if (com.wanderstest3.pojarush.ui.vulkanSupport(context) == null || OpenGl.instead(context)) "opengl" else "auto"
     }
 }

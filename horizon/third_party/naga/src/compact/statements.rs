@@ -112,7 +112,6 @@ impl FunctionTracer<'_> {
                         array_index,
                         fun: _,
                         value,
-                        result,
                     } => {
                         self.expressions_used.insert(image);
                         self.expressions_used.insert(coordinate);
@@ -120,9 +119,6 @@ impl FunctionTracer<'_> {
                             self.expressions_used.insert(array_index);
                         }
                         self.expressions_used.insert(value);
-                        if let Some(result) = result {
-                            self.expressions_used.insert(result);
-                        }
                     }
                     St::WorkGroupUniformLoad { pointer, result } => {
                         self.expressions_used.insert(pointer);
@@ -407,7 +403,6 @@ impl FunctionMap {
                         ref mut array_index,
                         fun: _,
                         ref mut value,
-                        ref mut result,
                     } => {
                         adjust(image);
                         adjust(coordinate);
@@ -415,9 +410,6 @@ impl FunctionMap {
                             adjust(array_index);
                         }
                         adjust(value);
-                        if let Some(result) = result {
-                            adjust(result);
-                        }
                     }
                     St::WorkGroupUniformLoad {
                         ref mut pointer,

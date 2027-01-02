@@ -105,17 +105,9 @@ impl Hub {
 
     /// `ChunkMap.sendToTrackingPlayers` for the clients that view the level in place: those whose
     /// view tracks entity `id` get `packet` wrapped (its events and animations).
-    pub(in crate::lan) fn send_view_trackers(
-        &self,
-        id: i32,
-        packet: &C,
-        eligible: impl Fn(u32) -> bool,
-    ) {
+    pub(in crate::lan) fn send_view_trackers(&self, id: i32, packet: &C) {
         if self.viewed.active() && viewed_levels::LEVEL_SCOPED.contains(&packet.id()) {
-            self.send_to_views(
-                |conn, view| view.tracker.is_tracking(id) && eligible(conn),
-                packet,
-            );
+            self.send_to_views(|view| view.tracker.is_tracking(id), packet);
         }
     }
 }

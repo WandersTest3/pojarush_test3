@@ -1,7 +1,6 @@
 //! Identity of the ordered block-state registry used by chunk packets, and of
-//! the item, mob effect, potion, fluid, entity type, menu and custom statistic registries
+//! the item, mob effect, fluid, entity type, menu and custom statistic registries
 //! once mods add to them. Their packets carry numeric network IDs.
-use horizon_client_core::potions::PotionDef;
 use horizon_protocol::registry::Builtin;
 use serde::{Deserialize, Serialize, de::IgnoredAny};
 use sha2::{Digest, Sha256};
@@ -28,14 +27,11 @@ pub fn decode_payload(data: &[u8]) -> horizon_protocol::Result<Option<[u8; 32]>>
 pub const MARKER: &str = "horizon-content-blocks";
 pub const MISMATCH: &str =
     "Content registry mismatch: install the same content mods as the server.";
-/// What a client other than Horizon is told: English, as it has no translation of ours.
-pub const NEEDS_HORIZON: &str = "This world uses mods that add new items, blocks or other content. Join with Horizon and the same mods.";
 
 /// Registries that a vanilla client cannot validate before reading their IDs.
 pub(crate) fn requires_horizon() -> bool {
     horizon_protocol::item::custom::entries().next().is_some()
         || !mod_api::__private::custom_stat_declarations().is_empty()
-        || !horizon_client_core::potions::mod_potions().is_empty()
 }
 
 #[derive(Debug)]
@@ -164,7 +160,6 @@ pub fn identity(
             hash = hash_entries(hash, "horizon:nbt_component_defaults/v1", &defaults);
         }
     }
-    hash = hash_potion_effects(hash, horizon_client_core::potions::mod_potions());
     identities.insert(
         root.to_owned(),
         CachedIdentity {
@@ -187,10 +182,9 @@ fn hash_facts(bytes: &[u8]) -> Result<[u8; 32], IdentityError> {
 }
 
 /// The built-in registries whose network ids content mods extend besides blocks.
-const REGISTRIES: [&str; 8] = [
+const REGISTRIES: [&str; 7] = [
     "minecraft:item",
     "minecraft:mob_effect",
-    "minecraft:potion",
     "minecraft:fluid",
     "minecraft:entity_type",
     "minecraft:menu",
@@ -229,44 +223,9 @@ fn hash_entries(previous: [u8; 32], registry: &str, entries: &[(u64, String)]) -
     hash.finalize().into()
 }
 
-/// The mods' potions' effects: a stack sends only its potion's id, so both peers
-/// must agree on what it does.
-fn hash_potion_effects(previous: [u8; 32], potions: &[PotionDef]) -> [u8; 32] {
-    if potions.is_empty() {
-        return previous;
-    }
-    let entries: Vec<_> = potions
-        .iter()
-        .enumerate()
-        .map(|(index, p)| (index as u64, format!("{}\0{:?}", p.id, p.effects)))
-        .collect();
-    hash_entries(previous, "horizon:potion_effects/v1", &entries)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{
-        PotionDef, hash_entries, hash_facts, hash_potion_effects, identity, mod_entries,
-        parse_registries,
-    };
-
-    /// The same potion id with another effect strength is other content; a game
-    /// without mod potions keeps its identity.
-    #[test]
-    fn a_mod_potions_effects_join_the_identity() {
-        let hash = |amplifier| {
-            hash_potion_effects(
-                [7; 32],
-                &[PotionDef {
-                    id: "gems:haste",
-                    name: "haste",
-                    effects: Box::leak(Box::new([("haste", 3600, amplifier)])),
-                }],
-            )
-        };
-        assert_ne!(hash(0), hash(1));
-        assert_eq!(hash_potion_effects([7; 32], &[]), [7; 32]);
-    }
+    use super::{hash_entries, hash_facts, identity, mod_entries, parse_registries};
 
     #[test]
     fn mod_items_and_effects_join_the_identity() {

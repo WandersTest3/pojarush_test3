@@ -1,4 +1,6 @@
-//! 26.4 landing consumes the fluid state sampled at tick start.
+//! `check_fall_damage` reuses the dry own-box fluid measure `base_tick` took
+//! when nothing changed; every outcome here is what vanilla's second measure
+//! gives, with values worked out independently of the implementation.
 use super::*;
 use crate::health::{DamageLevel, TestLevel};
 use crate::mobs::ai::tick_effects;
@@ -34,7 +36,7 @@ fn falling_pig(types: &MobTypes) -> Mob {
 fn dry_measured_pig(types: &MobTypes, w: &MobWorld) -> Mob {
     let mut m = falling_pig(types);
     m.update_fluids(w, &mut Vec::new());
-    assert!(!m.fluids.in_water && !m.fluids.in_lava);
+    assert!(m.fluids.is_dry());
     m
 }
 
@@ -55,8 +57,9 @@ fn a_dry_fluid_measure_keeps_the_fall_damage_and_dust() {
     let mut out = None;
     let ran = with_built_test_world(&[], build_floor, |w, types| {
         let mut m = dry_measured_pig(types, w);
-
+        assert!(m.can_skip_fluid_measure(w));
         out = Some(landing(&mut m, w));
+        assert!(!m.can_skip_fluid_measure(w));
     });
     if !ran {
         return;
@@ -82,8 +85,8 @@ impl ModEffectTicks for NoopModEffect {
     fn effect_expired(&self, _: u32, _: usize, _: i32, _: &mut bool) {}
 }
 
-// Change the same world between tick-start fluid sampling and the landing.
-// Cover ordinary and stored writes, mod effect callbacks and mount changes.
+// Keep the same chunk map on both reads. For the effect and mount cases
+// use a stored write so the world revision cannot invalidate the stamp.
 fn changed_landing(stored_only: bool, change: impl FnOnce(&mut Mob)) {
     with_test_world(&[], |w, types| {
         let mut world =
@@ -106,26 +109,20 @@ fn changed_landing(stored_only: bool, change: impl FnOnce(&mut Mob)) {
             world: &world,
             ..w.clone()
         };
+        assert_eq!(m.can_skip_fluid_measure(&view), stored_only);
         change(&mut m);
-        assert_eq!(
-            landing(&mut m, &view),
-            (FALL_DAMAGE, 0.0, Some(LANDING_DUST))
-        );
-        assert!(!m.fluids.in_water);
-        m.update_fluids(&view, &mut Vec::new());
-        assert!(m.fluids.in_water);
-        m.fall_distance = FALL_DISTANCE;
         assert_eq!(landing(&mut m, &view), (0.0, 0.0, None));
+        assert!(m.fluids.in_water);
     });
 }
 
 #[test]
-fn a_world_change_is_seen_on_the_next_fluid_update() {
+fn a_world_change_forces_the_fluid_measure_again() {
     changed_landing(false, |_| {});
 }
 
 #[test]
-fn a_mod_effect_tick_does_not_refresh_fluid_during_landing() {
+fn a_mod_effect_tick_forces_the_fluid_measure_again() {
     changed_landing(true, |m| {
         m.add_effect("testfx:fluid_measure", 10, 0);
         m.extra.effects.last_mut().unwrap().registry_index = Some(0);
@@ -142,7 +139,7 @@ fn a_mod_effect_tick_does_not_refresh_fluid_during_landing() {
 }
 
 #[test]
-fn a_mount_change_does_not_refresh_fluid_during_landing() {
+fn a_mount_forces_the_fluid_measure_again() {
     changed_landing(true, |m| m.extra.mount = Some(7));
 }
 
@@ -170,11 +167,9 @@ fn a_thin_size_change_crosses_the_surface_without_changing_cells() {
             };
             resize(&mut m, 0.003);
             m.update_fluids(w, &mut Vec::new());
-
+            assert!(m.can_skip_fluid_measure(w));
             resize(&mut m, 0.0015);
             landing(&mut m, w);
-            assert!(!m.fluids.in_water);
-            m.update_fluids(w, &mut Vec::new());
             assert!(m.fluids.in_water);
         },
     );

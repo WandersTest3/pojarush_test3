@@ -4,6 +4,7 @@ import android.content.Context
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.GLES20
+import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.ui.vulkanSupport
 
 /** Phones whose OpenGL driver ends the game: Adreno 600 with the driver 502 aborts on the shaders that
@@ -12,6 +13,7 @@ object OpenGl {
     private const val PREFS = "pojarush_opengl"
     private const val DRIVER = "driver"
     private const val CRASHED = "crashed"
+    private const val INSTEAD = "instead_of_vulkan"
     private const val ABORT = "cannot compute gv size"
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -29,6 +31,15 @@ object OpenGl {
         prefs(context).edit().putBoolean(CRASHED, true).apply()
         return true
     }
+
+    /** Vulkan's driver ended the game as it opened: until Android changes, which brings another driver, the game opens with OpenGL. */
+    fun take(context: Context): Boolean {
+        if (broken(context) || ControlSettings(context).graphicsApi != "auto") return false
+        prefs(context).edit().putString(INSTEAD, android.os.Build.FINGERPRINT).apply()
+        return true
+    }
+
+    fun instead(context: Context): Boolean = prefs(context).getString(INSTEAD, null) == android.os.Build.FINGERPRINT
 
     /** The GPU and its driver as OpenGL names them, asked once for each version of Android. */
     private fun driver(context: Context): String {

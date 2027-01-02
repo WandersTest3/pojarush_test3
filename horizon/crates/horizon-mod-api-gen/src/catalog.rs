@@ -138,10 +138,6 @@ pub struct Hook {
     pub prepared: Option<String>,
     /// Admission policy for the mutable stack-list output; placement owns trimming.
     pub stack_count: Option<StackCount>,
-    /// The hook name wasm mods know it by, where a published SDK had it under another: its event
-    /// and its `HookId` are then known by that name too. If that is the name of a hook that is
-    /// still here, this one replaces it: a mod that has both hears this one only.
-    pub wire: Option<String>,
 }
 
 /// A drawing surface of the game's that drawing hooks get as a trait object (the catalog's
@@ -270,7 +266,6 @@ struct HookEntry {
     /// Only `prepared = "stack"` on `can_equip` is supported; reject at parse time.
     prepared: Option<String>,
     stack_count: Option<StackCount>,
-    wire: Option<String>,
     neoforge: Option<serde_json::Value>,
     fabric: Option<serde_json::Value>,
     paper: Option<serde_json::Value>,
@@ -426,7 +421,6 @@ impl Hook {
             call: entry.call,
             prepared: entry.prepared,
             stack_count: entry.stack_count,
-            wire: entry.wire,
         })
     }
 }
@@ -883,7 +877,6 @@ impl Hook {
             call: Vec::new(),
             prepared: None,
             stack_count: None,
-            wire: None,
         }
     }
 }

@@ -4,102 +4,113 @@
 //! goes as its persistent Codec's NBT, `ByteBufCodecs.fromCodecWithRegistries`).
 //! Item data has no length prefix, so a component read short or long makes
 //! everything after it unreadable.
-use super::{Nested, Template};
+use super::{Nested, Template, component};
 use crate::{
     Error, Result,
-    adapter::ids,
     buf::{Codec, Reader, Writer},
 };
 
 type Read = fn(&mut Reader) -> Result<()>;
 
-/// DataComponents' registry order (26.4) for the ids the component
-/// reader doesn't decode itself.
+/// DataComponents' registry order (26.3) for the ids `Component::read`
+/// doesn't decode itself.
 pub(super) fn component(kind: i32, r: &mut Reader) -> Result<()> {
     match kind {
         // Unit.STREAM_CODEC: glider, waxed.
-        34 | 121 => Ok(()),
+        component::GLIDER | component::WAXED => Ok(()),
         // Components without a network codec go as their NBT: intangible_projectile,
-        // dispense_behavior, map_decorations, debug_stick_state, recipes, lock, container_loot.
-        22 | 45 | 50 | 60 | 69 | 82 | 83 => nbt(r),
+        // map_decorations, debug_stick_state, recipes, lock, container_loot.
+        component::INTANGIBLE_PROJECTILE
+        | component::MAP_DECORATIONS
+        | component::DEBUG_STICK_STATE
+        | component::RECIPES
+        | component::LOCK
+        | component::CONTAINER_LOOT => nbt(r),
         // A VarInt (VAR_INT, an idMapper, a registry or holderRegistry id): damage_type,
         // enchantable, additional_trade_cost, block_transformer, villager_food, dye,
         // ominous_bottle_amplifier, base_color, the mob variants and colours, the pottery
         // pattern and cushion_color.
-        8 | 31 | 42 | 43 | 44 | 47 | 66 | 76 | 89..=109 | 111..=118 | 122 => varint(r),
+        component::DAMAGE_TYPE
+        | component::ENCHANTABLE
+        | component::ADDITIONAL_TRADE_COST
+        | component::BLOCK_TRANSFORMER
+        | component::VILLAGER_FOOD
+        | component::DYE
+        | component::OMINOUS_BOTTLE_AMPLIFIER
+        | component::BASE_COLOR
+        | component::VILLAGER_VARIANT..=component::HORSE_VARIANT
+        | component::LLAMA_VARIANT..=component::PROVIDES_POTTERY_PATTERN
+        | component::CUSHION_COLOR => varint(r),
         // FLOAT: minimum_attack_charge, potion_duration_scale.
-        7 | 55 => f32(r),
+        component::MINIMUM_ATTACK_CHARGE | component::POTION_DURATION_SCALE => f32(r),
         // Identifier.STREAM_CODEC: tooltip_style, note_block_sound.
-        35 | 74 => ident(r),
+        component::TOOLTIP_STYLE | component::NOTE_BLOCK_SOUND => ident(r),
         // UseEffects: canSprint, interactVibrations, speedMultiplier.
-        5 => {
+        component::USE_EFFECTS => {
             r.bool()?;
             r.bool()?;
             f32(r)
         }
         // AdventureModePredicate: can_place_on, can_break.
-        14 | 15 => list(r, block_predicate),
-        16 => list(r, attribute_modifier),
+        component::CAN_PLACE_ON | component::CAN_BREAK => list(r, block_predicate),
+        component::ATTRIBUTE_MODIFIERS => list(r, attribute_modifier),
         // FoodProperties.DIRECT_STREAM_CODEC: nutrition, saturation, canAlwaysEat.
-        23 => {
+        component::FOOD => {
             varint(r)?;
             f32(r)?;
             boolean(r)
         }
-        // Consumable: consumeSeconds, animation, optional sound, hasConsumeParticles,
-        // onConsumeEffects. Releases through 26.3 wrote the sound without the flag.
-        24 => {
+        // Consumable: consumeSeconds, animation, sound, hasConsumeParticles, onConsumeEffects.
+        component::CONSUMABLE => {
             f32(r)?;
             varint(r)?;
-            if ids::reading_older() {
-                sound(r)?;
-            } else {
-                optional(r, sound)?;
-            }
+            sound(r)?;
             boolean(r)?;
             list(r, consume_effect)
         }
         // UseRemainder, SulfurCubeContent: one template.
-        25 | 81 => template(r),
+        component::USE_REMAINDER | component::SULFUR_CUBE_CONTENT => template(r),
         // UseCooldown: seconds, cooldownGroup.
-        26 => {
+        component::USE_COOLDOWN => {
             f32(r)?;
             optional(r, ident)
         }
         // DamageResistant, Repairable, provides_banner_patterns: a holder set.
-        27 | 33 | 68 => holder_set(r),
-        28 => tool(r),
+        component::DAMAGE_RESISTANT
+        | component::REPAIRABLE
+        | component::PROVIDES_BANNER_PATTERNS => holder_set(r),
+        component::TOOL => tool(r),
         // Weapon: itemDamagePerAttack, disableBlockingForSeconds.
-        29 => {
+        component::WEAPON => {
             varint(r)?;
             f32(r)
         }
-        32 => equippable(r),
+        component::EQUIPPABLE => equippable(r),
         // DeathProtection: deathEffects.
-        36 => list(r, consume_effect),
-        37 => blocks_attacks(r),
+        component::DEATH_PROTECTION => list(r, consume_effect),
+        component::BLOCKS_ATTACKS => blocks_attacks(r),
         // PiercingWeapon: dealsKnockback, dismounts, sound, hitSound.
-        38 => {
+        component::PIERCING_WEAPON => {
             boolean(r)?;
             boolean(r)?;
             optional(r, sound)?;
             optional(r, sound)
         }
-        39 => kinetic_weapon(r),
+        component::KINETIC_WEAPON => kinetic_weapon(r),
         // SwingAnimation: type, duration.
-        40 | 41 => {
+        component::ATTACK_ANIMATION | component::INTERACT_ANIMATION => {
             varint(r)?;
             varint(r)
         }
         // BundleContents: templates.
-        53 => list(r, template),
+        component::BUNDLE_CONTENTS => list(r, template),
         // SuspiciousStewEffects: effect, duration.
-        56 => list(r, |r| {
+        component::SUSPICIOUS_STEW_EFFECTS => list(r, |r| {
             varint(r)?;
             varint(r)
         }),
         // ArmorTrim: material, then Holder<TrimPattern> (assetId, description, decal).
-        59 => {
+        component::TRIM => {
             trim_material(r)?;
             holder(r, |r| {
                 ident(r)?;
@@ -108,46 +119,46 @@ pub(super) fn component(kind: i32, r: &mut Reader) -> Result<()> {
             })
         }
         // TypedEntityData (entity_data, block_entity_data): the type id, then a compound.
-        61 | 63 => {
+        component::ENTITY_DATA | component::BLOCK_ENTITY_DATA => {
             varint(r)?;
             nbt(r)
         }
         // CustomData: bucket_entity_data.
-        62 => nbt(r),
+        component::BUCKET_ENTITY_DATA => nbt(r),
         // InstrumentComponent: Holder<Instrument> (soundEvent, useDuration, range,
         // durabilityDamage, description).
-        64 => holder(r, |r| {
+        component::INSTRUMENT => holder(r, |r| {
             sound(r)?;
             f32(r)?;
             f32(r)?;
             varint(r)?;
             nbt(r)
         }),
-        65 => trim_material(r),
+        component::PROVIDES_TRIM_MATERIAL => trim_material(r),
         // JukeboxPlayable: Holder<JukeboxSong> (soundEvent, description, lengthInSeconds,
         // comparatorOutput).
-        67 => holder(r, |r| {
+        component::JUKEBOX_PLAYABLE => holder(r, |r| {
             sound(r)?;
             nbt(r)?;
             f32(r)?;
             varint(r)
         }),
         // LodestoneTracker: target (GlobalPos: dimension, BlockPos), tracked.
-        70 => {
+        component::LODESTONE_TRACKER => {
             optional(r, |r| {
                 ident(r)?;
                 r.i64().map(drop)
             })?;
             boolean(r)
         }
-        71 => firework_explosion(r),
+        component::FIREWORK_EXPLOSION => firework_explosion(r),
         // Fireworks: flightDuration, explosions.
-        72 => {
+        component::FIREWORKS => {
             varint(r)?;
             list(r, firework_explosion)
         }
         // BannerPatternLayers: Holder<BannerPattern> (assetId, translationKey), colour.
-        75 => list(r, |r| {
+        component::BANNER_PATTERNS => list(r, |r| {
             holder(r, |r| {
                 ident(r)?;
                 string(r)
@@ -155,36 +166,36 @@ pub(super) fn component(kind: i32, r: &mut Reader) -> Result<()> {
             varint(r)
         }),
         // PotDecorations: back, left, right, front.
-        77 => (0..4).try_for_each(|_| optional(r, template)),
+        component::POT_DECORATIONS => (0..4).try_for_each(|_| optional(r, template)),
         // ItemContainerContents: optional templates.
-        78 => list(r, |r| optional(r, template)),
+        component::CONTAINER => list(r, |r| optional(r, template)),
         // BlockItemStateProperties: a string to string map.
-        79 => list(r, |r| {
+        component::BLOCK_STATE => list(r, |r| {
             string(r)?;
             string(r)
         }),
         // Bees: Occupant (entity type and data, ticksInHive, minTicksInHive).
-        80 => list(r, |r| {
+        component::BEES => list(r, |r| {
             varint(r)?;
             nbt(r)?;
             varint(r)?;
             varint(r)
         }),
-        84 => sound(r),
+        component::BREAK_SOUND => sound(r),
         // Compostable: layers.
-        85 => resolvable(r, i32),
+        component::COMPOSTABLE => resolvable(r, i32),
         // CookingFuel (burnTime, speedMultiplier), BrewingFuel (uses, speedMultiplier).
-        86 | 87 => {
+        component::COOKING_FUEL | component::BREWING_FUEL => {
             resolvable(r, i32)?;
             resolvable(r, f32)
         }
         // MobVisibility: targetingEntityTypes, visibility.
-        88 => {
+        component::MOB_VISIBILITY => {
             holder_set(r)?;
             f32(r)
         }
         // Holder<PaintingVariant>: width, height, assetId, title, author.
-        110 => holder(r, |r| {
+        component::PAINTING_VARIANT => holder(r, |r| {
             varint(r)?;
             varint(r)?;
             ident(r)?;
@@ -192,7 +203,7 @@ pub(super) fn component(kind: i32, r: &mut Reader) -> Result<()> {
             optional(r, nbt)
         }),
         // SignText: four messages, four optional filtered ones, colour, hasGlowingText.
-        119 | 120 => {
+        component::SIGN_TEXT_FRONT | component::SIGN_TEXT_BACK => {
             (0..4).try_for_each(|_| nbt(r))?;
             optional(r, |r| (0..4).try_for_each(|_| nbt(r)))?;
             varint(r)?;
@@ -348,17 +359,11 @@ pub(super) fn component_matchers(r: &mut Reader) -> Result<()> {
         // stack before the depth limit on deeply nested matchers (CI
         // overflowed at one level per matcher; two levels refuse cleanly).
         let _nested = Nested::enter()?;
-        // An older server's matcher is read as a stack's added components
-        // are (`read_added`): the kind is the sender's numbering, renumbered
-        // for the pinned codecs (and skipped whole when the pinned version
-        // dropped the type). Written for an older client, the bytes are
-        // still the pinned server's, so the kind is already pinned.
+        // As a stack's added components are (`read_added`): the kind is
+        // the sender's numbering, renumbered for the pinned codecs (and
+        // skipped whole when the pinned version dropped the type).
         let raw = r.varint()?;
-        if ids::reading_older() {
-            super::read_added(raw, r).map(drop)
-        } else {
-            super::Component::read(raw, r).map(drop)
-        }
+        super::read_added(raw, r).map(drop)
     })?;
     // DataComponentPredicate.STREAM_CODEC: an Either of a predicate type id or a component
     // type id, then the predicate as NBT (fromCodecWithRegistries).
@@ -396,25 +401,16 @@ fn tool(r: &mut Reader) -> Result<()> {
     varint(r)?;
     boolean(r)
 }
-/// Equippable: slot, optional equipSound, assetId, cameraOverlay, allowedEntities,
-/// dispensable, swappable, damageOnHurt, equipOnInteract, canBeSheared, optional
-/// shearingSound. Releases through 26.3 wrote both sounds without the flag.
+/// Equippable: slot, equipSound, assetId, cameraOverlay, allowedEntities, dispensable,
+/// swappable, damageOnHurt, equipOnInteract, canBeSheared, shearingSound.
 fn equippable(r: &mut Reader) -> Result<()> {
     varint(r)?;
-    if ids::reading_older() {
-        sound(r)?;
-    } else {
-        optional(r, sound)?;
-    }
+    sound(r)?;
     optional(r, ident)?;
     optional(r, ident)?;
     optional(r, holder_set)?;
     (0..5).try_for_each(|_| boolean(r))?;
-    if ids::reading_older() {
-        sound(r)
-    } else {
-        optional(r, sound)
-    }
+    sound(r)
 }
 /// BlocksAttacks: blockDelaySeconds, disableCooldownScale, damageReductions (angle, type,
 /// base, factor), itemDamage (threshold, base, factor), bypassedBy, blockSound, disableSound.
@@ -500,23 +496,4 @@ fn firework_explosion(r: &mut Reader) -> Result<()> {
     list(r, i32)?;
     boolean(r)?;
     boolean(r)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::adapter::ServerVersion;
-
-    #[test]
-    fn pinned_matchers_keep_the_optional_sound_while_an_older_client_is_written() {
-        // One exact matcher: consumable (24) in 26.4's Consumable.STREAM_CODEC, 1.6 s, eat, a present
-        // sound holder 0, particles on, no effects; then no partial predicates.
-        let pinned = [
-            0x01, 0x18, 0x3f, 0xcc, 0xcc, 0xcd, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00,
-        ];
-        let _down = ids::renumbering(ServerVersion::V1_21_4.ids().unwrap(), ids::Way::Down);
-        let mut r = Reader::new(&pinned);
-        component_matchers(&mut r).unwrap();
-        assert_eq!(r.remaining(), 0);
-    }
 }

@@ -6,14 +6,14 @@ use super::waypoints::Icon;
 use crate::{
     items::ItemStack,
     save::{
-        Level, load_player_file, load_player_with_source, put, uuid_from_tag, uuid_tag, write_dat,
+        Level, put, read_dat, read_player_dat, upgrade_player_tag, uuid_from_tag, uuid_tag,
+        write_dat,
     },
 };
 use horizon_protocol::crypto::uuid_string;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
-    sync::atomic::{AtomicBool, Ordering},
 };
 use {
     horizon_core::nbt::Tag,
@@ -101,27 +101,18 @@ pub fn load_disk(
     prototypes: &crate::item_data::ItemPrototypes,
     provenance: bool,
 ) -> bool {
-    try_load_disk(guest, world, prototypes, provenance).unwrap_or(false)
-}
-
-/// Keep local paths in the server log. Send a readable reason even to
-/// clients without Horizon's translation keys.
-pub fn load_failure(error: std::io::Error) -> String {
-    log::error!("Horizon: refusing player login: {error}");
-    const KEY: &str = "horizon.storage.player_read_failed";
-    crate::lang::current()
-        .and_then(|lang| lang.get(KEY).map(str::to_owned))
-        .unwrap_or_else(|| crate::lang::Language::english(&[])[KEY].clone())
-}
-
-pub fn try_load_disk(
-    guest: &mut Guest,
-    world: &Path,
-    prototypes: &crate::item_data::ItemPrototypes,
-    provenance: bool,
-) -> std::io::Result<bool> {
-    let Some(tag) = load_player_file(&path(world, guest.uuid))? else {
-        return Ok(false);
+    let file = path(world, guest.uuid);
+    // `PlayerDataStorage.load`: a `.dat` that does not read is copied aside
+    // (`<uuid>_corrupted_<time>.dat`) before the `.dat_old` is tried, so the
+    // guest's next save does not bury the only copy of it. The owner's load
+    // from level.dat (`Level::read_with_registry`) makes the same copy at its
+    // load; probe reads (`Level::read`/`read_summary`) make none.
+    let main = read_player_dat(&file);
+    if main.is_none() {
+        crate::save::back_up_unreadable_player(&file);
+    }
+    let Some(tag) = main.or_else(|| read_player_dat(&file.with_extension("dat_old"))) else {
+        return false;
     };
     let mut level = Level {
         health: 20.0,
@@ -134,7 +125,7 @@ pub fn try_load_disk(
         level.player_extra = Some(tag);
         apply(guest, &level, prototypes);
     });
-    Ok(true)
+    true
 }
 
 /// `PlayerList.loadPlayerData` for the world's single-player owner: the file
@@ -151,29 +142,26 @@ pub fn load_owner(
     saved: Option<&Level>,
     prototypes: &crate::item_data::ItemPrototypes,
 ) -> bool {
-    try_load_owner(guest, world, saved, prototypes).unwrap_or(false)
-}
-
-pub fn try_load_owner(
-    guest: &mut Guest,
-    world: &Path,
-    saved: Option<&Level>,
-    prototypes: &crate::item_data::ItemPrototypes,
-) -> std::io::Result<bool> {
     if let Some(level) = saved.filter(|l| l.singleplayer_file) {
+        // The named file loaded, but the owner's own file — the one their
+        // saves write — may be a different file (`read_with_registry` backed
+        // that one up, not this). Copy an unreadable own file aside at load
+        // too, so a later save cannot bury the only copy of it. When the
+        // named file is their own, `read_with_registry` already made the copy
+        // (and the same bytes would not be copied again here in any case).
         if level.player_uuid != Some(uuid_ints(guest.uuid)) {
-            load_player_file(&path(world, guest.uuid))?;
+            crate::save::back_up_unreadable_player(&path(world, guest.uuid));
         }
         apply(guest, level, prototypes);
-        return Ok(level.position.is_some());
+        return level.position.is_some();
     }
-    if try_load_disk(guest, world, prototypes, false)? {
-        return Ok(true);
+    if load(guest, world, prototypes) {
+        return true;
     }
-    Ok(saved.is_some_and(|level| {
+    saved.is_some_and(|level| {
         apply(guest, level, prototypes);
         level.position.is_some()
-    }))
+    })
 }
 
 /// Save the world's single-player owner: its state into `level` (`store`), their file, written
@@ -187,6 +175,10 @@ pub fn save_owner(guest: &Guest, level: &mut Level, world: &Path) -> bool {
     // then the owner's own, not another player's the world happened to name.
     level.player_uuid = Some(uuid_ints(guest.uuid));
     store(guest, level, None);
+    // Safety net (see `Level::write_player`): the owner's load copies an
+    // unreadable own file aside already, and the same bytes are not copied
+    // again; this covers a destination no load reached.
+    crate::save::back_up_unreadable_player(&path(world, guest.uuid));
     if !save(guest, world) {
         return false;
     }
@@ -209,51 +201,51 @@ pub fn save_owner(guest: &Guest, level: &mut Level, world: &Path) -> bool {
 /// is not this owner's (another account's world, a world made under another name): its
 /// files and level data are left alone.
 pub fn migrate_owner(world: &Path, level: &mut Level, old: u128, new: u128) -> bool {
-    try_migrate_owner(world, level, old, new).unwrap_or(false)
-}
-
-/// Check the account's own file before migration can replace it, even when
-/// a downloaded world named another player or had no singleplayer_uuid.
-pub fn try_migrate_owner(
-    world: &Path,
-    level: &mut Level,
-    old: u128,
-    new: u128,
-) -> std::io::Result<bool> {
+    if old == new {
+        return false;
+    }
     let (old_ints, new_ints) = (uuid_ints(old), uuid_ints(new));
-    if level.player_uuid == Some(new_ints) && level.singleplayer_file {
-        return Ok(false);
-    }
-    let new_file = path(world, new);
-    let new_data = load_player_with_source(&new_file)?;
-    if old == new || level.player_uuid.is_some_and(|id| id != old_ints) {
-        return Ok(false);
-    }
     let old_file = path(world, old);
     let old_old = old_file.with_extension("dat_old");
-    let old_data = load_player_with_source(&old_file)?;
-    if level.player_uuid.is_none() && old_data.is_none() {
-        return Ok(false);
+    let new_file = path(world, new);
+    // `PlayerDataStorage.load`: the owner's file, else its `.dat_old` (what a save cut
+    // off between its two renames leaves).
+    let old_data = read_dat(&old_file).or_else(|| read_dat(&old_old));
+    // Only this owner's world: level.dat names the offline profile (its `singleplayer_uuid`
+    // or the file's own `UUID`), or a world without an owner yet (a server world, a Realms
+    // download) holds the owner's player file by that name. Another account's world names
+    // neither and is left alone.
+    let owns_named_file = level.player_uuid == Some(old_ints);
+    let ownerless = level.player_uuid.is_none() && old_data.is_some();
+    if !owns_named_file && !ownerless {
+        return false;
     }
-    // Compare the files that supplied the inventories. A damaged primary can
-    // be newer than both. If the times are unknown, prefer the offline owner.
-    let source = match (old_data, new_data) {
-        (Some((old, old_path)), Some((new, new_path))) => {
+    let new_data = read_dat(&new_file);
+    // Both files: the one written more recently is the player's data. When their
+    // times cannot be compared, the file level.dat names (the old one) wins.
+    let prefer_new = match (&old_data, &new_data) {
+        (Some(_), Some(_)) => {
             let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
-            match (modified(&old_path), modified(&new_path)) {
-                (Some(a), Some(b)) if b > a => Some(new),
-                _ => Some(old),
-            }
+            matches!(
+                (modified(&old_file), modified(&new_file)),
+                (Some(old), Some(new)) if new > old
+            )
         }
-        (Some((tag, _)), None) | (None, Some((tag, _))) => Some(tag),
-        (None, None) => None,
+        (Some(_), None) => false,
+        (None, Some(_)) => true,
+        (None, None) => false,
     };
+    let source = if prefer_new { new_data } else { old_data };
     // No player data anywhere: nothing to move, and the owner's first save names the new
     // file. (`level.dat`'s old `singleplayer_uuid` then names no data, as before.)
     if source.is_none() && level.player_extra.is_none() {
-        return Ok(false);
+        return false;
     }
     if let Some(mut tag) = source {
+        // `PlayerDataStorage.load` (#20903): an older file is upgraded as it is
+        // read, here on the file that won, before it is written under the
+        // account's name and loaded into `level`.
+        upgrade_player_tag(&mut tag);
         // The player file is named after its `UUID` (`PlayerDataStorage.save`).
         put(&mut tag, "UUID", uuid_tag(new_ints));
         if let Err(e) = write_dat(&new_file, tag.clone()) {
@@ -261,7 +253,7 @@ pub fn try_migrate_owner(
                 "Horizon: cannot move the owner's playerdata to {}: {e}",
                 new_file.display()
             );
-            return Ok(false);
+            return false;
         }
         // The player this open gives the account is the file that won, not the older one
         // `read_with_registry` loaded from `singleplayer_uuid`.
@@ -280,9 +272,9 @@ pub fn try_migrate_owner(
     // open still finds the file written above.
     if let Err(e) = level.write(world) {
         log::warn!("Horizon: cannot save the migrated owner: {e}");
-        return Ok(false);
+        return false;
     }
-    Ok(true)
+    true
 }
 
 /// A player new to the world faces the world spawn's angle (`PrepareSpawnTask`:
@@ -420,10 +412,6 @@ pub fn apply(guest: &mut Guest, level: &Level, prototypes: &crate::item_data::It
             .and_then(|t| crate::save::number(t.get("Invulnerable")))
             .is_some_and(|v| v != 0),
         invulnerable_time: short("invulnerable_time", 0),
-        // Entity.load: `getByteOr("NoGravity", 0) != 0`; absent when unset.
-        no_gravity: extra
-            .and_then(|t| crate::save::number(t.get("NoGravity")))
-            .is_some_and(|v| v != 0),
         impulse: crate::save::saved_impulse(extra),
         // ServerPlayer.readAdditionalSaveData:
         // `getBooleanOr("spawn_extra_particles_on_fall", false)` (byte value).
@@ -494,18 +482,14 @@ pub fn save(guest: &Guest, world: &Path) -> bool {
 }
 
 pub fn save_disk(guest: &Guest, world: &Path, provenance: bool) -> bool {
-    save_disk_fenced(guest, world, provenance, None)
-}
-
-fn save_disk_fenced(
-    guest: &Guest,
-    world: &Path,
-    provenance: bool,
-    abandoned: Option<&AtomicBool>,
-) -> bool {
     let file = path(world, guest.uuid);
     let tag = maybe_disk_codec(provenance, || encode_player_tag(guest));
-    match write_fenced(&file, tag, provenance, abandoned) {
+    let write = if provenance {
+        crate::save::write_dat_durable
+    } else {
+        write_dat
+    };
+    match write(&file, tag) {
         Ok(()) => true,
         Err(e) => {
             log::warn!("Horizon: {} is not saved: {e}", file.display());
@@ -529,29 +513,6 @@ pub fn save_now_disk(guest: &Guest, world: &Path, provenance: bool) -> Result<()
     .map_err(|e| format!("{} is not saved: {e}", file.display()))
 }
 
-/// Writes a player's file unless the watchdog let the region go that held them (`abandoned`), looked at last just
-/// before the new file takes the old one's place: from then on the file is the one they join again with.
-pub fn write_fenced(
-    file: &Path,
-    tag: Tag,
-    durable: bool,
-    abandoned: Option<&AtomicBool>,
-) -> crate::Result<()> {
-    let Some(abandoned) = abandoned else {
-        return if durable {
-            crate::save::write_dat_durable(file, tag)
-        } else {
-            write_dat(file, tag)
-        };
-    };
-    let ours = || !abandoned.load(Ordering::Acquire);
-    if crate::save::write_dat_fenced(file, tag, durable, ours)? {
-        Ok(())
-    } else {
-        Err(crate::save::WriteFenced.into())
-    }
-}
-
 /// An immutable player snapshot. Compression and all filesystem work belong to
 /// the writer; native callbacks are delivered by the server after completion.
 struct Snapshot {
@@ -560,7 +521,6 @@ struct Snapshot {
     file: PathBuf,
     tag: Tag,
     durable: bool,
-    abandoned: Option<Arc<AtomicBool>>,
 }
 
 pub struct SavedPlayer {
@@ -569,8 +529,12 @@ pub struct SavedPlayer {
 }
 
 fn write_snapshot(snapshot: Snapshot) -> Result<SavedPlayer, String> {
-    let abandoned = snapshot.abandoned.as_deref();
-    write_fenced(&snapshot.file, snapshot.tag, snapshot.durable, abandoned)
+    let write = if snapshot.durable {
+        crate::save::write_dat_durable
+    } else {
+        write_dat
+    };
+    write(&snapshot.file, snapshot.tag)
         .map(|()| SavedPlayer {
             uuid: snapshot.uuid,
             name: snapshot.name,
@@ -596,8 +560,6 @@ pub struct Autosaves {
     /// stopped with writes queued, whose players aren't known.
     unsaved: std::collections::HashSet<u128>,
     lost: bool,
-    /// The watchdog's mark of the region game these are written for: once it is set nothing is written.
-    pub abandoned: Option<Arc<AtomicBool>>,
 }
 
 impl Autosaves {
@@ -613,7 +575,6 @@ impl Autosaves {
             file: path(world, guest.uuid),
             tag: maybe_disk_codec(provenance, || encode_player_tag(guest)),
             durable: provenance,
-            abandoned: self.abandoned.clone(),
         };
         if provenance {
             return self.write_inline(snapshot);
@@ -726,7 +687,7 @@ impl Autosaves {
         provenance: bool,
     ) -> (Vec<SavedPlayer>, bool) {
         let saved = self.completed(true);
-        let written = save_disk_fenced(guest, world, provenance, self.abandoned.as_deref());
+        let written = save_disk(guest, world, provenance);
         self.landed(guest.uuid, written);
         (saved, written)
     }
@@ -785,16 +746,6 @@ impl Autosaves {
     /// marked clean only without any.
     pub fn unsaved_players(&self) -> bool {
         !self.unsaved.is_empty() || self.lost || self.pending > 0
-    }
-
-    /// Whether any of `uuids` is unsaved: their latest write failed and none of theirs
-    /// landed since, or writes are still queued. Judges one save by the players it
-    /// covered, so a player who has since left does not fail every later save. `lost`
-    /// is deliberately excluded: a writer stop surfaces once, as the error of the batch
-    /// it happened in (`writes_finished`), while [`Self::unsaved_players`] keeps it for
-    /// the anti-dupe ledger.
-    pub fn unsaved_among(&self, uuids: impl IntoIterator<Item = u128>) -> bool {
-        self.pending > 0 || uuids.into_iter().any(|uuid| self.unsaved.contains(&uuid))
     }
 
     pub fn writes_finished(&mut self) -> crate::Result<bool> {
@@ -960,12 +911,6 @@ pub fn store(guest: &Guest, level: &mut Level, vehicle: Option<Tag>) {
                 );
             } else {
                 map.remove(&"invulnerable_time".into());
-            }
-            // Entity.saveWithoutId writes NoGravity only while set (as TicksFrozen).
-            if body.no_gravity {
-                map.insert("NoGravity".into(), horizon_core::nbt::Tag::Byte(1));
-            } else {
-                map.remove(&"NoGravity".into());
             }
         }
     }

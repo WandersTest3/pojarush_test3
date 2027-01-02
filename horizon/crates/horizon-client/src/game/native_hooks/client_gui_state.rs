@@ -85,10 +85,7 @@ impl Game<'_> {
         let replaced = self.native_replaced_screen?;
         Some(mod_api::ScreenIdentity {
             id: replaced.id().to_owned(),
-            menu: match replaced {
-                ReplacedScreen::Stock(screen) => self.screen_menu_name(screen).map(str::to_owned),
-                ReplacedScreen::Title(_) => None,
-            },
+            menu: self.screen_menu_name(replaced).map(str::to_owned),
         })
     }
 
