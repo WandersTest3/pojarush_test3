@@ -70,6 +70,19 @@ object Falcon {
         done.writeText("")
     }
 
+    /** Downloads one of Modrinth's resource packs or shaders. */
+    fun add(release: com.wanderstest3.pojarush.javaedition.JavaModrinth.Release, content: com.wanderstest3.pojarush.javaedition.Content, progress: (Long, Long) -> Unit) {
+        val folder = (if (content == com.wanderstest3.pojarush.javaedition.Content.SHADER) shaders else packs).apply { mkdirs() }
+        val out = File(folder, com.wanderstest3.pojarush.javaedition.JavaFiles.safeName(release.file))
+        val part = File(folder, ".${out.name}.part")
+        try {
+            part.outputStream().use { com.wanderstest3.pojarush.Http.download(release.url, it, release.size, "SHA-512", release.sha512) { done -> progress((done * release.size).toLong(), release.size) } }
+            if (!part.renameTo(out)) throw IOException(out.name)
+        } finally {
+            part.delete()
+        }
+    }
+
     fun remove() {
         root.deleteRecursively()
     }
@@ -118,10 +131,11 @@ object Falcon {
     class Plan(val arguments: List<String>, val token: String)
 
     /** Signs in again if it is time to, and leaves the plan for [FalconActivity]. */
-    fun prepare(player: Profile) {
+    fun prepare(context: Context, player: Profile) {
         val now = MicrosoftAuth.refresh(player)
         if (now !== player) Accounts.save(now)
         listOf(packs, shaders, mods).forEach { it.mkdirs() }
+        com.wanderstest3.pojarush.Media.hideWorlds(context, File(folder, "saves"))
         val words = listOf(
             "--assets", File(home(GAME), "assets").path, "--data", home(DATA).path, "--username", now.name, "--uuid", now.uuid.replace("-", ""),
             "--game-dir", folder.path,

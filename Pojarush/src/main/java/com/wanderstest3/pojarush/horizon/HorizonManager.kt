@@ -834,7 +834,6 @@ object HorizonManager {
         privateRoot.mkdirs()
         ensureFolders()
         installWasmStd(context)
-        com.wanderstest3.pojarush.controls.HudImages.installBundled(context)
         // Turns on what was put in the mods folder by hand.
         runCatching { GameFiles.list(PackKind.MOD) }
         val args = arrayListOf(

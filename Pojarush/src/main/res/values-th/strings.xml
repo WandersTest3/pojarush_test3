@@ -71,10 +71,9 @@
     <string name="registry_install">ติดตั้ง</string>
     <string name="registry_installed">ติดตั้งแล้ว</string>
     <string name="loading_game">กำลังโหลดเกม…</string>
-    <string name="overlay_close_game">ปิดเกม</string>
+    <string name="overlay_close_game">ปิด Minecraft</string>
     <string name="ok">ตกลง</string>
     <string name="skin_choose">เปลี่ยนสกิน</string>
-    <string name="skin_remove">นำสกินออก</string>
     <string name="clean_logs">ล้างบันทึกและรายงานการแครชเป็นประจำ</string>
     <string name="clean_junk_none">ไม่มีอะไรให้ล้าง</string>
     <string name="clean_junk_done">เพิ่มพื้นที่ %1$s</string>
@@ -167,7 +166,7 @@
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">ข้อมูล</string>
     <string name="info_title">เกี่ยวกับ Pojarush</string>
-    <string name="info_author">สร้างและดูแลโดย Wanders_Test3 สงวนลิขสิทธิ์</string>
+    <string name="info_author">สร้างและดูแลโดย Wanders_Test3 ภายใต้ Pojarush License 1.0</string>
     <string name="info_website">เว็บไซต์</string>
     <string name="info_minecraft">Minecraft เป็นเครื่องหมายการค้าของ Mojang Synergies AB โดย Pojarush ไม่มีส่วนเกี่ยวข้องกับ Mojang หรือ Microsoft</string>
     <string name="birthday_soon">วันเกิดของ Wanders_Test3 ใกล้มาถึงแล้ว 👀</string>
@@ -234,8 +233,7 @@
     <string name="report_video_limit">สูงสุด 5 วิดีโอ แต่ละไฟล์ไม่เกิน %1$s (ขีดจำกัดของ Discord) แนะนำวิดีโอ 20 วินาทีหรือน้อยกว่า</string>
     <string name="account_add_button">เพิ่มบัญชี</string>
     <string name="donation_button">บริจาค</string>
-    <string name="cape_choose">เลือกผ้าคลุม (.png)</string>
-    <string name="cape_remove">ลบผ้าคลุม</string>
+    <string name="cape_choose">เปลี่ยนผ้าคลุม</string>
     <string name="cape_size">ผ้าคลุมเป็นไฟล์ PNG ที่กว้างเป็นสองเท่าของความสูง เช่น 64x32</string>
     <string name="crash_silent">เกมปิดตัวเองโดยไม่บอกสาเหตุ</string>
     <string name="crash_code">เกมหยุดด้วยรหัส %1$d</string>
@@ -406,7 +404,6 @@
     <string name="hud_login_done">เข้าสู่ระบบเป็น %1$s แล้ว</string>
     <string name="hud_login_failed">เข้าสู่ระบบไม่สำเร็จ ลองใหม่จากลันเชอร์</string>
     <string name="hud_login_again">การเข้าสู่ระบบ GitHub ของคุณใช้ไม่ได้แล้ว เข้าสู่ระบบอีกครั้ง</string>
-    <string name="hud_logout">ออกจากระบบ</string>
     <string name="hud_post_summary">คำอธิบายสั้นๆ</string>
     <string name="hud_post_picture">ลันเชอร์ถ่ายภาพนี้จากปุ่มควบคุมของคุณ และจะส่งไปด้วยกัน</string>
     <string name="hud_post_terms">ปุ่มควบคุม ไอคอน และข้อความนี้จะเป็นสาธารณะบนเว็บไซต์ ภายใต้ชื่อ GitHub ของคุณ</string>
@@ -515,8 +512,8 @@
     <string name="music_playlists">เพลย์ลิสต์</string>
     <string name="music_sound">เสียง</string>
     <string name="music_muffled">เสียงอู้</string>
-    <string name="music_bass">เพิ่มเบส</string>
-    <string name="music_strength">ความแรง</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">ความแรง (%1$s)</string>
     <string name="music_previous">เพลงก่อนหน้า</string>
     <string name="music_play">เล่น</string>
     <string name="music_pause">หยุดชั่วคราว</string>
@@ -534,8 +531,8 @@
     <string name="music_count">%1$d เพลง</string>
     <string name="filter_loader">ตัวโหลดม็อด</string>
     <string name="filter_all">ทั้งหมด</string>
-    <string name="opening_title">การเปิดตัว</string>
-    <string name="opening_none">ไม่มีการเปิดตัว</string>
+    <string name="opening_title">การมาถึง</string>
+    <string name="opening_none">ไม่มีการมาถึง</string>
     <string name="opening_cave">หลงในถ้ำ</string>
     <string name="music_words">เนื้อเพลง</string>
     <string name="music_words_looking">กำลังค้นหาเนื้อเพลง…</string>
@@ -556,13 +553,9 @@
     <string name="java_why_broken">ไฟล์ %1$s เสียหาย ลบแล้วดาวน์โหลดใหม่</string>
     <string name="java_why_graphics">เปิดหน้าต่างเกมไม่ได้ เลือกตัวเรนเดอร์อื่นในการตั้งค่าของเวอร์ชันนี้</string>
     <string name="java_why_space">พื้นที่ในโทรศัพท์เต็มแล้ว</string>
-    <string name="opening_desc">ผู้เล่นของคุณปรากฏตัวอย่างไรเมื่อเปิดลันเชอร์และเมื่อออกจาก Minecraft</string>
-    <string name="opening_cave_desc">ผู้เล่นของคุณขุดออกมาจากวอลเปเปอร์ ปิดมันกลับ แล้วยืนอยู่ตรงนั้น</string>
-    <string name="opening_donors">สำหรับผู้บริจาค %1$s ขึ้นไป บริจาคแล้วส่ง ID ลันเชอร์ของคุณเพื่อรับ</string>
+    <string name="opening_donors">สำหรับผู้ที่บริจาค %1$s ขึ้นไป</string>
     <string name="sounds_missing">Minecraft นี้ดาวน์โหลดมาโดยไม่มีเสียง จึงเงียบ</string>
     <string name="sounds_get">ดาวน์โหลดเสียง</string>
-    <string name="players_show">แสดงฉันให้ผู้เล่น Pojarush คนอื่นเห็น</string>
-    <string name="players_show_desc">ในเกม คนที่เล่นด้วย Pojarush จะเห็นสกินและผ้าคลุมของคุณ แม้ไม่มีบัญชีแบบเสียเงิน และไอคอนข้างชื่อ ชื่อ สกิน และผ้าคลุมของคุณจึงถูกส่งไปยังเซิร์ฟเวอร์ของ Pojarush</string>
     <string name="discord_link">เชื่อม Discord</string>
     <string name="discord_link_desc">เพื่อนเห็นว่าคุณเล่นอะไร และคุณคุยกับผู้เล่น Pojarush คนอื่นในเกมได้ คุณอนุญาตบนหน้าของ Discord เอง ลันเชอร์ไม่เห็นรหัสผ่านของคุณเลย</string>
     <string name="discord_waiting">กำลังรอ Discord…</string>
@@ -593,7 +586,7 @@
     <string name="graphics_aspect_screen">ต้นฉบับ</string>
     <string name="graphics_aspect_desc">ภาพจะวาดตามสัดส่วนนี้แล้วยืดให้เต็มจอ</string>
     <string name="ingame_packs">แพ็กและเชดเดอร์</string>
-    <string name="falcon_about">Falcon คือไคลเอนต์ Minecraft: Java Edition (%1$s) ที่ Literal และผู้ร่วมพัฒนา Falcon เขียนขึ้นใหม่ทั้งหมดด้วย C++ ไม่ได้ทำโดย Mojang และ Pojarush เปิดมันโดยได้รับอนุญาตจากผู้สร้าง เปิดส่วน C++ ไหม?</string>
+    <string name="falcon_about">Falcon คือไคลเอนต์ Minecraft: Java Edition (%1$s) ที่ Literal และผู้ร่วมพัฒนา Falcon เขียนขึ้นใหม่ทั้งหมดด้วย C++ ไม่ได้ทำโดย Mojang และ Pojarush เปิดมันโดยได้รับอนุญาตจากผู้สร้าง</string>
     <string name="falcon_license">Falcon เป็นซอฟต์แวร์เสรีภายใต้ GNU GPL 3.0 สิ่งที่ Pojarush แก้ไขอยู่ในโฟลเดอร์ falcon ของที่เก็บโค้ด</string>
     <string name="falcon_not_here">ลอนเชอร์ชุดนี้ไม่มี Falcon มาด้วย</string>
     <string name="falcon_account">Falcon ต้องใช้บัญชี Microsoft ที่มี Minecraft เข้าสู่ระบบได้ที่ บัญชี</string>
@@ -605,8 +598,7 @@
     <string name="falcon_wrong_file">เลือกไฟล์ %1$s</string>
     <string name="falcon_mods_hint">Falcon ใช้ได้เฉพาะม็อดที่ทำมาสำหรับมัน เป็นไฟล์ .wasm เปิดและปิดได้ในเกมที่ Mods</string>
     <string name="falcon_packs_hint">เลือกได้ในตัวเลือกของเกมว่าจะเปิดอันไหน</string>
-    <string name="opening_mlg">MLG น้ำ</string>
-    <string name="opening_mlg_desc">ผู้เล่นของคุณตกลงมาจากฟ้า ลงในน้ำจากถัง แล้วเดินเข้ามาหาคุณ</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s เป็นม็อดของ %2$s และ Nyx เปิดมันพร้อมกับม็อดอื่นของเวอร์ชันนี้ใน Minecraft %3$s ไม่ได้</string>
     <string name="google_title">ปกป้องลอนเชอร์ของคุณ</string>
     <string name="google_desc">เข้าสู่ระบบด้วย Google ระหว่างดาวน์โหลด Minecraft บัญชีของคุณจะมี ID ลอนเชอร์ของตัวเอง ซึ่งจะกลับมาในโทรศัพท์เครื่องอื่นหรือเมื่อลบลอนเชอร์ และจะไม่อยู่ในไฟล์ที่ใครก็เปิดได้อีก Google ให้ Pojarush แค่หมายเลขเดียว ไม่ใช่อีเมล ชื่อ หรือรหัสผ่าน</string>
@@ -637,4 +629,20 @@
     <string name="multiplayer_failed">เชื่อมต่อไม่ได้: %1$s</string>
     <string name="editor_stun_slam_desc">แตะแต่ละครั้งจะรอจนมีคนอยู่ในเป้าเล็ง ตีด้วยช่องหอก (ทำลายโล่) แล้วตีด้วยช่องคทา แตะขณะที่คุณกำลังตกลงใส่เป้าหมาย</string>
     <string name="suggest_no_logs">สำหรับไอเดียเท่านั้น: จากตรงนี้จะไม่ส่งบันทึก ถ้าเกมปิดเองหรือมีอะไรใช้ไม่ได้ ให้ปิดตัวเลือกนี้แล้วรายงาน ไม่อย่างนั้นจะแก้ไม่ได้</string>
+    <string name="donation_closed">ขณะนี้ยังไม่เปิดรับบริจาคชั่วคราว</string>
+    <string name="skin_add">เพิ่มสกิน</string>
+    <string name="skin_catalog">แคตตาล็อก NameMC</string>
+    <string name="skin_none">สกินที่เพิ่มจะอยู่ที่นี่</string>
+    <string name="skin_catalog_hint">กด Download ในหน้าของสกินเพื่อนำมาใช้ใน Pojarush</string>
+    <string name="cape_add">เพิ่มผ้าคลุม</string>
+    <string name="cape_none">ไม่ใส่ผ้าคลุม</string>
+    <string name="cape_none_owned">บัญชีนี้ไม่มีผ้าคลุม</string>
+    <string name="game_music_volume">ระดับเสียงเพลงใน Minecraft</string>
+    <string name="music_title">แสดงชื่อเพลงไหม?</string>
+    <string name="music_title_x">ตำแหน่งแนวนอน</string>
+    <string name="music_title_y">ตำแหน่งแนวตั้ง</string>
+    <string name="skin_tab">สกิน</string>
+    <string name="skin_java_hint">สกินใหม่จะแสดงเมื่อเข้าโลกครั้งถัดไป</string>
+    <string name="graphics_aspect_own">ตามเดิม</string>
+    <string name="compile_found">%1$s เป็นซอร์สโค้ดสำหรับเกม Rust จะคอมไพล์ในโทรศัพท์เครื่องนี้ตอนนี้ไหม? ถ้าไม่คอมไพล์จะใช้งานไม่ได้</string>
 </resources>

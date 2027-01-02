@@ -10,6 +10,8 @@ import java.io.File
  * 3.0.6. Before, only their mods were apart. */
 object RustFolders {
     private const val DONE = "2"
+    /** 26.4.1's folder until 5.0.1, which before 3.0.6 was both versions'. */
+    private const val SHARED = "game"
     private const val SPARE = 512L * 1024 * 1024
     /** What isn't copied: the worlds are chosen one by one, and the rest is of the game that made it. */
     private val LEFT = setOf("mods", "mods-26.3", "saves", "logs", "crash-reports", "screenshots", "horizon-mods.txt", "horizon-mods-26.3.txt", "horizon-mods-26.4.1.txt")
@@ -20,7 +22,11 @@ object RustFolders {
     fun split() {
         runCatching { split(HorizonManager.publicRoot, HorizonManager.version, RustVersion.entries.filter { HorizonManager.wasPrepared(it) }) }
             .onFailure { Log.w("Pojarush", "The Rust versions' folders", it) }
+        runCatching { name(HorizonManager.publicRoot) }.onFailure { Log.w("Pojarush", "26.4.1's folder", it) }
     }
+
+    /** Gives 26.4.1's folder its version's name, as 26.3's has. */
+    internal fun name(root: File) = merge(File(root, SHARED), File(root, RustVersion.newest.gameFolder))
 
     /** In [root], where each has its folder, with the version that was [chosen] and those that were [prepared]. Every
      * step leaves the player's files whole where they were or where they go, for the launcher to be closed at any. */
@@ -29,7 +35,7 @@ object RustFolders {
         val marker = File(root, ".pojarush-folders")
         val old = RustVersion.V26_3
         val now = RustVersion.newest
-        val shared = File(root, now.gameFolder)
+        val shared = File(root, SHARED)
         val own = File(root, old.gameFolder)
         if (marker.isFile) {
             if (marker.readText().trim() != "1") return

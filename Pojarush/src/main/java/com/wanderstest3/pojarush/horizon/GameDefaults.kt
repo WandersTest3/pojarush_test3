@@ -10,6 +10,7 @@ object GameDefaults {
     fun apply(context: Context, of: RustVersion = HorizonManager.version) {
         RustFolders.split()
         val folder = of.gameDir.apply { mkdirs() }
+        com.wanderstest3.pojarush.Media.hideWorlds(context, File(folder, "saves"))
         // Marked first: what the player changes from here on is never written over again.
         if (runCatching { File(folder, ".pojarush-settings").createNewFile() }.getOrDefault(false).not()) return
         runCatching { modSettings(folder) }

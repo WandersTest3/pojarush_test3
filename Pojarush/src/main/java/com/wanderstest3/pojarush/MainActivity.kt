@@ -74,6 +74,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderstest3.pojarush.controls.ControlSettings
 import com.wanderstest3.pojarush.ui.liquidGlass
+import com.wanderstest3.pojarush.ui.scrollBar
 import com.wanderstest3.pojarush.ui.OnboardingWallpaperStep
 import com.wanderstest3.pojarush.horizon.HorizonManager
 import com.wanderstest3.pojarush.horizon.ModChecks
@@ -292,6 +293,8 @@ private fun PojarushScreen() {
         val account by Accounts.profile.collectAsStateWithLifecycle()
         LaunchedEffect(account?.key, account?.accessToken, com.wanderstest3.pojarush.ui.SkinState.version) { Players.tell(context) }
         com.wanderstest3.pojarush.ui.MessageHost(messagesOpen, onOpen = { messagesOpen = true }, onClose = { messagesOpen = false })
+        com.wanderstest3.pojarush.ui.CompilerQuestion()
+        if (!java && !cpp) com.wanderstest3.pojarush.ui.NativeModsHost(resumes)
         CrashHost {
             crashed = it
             section = Section.Home
@@ -333,7 +336,7 @@ private fun PojarushScreen() {
                 when (section) {
                     Section.Home -> HomePage(
                         homePage, java, storageVersion, resumes, donation, crashed, onPage = { if (it != HomePage.Report) crashed = null; homePage = it }, onAccounts = { accountsOpen = true },
-                        onMessages = { messagesOpen = true }, onPacks = { section = Section.Mods },
+                        onPacks = { section = Section.Mods },
                     )
                     Section.Music -> com.wanderstest3.pojarush.ui.MusicPage()
                     Section.Mods -> if (cpp) com.wanderstest3.pojarush.ui.FalconPacksPage() else if (java) com.wanderstest3.pojarush.ui.JavaPacksPage { com.wanderstest3.pojarush.ui.ImportAnything() } else ModsPage()
@@ -397,41 +400,6 @@ private fun PojarushScreen() {
                 }
             }
         }
-        }
-        // Only where the skin is: everywhere else they would cover the page.
-        if (section == Section.Home && homePage == HomePage.Main) Row(
-            Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            var versions by rememberSaveable { mutableStateOf(false) }
-            if (!cpp) com.wanderstest3.pojarush.ui.VersionButton { versions = true }
-            if (versions) {
-                if (java) com.wanderstest3.pojarush.ui.JavaVersionsDialog(
-                    onDismiss = { versions = false },
-                    onDownload = {
-                        versions = false
-                        section = Section.Mods
-                    },
-                    onManage = {
-                        versions = false
-                        section = Section.Home
-                        homePage = HomePage.Manage
-                    },
-                ) else com.wanderstest3.pojarush.ui.RustVersionsDialog(
-                    onDismiss = { versions = false },
-                    onDownload = {
-                        versions = false
-                        section = Section.Mods
-                    },
-                    onManage = {
-                        versions = false
-                        homePage = HomePage.Manage
-                    },
-                )
-            }
-            if (cpp) FalconPlayButton(onNeedAccount = { accountsOpen = true })
-            else if (java) JavaPlayButton(onNeedAccount = { accountsOpen = true }, onVersions = { section = Section.Mods })
-            else PlayButton(modifier = Modifier.tutorialSpot(Spot.Play), onNeedAccount = { accountsOpen = true })
         }
     }
     com.wanderstest3.pojarush.ui.SoonCover()
@@ -704,14 +672,19 @@ private fun PlayButton(modifier: Modifier, onNeedAccount: () -> Unit) {
             else -> {
                 launching = true
                 scope.launch {
-                    val lacks = withContext(Dispatchers.IO) { HorizonManager.lacksFiles() }
+                    val lacks = withContext(Dispatchers.IO) {
+                        // Without internet, or with a slow one, the engine that is here is good enough.
+                        if (HorizonManager.version.engineReady && HorizonManager.version.engine.isNotEmpty())
+                            withTimeoutOrNull(4_000) { runInterruptible { com.wanderstest3.pojarush.javaedition.Components.refresh(context.applicationContext) } }
+                        HorizonManager.lacksFiles()
+                    }
                     launching = false
                     when {
                         lacks -> {
                             playWhenReady = true
                             HorizonManager.prepare(context.applicationContext, HorizonManager.lastSounds(context))
                         }
-                        !HorizonManager.version.engineReady -> {
+                        !HorizonManager.version.engineReady || HorizonManager.version.engineOld -> {
                             playWhenReady = true
                             HorizonManager.fetchEngine(context.applicationContext)
                         }
@@ -821,11 +794,32 @@ private fun BigButton(label: String, enabled: Boolean, modifier: Modifier = Modi
     }
 }
 
-/** The play page: the player's skin on the left, and the buttons in a column on the right. */
+/** Which Minecraft, and Play: under the player, to the left of the buttons. */
+@Composable
+private fun PlayRow(java: Boolean, cpp: Boolean, onAccounts: () -> Unit, onPacks: () -> Unit, onManage: () -> Unit, modifier: Modifier) = Row(
+    modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    var versions by rememberSaveable { mutableStateOf(false) }
+    fun leave(to: () -> Unit) = {
+        versions = false
+        to()
+    }
+    com.wanderstest3.pojarush.ui.VersionButton { versions = true }
+    if (versions) {
+        if (java) com.wanderstest3.pojarush.ui.JavaVersionsDialog(leave {}, leave(onPacks), leave(onManage))
+        else if (cpp) com.wanderstest3.pojarush.ui.FalconVersionsDialog(leave {}, leave(onPacks), leave(onManage))
+        else com.wanderstest3.pojarush.ui.RustVersionsDialog(leave {}, leave(onPacks), leave(onManage))
+    }
+    if (cpp) FalconPlayButton(onAccounts)
+    else if (java) JavaPlayButton(onAccounts, onPacks)
+    else PlayButton(Modifier.tutorialSpot(Spot.Play), onAccounts)
+}
+
+/** The play page: the player's skin on the left, what there is to say beside it, and the buttons in a box on the right. */
 @Composable
 private fun HomePage(
     page: HomePage, java: Boolean, storageVersion: Int, resumes: Int, donation: com.wanderstest3.pojarush.ui.DonationState, crashed: com.wanderstest3.pojarush.ui.ReportAbout?,
-    onPage: (HomePage) -> Unit, onAccounts: () -> Unit, onMessages: () -> Unit, onPacks: () -> Unit,
+    onPage: (HomePage) -> Unit, onAccounts: () -> Unit, onPacks: () -> Unit,
 ) {
     val context = LocalContext.current
     val profile by Accounts.profile.collectAsStateWithLifecycle()
@@ -846,24 +840,34 @@ private fun HomePage(
             BackRow(com.wanderstest3.pojarush.ui.DeveloperTitle) { onPage(HomePage.Main) }
             com.wanderstest3.pojarush.ui.DeveloperPage()
         }
-        HomePage.Main -> Row(Modifier.fillMaxSize()) {
-            com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.weight(1f).fillMaxHeight().padding(bottom = 6.dp))
-            Column(
-                Modifier.weight(1f).fillMaxHeight().padding(bottom = 50.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.End,
-            ) {
-                val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
-                if (!access) StorageCard()
-                if (cpp) com.wanderstest3.pojarush.ui.FalconStatus()
-                else if (java) com.wanderstest3.pojarush.ui.JavaStatus(onVersions = onPacks) else com.wanderstest3.pojarush.ui.PrepareStatus()
-                // The same width in both areas: a longer text slides.
-                Column(Modifier.width(HOME_BUTTONS), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HomePage.Main -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.wanderstest3.pojarush.ui.HomeSkin(profile, Modifier.weight(0.46f).fillMaxHeight())
+                    val notices = rememberScrollState()
+                    Column(
+                        Modifier.weight(0.54f).fillMaxHeight().scrollBar(notices).verticalScroll(notices),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val access = remember(storageVersion, resumes) { Paths.hasStorageAccess(context) }
+                        if (!access) StorageCard()
+                        if (cpp) com.wanderstest3.pojarush.ui.FalconStatus()
+                        else if (java) com.wanderstest3.pojarush.ui.JavaStatus(onVersions = onPacks) else {
+                            com.wanderstest3.pojarush.ui.PrepareStatus()
+                            if (com.wanderstest3.pojarush.ui.ModCompiles.busy || com.wanderstest3.pojarush.ui.ModCompiles.failed != null) com.wanderstest3.pojarush.ui.CompilerCard()
+                        }
+                    }
+                }
+                PlayRow(java, cpp, onAccounts, onPacks, { onPage(HomePage.Manage) }, Modifier.align(Alignment.End))
+            }
+            val scroll = rememberScrollState()
+            // The same width in every area: a longer text slides.
+            Box(Modifier.width(HOME_BUTTONS).fillMaxHeight().liquidGlass(RoundedCornerShape(18.dp)).padding(start = 6.dp, top = 6.dp, end = 4.dp, bottom = 6.dp)) {
+                Column(Modifier.fillMaxSize().scrollBar(scroll).padding(end = 7.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     HomeButton(R.drawable.ic_px_accounts, stringResource(R.string.nav_accounts), outer = Modifier.tutorialSpot(Spot.Accounts), onClick = onAccounts)
                     HomeButton(R.drawable.ic_px_logs, stringResource(R.string.nav_logs)) { onPage(HomePage.Logs) }
-                    if (donation.buttonVisible) DonationButton { donation.open() }
+                    DonationButton(donation)
                     HomeButton(R.drawable.ic_px_report, stringResource(R.string.report_button), tint = ReportRed, outer = Modifier.tutorialSpot(Spot.Report)) { onPage(HomePage.Report) }
-                    if (com.wanderstest3.pojarush.Messages.all.isNotEmpty()) HomeButton(R.drawable.ic_px_message, stringResource(R.string.messages_title), onClick = onMessages)
                     HomeButton(R.drawable.ic_px_info, stringResource(R.string.info_short)) { donation.info = true }
                     HomeButton(R.drawable.ic_px_packs, stringResource(R.string.java_manage)) { onPage(HomePage.Manage) }
                     if (com.wanderstest3.pojarush.Developer.isHere(context)) HomeButton(R.drawable.ic_px_others, com.wanderstest3.pojarush.ui.DeveloperTitle) { onPage(HomePage.Developer) }
@@ -873,7 +877,7 @@ private fun HomePage(
     }
 }
 
-private val HOME_BUTTONS = 200.dp
+private val HOME_BUTTONS = 146.dp
 
 private val ReportRed = Color(0xFFFF5252)
 private val MoneyGreen = Color(0xFF58D68D)
@@ -882,23 +886,29 @@ private val MoneyGold = Color(0xFFFFC83D)
 @Composable
 private fun HomeButton(
     icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = com.wanderstest3.pojarush.ui.AccentText,
-    outer: Modifier = Modifier, onClick: () -> Unit,
+    outer: Modifier = Modifier, locked: Boolean = false, onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = outer.fillMaxWidth().liquidGlass(shape).clip(shape).clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 9.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         androidx.compose.material3.Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = modifier.size(22.dp))
         com.wanderstest3.pojarush.ui.OneLine(label, Modifier.weight(1f), MaterialTheme.typography.labelLarge)
+        if (locked) androidx.compose.material3.Icon(painterResource(R.drawable.ic_px_lock), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
     }
 }
 
-/** The donation button, whose coin hops now and then. */
+/** The donation button, whose coin hops now and then, or a closed one while nobody can donate. */
 @Composable
-private fun DonationButton(onClick: () -> Unit) {
+private fun DonationButton(donation: com.wanderstest3.pojarush.ui.DonationState) {
+    val context = LocalContext.current
+    if (!com.wanderstest3.pojarush.ui.Donation.OPEN) return HomeButton(
+        R.drawable.ic_px_dollar, stringResource(R.string.donation_button), tint = MaterialTheme.colorScheme.onSurfaceVariant, locked = true,
+    ) { Toast.makeText(context, R.string.donation_closed, Toast.LENGTH_SHORT).show() }
+    if (!donation.buttonVisible) return
     val hop = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -912,8 +922,7 @@ private fun DonationButton(onClick: () -> Unit) {
         stringResource(R.string.donation_button),
         Modifier.offset(y = hop.value.dp),
         tint = if (hop.value != 0f) MoneyGold else MoneyGreen,
-        onClick = onClick,
-    )
+    ) { donation.open() }
 }
 
 @Composable

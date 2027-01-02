@@ -26,7 +26,7 @@ LOCK = Path("horizon/research-lock.json")
 VERSION = json.loads(LOCK.read_text())["minecraft"]["version"] if LOCK.is_file() else "26.4.1"
 PREPARED = f"{GAME}/{'prepare' if VERSION == '26.3' else 'prepare-' + VERSION}/.local/horizon-client"
 FORMAT = 5 if VERSION == "26.3" else 6
-FOLDER = "/storage/emulated/0/Pojarush_Test3/horizon/game" + ("-26.3" if VERSION == "26.3" else "")
+FOLDER = "/storage/emulated/0/Pojarush_Test3/horizon/game-" + VERSION
 OUT = Path("shots")
 LANGUAGE = os.environ.get("POJARUSH_LANGUAGE", "pt-BR")
 failures = []
@@ -663,7 +663,7 @@ def first_frame(name, limit=600, restless=False, last=""):
     look(f"{name}-title")
 
 
-GAME_PUBLIC = "/data/media/0/Pojarush_Test3/horizon/game"
+GAME_PUBLIC = f"/data/media/0/Pojarush_Test3/horizon/game-{VERSION}"
 
 
 def labels(menu):
@@ -1012,6 +1012,49 @@ def own_mods(play):
     play("key f5 tap")
 
 
+def looks():
+    """A skin whose outer layer can't be missed where something should cover it, and a cape: their paths for the game."""
+    from PIL import Image
+    skin = Image.open("Pojarush/src/main/assets/creator_skin.png").convert("RGBA")
+    for box in ((32, 0, 64, 16), (16, 32, 56, 48), (48, 48, 64, 64), (0, 32, 16, 48), (0, 48, 16, 64)):
+        skin.paste((255, 0, 255, 255), box)
+    cape = Image.new("RGBA", (64, 32), (255, 140, 0, 255))
+    cape.paste((255, 255, 255, 255), (1, 1, 11, 4))
+    folder = f"/data/media/0/Android/data/{PKG}/files/skins"
+    for name, image in (("test_skin", skin), ("test_cape", cape)):
+        image.save(f"/tmp/{name}.png")
+        adb("push", f"/tmp/{name}.png", f"{folder}/{name}.png")
+    return [f"/storage/emulated/0/Android/data/{PKG}/files/skins/{name}.png" for name in ("test_skin", "test_cape")]
+
+
+def layers(play):
+    """The 3D skin layers alone, and under each armour, whose holes show the skin and nothing else of it."""
+    look("28-layers")
+    for armour in ("netherite", "diamond"):
+        for slot, piece in (("head", "helmet"), ("chest", "chestplate"), ("legs", "leggings"), ("feet", "boots")):
+            play(f"command item replace entity @s armor.{slot} with minecraft:{armour}_{piece}")
+        time.sleep(3)
+        look(f"28-layers-{armour}")
+    play("command clear @s")
+    time.sleep(2)
+
+
+def jumps(play, name):
+    """A film of jumps, standing and running."""
+    film = subprocess.Popen(["adb", "shell", f"screenrecord --bit-rate 12000000 --time-limit 14 /data/local/tmp/{name}.mp4"])
+    time.sleep(1)
+    for _ in range(3):
+        play("key space down")
+        time.sleep(0.15)
+        play("key space up")
+        time.sleep(1)
+    runner = threading.Thread(target=play, args=("move forward 2 --sprint --jump",))
+    runner.start()
+    runner.join()
+    film.wait(timeout=90)
+    adb("pull", f"/data/local/tmp/{name}.mp4", str(OUT / f"{name}.mp4"))
+
+
 def animation_packs(play):
     """The player from the front with packs of animated models: standing, walking, running, hitting."""
     folder = os.environ.get("POJARUSH_PACKS")
@@ -1024,9 +1067,16 @@ def animation_packs(play):
         adb("push", str(f), f"{GAME_PUBLIC}/resourcepacks/{f.name}")
     # Not the open world's own files: the game could write them no more.
     sh(f"chown -R media_rw:media_rw {GAME_PUBLIC}/resourcepacks")
-    # From the front.
-    play("key f5 tap")
-    play("key f5 tap")
+    # On a white floor in the sky, where nothing is in the way.
+    play("command execute at @s run fill ~-15 180 ~-15 ~15 180 ~15 minecraft:white_concrete")
+    play("command tp @s ~ 181 ~")
+    time.sleep(4)
+    # From the front, near.
+    for _ in range(2):
+        play("key f5 tap")
+        time.sleep(1.5)
+    play("options-set fov 40")
+    layers(play)
     for label, packs in (("fresh", ("fresh-animations", "fa-player")), ("detailed", ("detailed-animations",))):
         if any(p not in names for p in packs):
             failures.append(f"no pack for {label}")
@@ -1036,18 +1086,30 @@ def animation_packs(play):
         play(f"options-set resourcePacks {chosen}")
         time.sleep(45 * PATIENCE)
         look(f"30-{label}-standing")
-        for way, name in (("move forward 3", "walking"), ("move forward 3 --sprint", "running"), ("move forward 2 --sneak", "sneaking")):
+        for way, name in (("move forward 1.5", "walking"), ("move back 1.5", "backwards"), ("move forward 1.5 --sprint", "running"), ("move forward 1.5 --sneak", "sneaking")):
             mover = threading.Thread(target=play, args=(way,))
             mover.start()
-            time.sleep(1.2)
+            time.sleep(0.9)
             shot(f"31-{label}-{name}")
             mover.join()
         play("attack")
         shot(f"32-{label}-hitting")
+        jumps(play, f"33-{label}-jumps")
+        for _ in range(2):
+            play("key f5 tap")
+            time.sleep(1.5)
+        play("command tp @s ~ ~ ~-8")
+        time.sleep(2)
+        look(f"34-{label}-behind")
+        jumps(play, f"34-{label}-jumps-behind")
+        play("key f5 tap")
+        play("command tp @s ~ ~ ~-8")
+        time.sleep(2)
         said = sh(log).splitlines()[seen:]
         problems = [l for l in said if re.search(r"(?i)\bcem\b|\.jem|\.jpm|animation", l) and re.search(r"(?i)warn|error|unknown|unsupported", l)]
         print(f"-- models of {label} --", *problems[:40], sep="\n", flush=True)
     play('options-set resourcePacks ["vanilla"]')
+    play("options-set fov 70")
     time.sleep(20)
     play("key f5 tap")
 
@@ -1112,14 +1174,21 @@ def as_a_player():
     print([t for t, _, _ in nodes()][:30], flush=True)
 
 
+def downloaded_engine():
+    """Where the launcher keeps an older Minecraft's engine, which it downloads."""
+    source = Path("Pojarush/src/main/java/com/wanderstest3/pojarush/horizon/RustVersion.kt").read_text()
+    return f"{DATA}/files/pojarush/java/components/" + re.search(r'"(rust-26\.3[^"]*)"', source)[1]
+
+
 def game(apk, resources):
     install(apk)
     prefs("pojarush_controls", wallpaper_onboarding_done=True, language=LANGUAGE, show_to_players=False, virtual_mouse=False, fixed_resolution=True, fixed_width=960, fixed_height=432)
     root = PREPARED
     sh(f"mkdir -p {root}")
+    skin, cape = looks()
     if VERSION == "26.3":
         # An older Minecraft's engine isn't in the APK: here it is as the launcher downloads it.
-        part = f"{DATA}/files/pojarush/java/components/rust-{VERSION}"
+        part = downloaded_engine()
         sh(f"mkdir -p {part}")
         adb("push", "engine/jni/libhorizon_android.so", f"{part}/libhorizon_android.so", timeout=600)
         prefs("pojarush_prepare", version=VERSION)
@@ -1133,7 +1202,7 @@ def game(apk, resources):
         sh(f"mkdir -p {GAME_PUBLIC}/shaderpacks")
         for f in sorted(Path(packs).glob("*.zip")):
             adb("push", str(f), f"{GAME_PUBLIC}/shaderpacks/{f.name}")
-    sh(f"echo agentControl:true > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
+    sh(f"(echo agentControl:true; echo threeDSkinLayers:true) > {GAME_PUBLIC}/horizon-extras.txt; chown -R media_rw:media_rw /data/media/0/Pojarush_Test3")
     own()
     start()
     if where("Close app"):
@@ -1157,12 +1226,12 @@ def game(apk, resources):
         "horizon_logs": FOLDER, "horizon_cache": f"{GAME}/cache",
         "horizon_wasm_std": f"{GAME}/horizon-wasm-std.wasm", "horizon_graphics_api": os.environ.get("POJARUSH_GRAPHICS", "auto"),
         "horizon_skin_model": "slim", "horizon_date": "",
-        "horizon_skin_path": f"/storage/emulated/0/Android/data/{PKG}/files/skins/offline_wanders_test3.png",
+        "horizon_skin_path": skin, "horizon_cape_path": cape,
     }
     activity = "HorizonActivity"
     if VERSION == "26.3":
         activity = "DownloadedEngineActivity"
-        extras["horizon_engine"] = f"{DATA}/files/pojarush/java/components/rust-{VERSION}/libhorizon_android.so"
+        extras["horizon_engine"] = f"{downloaded_engine()}/libhorizon_android.so"
     command = f"am start -n {PKG}/com.wanderstest3.pojarush.horizon.{activity} --esal horizon_args '{args}' "
     command += " ".join(f"--es {k} '{v}'" for k, v in extras.items())
     print(sh(command), flush=True)

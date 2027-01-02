@@ -301,7 +301,6 @@ private fun MyHudsDialog(onDismiss: () -> Unit, onPost: () -> Unit, onUpdate: (H
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
         dismissButton = {
             if (login != null) Row {
-                TextButton(onClick = { GithubAccount.signOut(context) }) { Text(stringResource(R.string.hud_logout)) }
                 if (mine != null && mine.size < most) TextButton(enabled = !busy, onClick = onPost) { Text(stringResource(R.string.hud_site_post)) }
             }
         },

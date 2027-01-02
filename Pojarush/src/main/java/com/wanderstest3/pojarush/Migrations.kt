@@ -1,5 +1,6 @@
 package com.wanderstest3.pojarush
 
+import androidx.compose.ui.graphics.toArgb
 import android.content.Context
 import com.wanderstest3.pojarush.controls.ControlLayouts
 import com.wanderstest3.pojarush.controls.ControlSettings
@@ -26,6 +27,7 @@ object Migrations {
         runCatching { mods() }
         runCatching { logs() }
         runCatching { leftovers() }
+        runCatching { Media.hideWorlds(context) }
         runCatching { borders(context) }
         runCatching { color(context) }
         prefs.edit().putString(KEY, stamp).apply()
@@ -64,14 +66,14 @@ object Migrations {
         settings.borderCustom = false
     }
 
-    /** The launcher's color changed in 3.0.5: whoever had put the old default back follows it. */
+    /** The launcher's color changed in 3.0.5 and in 5.0.1: whoever had an old default follows it. */
     private fun color(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean("color_3_0_5", false)) return
-        prefs.edit().putBoolean("color_3_0_5", true).apply()
+        if (prefs.getBoolean("color_5_0_1", false)) return
+        prefs.edit().putBoolean("color_5_0_1", true).apply()
         val settings = ControlSettings(context)
-        if (settings.accentColor != 0xFF8F09E6.toInt()) return
-        settings.accentColor = 0xFF362000.toInt()
+        if (settings.accentColor != 0xFF8F09E6.toInt() && settings.accentColor != 0xFF362000.toInt()) return
+        settings.accentColor = com.wanderstest3.pojarush.ui.DefaultAccent.toArgb()
         com.wanderstest3.pojarush.ui.UiPrefs.accent = com.wanderstest3.pojarush.ui.DefaultAccent
     }
 

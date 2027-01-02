@@ -252,6 +252,7 @@ fun InfoDialog(onDismiss: () -> Unit) {
                         startAngle = -32f,
                         headYaw = -0.35f,
                         headPitch = { -0.30f + if (scroll.maxValue > 0) scroll.value.toFloat() / scroll.maxValue * 0.75f else 0f },
+                        smooth = true,
                     )
                 }
                 Column(Modifier.weight(1f).heightIn(max = 300.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -300,7 +301,6 @@ private fun Licenses() {
         title = { Text(stringResource(R.string.third_party_licenses)) },
         text = {
             LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text(stringResource(R.string.third_party_licenses_desc)) }
                 names.forEach { name ->
                     item(name) {
                         Text(

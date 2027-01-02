@@ -116,7 +116,7 @@ impl Title {
                 .enumerate()
                 {
                     let mut button = b(
-                        cx - 34.0 + i as f32 * 24.0,
+                        cx - 46.0 + i as f32 * 24.0,
                         y + 72.0 + shift,
                         20.0,
                         &lang::get_or(key, plain),
@@ -154,9 +154,9 @@ impl Title {
                     .key("menu.quit")
                     .does(crate::widgets::Action::Exit),
                 );
-                // Pojarush: a mod's icon button in the top right corner (Mod Menu's).
+                // Pojarush: the Mods button, at the end of the icons: in a corner it was under the touch controls.
                 let mods = lang::get_or("horizon.mods.screen.title", "Mods");
-                buttons.push(b(w - 24.0, 4.0, 20.0, &mods, true, 20));
+                buttons.push(b(cx + 26.0, y + 72.0 + shift, 20.0, &mods, true, 20));
                 buttons
             }
             Mode::Select { worlds, selected } => {

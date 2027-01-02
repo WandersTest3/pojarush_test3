@@ -27,7 +27,7 @@ data class Playlist(val id: String, val name: String, val tracks: List<String>)
  * what is known of them in `library.json`. */
 object MusicLibrary {
     private val extensions = setOf("mp3", "ogg", "oga", "wav", "m4a", "aac", "flac", "opus")
-    /** The playlist that every player has. */
+    /** The playlist that every player has: the songs whose heart was touched. */
     const val FAVORITES = "favorites"
     private const val COVER = 640
 
@@ -186,7 +186,7 @@ object MusicLibrary {
     }
 
     /** Changes the name or the songs of a playlist, in the order they are given. */
-    fun update(list: Playlist) = change { o -> lists(o) { if (it.getString("id") == list.id) it.put("name", list.name).put("tracks", JSONArray(list.tracks)) } }
+    fun update(list: Playlist) = if (list.id == FAVORITES) change { it.put(FAVORITES, JSONArray(list.tracks)) } else change { o -> lists(o) { if (it.getString("id") == list.id) it.put("name", list.name).put("tracks", JSONArray(list.tracks)) } }
 
     fun remove(list: Playlist) = change { o ->
         val all = o.optJSONArray("playlists") ?: return@change

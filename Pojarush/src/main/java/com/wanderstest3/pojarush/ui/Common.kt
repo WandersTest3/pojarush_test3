@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import androidx.compose.ui.text.input.TextFieldValue
@@ -46,7 +47,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 
-val DefaultAccent = Color(0xFF362000)
+val DefaultAccent = Color(0xFF57197F)
 
 /** The chosen color behind white text: a bright one is drawn darker, the more so the closer it is
  * to white. */
@@ -222,6 +223,18 @@ fun Modifier.liquidGlass(shape: androidx.compose.ui.graphics.Shape = RoundedCorn
         1f to edge.copy(alpha = 0.50f * strength.coerceAtLeast(0.4f)),
     )
     return background(body, shape).border(1.dp, rim, shape)
+}
+
+/** A bar on the right that shows how far [state] is, while there is more than fits. */
+fun Modifier.scrollBar(state: androidx.compose.foundation.ScrollState): Modifier = drawWithContent {
+    drawContent()
+    if (state.maxValue <= 0 || state.maxValue == Int.MAX_VALUE) return@drawWithContent
+    val wide = 3.dp.toPx()
+    val tall = size.height * size.height / (size.height + state.maxValue)
+    val top = (size.height - tall) * state.value / state.maxValue
+    val round = androidx.compose.ui.geometry.CornerRadius(wide / 2f)
+    drawRoundRect(Color.White.copy(alpha = 0.10f), androidx.compose.ui.geometry.Offset(size.width - wide, 0f), androidx.compose.ui.geometry.Size(wide, size.height), round)
+    drawRoundRect(AccentText.copy(alpha = 0.80f), androidx.compose.ui.geometry.Offset(size.width - wide, top), androidx.compose.ui.geometry.Size(wide, tall), round)
 }
 
 @Composable

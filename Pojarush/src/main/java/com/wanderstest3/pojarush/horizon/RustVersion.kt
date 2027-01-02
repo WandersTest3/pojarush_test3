@@ -24,7 +24,7 @@ enum class RustVersion(
     /** The commit its engine was built at, which the mods compiled for it are published under. */
     val build: String = BuildConfig.ENGINE,
 ) {
-    V26_4_1("26.4.1", "horizon", "libhorizon_prepare.so", "prepare-26.4.1", "game", 6),
+    V26_4_1("26.4.1", "horizon", "libhorizon_prepare.so", "prepare-26.4.1", "game-26.4.1", 6),
     V26_3("26.3", "horizon-26.3", "libhorizon_prepare_263.so", "prepare", "game-26.3", 5, "rust-26.3-5", "c666da0");
 
     private val component get() = Components.find(engine)
@@ -37,6 +37,8 @@ enum class RustVersion(
     /** The downloaded engine, or null when it isn't there. */
     val engineFile: File? get() = if (engine.isEmpty()) null else File(com.wanderstest3.pojarush.javaedition.JavaFiles.components, "$engine/libhorizon_android.so").takeIf { it.isFile }
     val engineReady: Boolean get() = engine.isEmpty() || engineFile != null
+    /** Whether a newer engine of this version than the one here was published. */
+    val engineOld: Boolean get() = engineFile != null && component?.installed == false
     /** How much there is to download for its engine. */
     val engineSize: Long get() = if (engineReady) 0L else component?.size ?: 0L
 

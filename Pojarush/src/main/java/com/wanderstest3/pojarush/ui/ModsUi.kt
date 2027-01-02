@@ -134,7 +134,6 @@ fun ModsPage() {
             HorizonManager.prepare(context.applicationContext, sounds, ask = true)
         }
     }
-    CompilerQuestion()
     val importer = rememberImporter(kind) { changed++ }
     val list = rememberLazyListState()
     LaunchedEffect(tab, projects, catalog?.source, catalog?.page, projects?.page) { list.scrollToItem(0) }
@@ -246,7 +245,6 @@ fun RustManagePage(onDownload: () -> Unit) {
         getting = false
         HorizonManager.prepare(context.applicationContext, it, ask = true)
     }
-    CompilerQuestion()
     val importer = rememberImporter(kind) { changed++ }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "top") {
@@ -437,7 +435,7 @@ internal fun ModIcon(icon: ImageBitmap?, name: String, size: androidx.compose.ui
 /** A native mod picked from the phone's files: Rust source for the game itself. Looks up the
  * version compiled for Pojarush and offers it. */
 @Composable
-private fun NativeModDialog(info: ModInfo, picked: Uri?, onDismiss: () -> Unit, onInstalled: () -> Unit) {
+fun NativeModDialog(info: ModInfo, picked: Uri?, onDismiss: () -> Unit, onInstalled: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }

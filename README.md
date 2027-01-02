@@ -76,7 +76,7 @@ With storage access, everything is in `Pojarush_Test3/` at the root of the phone
 
 | Folder | What it holds |
 |---|---|
-| `horizon/game/` | Minecraft Rust 26.4.1; 26.3 has the same in `horizon/game-26.3/` |
+| `horizon/game-26.4.1/` | Minecraft Rust 26.4.1; 26.3 has the same in `horizon/game-26.3/` |
 | `…/saves/` | Its worlds |
 | `…/resourcepacks/`, `…/shaderpacks/` | Its packs |
 | `…/mods/` | Its mods (`.hmod`), with their settings in `config/` |
@@ -110,7 +110,8 @@ Fabric, Forge, Quilt and NeoForge `.jar` mods don't run in the Rust game: they a
 
 ## Credits and license
 
-- Created and maintained by **Wanders_Test3**. See [LICENSE](LICENSE).
+- Created and maintained by **Wanders_Test3**, under the [Pojarush License 1.0](LICENSE): its files may be used and
+  changed in other projects with credit, and not to make another launcher.
 - [Horizon](https://github.com/horizon-rust/horizon) (LGPL-3.0-or-later), in `horizon/`, with Pojarush's changes under
   the same license.
 - [Falcon](https://github.com/itarqos5/Falcon) (GPL-3.0), Copyright (c) 2026 Literal and the Falcon contributors, in
