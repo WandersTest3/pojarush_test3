@@ -29,6 +29,7 @@ impl World {
                 "minecraft:stone",
                 "minecraft:air",
                 "minecraft:water_cauldron",
+                "wasm_fixture:part_state",
             ],
             |_| {
                 horizon_mod_runtime::block_definitions::BlockDefinition::new(&[&properties], 0)

@@ -356,16 +356,9 @@ impl Renderer {
                 self.static_entity_indices.slice(..),
                 wgpu::IndexFormat::Uint32,
             );
-            // The blended sections last, as the main pass draws them.
-            let opaque = static_entities.clone().filter(|gpu| !gpu.blended);
-            for gpu in opaque.chain(static_entities.filter(|gpu| gpu.blended)) {
+            for gpu in static_entities {
                 let quads = gpu.vertices / 4;
                 if quads > 0 {
-                    pass.set_pipeline(if gpu.blended {
-                        &self.static_text_pipeline
-                    } else {
-                        &self.static_entity_pipeline
-                    });
                     pass.set_vertex_buffer(0, gpu.buffer.slice(..));
                     pass.set_vertex_buffer(1, gpu.origin_buffer.slice(..));
                     pass.draw_indexed(0..quads * 6, 0, 0..1);
@@ -394,8 +387,6 @@ impl Renderer {
                         core_models: None,
                         vertices: &self.entity_buffer,
                         indices: &self.indices,
-                        blocks: self.block_draws.as_ref(),
-                        clipped: view.clip_plane.is_some(),
                     },
                     self.prepared_models.as_ref(),
                     &self.prepared_instance_buffer,
@@ -414,7 +405,8 @@ impl Renderer {
                 pass.set_pipeline(flipped.map_or(&self.translucent, |f| &f.translucent));
                 pass.set_vertex_buffer(1, self.instances.slice(..));
                 let (first, count) = (translucent, end - translucent);
-                let pulled = self.translucent_pulled();
+                // `flipped`'s translucent pipeline takes the vertex buffer.
+                let pulled = flipped.is_none() && self.translucent_pulled();
                 self.draw_sections_from(&mut pass, &self.indirect, 0, first, count, pulled);
             }
         }

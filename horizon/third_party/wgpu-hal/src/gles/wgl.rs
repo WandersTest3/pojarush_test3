@@ -44,10 +44,6 @@ pub struct AdapterContext {
 static_assertions::assert_impl_all!(AdapterContext: Send, Sync);
 
 impl AdapterContext {
-    pub(super) fn multi_draw_elements_indirect(&self) -> Option<super::MultiDrawElementsIndirect> {
-        self.inner.lock().multi_draw
-    }
-
     pub fn is_owned(&self) -> bool {
         true
     }
@@ -150,7 +146,6 @@ struct Inner {
     gl: ManuallyDrop<glow::Context>,
     device: InstanceDevice,
     context: Option<WglContext>,
-    multi_draw: Option<super::MultiDrawElementsIndirect>,
 }
 
 impl Drop for Inner {
@@ -594,8 +589,9 @@ impl crate::Instance for Instance {
             )
         })?;
 
-        let (mut gl, multi_draw) =
-            unsafe { super::load_glow(|name| load_gl_func(name, Some(opengl_module))) };
+        let mut gl = unsafe {
+            glow::Context::from_loader_function(|name| load_gl_func(name, Some(opengl_module)))
+        };
 
         let extra = Wgl::load_with(|name| load_gl_func(name, None));
         let extensions = get_extensions(&extra, dc);
@@ -634,7 +630,6 @@ impl crate::Instance for Instance {
                 device,
                 gl,
                 context: Some(context),
-                multi_draw,
             })),
             options: desc.backend_options.gl.clone(),
             srgb_capable,
@@ -694,7 +689,7 @@ impl super::Adapter {
         fun: impl FnMut(&str) -> *const c_void,
         options: wgt::GlBackendOptions,
     ) -> Option<crate::ExposedAdapter<super::Api>> {
-        let (context, multi_draw) = unsafe { super::load_glow(fun) };
+        let context = unsafe { glow::Context::from_loader_function(fun) };
         unsafe {
             Self::expose(
                 AdapterContext {
@@ -702,7 +697,6 @@ impl super::Adapter {
                         gl: ManuallyDrop::new(context),
                         device: create_instance_device().ok()?,
                         context: None,
-                        multi_draw,
                     })),
                 },
                 options,

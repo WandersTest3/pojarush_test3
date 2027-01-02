@@ -391,7 +391,7 @@ More mods, and how to publish your own: https://github.com/WandersTest3/Pojarush
 ## 4. Install and turn on
 
 1. Install it from the Packs page (Mods > Download), or with Import, or copy the `.hmod` to
-   `Pojarush_Test3/horizon/game/mods/`.
+   `Pojarush_Test3/horizon/game-26.4.1/mods/`.
 2. It is on from the start; the switch in Packs > Mods turns it off, and a touch on its row shows what it may do.
 3. Start the game again: mods only load at startup.
 

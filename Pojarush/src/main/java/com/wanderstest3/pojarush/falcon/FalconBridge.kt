@@ -35,6 +35,7 @@ object FalconBridge : GlfwGame {
     @JvmStatic private external fun nativeMotion(x: Double, y: Double)
     @JvmStatic private external fun nativeIsGrabbed(): Boolean
     @JvmStatic private external fun nativeIsTyping(): Boolean
+    @JvmStatic private external fun nativeField(at: FloatArray)
     @JvmStatic private external fun nativeFrames(): Int
     @JvmStatic private external fun nativeClose()
 
@@ -49,6 +50,8 @@ object FalconBridge : GlfwGame {
     override fun close() = nativeClose()
     override val grabbed get() = nativeIsGrabbed()
     override val typing get() = nativeIsTyping()
+    private val at = FloatArray(2)
+    override val field: ClosedFloatingPointRange<Float> get() = nativeField(at).let { at[0]..at[1] }
     override val frames get() = nativeFrames()
 
     // Called from the game's threads.

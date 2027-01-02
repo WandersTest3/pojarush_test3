@@ -160,7 +160,7 @@ pub fn flush(engine: &mut SoundEngine, out: &mut impl Write) {
     let [used, streaming] = engine.used_channels();
     writeln!(
         out,
-        "  {used}/{} static + {streaming}/{} streaming",
+        "  Sounds: {used}/{} + {streaming}/{}",
         engine.limits[0], engine.limits[1]
     )
     .expect("write");

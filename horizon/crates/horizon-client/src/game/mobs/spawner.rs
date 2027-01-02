@@ -19,7 +19,7 @@ use horizon_client::{
     },
     particles::{ParticleOptions, ParticleType},
 };
-use horizon_core::nbt::{Compound, Tag};
+use horizon_core::nbt::Tag;
 use horizon_core::{
     geometry::Vec3,
     random::{LegacyRandom, LevelRandom, RandomSource},
@@ -49,16 +49,9 @@ pub(super) struct SpawnerState {
     entity_types: Option<HashSet<String>>,
     /// Dimensions from the same loaded entity-type registry, not a second loader.
     entity_dimensions: HashMap<String, [f32; 2]>,
-    /// The mob shown in each spawner and the spawn data's entity compound it
-    /// was loaded from (`getOrCreateDisplayEntity`).
-    displays: HashMap<Pos, (Compound, Mob)>,
-}
-
-impl SpawnerState {
-    /// Gives back the room the shown mobs' table kept from a larger view.
-    pub(in crate::game) fn shrink_to_fit(&mut self) {
-        self.displays.shrink_to_fit();
-    }
+    /// The mob shown in each spawner and the id it was made for
+    /// (`getOrCreateDisplayEntity`).
+    displays: HashMap<Pos, (String, Mob)>,
 }
 
 impl Game<'_> {
@@ -420,7 +413,10 @@ impl Game<'_> {
             if !game.saved_vehicle_accepts(tag) {
                 return false;
             }
-            horizon_client::entity_nbt::riders(tag)
+            let Some(Tag::List(list)) = tag.get("Passengers") else {
+                return false;
+            };
+            list.iter()
                 .filter(|p| game.passenger_creatable(p))
                 .any(|p| walk(game, p, repeated))
         }
@@ -601,15 +597,9 @@ impl Game<'_> {
         local.into_iter().chain(others).collect()
     }
     /// `BaseSpawner.getOrCreateDisplayEntity`: a registered entity drives
-    /// client delay, spin and particles even when it has no mob model. A mob
-    /// is the spawn data's whole entity compound loaded (its `Color`, `Size`,
-    /// ...), made again when that compound changes.
+    /// client delay, spin and particles even when it has no mob model.
     pub(super) fn update_spawner_display(&mut self, key: Pos) -> bool {
-        let Some(data) = self.spawner_display_data(key) else {
-            self.spawners.displays.remove(&key);
-            return false;
-        };
-        let Some(kind) = data.id() else {
+        let Some(kind) = self.spawner_display_kind(key) else {
             self.spawners.displays.remove(&key);
             return false;
         };
@@ -617,37 +607,25 @@ impl Game<'_> {
             .spawners
             .displays
             .get(&key)
-            .is_some_and(|(entity, _)| *entity == data.entity)
+            .is_none_or(|(k, _)| *k != kind)
         {
-            return true;
+            let Some(t) = self.res.mob_types().get(&kind).cloned() else {
+                self.spawners.displays.remove(&key);
+                self.load_entity_types();
+                return kind != "minecraft:player" && self.entity_type_exists(&kind);
+            };
+            let mob = Mob::new(u32::MAX, t, Vec3::ZERO, 0.0);
+            self.spawners.displays.insert(key, (kind, mob));
         }
-        // No mob type, no mob to draw (checked before copying the compound,
-        // which a spawner of boats would do every tick).
-        let mob = if self.res.mob_types().contains_key(&kind) {
-            horizon_client::mobs::spawner::display_mob(
-                data,
-                self.res.mob_types(),
-                Some(self.pack.assets.registry),
-            )
-            .map(|mob| (data.entity.clone(), mob))
-        } else {
-            None
-        };
-        let Some(display) = mob else {
-            self.spawners.displays.remove(&key);
-            self.load_entity_types();
-            return kind != "minecraft:player" && self.entity_type_exists(&kind);
-        };
-        self.spawners.displays.insert(key, display);
         true
     }
-    /// The next spawn data, only in a spinning state for a trial spawner.
-    fn spawner_display_data(&self, key: Pos) -> Option<&horizon_client::mobs::spawner::SpawnData> {
+    /// The next data's id, only in a spinning state for a trial spawner.
+    fn spawner_display_kind(&self, key: Pos) -> Option<String> {
         match self.world.block_entities.get(&key)? {
-            BlockEntity::Spawner(s) => s.next_data(),
+            BlockEntity::Spawner(s) => s.next_data()?.id(),
             BlockEntity::TrialSpawner(s) => {
                 self.trial_spawner_block(key)?.0.spinning_mob_speed()?;
-                s.next_spawn_data.as_ref()
+                s.next_spawn_data.as_ref()?.id()
             }
             _ => None,
         }
@@ -901,27 +879,6 @@ mod tests {
         assert_eq!(s.spawn_delay, 37, "{entity}");
     }
 
-    /// The mobs on a mod's entity count as well.
-    #[test]
-    #[ignore = "daily"]
-    fn a_spawner_does_not_spawn_a_tree_with_a_live_uuid() {
-        crate::game::general::save_load_tests::with_types(|game| {
-            spawner_world(game);
-            game.summon_with_nbt("minecraft:pig", [6.5, 64.0, 12.5], "{UUID:[I;4,4,4,9]}")
-                .unwrap();
-            for (rider, carts) in [(9, 0), (8, 1)] {
-                let robot = format!(
-                    "{{id:\"mymod:robot\",UUID:[I;5,5,5,5],Motion:[0d,0d,0d],PayloadVersion:3s,\
-                     Payload:[B;],HorizonMobPassengers:[{{id:\"minecraft:pig\",UUID:[I;4,4,4,{rider}]}}]}}"
-                );
-                let cart = format!("{{id:\"minecraft:minecart\",Passengers:[{robot}]}}");
-                spawn_block(game, &cart, 1, 1);
-                assert_eq!(game.carts.len(), carts, "a pig with the UUID {rider}");
-                assert_eq!(game.mobs.len(), 1 + carts);
-            }
-        });
-    }
-
     #[test]
     #[ignore = "daily"]
     fn boat_caps_share_woods_but_not_rafts_or_chest_boats() {
@@ -1155,14 +1112,6 @@ mod tests {
             s
         };
 
-        // The client's tick of the spawner at `key`, watched from beside it: a particle further from
-        // the camera than 32 blocks is not made, and one made joins the live ones with the
-        // engine's next tick.
-        let client_tick = |game: &mut Game<'_>, key: Pos| {
-            game.particles.camera = [key.0, key.1, key.2].map(f64::from);
-            game.client_tick_spawners(&[key]);
-            game.tick_particles();
-        };
         let setup = |game: &mut Game<'_>| {
             game.options.dedicated = Some(Vec::new());
             for (cx, cz) in [(0, 0), (0, 6)] {
@@ -1196,7 +1145,7 @@ mod tests {
             assert_eq!(state(game, far_key).0, 1, "far spawner stays idle");
 
             let particles_before = game.particles.len();
-            client_tick(game, far_key);
+            game.client_tick_spawners(&[far_key]);
             assert_eq!(state(game, far_key).2, 0.0, "far spawner does not spin");
             assert_eq!(
                 game.particles.len(),
@@ -1204,7 +1153,7 @@ mod tests {
                 "far spawner emits no particles"
             );
 
-            client_tick(game, near_key);
+            game.client_tick_spawners(&[near_key]);
             assert!(state(game, near_key).2 > 0.0, "near spawner spins");
             assert!(
                 game.particles.len() > particles_before,
@@ -1303,9 +1252,8 @@ mod tests {
                 );
 
                 // Client tick: near spawner stays still with no particles; far spawner spins and emits.
-                game.particles.clear();
                 let near_particles_before = game.particles.len();
-                client_tick(game, near_key);
+                game.client_tick_spawners(&[near_key]);
                 assert_eq!(
                     state(game, near_key).2,
                     0.0,
@@ -1318,7 +1266,7 @@ mod tests {
                 );
 
                 let far_particles_before = game.particles.len();
-                client_tick(game, far_key);
+                game.client_tick_spawners(&[far_key]);
                 assert!(
                     state(game, far_key).2 > 0.0,
                     "mod-activated far spawner spins on client"

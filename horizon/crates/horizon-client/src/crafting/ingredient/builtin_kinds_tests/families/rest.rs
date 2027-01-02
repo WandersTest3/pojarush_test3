@@ -786,7 +786,7 @@ fn block_state_component_recipes_decode_validate_and_match() {
             "minecraft:emerald"
         );
     }
-    let mut extra = zero;
+    let mut extra = zero.clone();
     extra.data_mut().set_loot_component(
         "minecraft:custom_data",
         &Some(Tag::compound([("extra", Tag::Int(1))])),

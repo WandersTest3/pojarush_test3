@@ -247,7 +247,7 @@ fun MenuButtonSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
     }
     PojarushCard {
         ExpandableOption(stringResource(R.string.menu_button_title), if (icon.isEmpty()) stringResource(R.string.menu_button_icon_default_short) else File(icon).nameWithoutExtension) {
-        SettingSlider(stringResource(R.string.menu_button_size), settings.menuSize, 20f..80f, 2f, { "${it.toInt()} dp" }, default = 30f) { settings.menuSize = it; onChange(Change.MENU_BUTTON) }
+        SettingSlider(stringResource(R.string.menu_button_size), settings.menuSize, 20f..80f, 2f, { "${it.toInt()} dp" }, default = 40f) { settings.menuSize = it; onChange(Change.MENU_BUTTON) }
         SettingSlider(stringResource(R.string.menu_button_opacity), settings.menuOpacity, 0.05f..1.00f, 0.05f, { "${Math.round(it * 100)}%" }, default = 0.50f) { settings.menuOpacity = it; onChange(Change.MENU_BUTTON) }
         SettingSlider(stringResource(R.string.menu_button_radius), settings.menuRadius, 0f..0.50f, 0.05f, { "${Math.round(it * 200)}%" }, default = 0.25f) { settings.menuRadius = it; onChange(Change.MENU_BUTTON) }
         val iconFiles = remember(iconVersion) { ControlLayouts.history(ControlLayouts.menuIconDir()) }
@@ -447,20 +447,21 @@ fun ResolutionSettings(settings: ControlSettings, onChange: (Change) -> Unit) {
                 onChange(Change.RESOLUTION)
             }, label = { Text(stringResource(R.string.graphics_mode_fixed)) })
         }
+        // With either: a fixed resolution keeps its height, and gets the width of the shape.
+        Text(stringResource(R.string.graphics_aspect), style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ControlSettings.ASPECTS.forEach { one ->
+                FilterChip(selected = aspect == one, onClick = {
+                    aspect = one
+                    settings.aspectRatio = one
+                    version++
+                    onChange(Change.RESOLUTION)
+                }, label = { Text(one.ifEmpty { stringResource(if (fixed) R.string.graphics_aspect_own else R.string.graphics_aspect_screen) }) })
+            }
+        }
+        if (aspect.isNotEmpty()) Hint(stringResource(R.string.graphics_aspect_desc))
         if (!fixed) {
             SettingSlider(stringResource(R.string.graphics_mode_percent), percent.toFloat(), 1f..100f, 1f, { "${it.toInt()}%" }, default = 100f) { applyPercent(it.toInt()) }
-            Text(stringResource(R.string.graphics_aspect), style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ControlSettings.ASPECTS.forEach { one ->
-                    FilterChip(selected = aspect == one, onClick = {
-                        aspect = one
-                        settings.aspectRatio = one
-                        version++
-                        onChange(Change.RESOLUTION)
-                    }, label = { Text(one.ifEmpty { stringResource(R.string.graphics_aspect_screen) }) })
-                }
-            }
-            if (aspect.isNotEmpty()) Hint(stringResource(R.string.graphics_aspect_desc))
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(

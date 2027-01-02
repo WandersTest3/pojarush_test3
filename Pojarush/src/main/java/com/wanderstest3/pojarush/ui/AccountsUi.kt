@@ -129,25 +129,28 @@ fun AccountsDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.accounts_title)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (profiles.isEmpty()) Hint(stringResource(R.string.account_none))
-                profiles.forEach { p ->
-                    val selected = active?.key == p.key
-                    val shape = RoundedCornerShape(12.dp)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().liquidGlass(shape, selected = selected).clip(shape)
-                            .clickable { Accounts.select(p.key) }.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        StaticHead(p, 30.dp)
-                        OneLine(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Text(accountType(p), style = MaterialTheme.typography.labelMedium, color = AccentText)
-                        IconAction(R.drawable.ic_px_trash, stringResource(R.string.account_remove)) { removing = p }
+            // Who on the left, and how they look on the right.
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (profiles.isEmpty()) Hint(stringResource(R.string.account_none))
+                    profiles.forEach { p ->
+                        val selected = active?.key == p.key
+                        val shape = RoundedCornerShape(12.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().liquidGlass(shape, selected = selected).clip(shape)
+                                .clickable { Accounts.select(p.key) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            StaticHead(p, 30.dp)
+                            OneLine(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            Text(accountType(p), style = MaterialTheme.typography.labelMedium, color = AccentText)
+                            IconAction(R.drawable.ic_px_trash, stringResource(R.string.account_remove)) { removing = p }
+                        }
                     }
+                    AreaButton("+  " + stringResource(R.string.account_add_button), Modifier.fillMaxWidth()) { adding = true }
                 }
-                AreaButton("+  " + stringResource(R.string.account_add_button), Modifier.fillMaxWidth()) { adding = true }
-                active?.let { SkinOptions(it) }
+                active?.let { Box(Modifier.weight(1f)) { LookOptions(it) } }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.donation_close)) } },
@@ -289,64 +292,6 @@ fun AccountsCard() {
             }
         }
         AddAccountPanel {}
-    }
-}
-
-/** The skin and cape of an offline (or Ely.by) account: pick a file, remove it, Steve or Alex arms. */
-@Composable
-fun SkinOptions(profile: Profile) {
-    val context = LocalContext.current
-    val settings = remember { com.wanderstest3.pojarush.controls.ControlSettings(context) }
-    var shown by remember { mutableStateOf(settings.showToPlayers) }
-    LaunchedEffect(shown, profile.key, SkinState.version) { com.wanderstest3.pojarush.Players.tell(context) }
-    SettingSwitch(stringResource(R.string.players_show), shown) {
-        shown = it
-        settings.showToPlayers = it
-    }
-    Hint(stringResource(R.string.players_show_desc))
-    if (profile.microsoft) {
-        Hint(stringResource(R.string.skin_microsoft_note))
-        return
-    }
-    val failed = stringResource(R.string.controls_import_failed, "%s")
-    var hasLocal by remember(profile.key, SkinState.version) { mutableStateOf(Skins.localFile(profile).isFile) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        runCatching { Skins.importLocal(context, profile, uri) }
-            .onSuccess {
-                Skins.writeModel(profile, com.wanderstest3.pojarush.controls.ControlSettings(context).skinModel)
-                SkinState.version++
-                hasLocal = true
-            }
-            .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
-    }
-    var hasCape by remember(profile.key, SkinState.version) { mutableStateOf(Skins.capeFile(profile).isFile) }
-    val capePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        runCatching { Skins.importCape(context, profile, uri) }
-            .onSuccess { SkinState.version++ }
-            .onFailure { Toast.makeText(context, failed.replace("%s", it.message.orEmpty()), Toast.LENGTH_LONG).show() }
-    }
-    var model by remember { mutableStateOf(settings.skinModel) }
-    Text(stringResource(R.string.skin_title, profile.name), style = MaterialTheme.typography.titleSmall, color = AccentText, fontWeight = FontWeight.Bold)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        AreaButton(stringResource(R.string.skin_choose)) { picker.launch(arrayOf("image/*")) }
-        if (hasLocal) AreaButton(stringResource(R.string.skin_remove)) {
-            Skins.clearLocal(profile)
-            hasLocal = false
-            SkinState.version++
-        }
-        AreaButton(stringResource(R.string.cape_choose)) { capePicker.launch(arrayOf("image/*")) }
-        if (hasCape) AreaButton(stringResource(R.string.cape_remove)) {
-            Skins.clearCape(profile)
-            hasCape = false
-            SkinState.version++
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.skin_arms), style = MaterialTheme.typography.bodyMedium)
-        FilterChip(selected = model == "wide", onClick = { model = "wide"; settings.skinModel = "wide"; Skins.writeModel(profile, "wide"); SkinState.version++ }, label = { OneLine(stringResource(R.string.skin_arms_steve)) })
-        FilterChip(selected = model == "slim", onClick = { model = "slim"; settings.skinModel = "slim"; Skins.writeModel(profile, "slim"); SkinState.version++ }, label = { OneLine(stringResource(R.string.skin_arms_alex)) })
     }
 }
 

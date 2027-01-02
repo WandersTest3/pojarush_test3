@@ -29,7 +29,7 @@ pub enum StructureMirror {
     FrontBack,
 }
 
-/// The transformed template size, blocks in vanilla placement order, and entities.
+/// The transformed template size and blocks in vanilla placement order.
 #[derive(Clone, Debug, PartialEq, Default)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
@@ -38,10 +38,6 @@ pub struct StructureTemplateSnapshot {
     pub size: [i32; 3],
     /// Blocks in vanilla placement order.
     pub blocks: Vec<StructureTemplateBlock>,
-    /// The saved data of each entity placing the template would load, in the template's order:
-    /// `Pos`, `Rotation` and a hanging entity's block and facing moved with it, without a `UUID`.
-    #[wire(since = 5, absent = Vec::new())]
-    pub entities: Vec<Compound>,
 }
 
 /// A transformed block and its optional block-entity data.
@@ -59,13 +55,9 @@ pub struct StructureTemplateBlock {
 }
 
 impl StructureTemplateSnapshot {
-    /// Build a snapshot from its size and blocks, without entities.
+    /// Build a snapshot from its size and blocks.
     pub fn new(size: [i32; 3], blocks: Vec<StructureTemplateBlock>) -> Self {
-        Self {
-            size,
-            blocks,
-            entities: Vec::new(),
-        }
+        Self { size, blocks }
     }
 }
 

@@ -24,7 +24,7 @@ enum class RustVersion(
     /** The commit its engine was built at, which the mods compiled for it are published under. */
     val build: String = BuildConfig.ENGINE,
 ) {
-    V26_4_1("26.4.1", "horizon", "libhorizon_prepare.so", "prepare-26.4.1", "game", 6),
+    V26_4_1("26.4.1", "horizon", "libhorizon_prepare.so", "prepare-26.4.1", "game-26.4.1", 6),
     V26_3("26.3", "horizon-26.3", "libhorizon_prepare_263.so", "prepare", "game-26.3", 5, "rust-26.3-5", "c666da0");
 
     private val component get() = Components.find(engine)

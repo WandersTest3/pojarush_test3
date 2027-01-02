@@ -126,10 +126,7 @@
     <string name="account_ely_password">Password</string>
     <string name="account_ely_hint">With two-factor authentication, type the password, a colon and the code: password:123456</string>
     <string name="account_ely_login">Sign in to Ely.by</string>
-    <string name="skin_title">Skin: %1$s</string>
     <string name="skin_choose">Change skin</string>
-    <string name="skin_remove">Remove skin</string>
-    <string name="skin_microsoft_note">The skin and cape come from your Microsoft account. Change them at minecraft.net.</string>
     <string name="mods_tab_mods">Mods</string>
     <string name="mods_tab_resource">Resource packs</string>
     <string name="mods_tab_shaders">Shaders</string>
@@ -213,7 +210,7 @@
     <string name="registry_installed_toast">%1$s installed</string>
     <string name="loading_game">Loading the game…</string>
     <string name="loading_game_slow">Still loading resources, almost there…</string>
-    <string name="overlay_close_game">Close game</string>
+    <string name="overlay_close_game">Close Minecraft</string>
     <string name="editor_opacity">Button opacity</string>
     <string name="editor_export">Export</string>
     <string name="editor_import">Import</string>
@@ -286,7 +283,7 @@
     <string name="update_now">Update</string>
     <string name="update_later">Later</string>
     <string name="nav_music">Music</string>
-    <string name="game_music_volume">Music volume in game</string>
+    <string name="game_music_volume">Music volume in Minecraft</string>
     <string name="music_add">Add music</string>
     <string name="music_empty">No songs yet</string>
     <string name="music_shuffle">Shuffle</string>
@@ -333,7 +330,7 @@
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">Info</string>
     <string name="info_title">About Pojarush</string>
-    <string name="info_author">Created and maintained by Wanders_Test3. All rights reserved.</string>
+    <string name="info_author">Created and maintained by Wanders_Test3, under the Pojarush License 1.0.</string>
     <string name="info_website">Website</string>
     <string name="info_minecraft">Minecraft is a trademark of Mojang Synergies AB. Pojarush is not affiliated with Mojang or Microsoft.</string>
     <string name="birthday_soon">Wanders_Test3\'s birthday is coming 👀</string>
@@ -423,8 +420,7 @@
     <string name="donation_copy_pix">Copy Pix key</string>
     <string name="account_add_button">Add account</string>
     <string name="donation_button">Donate</string>
-    <string name="cape_choose">Choose cape (.png)</string>
-    <string name="cape_remove">Remove cape</string>
+    <string name="cape_choose">Change cape</string>
     <string name="cape_size">A cape is a PNG twice as wide as it is tall, such as 64x32</string>
     <string name="crash_silent">The game closed by itself without saying why.</string>
     <string name="crash_code">The game stopped with the code %1$d.</string>
@@ -612,7 +608,6 @@
     <string name="hud_login_done">Signed in as %1$s</string>
     <string name="hud_login_failed">The sign-in didn\'t work. Try again from the launcher.</string>
     <string name="hud_login_again">Your GitHub sign-in is no longer valid. Sign in again.</string>
-    <string name="hud_logout">Sign out</string>
     <string name="hud_post_summary">Short description</string>
     <string name="hud_post_picture">The launcher took this picture of your controls, and it goes with them.</string>
     <string name="hud_post_terms">The controls, their icons and this text will be public on the site, under your GitHub name.</string>
@@ -722,7 +717,7 @@
     <string name="music_sound">Sound</string>
     <string name="music_muffled">Muffled</string>
     <string name="music_bass">Bass booster</string>
-    <string name="music_strength">Strength</string>
+    <string name="music_strength">Strength (%1$s)</string>
     <string name="music_previous">Previous song</string>
     <string name="music_play">Play</string>
     <string name="music_pause">Pause</string>
@@ -741,12 +736,10 @@
     <string name="filter_loader">Mod loader</string>
     <string name="filter_all">All</string>
     <string name="font_pixel" translatable="false">Pixel</string>
-    <string name="opening_title">Opening</string>
-    <string name="opening_desc">How your player arrives when the launcher opens and when you leave Minecraft.</string>
-    <string name="opening_none">No opening</string>
+    <string name="opening_title">Arrival</string>
+    <string name="opening_none">No arrival</string>
     <string name="opening_cave">Lost in the cave</string>
-    <string name="opening_cave_desc">Your player digs out of the wallpaper, closes it again and stands there.</string>
-    <string name="opening_donors">For who donated %1$s or more. Donate and send your launcher ID to have it.</string>
+    <string name="opening_donors">For who donated %1$s or more.</string>
     <string name="music_words">Lyrics</string>
     <string name="music_words_looking">Looking for the lyrics…</string>
     <string name="music_words_none">No lyrics were found for this song. You can add an .lrc or .txt file with them.</string>
@@ -768,8 +761,6 @@
     <string name="java_why_space">There is no space left on the phone.</string>
     <string name="sounds_missing">This Minecraft was downloaded without its sounds, so it is silent.</string>
     <string name="sounds_get">Download the sounds</string>
-    <string name="players_show">Show me to other Pojarush players</string>
-    <string name="players_show_desc">In the game, whoever plays with Pojarush sees your skin and cape, also without a paid account, and an icon beside your name. For that, your name, skin and cape go to Pojarush\'s server.</string>
     <string name="discord_title" translatable="false">Discord</string>
     <string name="discord_link">Link Discord</string>
     <string name="discord_link_desc">Your friends see what you play, and you can talk with other Pojarush players inside the game. You say yes on Discord\'s own page: the launcher never sees your password.</string>
@@ -813,8 +804,7 @@
     <string name="falcon_wrong_file">Choose a %1$s file.</string>
     <string name="falcon_mods_hint">Falcon only runs mods made for it, in .wasm files. They are turned on and off in the game, under Mods.</string>
     <string name="falcon_packs_hint">Choose which ones are on in the game\'s options.</string>
-    <string name="opening_mlg">MLG water</string>
-    <string name="opening_mlg_desc">Your player falls out of the sky, lands in the water of a bucket and walks up to you.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s is a %2$s mod, and Nyx can\'t run it together with this version\'s other mods in Minecraft %3$s</string>
     <string name="google_title">Keep your launcher safe</string>
     <string name="google_desc">Sign in with Google while Minecraft downloads. Your account will have its own launcher ID: it comes back on another phone or if you remove the launcher, and it stops being kept in a file anyone can open. Google only tells Pojarush a number: not your e-mail, name or password.</string>
@@ -844,4 +834,19 @@
     <string name="multiplayer_joined_desc">In the game: Multiplayer, and the world is in the list. If it isn\'t, choose Direct Connection and use this address.</string>
     <string name="multiplayer_failed">It didn\'t connect: %1$s</string>
     <string name="suggest_no_logs">Only for ideas: no logs are sent from here. If the game closes or something doesn\'t work, turn this off and report it, or it can\'t be fixed.</string>
+    <string name="donation_closed">Donations are unavailable for now.</string>
+    <string name="skin_add">Add skin</string>
+    <string name="skin_catalog">NameMC catalog</string>
+    <string name="skin_none">The skins you add stay here.</string>
+    <string name="skin_catalog_hint">Press Download on a skin\'s page to bring it to Pojarush.</string>
+    <string name="cape_add">Add cape</string>
+    <string name="cape_none">No cape</string>
+    <string name="cape_none_owned">This account has no capes.</string>
+    <string name="music_title">Show the songs\' titles?</string>
+    <string name="music_title_x">Horizontal position</string>
+    <string name="music_title_y">Vertical position</string>
+    <string name="skin_tab">Skin</string>
+    <string name="skin_java_hint">The new skin shows the next time you enter a world.</string>
+    <string name="graphics_aspect_own">Its own</string>
+    <string name="compile_found">%1$s is source code for the game in Rust. Compile it on this phone now? Without that it doesn\'t run.</string>
 </resources>

@@ -93,7 +93,6 @@ fn vein(positive_y: [i32; 2]) -> MaterialRule {
         richness: Arc::new(ConstantSampler(1.)),
         filler_gap: Arc::new(ConstantSampler(-1.)),
         positive_y,
-        two_d: [false, false, false],
     }
 }
 #[test]
@@ -255,12 +254,7 @@ impl MaterialSurfaceQueries for ScriptedDensities {
         self.bindings += 1;
         Ok(self.bindings - 1)
     }
-    fn density(
-        &mut self,
-        index: usize,
-        position: BlockPos,
-        _revision: i64,
-    ) -> Result<f32, MaterialRuleError> {
+    fn density(&mut self, index: usize, position: BlockPos) -> Result<f32, MaterialRuleError> {
         Ok(match (index, position.y) {
             (0, 20) | (3, 30) => 1.0,
             _ => 0.0,

@@ -25,6 +25,10 @@ object HudImages {
 
     private val IMAGE = setOf("png", "jpg", "jpeg", "webp", "gif")
     private const val BUNDLED = "Pojarush_Test3_UI_V1.0"
+    /** The pictures of the launcher's own controls: a release of their own, and not in the APK. */
+    private const val PICTURES = "https://github.com/WandersTest3/Pojarush_Test3/releases/download/Pojarush_Test3-UI/Pojarush_Test3.UI.V1.0.zip"
+    private const val PICTURES_SHA256 = "7daaa2f1a8729d76ec0de55d9ac68f2c3055c24a50f187e860b51a3c633ec217"
+    private const val PICTURES_SIZE = 63372L
 
     /** In Android/data, which the gallery does not scan; older versions kept it in the public folder. */
     fun dir(): File {
@@ -88,28 +92,17 @@ object HudImages {
     fun sameImage(ref: String, file: File): Boolean =
         ref.isNotEmpty() && key(ref.substringAfterLast('/').substringBeforeLast('.').ifEmpty { ref }) == key(file.nameWithoutExtension)
 
-    /** Copies the launcher's own icon pack once per version, keeping its folders. */
+    /** Downloads the launcher's own icon pack when it isn't here. Not on the main thread. */
+    @Synchronized
     fun installBundled(context: Context) {
-        val prefs = context.getSharedPreferences("pojarush_hud", Context.MODE_PRIVATE)
         val folder = File(dir(), BUNDLED)
-        val present = folder.walkTopDown().any { it.isFile && isImage(it) }
-        if (prefs.getString("bundled", "") == BUNDLED && present) return
+        if (folder.walkTopDown().any(::isImage)) return
         runCatching {
-            copyAsset(context, "hud_image/$BUNDLED", folder)
-            prefs.edit().putString("bundled", BUNDLED).apply()
-        }
-    }
-
-    private fun copyAsset(context: Context, path: String, target: File) {
-        val children = context.assets.list(path).orEmpty()
-        if (children.isEmpty()) {
-            if (!target.isFile) {
-                target.parentFile?.mkdirs()
-                context.assets.open(path).use { input -> target.outputStream().use { input.copyTo(it) } }
-            }
-            return
-        }
-        children.forEach { copyAsset(context, "$path/$it", File(target, it)) }
+            val zip = java.io.ByteArrayOutputStream()
+            com.wanderstest3.pojarush.Http.download(PICTURES, zip, PICTURES_SIZE, "SHA-256", PICTURES_SHA256) {}
+            extract(zip.toByteArray().inputStream(), folder)
+            indexedAt = 0L
+        }.onFailure { android.util.Log.w("Pojarush", "The controls' pictures: $it") }
     }
 
     private fun key(name: String): String = name.lowercase().replace(Regex("[^a-z0-9]"), "")

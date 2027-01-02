@@ -17,7 +17,6 @@
 //! runs asking for more ticks may legitimately exit 2 until that carrier
 //! state is found, so they are measurements, not determinism proofs.
 //! `--spawning on|off` (on), `--warmup N` (20), `--json [PATH]`,
-//! `--idle PERCENT` (0: mobs past the simulation distance, which do not tick),
 //! `--work-dir DIR`. Exit code 2 when the repeats do not end identical.
 use horizon_client::mob_tick_bench::{BenchConfig, run};
 use std::path::PathBuf;
@@ -40,7 +39,7 @@ fn parse<T: std::str::FromStr>(args: &[String], name: &str, default: T) -> Resul
 
 fn usage() -> &'static str {
     "usage: mob_tick_bench [--resources DIR|--resources=DIR] [DIR] [--mobs N] [--ticks N] \
-     [--repeats N] [--seed N] [--spawning on|off] [--idle PERCENT] [--warmup N] [--json [PATH]] [--work-dir DIR]"
+     [--repeats N] [--seed N] [--spawning on|off] [--warmup N] [--json [PATH]] [--work-dir DIR]"
 }
 
 fn main() -> ExitCode {
@@ -66,7 +65,6 @@ fn real_main() -> Result<ExitCode, String> {
         "--repeats",
         "--seed",
         "--spawning",
-        "--idle",
         "--warmup",
         "--json",
         "--work-dir",
@@ -129,7 +127,6 @@ fn real_main() -> Result<ExitCode, String> {
         repeats: parse(&args, "--repeats", 15)?,
         warmup_ticks: parse(&args, "--warmup", 20)?,
         spawning,
-        idle_percent: parse(&args, "--idle", 0)?,
     };
 
     let outcome = run(&config)?;
@@ -141,13 +138,12 @@ fn real_main() -> Result<ExitCode, String> {
 
     let report = &outcome.report;
     println!(
-        "mob_tick_bench seed={} mobs={} ticks/repeat={} repeats={} spawning={} idle={}%",
+        "mob_tick_bench seed={} mobs={} ticks/repeat={} repeats={} spawning={}",
         report["seed"],
         report["mobs"],
         report["ticks_per_repeat"],
         report["repeats"],
         if config.spawning { "on" } else { "off" },
-        config.idle_percent,
     );
     for row in report["repeats_detail"]
         .as_array()

@@ -142,9 +142,8 @@ pub(super) fn data_packs(mods: &ModsState) -> Vec<std::sync::Arc<DataPack>> {
     discover(PackType::ServerData, mods)
         .into_iter()
         .map(|pack| {
-            let source = pack.source.open().expect("retained source");
-            let source = horizon_client::mod_content::with_new_names(source);
-            let mut data = DataPack::from_source(pack.id, source);
+            let mut data =
+                DataPack::from_source(pack.id, pack.source.open().expect("retained source"));
             data.selection = pack.selection;
             std::sync::Arc::new(data)
         })

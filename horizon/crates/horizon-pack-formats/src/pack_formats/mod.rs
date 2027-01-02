@@ -3,7 +3,6 @@
 //! startup installs it ([`install`]) before any pack loads, and nothing in the engine names it.
 
 mod colors;
-mod creative_tabs;
 mod custom_sky;
 mod item_bars;
 #[cfg(test)]
@@ -11,7 +10,6 @@ mod lightmap_tests;
 mod lightmaps;
 
 use horizon_client_render::resource_source::ResourceSource;
-use std::path::Path;
 use std::sync::Arc;
 
 use horizon_client_render::pack_hooks::PackFormats;
@@ -58,13 +56,6 @@ impl PackFormats for Formats {
         root: &ResourceSource,
     ) -> Option<horizon_client_render::pack_hooks::MobPackTextures> {
         Some(horizon_optifine::mob_textures::scan(root).into())
-    }
-
-    fn creative_tab_modifiers(
-        &self,
-        root: &Path,
-    ) -> Vec<Box<dyn horizon_client_render::pack_hooks::TabModifier>> {
-        creative_tabs::read(root)
     }
 }
 

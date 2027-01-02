@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 import json
+import math
 import shutil
+import statistics
 import sys
+import time
 from argparse import Namespace
 from pathlib import Path
 
@@ -124,6 +127,13 @@ def capture(self, line, timeout=600):
     return result
 
 bench.Control.__call__ = capture
+
+
+def percentile(values, fraction):
+    values = sorted(float(v) for v in values if math.isfinite(float(v)))
+    if not values:
+        return None
+    return values[min(len(values) - 1, max(0, math.ceil(len(values) * fraction) - 1))]
 
 
 def args_for():

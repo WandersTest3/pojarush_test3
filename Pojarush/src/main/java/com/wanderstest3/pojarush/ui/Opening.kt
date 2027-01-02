@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -131,15 +132,12 @@ private fun OpeningDialog(onDismiss: () -> Unit) {
         title = { Text(stringResource(R.string.opening_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Hint(stringResource(R.string.opening_desc))
-                for ((opening, name, about) in listOf(
-                    Triple(Openings.NONE, R.string.opening_none, 0), Triple(Openings.CAVE, R.string.opening_cave, R.string.opening_cave_desc),
-                    Triple(Openings.MLG, R.string.opening_mlg, R.string.opening_mlg_desc),
-                )) {
+                for ((opening, name) in listOf(Openings.NONE to R.string.opening_none, Openings.CAVE to R.string.opening_cave, Openings.MLG to R.string.opening_mlg)) {
                     val price = Openings.price(opening)
                     val allowed = Donors.opens(activity, price)
-                    val detail = if (!allowed) stringResource(R.string.opening_donors, "R$ $price") else if (about != 0) stringResource(about) else ""
-                    OpeningRow(stringResource(name), detail, Openings.chosen == opening, allowed) {
+                    val locked = stringResource(R.string.opening_donors, "R$ $price")
+                    OpeningRow(stringResource(name), Openings.chosen == opening, allowed) {
+                        if (!allowed) return@OpeningRow Toast.makeText(activity, locked, Toast.LENGTH_LONG).show()
                         Openings.choose(activity, opening)
                         onDismiss()
                     }
@@ -151,16 +149,13 @@ private fun OpeningDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun OpeningRow(name: String, detail: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun OpeningRow(name: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().liquidGlass(shape, selected = selected).clip(shape).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().liquidGlass(shape, selected = selected).clip(shape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (enabled) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
-            if (detail.isNotEmpty()) Hint(detail)
-        }
+        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (enabled) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
         if (!enabled) Icon(painterResource(R.drawable.ic_px_lock), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
 }
@@ -314,7 +309,8 @@ internal class CaveScene(wall: Bitmap?, game: List<Bitmap?> = emptyList()) : Ope
         act.stride = track(at, STRIDE)
         act.steps = at * 20f * 0.62f
         act.swing = -1f
-        if (at < UPPER) act.swing = (at / SWING) % 1f
+        // Still at it when the block breaks, as whoever holds the button down.
+        if (at < MINED) act.swing = ((at + 0.12f) / SWING) % 1f
         if (at in LOWER_FROM - 0.08f..LOWER) act.swing = ((at - LOWER_FROM + 0.08f) / SWING) % 1f
         for (hit in listOf(PUNCH, PUNCH + 0.19f, CLOSE_LOWER - 0.08f, CLOSE_UPPER - 0.08f)) if (at in hit..hit + 0.26f) act.swing = ((at - hit) / 0.26f).coerceAtMost(0.99f)
         val holding = at >= TURN_FROM + 0.15f
@@ -409,6 +405,7 @@ internal class CaveScene(wall: Bitmap?, game: List<Bitmap?> = emptyList()) : Ope
         /** When each thing happens, in seconds. */
         private const val SWING = 0.29f
         private const val UPPER = 1.45f
+        private const val MINED = SWING * 7f - 0.13f
         private const val LOWER_FROM = 2.35f
         private const val LOWER = 3.40f
         private const val OUT_FROM = 3.60f
@@ -423,14 +420,15 @@ internal class CaveScene(wall: Bitmap?, game: List<Bitmap?> = emptyList()) : Ope
         private const val LENGTH = 8.00f
 
         private val LOOK = floatArrayOf(
-            0f, 0f, 1.55f, 0f, 1.73f, 34f, 1.82f, 29f, 2.02f, 29f, 2.20f, -24f, 2.38f, 0f, 4.34f, 0f, 4.50f, 58f, 4.58f, 51f, 4.82f, 53f,
+            0f, 0f, 1.80f, 0f, 1.94f, 34f, 2.00f, 29f, 2.08f, 29f, 2.22f, -24f, 2.38f, 0f, 4.34f, 0f, 4.50f, 58f, 4.58f, 51f, 4.82f, 53f,
             5.02f, -55f, 5.10f, -49f, 5.16f, 0f, 5.55f, 0f, 5.76f, 188f, 5.86f, 180f, 6.76f, 180f, 6.98f, 368f + LOOKS, 7.14f, 360f + LOOKS,
         )
         private val BODY = floatArrayOf(
-            0f, 0f, 4.46f, 0f, 4.68f, 20f, 4.98f, 20f, 5.18f, -16f, 5.30f, 0f, 5.66f, 0f, 5.95f, 180f, 6.84f, 180f, BACK_TO, 360f + LOOKS,
+            0f, 0f, 1.84f, 0f, 2.00f, 14f, 2.10f, 14f, 2.26f, -10f, 2.38f, 0f, 4.38f, 0f, 4.56f, 36f, 4.86f, 36f, 5.06f, -32f, 5.18f, 0f,
+            5.58f, 0f, 5.80f, 180f, 6.79f, 180f, 7.03f, 360f + LOOKS,
         )
         private val PITCH = floatArrayOf(
-            0f, 0.10f, 1.42f, 0.04f, 1.73f, -0.28f, 2.02f, -0.12f, 2.20f, 0.05f, 2.42f, 0.58f, 3.38f, 0.52f, 3.62f, 0.02f, 4.28f, 0.22f,
+            0f, 0.10f, 1.78f, 0.06f, 1.94f, -0.24f, 2.08f, -0.12f, 2.20f, 0.05f, 2.42f, 0.58f, 3.38f, 0.52f, 3.62f, 0.02f, 4.28f, 0.22f,
             4.50f, -0.08f, 4.82f, -0.08f, 5.02f, 0.16f, 5.18f, 0f, 5.86f, 0f, 6.04f, 0.64f, 6.28f, 0.60f, 6.46f, -0.04f, 6.78f, -0.04f,
             7.05f, 0.08f, 7.25f, 0f,
         )

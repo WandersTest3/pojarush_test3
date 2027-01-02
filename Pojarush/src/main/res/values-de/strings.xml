@@ -71,10 +71,9 @@
     <string name="registry_install">Installieren</string>
     <string name="registry_installed">Installiert</string>
     <string name="loading_game">Spiel wird geladen …</string>
-    <string name="overlay_close_game">Spiel schließen</string>
+    <string name="overlay_close_game">Minecraft schließen</string>
     <string name="ok">OK</string>
     <string name="skin_choose">Skin ändern</string>
-    <string name="skin_remove">Skin entfernen</string>
     <string name="clean_logs">Protokolle und Absturzberichte regelmäßig löschen</string>
     <string name="clean_junk_none">Nichts zu löschen</string>
     <string name="clean_junk_done">%1$s freigegeben</string>
@@ -167,7 +166,7 @@
     <string name="editor_stick_float_area_desc">Eine Berührung bis zu diesem Abstand um den Joystick setzt ihn unter den Finger, solange du hältst; beim Loslassen kehrt er zurück.</string>
     <string name="info_short">Info</string>
     <string name="info_title">Über Pojarush</string>
-    <string name="info_author">Erstellt und gepflegt von Wanders_Test3. Alle Rechte vorbehalten.</string>
+    <string name="info_author">Erstellt und gepflegt von Wanders_Test3, unter der Pojarush License 1.0.</string>
     <string name="info_website">Webseite</string>
     <string name="info_minecraft">Minecraft ist eine Marke von Mojang Synergies AB. Pojarush ist nicht mit Mojang oder Microsoft verbunden.</string>
     <string name="birthday_soon">Der Geburtstag von Wanders_Test3 steht bevor 👀</string>
@@ -308,8 +307,6 @@
     <string name="account_ely_password">Passwort</string>
     <string name="account_ely_hint">Mit Zwei-Faktor-Authentifizierung gib das Passwort, einen Doppelpunkt und den Code ein: passwort:123456</string>
     <string name="account_ely_login">Bei Ely.by anmelden</string>
-    <string name="skin_title">Skin: %1$s</string>
-    <string name="skin_microsoft_note">Skin und Umhang kommen von deinem Microsoft-Konto. Ändere sie auf minecraft.net.</string>
     <string name="mods_folder">Ordner: %1$s</string>
     <string name="graphics_api_desc">Gilt beim nächsten Spielstart. Wenn Vulkan auf deinem Handy abstürzt oder einfriert, probiere OpenGL.</string>
     <string name="editor_modified">● bearbeitet</string>
@@ -391,7 +388,7 @@
     <string name="update_now">Aktualisieren</string>
     <string name="update_later">Später</string>
     <string name="nav_music">Musik</string>
-    <string name="game_music_volume">Musiklautstärke im Spiel</string>
+    <string name="game_music_volume">Musiklautstärke in Minecraft</string>
     <string name="music_add">Musik hinzufügen</string>
     <string name="music_empty">Noch keine Musik hinzugefügt.</string>
     <string name="music_shuffle">Zufällig</string>
@@ -423,8 +420,7 @@
     <string name="mouse_cursor_choose">Bild oder GIF wählen</string>
     <string name="account_add_button">Konto hinzufügen</string>
     <string name="donation_button">Spenden</string>
-    <string name="cape_choose">Umhang wählen (.png)</string>
-    <string name="cape_remove">Umhang entfernen</string>
+    <string name="cape_choose">Umhang ändern</string>
     <string name="cape_size">Ein Umhang ist ein PNG, das doppelt so breit wie hoch ist, z. B. 64x32</string>
     <string name="crash_silent">Das Spiel wurde ohne Angabe eines Grundes beendet.</string>
     <string name="crash_code">Das Spiel wurde mit dem Code %1$d beendet.</string>
@@ -593,7 +589,6 @@
     <string name="hud_login_done">Angemeldet als %1$s</string>
     <string name="hud_login_failed">Die Anmeldung hat nicht geklappt. Versuche es im Launcher noch einmal.</string>
     <string name="hud_login_again">Deine GitHub-Anmeldung gilt nicht mehr. Melde dich neu an.</string>
-    <string name="hud_logout">Abmelden</string>
     <string name="hud_post_summary">Kurze Beschreibung</string>
     <string name="hud_post_picture">Der Launcher hat dieses Bild deiner Steuerung gemacht, und es kommt mit.</string>
     <string name="hud_post_terms">Die Steuerung, ihre Symbole und dieser Text sind auf der Website öffentlich, unter deinem GitHub-Namen.</string>
@@ -702,8 +697,8 @@
     <string name="music_playlists">Playlists</string>
     <string name="music_sound">Klang</string>
     <string name="music_muffled">Gedämpft</string>
-    <string name="music_bass">Bassverstärker</string>
-    <string name="music_strength">Stärke</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">Stärke (%1$s)</string>
     <string name="music_previous">Vorheriges Lied</string>
     <string name="music_play">Abspielen</string>
     <string name="music_pause">Pause</string>
@@ -721,8 +716,8 @@
     <string name="music_count">Lieder: %1$d</string>
     <string name="filter_loader">Mod-Loader</string>
     <string name="filter_all">Alle</string>
-    <string name="opening_title">Auftritt</string>
-    <string name="opening_none">Kein Auftritt</string>
+    <string name="opening_title">Ankunft</string>
+    <string name="opening_none">Keine Ankunft</string>
     <string name="opening_cave">Verirrt in der Höhle</string>
     <string name="music_words">Songtext</string>
     <string name="music_words_looking">Songtext wird gesucht…</string>
@@ -743,13 +738,9 @@
     <string name="java_why_broken">Die Datei %1$s ist beschädigt. Lösche sie und lade sie neu herunter.</string>
     <string name="java_why_graphics">Das Fenster des Spiels ließ sich nicht öffnen. Wähle in den Einstellungen dieser Version einen anderen Renderer.</string>
     <string name="java_why_space">Auf dem Handy ist kein Platz mehr.</string>
-    <string name="opening_desc">Wie dein Spieler erscheint, wenn sich der Launcher öffnet und wenn du Minecraft verlässt.</string>
-    <string name="opening_cave_desc">Dein Spieler gräbt sich aus dem Hintergrundbild, schließt es wieder und bleibt dort stehen.</string>
-    <string name="opening_donors">Für alle, die %1$s oder mehr gespendet haben. Spende und schicke deine Launcher-ID, um sie zu bekommen.</string>
+    <string name="opening_donors">Für alle, die %1$s oder mehr gespendet haben.</string>
     <string name="sounds_missing">Dieses Minecraft wurde ohne seine Geräusche heruntergeladen und ist deshalb stumm.</string>
     <string name="sounds_get">Geräusche herunterladen</string>
-    <string name="players_show">Mich anderen Pojarush-Spielern zeigen</string>
-    <string name="players_show_desc">Im Spiel sehen alle mit Pojarush deinen Skin und Umhang, auch ohne gekauftes Konto, und ein Symbol neben deinem Namen. Dafür gehen dein Name, Skin und Umhang an den Server von Pojarush.</string>
     <string name="discord_link">Discord verknüpfen</string>
     <string name="discord_link_desc">Deine Freunde sehen, was du spielst, und du kannst im Spiel mit anderen Pojarush-Spielern sprechen. Du stimmst auf der Seite von Discord zu: Der Launcher sieht dein Passwort nie.</string>
     <string name="discord_waiting">Warten auf Discord…</string>
@@ -792,8 +783,7 @@
     <string name="falcon_wrong_file">Wähle eine %1$s-Datei.</string>
     <string name="falcon_mods_hint">Falcon startet nur Mods, die dafür gemacht sind, in .wasm-Dateien. Ein- und ausgeschaltet werden sie im Spiel unter Mods.</string>
     <string name="falcon_packs_hint">Welche eingeschaltet sind, wählst du in den Optionen des Spiels.</string>
-    <string name="opening_mlg">Wasser-MLG</string>
-    <string name="opening_mlg_desc">Dein Spieler fällt vom Himmel, landet im Wasser eines Eimers und kommt auf dich zu.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s ist eine %2$s-Mod, und Nyx kann sie in Minecraft %3$s nicht zusammen mit den anderen Mods dieser Version starten</string>
     <string name="google_title">Schütze deinen Launcher</string>
     <string name="google_desc">Melde dich mit Google an, während Minecraft lädt. Dein Konto bekommt eine eigene Launcher-ID: Sie kommt auf einem anderen Handy oder nach dem Löschen des Launchers zurück und liegt nicht mehr in einer Datei, die jeder öffnen kann. Google gibt Pojarush nur eine Nummer: weder E-Mail noch Name oder Passwort.</string>
@@ -823,4 +813,19 @@
     <string name="multiplayer_joined_desc">Im Spiel: Mehrspieler, und die Welt steht in der Liste. Wenn nicht, nutze Direkt verbinden mit dieser Adresse.</string>
     <string name="multiplayer_failed">Keine Verbindung: %1$s</string>
     <string name="suggest_no_logs">Nur für Ideen: Von hier werden keine Logs gesendet. Wenn das Spiel sich schließt oder etwas nicht geht, schalte das aus und melde es, sonst lässt es sich nicht beheben.</string>
+    <string name="donation_closed">Spenden sind vorübergehend nicht möglich.</string>
+    <string name="skin_add">Skin hinzufügen</string>
+    <string name="skin_catalog">NameMC-Katalog</string>
+    <string name="skin_none">Hinzugefügte Skins bleiben hier.</string>
+    <string name="skin_catalog_hint">Tippe auf der Seite eines Skins auf Download, um ihn in Pojarush zu holen.</string>
+    <string name="cape_add">Umhang hinzufügen</string>
+    <string name="cape_none">Kein Umhang</string>
+    <string name="cape_none_owned">Dieses Konto hat keine Umhänge.</string>
+    <string name="music_title">Songtitel anzeigen?</string>
+    <string name="music_title_x">Horizontale Position</string>
+    <string name="music_title_y">Vertikale Position</string>
+    <string name="skin_tab">Skin</string>
+    <string name="skin_java_hint">Der neue Skin erscheint, wenn du das nächste Mal eine Welt betrittst.</string>
+    <string name="graphics_aspect_own">Eigenes</string>
+    <string name="compile_found">%1$s ist Quellcode für das Spiel in Rust. Jetzt auf diesem Handy kompilieren? Ohne das läuft es nicht.</string>
 </resources>

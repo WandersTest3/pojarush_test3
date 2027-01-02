@@ -1,9 +1,5 @@
 //! Bundle weight arithmetic and lazy caching. The checked integer operations
 //! retain the pinned Fraction behavior, including intermediate overflow errors.
-//! Vanilla 26.4 bundles commons-lang3 3.22, whose `Fraction.add`/`multiplyBy`
-//! first reduce both operands, cross-cancel, and only then check that the
-//! reduced numerator and denominator fit an `int`; a zero operand reduces the
-//! other instead of returning it as-is.
 use std::{cell::OnceCell, rc::Rc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,25 +9,13 @@ pub struct Fraction {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExcessiveWeight;
-fn gcd(a: i32, b: i32) -> Result<i32, ExcessiveWeight> {
+fn gcd(a: i32, b: i32) -> i32 {
     let (mut a, mut b) = (i64::from(a).abs(), i64::from(b).abs());
     while b != 0 {
         (a, b) = (b, a % b);
     }
-    // Java's binary gcd throws when the true gcd is 2^31 (a `0`/`MIN_VALUE`
-    // or `MIN_VALUE`/`MIN_VALUE` pair). Every call here has a positive
-    // denominator operand, but keep the throw exact anyway.
-    i32::try_from(a).map_err(|_| ExcessiveWeight)
-}
-fn mul_and_check(a: i32, b: i32) -> Result<i32, ExcessiveWeight> {
-    i32::try_from(i64::from(a) * i64::from(b)).map_err(|_| ExcessiveWeight)
-}
-fn mul_pos_and_check(a: i32, b: i32) -> Result<i32, ExcessiveWeight> {
-    let product = i64::from(a) * i64::from(b);
-    if product > i64::from(i32::MAX) {
-        return Err(ExcessiveWeight);
-    }
-    Ok(product as i32)
+    // Every call has a positive, representable denominator as one operand.
+    a as i32
 }
 impl Fraction {
     pub fn numerator(self) -> i32 {
@@ -61,25 +45,6 @@ impl Fraction {
             denominator,
         })
     }
-    /// `Fraction.reduce`: divide out the gcd; a zero numerator is `ZERO`.
-    pub fn reduce(self) -> Result<Self, ExcessiveWeight> {
-        if self.numerator == 0 {
-            return Ok(Self::ZERO);
-        }
-        let g = gcd(self.numerator, self.denominator)?;
-        if g == 1 {
-            return Ok(self);
-        }
-        Ok(Self {
-            numerator: self.numerator / g,
-            denominator: self.denominator / g,
-        })
-    }
-    /// This fraction with its gcd divided out, as `(numerator, denominator)`.
-    fn reduced_parts(self) -> Result<(i32, i32), ExcessiveWeight> {
-        let g = gcd(self.numerator, self.denominator)?;
-        Ok((self.numerator / g, self.denominator / g))
-    }
     pub fn checked_negate(self) -> Result<Self, ExcessiveWeight> {
         Ok(Self {
             numerator: self.numerator.checked_neg().ok_or(ExcessiveWeight)?,
@@ -87,42 +52,52 @@ impl Fraction {
         })
     }
     fn add_sub(self, other: Self, is_add: bool) -> Result<Self, ExcessiveWeight> {
-        // `Fraction.addSub` (commons-lang3 3.22): a zero operand returns the
-        // other reduced (negated when subtracting); otherwise both operands are
-        // reduced first.
         if self.numerator == 0 {
             return if is_add {
-                other.reduce()
+                Ok(other)
             } else {
-                other.checked_negate()?.reduce()
+                other.checked_negate()
             };
         }
         if other.numerator == 0 {
-            return self.reduce();
+            return Ok(self);
         }
-        let (n1, d1) = self.reduced_parts()?;
-        let (n2, d2) = other.reduced_parts()?;
-        let g = gcd(d1, d2)?;
-        if g == 1 {
-            let (u, v) = (
-                i128::from(n1) * i128::from(d2),
-                i128::from(n2) * i128::from(d1),
-            );
-            let t = if is_add { u + v } else { u - v };
+        let d1 = gcd(self.denominator, other.denominator);
+        if d1 == 1 {
+            let a = self
+                .numerator
+                .checked_mul(other.denominator)
+                .ok_or(ExcessiveWeight)?;
+            let b = other
+                .numerator
+                .checked_mul(self.denominator)
+                .ok_or(ExcessiveWeight)?;
+            let numerator = if is_add {
+                a.checked_add(b)
+            } else {
+                a.checked_sub(b)
+            }
+            .ok_or(ExcessiveWeight)?;
             Ok(Self {
-                numerator: i32::try_from(t).map_err(|_| ExcessiveWeight)?,
-                denominator: mul_pos_and_check(d1, d2)?,
+                numerator,
+                denominator: self
+                    .denominator
+                    .checked_mul(other.denominator)
+                    .ok_or(ExcessiveWeight)?,
             })
         } else {
-            // Native uses BigInteger here.
-            let u = i128::from(n1) * i128::from(d2 / g);
-            let v = i128::from(n2) * i128::from(d1 / g);
+            // Native uses BigInteger here. Products and their sum/difference fit i64 for
+            // i32 numerators and positive i32 denominators.
+            let u = i64::from(self.numerator) * i64::from(other.denominator / d1);
+            let v = i64::from(other.numerator) * i64::from(self.denominator / d1);
             let t = if is_add { u + v } else { u - v };
-            let residue = t.rem_euclid(i128::from(g)) as i32;
-            let d2x = if residue == 0 { g } else { gcd(residue, g)? };
+            let residue = t.rem_euclid(i64::from(d1)) as i32;
+            let d2 = if residue == 0 { d1 } else { gcd(residue, d1) };
             Ok(Self {
-                numerator: i32::try_from(t / i128::from(d2x)).map_err(|_| ExcessiveWeight)?,
-                denominator: mul_pos_and_check(d1 / g, d2 / d2x)?,
+                numerator: i32::try_from(t / i64::from(d2)).map_err(|_| ExcessiveWeight)?,
+                denominator: (self.denominator / d1)
+                    .checked_mul(other.denominator / d2)
+                    .ok_or(ExcessiveWeight)?,
             })
         }
     }
@@ -152,20 +127,19 @@ impl Fraction {
         if self.numerator == 0 || other.numerator == 0 {
             return Ok(Self::ZERO);
         }
-        // `Fraction.multiplyBy` (commons-lang3 3.22): reduce both operands,
-        // cross-cancel the reduced parts, multiply with overflow checks, then
-        // `getReducedFraction` divides out any remaining gcd.
-        let (n1, d1) = self.reduced_parts()?;
-        let (n2, d2) = other.reduced_parts()?;
-        let g3 = gcd(n1, d2)?;
-        let g4 = gcd(n2, d1)?;
-        let numerator = mul_and_check(n1 / g3, n2 / g4)?;
-        let denominator = mul_pos_and_check(d1 / g4, d2 / g3)?;
-        Self {
-            numerator,
-            denominator,
-        }
-        .reduce()
+        let d1 = gcd(self.numerator, other.denominator);
+        let d2 = gcd(other.numerator, self.denominator);
+        let numerator = (self.numerator / d1)
+            .checked_mul(other.numerator / d2)
+            .ok_or(ExcessiveWeight)?;
+        let denominator = (self.denominator / d2)
+            .checked_mul(other.denominator / d1)
+            .ok_or(ExcessiveWeight)?;
+        let d = gcd(numerator, denominator);
+        Ok(Self {
+            numerator: numerator / d,
+            denominator: denominator / d,
+        })
     }
     pub fn checked_divide_by(self, other: Self) -> Result<Self, ExcessiveWeight> {
         if other.numerator == 0 {

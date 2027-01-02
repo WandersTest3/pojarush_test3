@@ -49,7 +49,7 @@ pub fn contents_owned(body: Vec<u8>, threshold: Option<usize>) -> Result<Vec<u8>
     }
 }
 
-pub fn check_body_size(body: &[u8], threshold: Option<usize>) -> Result<()> {
+fn check_body_size(body: &[u8], threshold: Option<usize>) -> Result<()> {
     let (stage, limit) = if threshold.is_some() {
         (FrameSize::Uncompressed, MAX_UNCOMPRESSED)
     } else {
@@ -68,21 +68,9 @@ pub fn check_body_size(body: &[u8], threshold: Option<usize>) -> Result<()> {
 /// What [`encode`] puts after the length prefix: the same for every
 /// connection with the same threshold.
 pub fn contents(body: &[u8], threshold: Option<usize>) -> Result<Vec<u8>> {
-    let mut inner = Vec::new();
-    contents_into(body, threshold, &mut inner)?;
-    Ok(inner)
-}
-
-/// Like [`contents`], but clears and writes into `out` so callers can reuse
-/// the allocation across packets.
-pub fn contents_into(body: &[u8], threshold: Option<usize>, out: &mut Vec<u8>) -> Result<()> {
     check_body_size(body, threshold)?;
-    out.clear();
-    match threshold {
-        None => {
-            out.reserve(body.len());
-            out.extend_from_slice(body);
-        }
+    let inner = match threshold {
+        None => body.to_vec(),
         // CompressionEncoder: a body over the other side's CompressionDecoder maximum is not sent,
         // however small it deflates.
         Some(_) if body.len() > MAX_UNCOMPRESSED => {
@@ -92,26 +80,28 @@ pub fn contents_into(body: &[u8], threshold: Option<usize>, out: &mut Vec<u8>) -
             )));
         }
         Some(t) if body.len() < t => {
-            out.reserve(body.len() + 1);
-            out.push(0);
-            out.extend_from_slice(body);
+            let mut v = Vec::with_capacity(body.len() + 1);
+            v.push(0);
+            v.extend_from_slice(body);
+            v
         }
         Some(_) => {
             // The data length, then the stream: zlib's bound for it is a
             // little over the body's length.
-            out.reserve(body.len() + (body.len() >> 10) + 72);
-            write_varint(out, body.len() as i32);
-            deflate_into(body, out)?;
+            let mut v = Vec::with_capacity(body.len() + (body.len() >> 10) + 72);
+            write_varint(&mut v, body.len() as i32);
+            deflate_into(body, &mut v)?;
+            v
         }
-    }
-    if out.len() > MAX_FRAME {
+    };
+    if inner.len() > MAX_FRAME {
         return Err(Error::frame_too_large(FrameTooLarge {
             stage: FrameSize::Encoded,
-            size: out.len(),
+            size: inner.len(),
             limit: MAX_FRAME,
         }));
     }
-    Ok(())
+    Ok(inner)
 }
 
 thread_local! {

@@ -54,13 +54,15 @@ object Skins {
         runCatching { BitmapFactory.decodeFile(it.absolutePath, BitmapFactory.Options().apply { inScaled = false }) }.getOrNull()
     }
 
-    fun importCape(context: Context, profile: Profile, uri: Uri) {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Empty file")
+    /** The cape in a picture of any kind the phone reads, as the game's PNG. */
+    fun capeOf(context: Context, bytes: ByteArray): ByteArray {
         val bitmap = decode(bytes) ?: throw IOException(context.getString(com.wanderstest3.pojarush.R.string.cape_size))
         if (bitmap.width < 64 || bitmap.width != bitmap.height * 2) throw IOException(context.getString(com.wanderstest3.pojarush.R.string.cape_size))
-        // The game only reads PNG.
-        replace(capeFile(profile), if (isPng(bytes)) bytes else png(bitmap))
+        return if (isPng(bytes)) bytes else png(bitmap)
     }
+
+    fun wearCape(profile: Profile, png: ByteArray) = replace(capeFile(profile), png)
+    fun wear(profile: Profile, png: ByteArray) = replace(localFile(profile), png)
 
     fun clearCape(profile: Profile) {
         capeFile(profile).delete()
@@ -118,7 +120,8 @@ object Skins {
         null
     }.getOrNull()
 
-    private fun detectSlim(skin: Bitmap): Boolean {
+    /** Whether [skin] was painted for arms of three pixels, as Alex's. */
+    fun isSlim(skin: Bitmap): Boolean {
         if (skin.height != skin.width) return false
         val k = skin.width / 64f
         val x = (54 * k).toInt().coerceIn(0, skin.width - 1)
@@ -132,7 +135,7 @@ object Skins {
         val local = localFile(profile)
         if (local.isFile) {
             val bitmap = runCatching { BitmapFactory.decodeFile(local.absolutePath, BitmapFactory.Options().apply { inScaled = false }) }.getOrNull()
-            if (bitmap != null) return@withContext SkinData(bitmap, localCape(profile), detectSlim(bitmap))
+            if (bitmap != null) return@withContext SkinData(bitmap, localCape(profile), isSlim(bitmap))
         }
         when {
             profile.microsoft -> {
@@ -200,7 +203,7 @@ object Skins {
 
     private fun isPng(bytes: ByteArray) = bytes.size > PNG.size && PNG.indices.all { bytes[it] == PNG[it] }
 
-    private fun png(bitmap: Bitmap): ByteArray = java.io.ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    fun png(bitmap: Bitmap): ByteArray = java.io.ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 
     /** Where a skin's second layer is: the hat, the jacket, the sleeves and the trousers. */
     private fun second(x: Int, y: Int) = if (y < 16) x >= 32 else if (y in 32..47) x < 56 else y >= 48 && (x < 16 || x >= 48)

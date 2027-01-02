@@ -47,16 +47,11 @@ impl<T> Default for Slot<T> {
 impl<T> Slot<T> {
     /// `MemorySlot.tick` (`Brain.forgetOutdatedMemories`).
     pub(super) fn tick(&mut self) {
-        self.tick_by(1);
-    }
-    /// Advance this memory's TTL by `delta` elapsed ticks (`delta >= 1`).
-    /// Equivalent to calling [`Self::tick`] `delta` times.
-    pub(super) fn tick_by(&mut self, delta: i64) {
         if self.v.is_some() && self.ttl != NEVER {
-            if self.ttl < delta {
+            if self.ttl <= 0 {
                 self.clear();
             } else {
-                self.ttl -= delta;
+                self.ttl -= 1;
             }
         }
     }
@@ -232,43 +227,37 @@ pub struct Memories {
     pub last_worked_at_poi: Slot<i64>,
 }
 impl Memories {
-    pub fn tick(&mut self) {
-        self.tick_by(1);
-    }
-    fn tick_by(&mut self, delta: i64) {
-        self.tick_memories(delta, delta);
-    }
-    fn tick_memories(&mut self, delta: i64, golem_delta: i64) {
-        self.home.tick_by(delta);
-        self.job_site.tick_by(delta);
-        self.potential_job_site.tick_by(delta);
-        self.meeting_point.tick_by(delta);
-        self.secondary_job_site.tick_by(delta);
-        self.mobs.tick_by(delta);
-        self.visible_mobs.tick_by(delta);
-        self.visible_villager_babies.tick_by(delta);
-        self.nearest_players.tick_by(delta);
-        self.nearest_visible_player.tick_by(delta);
-        self.nearest_visible_targetable_player.tick_by(delta);
-        self.nearest_visible_targetable_players.tick_by(delta);
-        self.walk_target.tick_by(delta);
-        self.look_target.tick_by(delta);
-        self.interaction_target.tick_by(delta);
-        self.breed_target.tick_by(delta);
-        self.path.tick_by(delta);
-        self.doors_to_close.tick_by(delta);
-        self.nearest_bed.tick_by(delta);
-        self.hurt_by.tick_by(delta);
-        self.hurt_by_entity.tick_by(delta);
-        self.nearest_hostile.tick_by(delta);
-        self.hiding_place.tick_by(delta);
-        self.heard_bell_time.tick_by(delta);
-        self.nearest_wanted_item.tick_by(delta);
-        self.cant_reach_walk_target_since.tick_by(delta);
-        self.golem_detected_recently.tick_by(golem_delta);
-        self.last_slept.tick_by(delta);
-        self.last_woken.tick_by(delta);
-        self.last_worked_at_poi.tick_by(delta);
+    fn tick(&mut self) {
+        self.home.tick();
+        self.job_site.tick();
+        self.potential_job_site.tick();
+        self.meeting_point.tick();
+        self.secondary_job_site.tick();
+        self.mobs.tick();
+        self.visible_mobs.tick();
+        self.visible_villager_babies.tick();
+        self.nearest_players.tick();
+        self.nearest_visible_player.tick();
+        self.nearest_visible_targetable_player.tick();
+        self.nearest_visible_targetable_players.tick();
+        self.walk_target.tick();
+        self.look_target.tick();
+        self.interaction_target.tick();
+        self.breed_target.tick();
+        self.path.tick();
+        self.doors_to_close.tick();
+        self.nearest_bed.tick();
+        self.hurt_by.tick();
+        self.hurt_by_entity.tick();
+        self.nearest_hostile.tick();
+        self.hiding_place.tick();
+        self.heard_bell_time.tick();
+        self.nearest_wanted_item.tick();
+        self.cant_reach_walk_target_since.tick();
+        self.golem_detected_recently.tick();
+        self.last_slept.tick();
+        self.last_woken.tick();
+        self.last_worked_at_poi.tick();
     }
     /// `Brain.pack`: the memories with a codec, which a rebuilt brain keeps.
     fn pack(&self) -> Memories {
@@ -352,14 +341,6 @@ pub struct Brain {
     bed_cache: Vec<([i32; 3], i64)>,
     /// `NearestItemSensor` is due; the game, which knows the items, answers.
     scan_items: bool,
-    /// `game_time` of the last `Brain.tick`; used to advance memory TTLs and
-    /// sensor timers by real elapsed ticks when DAB skips brain ticks.
-    last_tick: Option<i64>,
-    /// `game_time` when `golem_detected` wrote `golem_detected_recently` outside a brain tick;
-    /// cleared on the next `Brain.tick` so the memory only ages for ticks elapsed since that write.
-    golem_detected_at: Option<i64>,
-    /// Next 100-tick `GolemCheck` timestamp for `B::PanicTrigger` (`i64::MIN` until initialized).
-    panic_next_check: i64,
 }
 #[derive(Clone, Debug)]
 struct Entry {
@@ -403,9 +384,6 @@ impl Brain {
             baby,
             bed_cache: Vec::new(),
             scan_items: false,
-            last_tick: None,
-            golem_detected_at: None,
-            panic_next_check: i64::MIN,
         };
         b.list = packages(baby, shuffle_seed, farmer);
         // The parts' behaviors join before the sort, so each lands after
@@ -506,8 +484,6 @@ pub struct Bx<'a, 'w, 'l> {
     pub level: &'a mut DamageLevel<'l>,
     pub events: &'a mut Vec<MobEvent>,
     pub now: i64,
-    /// Real elapsed game ticks since the previous brain tick (`1` without DAB).
-    pub delta: i64,
     /// `Villager.refreshBrain` was asked for.
     refresh: bool,
 }
@@ -518,26 +494,15 @@ pub fn tick(m: &mut Mob, w: &MobWorld, level: &mut DamageLevel<'_>, events: &mut
         let seed = i64::from(m.id);
         init(m, w.game_time, w.day_time, seed);
     }
-    let (delta, golem_delta) = {
-        let b = brain_mut(m);
-        let delta = b.last_tick.map_or(1, |prev| (w.game_time - prev).max(1));
-        b.last_tick = Some(w.game_time);
-        let golem_delta = b
-            .golem_detected_at
-            .take()
-            .map_or(delta, |written_at| (w.game_time - written_at).max(1));
-        (delta, golem_delta)
-    };
     // forgetOutdatedMemories
-    mem(m).tick_memories(delta, golem_delta);
-    tick_sensors(m, w, level.random(), events, delta);
+    mem(m).tick();
+    tick_sensors(m, w, level.random(), events);
     let mut list = std::mem::take(&mut brain_mut(m).list);
     let mut cx = Bx {
         w,
         level,
         events,
         now: w.game_time,
-        delta,
         refresh: false,
     };
     // The brain whose behaviours these are: after a refresh they keep running
@@ -587,7 +552,6 @@ pub fn age_boundary_reached(
         level,
         events,
         now: w.game_time,
-        delta: 1,
         refresh: false,
     };
     refresh(m, &mut list, usize::MAX, &mut cx);
@@ -604,18 +568,14 @@ fn refresh(m: &mut Mob, list: &mut [Entry], current: usize, cx: &mut Bx) {
     let b = brain_mut(m);
     let packed = b.mem.pack();
     let seed = b.shuffle_seed;
-    let last_tick = b.last_tick;
-    let golem_detected_at = b.golem_detected_at;
-    let mut nb = make_brain(m, packed, seed, (cx.w.game_time, cx.w.day_time));
-    nb.last_tick = last_tick;
-    nb.golem_detected_at = golem_detected_at;
+    let nb = make_brain(m, packed, seed, (cx.w.game_time, cx.w.day_time));
     super::villager::ext_mut(m).brain = Some(Box::new(nb));
 }
 
 /// Mirrors the remembered positions onto the mob (saved, seen by others),
 /// and the sleep and golem memories onto `villager::Ext`.
 fn sync(m: &mut Mob, now: i64) {
-    let (job, home, meeting, slept, golem, potential) = {
+    let (job, home, meeting, slept, golem, potential_present) = {
         let b = brain_mut(m);
         (
             b.mem.job_site.value(),
@@ -626,15 +586,13 @@ fn sync(m: &mut Mob, now: i64) {
                 .golem_detected_recently
                 .get()
                 .map(|_| now + b.mem.golem_detected_recently.ttl + 1),
-            b.mem.potential_job_site.value(),
+            b.mem.potential_job_site.present(),
         )
     };
     m.extra.home = job;
     m.extra.bed = home;
     m.extra.meeting = meeting;
     let e = super::villager::ext_mut(m);
-    e.released_pois
-        .retain(|p| [job, home, meeting, potential].contains(&Some(*p)));
     e.last_slept = slept;
     e.golem_until = golem.unwrap_or(0);
     // A memory cleared or expired this tick leaves no dimension behind for
@@ -649,30 +607,20 @@ fn sync(m: &mut Mob, now: i64) {
     if meeting.is_none() {
         e.memory_dimensions[2] = None;
     }
-    if potential.is_none() {
+    if !potential_present {
         e.memory_dimensions[3] = None;
     }
 }
 
 // ---- Sensors ------------------------------------------------------------
 
-fn tick_sensors(
-    m: &mut Mob,
-    w: &MobWorld,
-    lr: &mut LevelRandom,
-    events: &mut Vec<MobEvent>,
-    delta: i64,
-) {
+fn tick_sensors(m: &mut Mob, w: &MobWorld, lr: &mut LevelRandom, events: &mut Vec<MobEvent>) {
     for i in 0..9 {
         let fire = {
             let b = brain_mut(m);
-            b.sensors[i] -= delta;
+            b.sensors[i] -= 1;
             if b.sensors[i] <= 0 {
-                let rate = SENSOR_RATES[i];
-                // Carry elapsed ticks past the due tick into the next period under DAB (`delta > 1`),
-                // while keeping vanilla's full-rate reset at `delta == 1` (e.g. a sensor initialized to 0).
-                let over = if delta > 1 { (-b.sensors[i]) % rate } else { 0 };
-                b.sensors[i] = rate - over;
+                b.sensors[i] = SENSOR_RATES[i];
                 true
             } else {
                 false
@@ -916,9 +864,7 @@ pub fn bonemeal_grown(m: &mut Mob, now: i64, crop: Option<[i32; 3]>) {
 /// `GolemSensor.golemDetected`: a golem was summoned near this villager;
 /// for 599 ticks it wants no other.
 pub fn golem_detected(m: &mut Mob, now: i64) {
-    let b = brain_mut(m);
-    b.mem.golem_detected_recently.set_ttl(true, 599);
-    b.golem_detected_at = Some(now);
+    mem(m).golem_detected_recently.set_ttl(true, 599);
     // What `sync` derives from the memory.
     super::villager::ext_mut(m).golem_until = now + 599 + 1;
 }
@@ -929,34 +875,9 @@ use horizon_world::poi::{PoiIdentity as Poi, PoiType};
 #[path = "villager_jobs.rs"]
 mod profession_jobs;
 
-pub use profession_jobs::poi_of_state;
+pub(super) use profession_jobs::poi_of_state;
 use profession_jobs::*;
 pub use profession_jobs::{apply_yield_job_site, poi_at};
-
-/// A remembered position and an occupied POI are distinct. Removing a
-/// record frees its tickets without erasing any villager's brain memories.
-pub fn ticket_current(m: &Mob, pos: [i32; 3]) -> bool {
-    super::villager::ext(m).is_none_or(|e| !e.released_pois.contains(&pos))
-}
-
-pub fn release_removed_pois(m: &mut Mob, removed: &std::collections::HashSet<[i32; 3]>) {
-    if m.species() != Species::Villager {
-        return;
-    }
-    for p in [
-        m.extra.home,
-        m.extra.bed,
-        m.extra.meeting,
-        potential_job_site(m),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        if removed.contains(&p) && ticket_current(m, p) {
-            super::villager::ext_mut(m).released_pois.push(p);
-        }
-    }
-}
 
 /// Tickets taken on a POI: by this villager's memories and by others'
 /// (the map from [`others_tickets`], or empty when the others were counted
@@ -970,7 +891,7 @@ fn tickets(m: &Mob, others: &crate::fast_hash::FxHashMap<[i32; 3], usize>, p: [i
             &mm.home,
             &mm.meeting_point,
         ] {
-            if s.get() == Some(&p) && ticket_current(m, p) {
+            if s.get() == Some(&p) {
                 n += 1;
             }
         }
@@ -1027,9 +948,7 @@ pub fn taken_poi_tickets(mobs: &[Mob]) -> std::collections::HashMap<[i32; 3], i3
         .into_iter()
         .flatten()
         {
-            if ticket_current(m, p) {
-                *taken.entry(p).or_insert(0) += 1;
-            }
+            *taken.entry(p).or_insert(0) += 1;
         }
     }
     taken
@@ -1529,7 +1448,7 @@ enum B {
     PlayTag(bool),
 }
 /// `AcquirePoi.JitteredLinearRetry`.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 struct Retry {
     previous: i64,
     next: i64,
@@ -1537,7 +1456,11 @@ struct Retry {
 }
 impl Retry {
     fn new(cx: &mut Bx, now: i64) -> Self {
-        let mut r = Self::default();
+        let mut r = Retry {
+            previous: 0,
+            next: 0,
+            delay: 0,
+        };
         r.mark(cx, now);
         r
     }
@@ -1921,12 +1844,8 @@ impl B {
                     return false;
                 }
                 // Checked every 10 ticks, and not within 160 ticks of the last session.
-                // Checking whether `(age - delta, age]` crossed a 10-tick boundary
-                // matches `age % 10 == 0` when `delta == 1` and avoids phase-lock/stretch under DAB.
                 let age = i64::from(m.age);
-                if !crossed_period(age, cx.delta, 10)
-                    || (*last_session != 0 && *last_session + 160 > age)
-                {
+                if age % 10 != 0 || (*last_session != 0 && *last_session + 160 > age) {
                     return false;
                 }
                 if super::villager::ext(m).is_none_or(|e| e.count_item("minecraft:bone_meal") == 0)
@@ -2150,9 +2069,6 @@ impl B {
                             PoiFilter::Meeting => mm.meeting_point.set(target),
                             PoiFilter::Held => unreachable!(),
                         }
-                        super::villager::ext_mut(m)
-                            .released_pois
-                            .retain(|p| *p != target);
                         super::villager::clear_memory_dimension(m, key);
                         if *event {
                             happy_particles(m, cx);
@@ -2906,18 +2822,11 @@ impl B {
             B::PanicTrigger(t) => {
                 if now > t.end || !panic_condition(m) {
                     self.do_stop(m, cx);
-                } else {
-                    let next_check = &mut brain_mut(m).panic_next_check;
-                    if *next_check == i64::MIN {
-                        *next_check = ceil_multiple(now, 100);
-                    }
-                    if now >= *next_check {
-                        *next_check = next_multiple(now, 100);
-                        cx.events.push(MobEvent::GolemCheck {
-                            mob: m.id,
-                            needed: 3,
-                        });
-                    }
+                } else if now % 100 == 0 {
+                    cx.events.push(MobEvent::GolemCheck {
+                        mob: m.id,
+                        needed: 3,
+                    });
                 }
             }
             B::MoveToTargetSink {
@@ -3298,19 +3207,7 @@ impl B {
         match self {
             B::Gate(g) => g.do_stop(m, cx),
             B::Mod(e) => e.do_stop(m, cx.w),
-            B::Swim(t) | B::DoNothing(t) => t.running = false,
-            B::PanicTrigger(t) => {
-                t.running = false;
-                let panicking = panic_condition(m);
-                let next_check = &mut brain_mut(m).panic_next_check;
-                if !panicking {
-                    *next_check = i64::MIN;
-                } else if cx.delta == 1 && now >= *next_check {
-                    // Match vanilla when ticking every tick: a 60-tick duration stop on an exact
-                    // multiple of 100 does not retroactively fire on the restart tick.
-                    *next_check = next_multiple(now, 100);
-                }
-            }
+            B::Swim(t) | B::PanicTrigger(t) | B::DoNothing(t) => t.running = false,
             B::JumpOnBed {
                 t,
                 bed,
@@ -3414,16 +3311,6 @@ impl B {
     }
 }
 
-fn ceil_multiple(now: i64, period: i64) -> i64 {
-    let rem = now.rem_euclid(period);
-    if rem == 0 { now } else { now + (period - rem) }
-}
-fn next_multiple(now: i64, period: i64) -> i64 {
-    now + (period - now.rem_euclid(period))
-}
-fn crossed_period(t: i64, delta: i64, period: i64) -> bool {
-    t.div_euclid(period) != t.saturating_sub(delta).div_euclid(period)
-}
 fn manhattan_sq(a: [i32; 3], b: [i32; 3]) -> i64 {
     let d = [
         i64::from(a[0] - b[0]),
@@ -4525,15 +4412,28 @@ fn packages(baby: bool, seed: i64, farmer: bool) -> Vec<Entry> {
 /// list with its activity and priority, refused where the villager brain has
 /// no such activity.
 fn attach_behaviors(mob_id: &str, list: &mut Vec<Entry>) {
-    super::mod_behaviors::attach_with(mob_id, |r| {
-        let act = act_of(r.activity)?;
-        list.push(Entry {
-            prio: r.priority,
-            act,
-            b: B::Mod(super::mod_behaviors::ModBehavior::new(r)),
-        });
-        Ok(())
-    });
+    struct Reg<'a> {
+        list: &'a mut Vec<Entry>,
+        mob_id: &'a str,
+    }
+    impl mod_api::BehaviorRegistrarBackend for Reg<'_> {
+        fn add_behavior(
+            &mut self,
+            r: mod_api::RegisteredBehavior,
+        ) -> Result<(), mod_api::BehaviorRefusal> {
+            let act = act_of(r.activity)?;
+            self.list.push(Entry {
+                prio: r.priority,
+                act,
+                b: B::Mod(super::mod_behaviors::ModBehavior::new(r)),
+            });
+            Ok(())
+        }
+        fn mob_id(&self) -> &str {
+            self.mob_id
+        }
+    }
+    super::mod_behaviors::attach(mob_id, &mut Reg { list, mob_id });
 }
 
 /// The villager brain's slot for a mod-api activity.
@@ -4752,9 +4652,7 @@ mod wanted_item_target_tests {
 }
 /// What other villagers see of this one's brain.
 pub fn potential_job_site(m: &Mob) -> Option<[i32; 3]> {
-    mem_ref(m)
-        .or_else(|| super::villager::ext(m)?.saved_memories.as_deref())
-        .and_then(|mm| mm.potential_job_site.value())
+    mem_ref(m).and_then(|mm| mm.potential_job_site.value())
 }
 /// Whether the villager holds `POTENTIAL_JOB_SITE` in its live or saved brain memories.
 pub(super) fn has_potential_job_site(m: &Mob) -> bool {
@@ -4780,13 +4678,10 @@ pub(super) fn is_making_love(m: &Mob) -> bool {
     }
     brain(m).is_some_and(|b| b.list.iter().any(|e| running(&e.b)))
 }
-/// Whether the villager is panicking (threatened by a hostile, recently hurt, or in `Act::Panic`).
-pub(super) fn is_panicking(m: &Mob) -> bool {
-    panic_condition(m) || brain(m).is_some_and(|b| b.is_active(Act::Panic))
-}
 /// The memories other villagers read: the interaction target, the path's
 /// nodes (while it is not done), whether a golem was seen lately and the
 /// last sleep.
+#[allow(clippy::type_complexity)]
 pub fn seen_memories(
     m: &Mob,
 ) -> (

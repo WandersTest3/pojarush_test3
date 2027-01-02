@@ -198,11 +198,6 @@ impl Game<'_> {
             self.eject_sulfur_block(index);
             let held = self.held().cloned().map(|s| ItemStack { count: 1, ..s });
             self.mobs[index].extra.set_body_stack(held);
-            // SulfurCube.equipItem: setItemSlotAndDropWhenKilled.
-            horizon_client::mobs::finalize::guarantee_equipped_drop(
-                &mut self.mobs[index],
-                horizon_items::equipment::BODY,
-            );
             self.consume_held_for_transfer();
             self.sulfur_sound(index, "entity.sulfur_cube.absorb");
             // Entity.gameEvent(ENTITY_INTERACT): the cube is the source.
@@ -262,8 +257,8 @@ impl Game<'_> {
             .collect()
     }
     /// `SulfurCube.primeWhenOnPoweredPosition`: an explosive cube standing in
-    /// or next to redstone power lights its fuse
-    /// (`getBestOwnOrNeighbourSignal`, so the block at its feet counts too).
+    /// or next to redstone power lights its fuse (`getBestOwnOrNeighbourSignal`;
+    /// no block has an own signal, so the neighbour signal is all there is).
     /// Only the cubes `primable` names (an adopted explosive body when the
     /// tick started) can: `canExplode` and `primeTime` both read the cached
     /// `explosionData`, so the fuse is that body's, not the live one's.
@@ -296,7 +291,7 @@ impl Game<'_> {
                 m.position.z.floor() as i32,
             );
             let signal =
-                self.with_level(|b, level, ticks| b.best_own_or_neighbor_signal(level, ticks, at));
+                self.with_level(|b, level, ticks| b.best_neighbor_signal(level, ticks, at));
             if signal != 0 {
                 sulfur_cube::prime_with_fuse(&mut self.mobs[i], false, fuse);
             }
@@ -380,11 +375,6 @@ impl Game<'_> {
             };
             let m = &mut self.mobs[i];
             m.extra.set_body_stack(Some(swallowed));
-            // SulfurCube.pickUpItem: setGuaranteedDrop(BODY).
-            horizon_client::mobs::finalize::guarantee_equipped_drop(
-                m,
-                horizon_items::equipment::BODY,
-            );
             m.extra.point = None;
             self.sulfur_sound(i, "entity.sulfur_cube.absorb");
         }
@@ -548,10 +538,7 @@ mod tests {
                 .get("minecraft:sulfur_cube")
                 .unwrap()
                 .clone();
-            for (id, item) in [
-                (12, "minecraft:flint_and_steel"),
-                (13, "minecraft:fire_charge"),
-            ] {
+            for (id, item) in [(12, "minecraft:flint_and_steel"), (13, "minecraft:fire_charge")] {
                 game.mobs.clear();
                 let mut mob = Mob::new(id, kind.clone(), Vec3::ZERO, 0.0);
                 mob.extra.set_body(Some("minecraft:tnt".into()));
@@ -613,12 +600,7 @@ mod tests {
                     true,
                 ),
                 (22, ProjectileKind::Trident { critical: false }, true, true),
-                (
-                    23,
-                    ProjectileKind::Trident { critical: false },
-                    false,
-                    false,
-                ),
+                (23, ProjectileKind::Trident { critical: false }, false, false),
             ] {
                 game.mobs.clear();
                 let mut mob = Mob::new(id, kind.clone(), Vec3::ZERO, 0.0);
@@ -645,11 +627,7 @@ mod tests {
                 )
                 .unwrap();
                 let cube = &game.mobs[0];
-                assert_eq!(
-                    sulfur_cube::primed(cube),
-                    primes,
-                    "id={id} on_fire={on_fire}"
-                );
+                assert_eq!(sulfur_cube::primed(cube), primes, "id={id} on_fire={on_fire}");
                 assert!(
                     cube.outbox.is_empty(),
                     "id={id}: the hurt drains the cube's outbox: {:?}",

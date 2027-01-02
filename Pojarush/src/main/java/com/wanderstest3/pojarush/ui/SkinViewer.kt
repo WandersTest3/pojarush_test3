@@ -102,6 +102,42 @@ fun SkinViewer(
     }
 }
 
+/** A cape by itself, going round. */
+@Composable
+fun CapeViewer(cape: Bitmap, modifier: Modifier = Modifier) {
+    var angle by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        while (true) {
+            delay(Ticks.wait(Ticks.SKIN))
+            val now = withFrameNanos { it }
+            angle = (angle + ((now - last) / 1_000_000_000f).coerceIn(0f, 0.2f) * 50f) % 360f
+            last = now
+        }
+    }
+    val paint = remember { Paint().apply { isFilterBitmap = false; isAntiAlias = false } }
+    val raster = remember { Raster(6, span = 7f, above = -5f, below = -7f) }
+    Canvas(modifier) {
+        val at = angle
+        drawIntoCanvas { c ->
+            java.util.Arrays.fill(raster.color, 0)
+            java.util.Arrays.fill(raster.depth, Float.NEGATIVE_INFINITY)
+            val painter = Painter(raster, View(at, 0.10f, raster))
+            painter.tex = texelsOf(cape)
+            painter.k = cape.width / 64f
+            painter.part = Part()
+            painter.box(-5f, 0f, -0.5f, 10f, 16f, 1f, 0f, 0f, 0f)
+            raster.bitmap.setPixels(raster.color, 0, raster.width, 0, 0, raster.width, raster.height)
+            val scale = min(size.width / raster.width, size.height / raster.height)
+            val wide = raster.width * scale
+            val tall = raster.height * scale
+            val left = (size.width - wide) / 2f
+            val top = (size.height - tall) / 2f
+            c.nativeCanvas.drawBitmap(raster.bitmap, null, RectF(left, top, left + wide, top + tall), paint)
+        }
+    }
+}
+
 class SkinPainter {
     private val raster = Raster(PPU)
     private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
@@ -249,6 +285,15 @@ private class Painter(val r: Raster, val view: View) {
         }
     }
 
+    /** A thing that isn't a tool, as the game puts it in the hand (item/generated's place in the third person): lying flat, its top to the front. */
+    fun flat() {
+        val size = 0.55f
+        for (row in 0 until tex.h) for (column in 0 until tex.w) {
+            if (tex.px[row * tex.w + column] ushr 24 < 128) continue
+            face(-(column + 1 - 8) * size - 1f, 9f - size / 2f, -(8 - row) * size - 5f, size, size, size, column.toFloat(), row.toFloat())
+        }
+    }
+
     /** A box whose every side is the one pixel at [u], [v]. */
     private fun face(x: Float, y: Float, z: Float, w: Float, h: Float, d: Float, u: Float, v: Float) {
         val bx = x + w
@@ -375,9 +420,10 @@ internal class Act {
     /** The steps walked and how wide they are, from 0 to 1. */
     var steps = 0f
     var stride = 0f
-    /** What is in the right hand: a picture, held as a tool or as a block. */
+    /** What is in the right hand: a picture, held as a tool, as a block or as anything else. */
     var item: Texels? = null
     var block = false
+    var flat = false
     /** How far the air lifts the cape, in radians. */
     var cape = 0f
 }
@@ -478,7 +524,7 @@ internal fun drawModel(
         p.k = 1f
         p.blend = false
         p.part = rig.rightArm
-        if (act.block) p.block(-3.5f, 8f, -6f, 5f) else p.tool(-0.5f, 9.5f, 0f, 0.85f)
+        if (act.block) p.block(-3.5f, 8f, -6f, 5f) else if (act.flat) p.flat() else p.tool(-0.5f, 9.5f, 0f, 0.85f)
         p.tex = tex
         p.k = skin.width / 64f
     }

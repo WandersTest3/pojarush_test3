@@ -18,6 +18,7 @@ negotiation query between enabled features and known packs; the raw wire transcr
 "due to resource pack ... rejection" lines are compared too. No pack is downloaded: the servers only offer it.
 """
 import os
+from pathlib import Path
 import platform
 import re
 import shutil

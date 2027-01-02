@@ -71,10 +71,9 @@
     <string name="registry_install">Встановити</string>
     <string name="registry_installed">Встановлено</string>
     <string name="loading_game">Завантаження гри…</string>
-    <string name="overlay_close_game">Закрити гру</string>
+    <string name="overlay_close_game">Закрити Minecraft</string>
     <string name="ok">OK</string>
     <string name="skin_choose">Змінити скін</string>
-    <string name="skin_remove">Прибрати скін</string>
     <string name="clean_logs">Регулярно очищати журнали та звіти про збої</string>
     <string name="clean_junk_none">Нічого очищати</string>
     <string name="clean_junk_done">Звільнено: %1$s</string>
@@ -167,7 +166,7 @@
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">Інфо</string>
     <string name="info_title">Про Pojarush</string>
-    <string name="info_author">Створено й підтримується Wanders_Test3. Усі права захищено.</string>
+    <string name="info_author">Створено та підтримується Wanders_Test3 за ліцензією Pojarush License 1.0.</string>
     <string name="info_website">Сайт</string>
     <string name="info_minecraft">Minecraft — торговельна марка Mojang Synergies AB. Pojarush не пов\'язаний із Mojang чи Microsoft.</string>
     <string name="birthday_soon">Скоро день народження Wanders_Test3 👀</string>
@@ -309,8 +308,6 @@
     <string name="account_ely_password">Пароль</string>
     <string name="account_ely_hint">З двофакторним захистом введіть пароль, двокрапку й код: пароль:123456</string>
     <string name="account_ely_login">Увійти в Ely.by</string>
-    <string name="skin_title">Скін: %1$s</string>
-    <string name="skin_microsoft_note">Скін і плащ беруться з облікового запису Microsoft. Змініть їх на minecraft.net.</string>
     <string name="mods_folder">Папка: %1$s</string>
     <string name="graphics_api_desc">Застосується під час наступного запуску гри. Якщо Vulkan вилітає чи зависає на вашому телефоні, спробуйте OpenGL.</string>
     <string name="editor_modified">● змінено</string>
@@ -392,7 +389,7 @@
     <string name="update_now">Оновити</string>
     <string name="update_later">Пізніше</string>
     <string name="nav_music">Музика</string>
-    <string name="game_music_volume">Гучність музики в грі</string>
+    <string name="game_music_volume">Гучність музики в Minecraft</string>
     <string name="music_add">Додати музику</string>
     <string name="music_empty">Музику ще не додано.</string>
     <string name="music_shuffle">Перемішати</string>
@@ -423,8 +420,7 @@
     <string name="donation_copy_pix">Копіювати ключ Pix</string>
     <string name="account_add_button">Додати акаунт</string>
     <string name="donation_button">Підтримати</string>
-    <string name="cape_choose">Вибрати плащ (.png)</string>
-    <string name="cape_remove">Прибрати плащ</string>
+    <string name="cape_choose">Змінити плащ</string>
     <string name="cape_size">Плащ — це PNG, ширина якого вдвічі більша за висоту, наприклад 64x32</string>
     <string name="crash_silent">Гра закрилася сама, не вказавши причини.</string>
     <string name="crash_code">Гра зупинилася з кодом %1$d.</string>
@@ -593,7 +589,6 @@
     <string name="hud_login_done">Ви увійшли як %1$s</string>
     <string name="hud_login_failed">Увійти не вдалося. Спробуйте ще раз із лаунчера.</string>
     <string name="hud_login_again">Ваш вхід у GitHub більше не дійсний. Увійдіть знову.</string>
-    <string name="hud_logout">Вийти</string>
     <string name="hud_post_summary">Короткий опис</string>
     <string name="hud_post_picture">Лаунчер зробив цей знімок вашого керування, він піде разом із ним.</string>
     <string name="hud_post_terms">Керування, його значки й цей текст будуть видимі всім на сайті під вашим іменем GitHub.</string>
@@ -702,8 +697,8 @@
     <string name="music_playlists">Плейлисти</string>
     <string name="music_sound">Звук</string>
     <string name="music_muffled">Приглушений</string>
-    <string name="music_bass">Підсилення басу</string>
-    <string name="music_strength">Сила</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">Сила (%1$s)</string>
     <string name="music_previous">Попередня пісня</string>
     <string name="music_play">Відтворити</string>
     <string name="music_pause">Пауза</string>
@@ -721,8 +716,8 @@
     <string name="music_count">Пісень: %1$d</string>
     <string name="filter_loader">Завантажувач модів</string>
     <string name="filter_all">Усі</string>
-    <string name="opening_title">Поява</string>
-    <string name="opening_none">Без появи</string>
+    <string name="opening_title">Прибуття</string>
+    <string name="opening_none">Без прибуття</string>
     <string name="opening_cave">Загублений у печері</string>
     <string name="music_words">Текст</string>
     <string name="music_words_looking">Пошук тексту…</string>
@@ -743,13 +738,9 @@
     <string name="java_why_broken">Файл %1$s пошкоджено. Видаліть його та завантажте знову.</string>
     <string name="java_why_graphics">Не вдалося відкрити вікно гри. Виберіть інший рендерер у налаштуваннях цієї версії.</string>
     <string name="java_why_space">На телефоні не лишилося місця.</string>
-    <string name="opening_desc">Як з\'являється ваш гравець, коли відкривається лаунчер і після виходу з Minecraft.</string>
-    <string name="opening_cave_desc">Ваш гравець прокопується крізь шпалери, закриває їх і лишається стояти.</string>
-    <string name="opening_donors">Для тих, хто пожертвував %1$s або більше. Пожертвуйте й надішліть ID свого лаунчера, щоб отримати.</string>
+    <string name="opening_donors">Для тих, хто пожертвував %1$s або більше.</string>
     <string name="sounds_missing">Цей Minecraft завантажено без звуків, тому він німий.</string>
     <string name="sounds_get">Завантажити звуки</string>
-    <string name="players_show">Показувати мене іншим гравцям Pojarush</string>
-    <string name="players_show_desc">У грі ті, хто грає з Pojarush, бачать ваш скін і плащ, навіть без платного акаунта, та значок поруч з іменем. Для цього ваше ім\'я, скін і плащ надсилаються на сервер Pojarush.</string>
     <string name="discord_link">Прив\'язати Discord</string>
     <string name="discord_link_desc">Друзі бачать, у що ви граєте, а в грі можна говорити з іншими гравцями Pojarush. Ви погоджуєтеся на сторінці самого Discord: лаунчер ніколи не бачить вашого пароля.</string>
     <string name="discord_waiting">Очікування Discord…</string>
@@ -792,8 +783,7 @@
     <string name="falcon_wrong_file">Виберіть файл %1$s.</string>
     <string name="falcon_mods_hint">Falcon запускає лише моди, зроблені для нього, у файлах .wasm. Вони вмикаються й вимикаються в грі, у розділі Mods.</string>
     <string name="falcon_packs_hint">Які ввімкнені, вибирається в налаштуваннях гри.</string>
-    <string name="opening_mlg">MLG з водою</string>
-    <string name="opening_mlg_desc">Ваш гравець падає з неба, приземляється у воду з відра й підходить до вас.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s — мод для %2$s, і Nyx не може запустити його разом з іншими модами цієї версії в Minecraft %3$s</string>
     <string name="google_title">Захистіть свій лаунчер</string>
     <string name="google_desc">Увійдіть через Google, поки завантажується Minecraft. Ваш обліковий запис матиме власний ID лаунчера: він повернеться на іншому телефоні або після видалення лаунчера й більше не лежатиме у файлі, який може відкрити будь-хто. Google повідомляє Pojarush лише номер: ні пошти, ні імені, ні пароля.</string>
@@ -823,4 +813,19 @@
     <string name="multiplayer_joined_desc">У грі: «Мережева гра», і світ є у списку. Якщо його немає, виберіть «Пряме підключення» й введіть цю адресу.</string>
     <string name="multiplayer_failed">Не підключилося: %1$s</string>
     <string name="suggest_no_logs">Лише для ідей: логи звідси не надсилаються. Якщо гра закривається або щось не працює, вимкніть це й повідомте про проблему, інакше її не виправити.</string>
+    <string name="donation_closed">Пожертви тимчасово недоступні.</string>
+    <string name="skin_add">Додати скін</string>
+    <string name="skin_catalog">Каталог NameMC</string>
+    <string name="skin_none">Додані скіни залишаються тут.</string>
+    <string name="skin_catalog_hint">Натисніть Download на сторінці скіна, щоб перенести його до Pojarush.</string>
+    <string name="cape_add">Додати плащ</string>
+    <string name="cape_none">Без плаща</string>
+    <string name="cape_none_owned">У цього акаунта немає плащів.</string>
+    <string name="music_title">Показувати назви пісень?</string>
+    <string name="music_title_x">Положення по горизонталі</string>
+    <string name="music_title_y">Положення по вертикалі</string>
+    <string name="skin_tab">Скін</string>
+    <string name="skin_java_hint">Новий скін з\'явиться, коли ви знову ввійдете у світ.</string>
+    <string name="graphics_aspect_own">Власне</string>
+    <string name="compile_found">%1$s — це вихідний код для гри на Rust. Скомпілювати зараз на цьому телефоні? Без цього мод не працює.</string>
 </resources>

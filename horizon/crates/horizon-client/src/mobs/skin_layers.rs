@@ -4,7 +4,7 @@
 //!
 //! Vanilla draws the outer layer as one box inflated by 0.25 px, so a hat,
 //! jacket, sleeves and trousers read as a flat skin over the body. Here each
-//! texel of those boxes that the skin paints becomes a slab one texel deep:
+//! texel of those boxes that the skin paints becomes a slab on the skin:
 //! the face pushed out along the box's normal, its sides filled in where the
 //! neighbouring texel is transparent. Hair, hoods and hems then have a
 //! silhouette of their own, and the gaps between painted texels stay open.
@@ -30,9 +30,13 @@ pub const OUTER_PARTS: [&str; 6] = [
 /// many texels a side, wide and legacy skins alike.
 pub const SIZE: usize = 64;
 
-/// How far a texel is pushed out, in model units (1 = 1/16 block = one skin
-/// texel): the depth the 3D Skin Layers mod uses by default.
-pub const DEPTH: f32 = 1.0;
+/// Pojarush: how far a texel goes out of the flat layer, and how far back in to reach the skin
+/// under it, in model units (1 = 1/16 block = one skin texel). The flat layer is a box 0.5 larger
+/// than the head, and 0.25 larger than the rest; the thinnest armour, the leggings, is 0.5 larger
+/// and a helmet 1: what is out of it would show through.
+fn depth_of(part: &str) -> (f32, f32) {
+    if part == "hat" { (0.22, 0.5) } else { (0.15, 0.25) }
+}
 
 /// A texel this transparent is not drawn at all (`alpha` of 0–255); the ones
 /// just above it stay, so a tinted glass-like layer keeps its translucency.
@@ -40,30 +44,26 @@ const ALPHA_CUTOFF: u8 = 8;
 
 /// `model` with every outer-layer part replaced by its extruded geometry,
 /// or `None` when the model has no outer layer to extrude.
-pub fn extrude(model: &Part, skin: &[u8], size: usize, depth: f32) -> Option<Part> {
+pub fn extrude(model: &Part, skin: &[u8], size: usize) -> Option<Part> {
     if skin.len() < size * size * 4 {
         return None;
     }
     let mut changed = false;
     let mut out = model.clone();
-    explode(&mut out, skin, size, depth, &mut changed);
+    explode(&mut out, skin, size, &mut changed);
     changed.then_some(out)
 }
 
-fn explode(part: &mut Part, skin: &[u8], size: usize, depth: f32, changed: &mut bool) {
-    // A limb or body split to bend (`Part::split_limbs`) keeps the half of its sleeve, trouser leg
-    // or jacket that turns, and the band that fills the bend, in children of their own.
-    let name = part.name.as_str();
-    let split = |l: &super::Limb| l.half_overlay == name || l.filler_overlay == name;
-    if OUTER_PARTS.contains(&name) || super::LIMBS.iter().any(split) {
+fn explode(part: &mut Part, skin: &[u8], size: usize, changed: &mut bool) {
+    if OUTER_PARTS.contains(&part.name.as_str()) {
         let mut polygons = Vec::with_capacity(part.polygons.len() * 8);
         for polygon in &part.polygons {
-            polygons.extend(extrude_polygon(polygon, skin, size, depth, changed));
+            polygons.extend(extrude_polygon(polygon, skin, size, depth_of(&part.name), changed));
         }
         part.polygons = polygons;
     }
     for child in &mut part.children {
-        explode(child, skin, size, depth, changed);
+        explode(child, skin, size, changed);
     }
 }
 
@@ -73,7 +73,7 @@ fn extrude_polygon(
     polygon: &Polygon,
     skin: &[u8],
     size: usize,
-    depth: f32,
+    (out_by, in_by): (f32, f32),
     changed: &mut bool,
 ) -> Vec<Polygon> {
     let (u0, u1, v0, v1) = polygon
@@ -127,7 +127,7 @@ fn extrude_polygon(
             let (ub, vb) = (ua + step, va + step);
             let (p00, p10) = (at(ua, va), at(ub, va));
             let (p11, p01) = (at(ub, vb), at(ua, vb));
-            let lift = n * depth;
+            let (lift, sink) = (n * out_by, n * in_by);
             out.push(quad(
                 [p00 + lift, p10 + lift, p11 + lift, p01 + lift],
                 [(ua, va), (ub, va), (ub, vb), (ua, vb)],
@@ -150,7 +150,7 @@ fn extrude_polygon(
                 let normal = normal.normalize_or_zero().to_array();
                 let uv = (uc, vc);
                 out.push(quad(
-                    [s0, s1, s1 + lift, s0 + lift],
+                    [s0 - sink, s1 - sink, s1 + lift, s0 + lift],
                     [uv, uv, uv, uv],
                     normal,
                     wound,
@@ -244,26 +244,13 @@ mod tests {
             polygons: vec![face()],
             children: Vec::new(),
         };
-        let out = extrude(&model, &skin([255, 0, 0, 0]), 64, 1.0).expect("a hat");
+        let out = extrude(&model, &skin([255, 0, 0, 0]), 64).expect("a hat");
         // One face plus four skirts.
         assert_eq!(out.polygons.len(), 5);
         let top = out.polygons[0].vertices;
         for v in top {
-            assert!(v[2] > 1.4, "the slab is pushed out: {v:?}");
+            assert!((v[2] - 0.72).abs() < 1e-4, "the slab is pushed out: {v:?}");
         }
-    }
-
-    #[test]
-    fn the_band_filling_a_bent_outer_layer_is_extruded_with_it() {
-        let mut band = Part {
-            name: super::super::LIMBS[0].filler_overlay.to_owned(),
-            pose: [0.0; 9],
-            polygons: vec![face()],
-            children: Vec::new(),
-        };
-        let mut changed = false;
-        explode(&mut band, &skin([255; 4]), SIZE, DEPTH, &mut changed);
-        assert!(changed && band.polygons.len() > 1);
     }
 
     #[test]
@@ -274,7 +261,7 @@ mod tests {
             polygons: vec![face()],
             children: Vec::new(),
         };
-        let out = extrude(&model, &skin([0, 0, 0, 0]), 64, 1.0).expect("a jacket");
+        let out = extrude(&model, &skin([0, 0, 0, 0]), 64).expect("a jacket");
         assert!(out.polygons.is_empty());
     }
 
@@ -286,7 +273,7 @@ mod tests {
             polygons: vec![face()],
             children: Vec::new(),
         };
-        assert!(extrude(&model, &skin([255, 255, 255, 255]), 64, 1.0).is_none());
+        assert!(extrude(&model, &skin([255, 255, 255, 255]), 64).is_none());
     }
 
     fn assert_wound_like_source(source: &Polygon, skin: &[u8]) {
@@ -296,7 +283,7 @@ mod tests {
             polygons: vec![source.clone()],
             children: Vec::new(),
         };
-        let out = extrude(&model, skin, 64, 1.0).expect("a hat");
+        let out = extrude(&model, skin, 64).expect("a hat");
         assert!(!out.polygons.is_empty());
         for quad in &out.polygons {
             assert_eq!(

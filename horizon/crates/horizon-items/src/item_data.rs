@@ -16,7 +16,6 @@ pub mod ingredient_components;
 use crate::items::{ItemInfo, ItemStack};
 use horizon_core::equipment_slot::EquipmentSlot;
 use horizon_core::nbt::{JavaString, Tag};
-use horizon_world::item_predicate::unsigned_byte_of;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One item attribute modifier, as `ItemAttributeModifiers.Entry` holds it.
@@ -809,7 +808,13 @@ pub fn food_properties(
 
 impl ItemStack {
     pub fn new(item: &str, count: u32) -> Self {
-        Self::new_arc(Arc::from(item), count)
+        Self {
+            item: Arc::from(item),
+            count,
+            damage: 0,
+            extra: None,
+            stack_id: horizon_core::provenance::StackId::NONE,
+        }
     }
     /// [`Self::new`] for an id already held as an `Arc` (a mob's worn item):
     /// the stack takes the very allocation instead of copying the id again.
@@ -835,10 +840,6 @@ impl ItemStack {
     }
     pub fn data(&self) -> Option<&StackData> {
         self.extra.as_deref()
-    }
-    /// `ItemStack.is`: the stack holds `item`, whatever its count and components.
-    pub fn is(&self, item: &str) -> bool {
-        &*self.item == item
     }
     /// `ItemStack.get(DataComponents.TOOLTIP_STYLE)`: the `Identifier` naming
     /// the tooltip background and frame sprites (`tooltip/<path>_background`
@@ -953,30 +954,6 @@ impl ItemStack {
         self.own_max_stack_size()
             .unwrap_or_else(|| items.get(&self.item).map_or(64, |i| i.max_stack))
     }
-    /// How using the stack slows its player: the share of its speed it keeps
-    /// (`LocalPlayer.itemUseSpeedMultiplier`), and whether it can't start to sprint
-    /// (`isSlowDueToUsingItem`). The stack's own `use_effects` go before its `item`'s.
-    pub fn use_slowdown(&self, item: Option<&crate::items::ItemInfo>) -> (f32, bool) {
-        let own = |id| self.data().and_then(|data| data.other(id));
-        match (own("minecraft:use_effects"), item) {
-            // Not held to the range of the saved form: the network's takes any number.
-            (Some(effects), _) => {
-                let speed = effects.get("speed_multiplier");
-                let sprints = effects.get("can_sprint").and_then(component_bool);
-                (
-                    speed
-                        .and_then(crate::properties::component_float)
-                        .unwrap_or(0.2),
-                    !sprints.unwrap_or(false),
-                )
-            }
-            (None, Some(item)) if own("!minecraft:use_effects").is_none() => {
-                (item.use_speed, !item.can_sprint)
-            }
-            // `UseEffects.DEFAULT`
-            _ => (0.2, true),
-        }
-    }
     /// The patch the server sent for this stack, while the stack is still what
     /// it decoded to (its count aside); None once anything else changed.
     pub fn wire_patch(&self) -> Option<Arc<[u8]>> {
@@ -988,7 +965,7 @@ impl ItemStack {
         .then(|| patch.clone())
     }
     pub fn data_mut(&mut self) -> &mut StackData {
-        Arc::make_mut(self.extra.get_or_insert_default())
+        Arc::make_mut(self.extra.get_or_insert_with(Arc::default))
     }
     /// Drops an all-default component box so equal stacks compare equal.
     pub fn tidy(&mut self) {
@@ -1649,10 +1626,6 @@ fn template_tag(stack: &ItemStack, disk: bool, live: bool) -> Tag {
     crate::item_nbt::encode_stack_id(&mut entries, stack.stack_id, disk);
     Tag::compound(entries)
 }
-/// `stack` as `ItemStackTemplate.CODEC` saves it.
-pub(crate) fn saved_template(stack: &ItemStack) -> Tag {
-    template_tag(stack, false, false)
-}
 /// The pot prototype's decorations: a brick on every side.
 pub fn all_bricks(sides: &[Option<ItemStack>; 4]) -> bool {
     sides.iter().all(|s| {
@@ -1660,10 +1633,6 @@ pub fn all_bricks(sides: &[Option<ItemStack>; 4]) -> bool {
             .is_some_and(|s| &*s.item == "minecraft:brick" && s.count == 1 && s.extra.is_none())
     })
 }
-/// `ItemStackTemplate.MAP_CODEC` bounds nested counts independently of the
-/// outer creative stack's (possibly modded) maximum.
-pub const TEMPLATE_COUNTS: std::ops::RangeInclusive<i64> = 1..=99;
-
 /// Decodes an `ItemStackTemplate` (an id string, or `{id, count, components}`), as
 /// brewing outputs and `show_item` hover events carry it; `None` when it doesn't decode.
 pub fn template_from(tag: &Tag) -> Option<ItemStack> {
@@ -1680,7 +1649,7 @@ fn decode_template(tag: &Tag, disk: bool) -> Option<ItemStack> {
             // `ItemStackTemplate.CODEC`: `count` is `ExtraCodecs.intRange(1, 99)`, so a
             // template outside it does not decode.
             let count = tag.get("count").and_then(int).unwrap_or(1);
-            if !TEMPLATE_COUNTS.contains(&count) {
+            if !(1..=99).contains(&count) {
                 return None;
             }
             let (damage, extra) = decode_stack_components(&id, tag.get("components"), disk);
@@ -1860,9 +1829,8 @@ fn canonical_effect_amplifier(effect: &mut Tag) {
     }
 }
 
-/// `MapDecorations.Entry.CODEC`: the type is an `Identifier`, so a bare or leading-colon ID
-/// uses the default resource namespace. Keep preserved entry keys and numeric tags intact;
-/// this is not registry validation.
+/// `MapDecorations.Entry.CODEC`: a bare type ID uses the default resource namespace.
+/// Keep preserved entry keys and numeric tags intact; this is not registry validation.
 fn canonical_other_component(id: &str, tag: &Tag) -> Tag {
     let mut value = tag.clone();
     canonical_nested_number_tags(id, &mut value);
@@ -1873,6 +1841,7 @@ fn canonical_other_component(id: &str, tag: &Tag) -> Tag {
             if let Some(Tag::String(kind)) = entry.get_mut("type") {
                 let text = kind.to_string_lossy();
                 if !text.is_empty()
+                    && !text.contains(':')
                     && let Ok(id) = horizon_core::identifier::Identifier::parse(&text)
                 {
                     *kind = id.to_string().as_str().into();
@@ -1991,13 +1960,18 @@ fn bool_field(map: &mut horizon_core::nbt::Compound, name: &str, default: Option
         map.insert(JavaString::from(name), Tag::Byte(i8::from(b)));
     }
 }
-/// Component sound overrides save as optional holders, with a namespaced reference.
-fn sound_field(map: &mut horizon_core::nbt::Compound, name: &str) {
-    let Some(Tag::String(id)) = map.get_mut(&JavaString::from(name)) else {
+/// A sound field equal to the codec's default holder saves nothing; any
+/// other sound reference saves namespaced, as `Identifier.CODEC` writes it.
+fn sound_field(map: &mut horizon_core::nbt::Compound, name: &str, default_id: &str) {
+    let Some(Tag::String(id)) = map.get(&JavaString::from(name)).cloned() else {
         return;
     };
     let named = horizon_world::datafix::dynamic::namespaced(&id.to_string_lossy());
-    *id = named.as_str().into();
+    if named == default_id {
+        map.remove(&JavaString::from(name));
+    } else {
+        map.insert(JavaString::from(name), Tag::String(named.as_str().into()));
+    }
 }
 /// `HolderSetCodec`: a tag reference or a single reference is the bare
 /// string; several references are the list.
@@ -2257,8 +2231,8 @@ pub fn canonical_component_value(key: &str, value: &Tag) -> Tag {
                     bool_field(&mut map, "can_always_eat", Some(false));
                 }
                 "minecraft:equippable" => {
-                    sound_field(&mut map, "equip_sound");
-                    sound_field(&mut map, "shearing_sound");
+                    sound_field(&mut map, "equip_sound", "minecraft:item.armor.equip_generic");
+                    sound_field(&mut map, "shearing_sound", "minecraft:item.shears.snip");
                     holder_field(&mut map, "allowed_entities");
                     bool_field(&mut map, "dispensable", Some(true));
                     bool_field(&mut map, "swappable", Some(true));
@@ -2271,7 +2245,7 @@ pub fn canonical_component_value(key: &str, value: &Tag) -> Tag {
                     if matches!(map.get(&JavaString::from("animation")), Some(Tag::String(a)) if a.to_string_lossy() == "eat") {
                         map.remove(&JavaString::from("animation"));
                     }
-                    sound_field(&mut map, "sound");
+                    sound_field(&mut map, "sound", "minecraft:entity.generic.eat");
                     bool_field(&mut map, "has_consume_particles", Some(true));
                     canon_consume_effects(&mut map, "on_consume_effects");
                     if matches!(map.get(&JavaString::from("on_consume_effects")), Some(Tag::List(e)) if e.is_empty()) {
@@ -3147,8 +3121,9 @@ fn decode_component_patch(
         fireworks: seen.fireworks.map(|f| {
             let flight = f
                 .get("flight_duration")
-                .and_then(unsigned_byte_of)
-                .unwrap_or(0);
+                .and_then(int)
+                .unwrap_or(0)
+                .clamp(0, 255) as u8;
             let explosions = match f.get("explosions") {
                 Some(Tag::List(list)) => list.iter().map(explosion_from).collect(),
                 _ => Vec::new(),
@@ -3161,18 +3136,9 @@ fn decode_component_patch(
             .and_then(horizon_core::color::rgb_color_from_tag),
         pot_decorations: seen
             .pot_decorations
-            .and_then(|p| {
-                let Tag::Compound(_) = p else { return None };
-                let side = |name: &str| match p.get(name) {
-                    None => Some(None),
-                    Some(value) => template(value).map(Some),
-                };
-                Some(Box::new([
-                    side("back")?,
-                    side("left")?,
-                    side("right")?,
-                    side("front")?,
-                ]))
+            .map(|p| {
+                let side = |name: &str| p.get(name).and_then(template);
+                Box::new([side("back"), side("left"), side("right"), side("front")])
             })
             .filter(|sides| !all_bricks(sides)),
         bundle_contents: match seen.bundle_contents {
@@ -3213,7 +3179,7 @@ fn decode_component_patch(
                     let Some(slot) = entry.get("slot").and_then(int) else {
                         continue;
                     };
-                    let Some(item) = entry.get("item").and_then(template) else {
+                    let Some(item) = entry.get("item").and_then(&template) else {
                         continue;
                     };
                     let slot = slot.clamp(0, 255) as u8;
@@ -3276,7 +3242,7 @@ fn decode_component_patch(
                             list.iter()
                                 .filter(|entry| {
                                     entry.get("slot").and_then(int).is_none()
-                                        || entry.get("item").and_then(template).is_none()
+                                        || entry.get("item").and_then(&template).is_none()
                                 })
                                 .cloned()
                                 .collect(),
@@ -3451,14 +3417,14 @@ fn keep_patch_entry(
 }
 
 /// `ItemStack.applyComponentsAndValidate`: commit a patch only when the
-/// resulting components and the original count pass `validateStrict`. True when it did.
+/// resulting components and the original count pass `validateStrict`.
 pub fn apply_components_and_validate(
     stack: &mut ItemStack,
     patch: &horizon_core::nbt::Compound,
     items: &crate::items::Items,
-) -> bool {
+) {
     let Ok(patch) = component_values::decode_live_patch(patch, &items.component_registry) else {
-        return false;
+        return;
     };
     let prototype = items.component_defaults.get(&*stack.item);
     let mut merged = match components_tag(stack.damage, stack.data()) {
@@ -3505,11 +3471,9 @@ pub fn apply_components_and_validate(
             candidate.data_mut().bundle_selected = old.bundle_selected;
         }
     }
-    let valid = validate_strict(&candidate, items);
-    if valid {
+    if validate_strict(&candidate, items) {
         *stack = candidate;
     }
-    valid
 }
 
 /// `ItemStack.validateComponents`' contained-stack rules, in vanilla's
@@ -3701,18 +3665,6 @@ mod tests {
     use super::*;
     use crate::banner_layer::BannerLayer;
 
-    /// `ExtraCodecs.UNSIGNED_BYTE`: a flight duration above 127 is saved as a negative byte.
-    #[test]
-    fn a_long_flight_survives_a_save() {
-        for saved in ["200", "-56b"] {
-            let tag = patch(&format!(
-                "{{\"minecraft:fireworks\":{{flight_duration:{saved}}}}}"
-            ));
-            let (_, data) = decode_components(Some(&Tag::Compound(tag)));
-            assert_eq!(data.unwrap().fireworks, Some((200, Vec::new())), "{saved}");
-        }
-    }
-
     #[test]
     fn set_components_applies_prototype_rules_before_accepting_the_patch() {
         let stairs = "minecraft:mud_brick_stairs";
@@ -3787,34 +3739,6 @@ mod tests {
             panic!("expected a component patch");
         };
         patch
-    }
-
-    #[test]
-    fn a_stacks_own_use_effects_decide_how_it_slows() {
-        // An item that slows to a half and lets its player sprint.
-        let item = crate::items::ItemInfo {
-            use_speed: 0.5,
-            can_sprint: true,
-            ..Default::default()
-        };
-        for (components, slows) in [
-            ("{}", (0.5, false)),
-            (r#"{"minecraft:use_effects":{}}"#, (0.2, true)),
-            // More than a save takes: only a server can say so.
-            (
-                r#"{"minecraft:use_effects":{can_sprint:1b,speed_multiplier:2.0f}}"#,
-                (2.0, false),
-            ),
-            (r#"{"!minecraft:use_effects":{}}"#, (0.2, true)),
-        ] {
-            let mut stack = ItemStack::new("minecraft:stick", 1);
-            for (id, value) in patch(components) {
-                stack
-                    .data_mut()
-                    .set_other(&id.to_string_lossy(), Some(value));
-            }
-            assert_eq!(stack.use_slowdown(Some(&item)), slows, "{components}");
-        }
     }
 
     #[test]
@@ -4841,11 +4765,8 @@ mod tests {
         let expected = parse(
             r#"{"minecraft:map_decorations":{a:{type:"minecraft:mansion",x:10.5d,z:-20.0d,rotation:90.0f},"a+b":{type:"minecraft:red_x",x:-1.25d,z:2.75d,rotation:-45.5f}},"minecraft:custom_data":{keep:7}}"#,
         );
-        let leading = parse(
-            r#"{"minecraft:map_decorations":{a:{type:":mansion",x:10.5d,z:-20.0d,rotation:90.0f},"a+b":{type:":red_x",x:-1.25d,z:2.75d,rotation:-45.5f}},"minecraft:custom_data":{keep:7}}"#,
-        );
         assert!(decode_components(None).1.is_none());
-        for input in [&source, &expected, &leading] {
+        for input in [&source, &expected] {
             let (damage, extra) = decode_components(Some(input));
             assert_eq!(
                 extra.as_ref().unwrap().other("minecraft:map_decorations"),
@@ -5400,13 +5321,6 @@ mod tests {
         ]);
         let stack = crate::item_nbt::item_from_nbt(&tag).unwrap();
         let saved = crate::item_nbt::item_to_nbt(&stack);
-        assert_eq!(
-            saved
-                .get("components")
-                .and_then(|components| components.get("minecraft:consumable"))
-                .and_then(|consumable| consumable.get("sound")),
-            Some(&Tag::String("minecraft:entity.generic.eat".into()))
-        );
         let reloaded = crate::item_nbt::item_from_nbt(&saved).unwrap();
         assert!(stack.matches_saved(&reloaded));
     }

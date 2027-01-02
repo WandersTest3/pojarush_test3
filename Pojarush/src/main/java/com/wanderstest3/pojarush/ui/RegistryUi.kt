@@ -77,7 +77,7 @@ class Catalog(val kind: PackKind) {
 
 fun sourceName(source: Int): String = if (source == RegistryEntry.POJARUSH) "Pojarush Mods" else "Horizon"
 
-/** The catalog's search and Minecraft, in the page's top card. [sources] has the chips of where it comes from. */
+/** The catalog's search, in the page's top card: which Minecraft something is for is asked when it is downloaded. [sources] has the chips of where it comes from. */
 @Composable
 fun CatalogControls(c: Catalog, sources: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -97,12 +97,6 @@ fun CatalogControls(c: Catalog, sources: @Composable () -> Unit) {
     }
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         sources()
-        RustVersion.entries.forEach { version ->
-            FilterChip(selected = c.version == version, onClick = {
-                c.version = version
-                c.page = 0
-            }, label = { OneLine("Minecraft ${version.game}") })
-        }
         AreaButton(stringResource(R.string.registry_refresh), Modifier.align(Alignment.CenterVertically), enabled = !c.loading) { c.reload++ }
         AreaButton(stringResource(R.string.registry_open_site), Modifier.align(Alignment.CenterVertically)) { openSite(context, ModRegistry.site(c.source)) }
     }

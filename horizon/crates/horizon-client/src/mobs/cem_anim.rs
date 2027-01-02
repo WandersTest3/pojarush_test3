@@ -15,7 +15,7 @@ use horizon_optifine::cem::expr::{Expr, compile};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError},
 };
 
 /// The model variables of a part, in slot order.
@@ -176,6 +176,13 @@ pub struct Animation {
     rules: Vec<super::cem::Rule>,
     /// The `var.*` and `varb.*` slots, kept per entity.
     vars: Vec<u32>,
+    /// Those of them no step sets, and their index in `SHARED`.
+    asked: Vec<(u32, u32)>,
+    /// Those a step sets, by name.
+    set: Vec<(String, u32)>,
+    /// Those of `set` another model asks for, and their index in `SHARED`: looked for when the
+    /// first entity is drawn, once every model is there.
+    told: OnceLock<Vec<(u32, u32)>>,
     /// The `global_var.*` and `global_varb.*` slots and their index in `GLOBALS`.
     globals: Vec<(u32, u32)>,
     /// The slots of the `nbt(key, test)` calls.
@@ -223,6 +230,18 @@ static GLOBALS: Mutex<Globals> = Mutex::new(Globals {
     names: Vec::new(),
     values: Vec::new(),
 });
+
+/// Pojarush: what the models of one entity read of each other. EMF keeps one set of `var.*` for an
+/// entity, so a cape's or an armour's animation goes on from what the body's worked out.
+#[derive(Default)]
+struct Shared {
+    /// The variables some model reads and never gives a value.
+    names: Vec<String>,
+    /// Their last values by entity id, with the frame they are of.
+    entities: HashMap<u32, (u32, Vec<f32>)>,
+}
+
+static SHARED: LazyLock<Mutex<Shared>> = LazyLock::new(Mutex::default);
 
 /// The index of the global variable `name`, registered on first sight.
 fn global(name: &str) -> u32 {
@@ -417,12 +436,29 @@ pub(super) fn compile_animation(
     if steps.is_empty() {
         return None;
     }
+    let is_set: std::collections::HashSet<u32> = steps.iter().map(|s: &Step| s.slot).collect();
+    let (set, unset): (Vec<_>, Vec<_>) =
+        layout.vars.iter().cloned().partition(|(_, slot)| is_set.contains(slot));
+    let asked = {
+        let mut shared = lock(&SHARED);
+        let index = |name: String| {
+            shared.names.iter().position(|n| *n == name).unwrap_or_else(|| {
+                shared.names.push(name);
+                shared.names.len() - 1
+            }) as u32
+        };
+        let mut index = index;
+        unset.into_iter().map(|(name, slot)| (slot, index(name))).collect()
+    };
     Some(Animation {
         steps,
         slots: layout.next as usize,
         parts: layout.parts,
         rules: rules.to_vec(),
         vars: layout.vars.into_iter().map(|(_, slot)| slot).collect(),
+        asked,
+        set,
+        told: OnceLock::new(),
         globals: layout
             .globals
             .into_iter()
@@ -537,6 +573,7 @@ impl Animation {
                 }
                 vars = Some(v);
             }
+            self.ask(id, slots);
             for step in &self.steps {
                 let v = step.expr.eval(slots);
                 // A part keeps the pose vanilla gave it, a variable its last value.
@@ -544,6 +581,7 @@ impl Animation {
                     slots[step.slot as usize] = v;
                 }
             }
+            self.tell(id, counter, slots);
             if let Some(v) = vars
                 && !v.stored
                 && (!preview || v.world.is_none_or(|w| counter.wrapping_sub(w) > 1))
@@ -578,6 +616,50 @@ impl Animation {
                 }
             }
         });
+    }
+}
+
+impl Animation {
+    /// Reads what the entity's other models worked out.
+    fn ask(&self, id: u32, slots: &mut [f32]) {
+        if self.asked.is_empty() {
+            return;
+        }
+        let shared = lock(&SHARED);
+        let values = shared.entities.get(&id).map_or(&[][..], |(_, values)| values);
+        for &(slot, i) in &self.asked {
+            slots[slot as usize] = values.get(i as usize).copied().unwrap_or(0.0);
+        }
+    }
+
+    /// Leaves for the entity's other models what they ask for: the cape and the armour are drawn
+    /// after the body, in the world and in a preview alike.
+    fn tell(&self, id: u32, counter: u32, slots: &[f32]) {
+        let told = self.told.get_or_init(|| {
+            let shared = lock(&SHARED);
+            let index = |name: &String| shared.names.iter().position(|n| n == name);
+            self.set
+                .iter()
+                .filter_map(|(name, slot)| Some((*slot, index(name)? as u32)))
+                .collect()
+        });
+        if told.is_empty() {
+            return;
+        }
+        let mut shared = lock(&SHARED);
+        let Shared { names, entities } = &mut *shared;
+        if entities.len() >= SAVED && !entities.contains_key(&id) {
+            entities.retain(|_, (seen, _)| counter.wrapping_sub(*seen) <= STALE);
+            if entities.len() >= 2 * SAVED {
+                entities.clear();
+            }
+        }
+        let (seen, values) = entities.entry(id).or_default();
+        *seen = counter;
+        values.resize(names.len(), 0.0);
+        for &(slot, i) in told {
+            values[i as usize] = slots[slot as usize];
+        }
     }
 }
 
@@ -635,6 +717,13 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
     };
     // Pojarush: the world around the player at this device, which its model carries.
     let own = m.extra.own.as_deref();
+    // EMF's getEntityX/Y/Z: lerped within the tick. A pack tells a jump from a fall by how the
+    // height changed since the last frame, and most frames fall between two ticks.
+    let lerp = |from: f64, to: f64| from + (to - from) * f64::from(s.partial);
+    let height = own.map_or_else(
+        || lerp(m.previous.y, m.position.y),
+        |o| lerp(o.feet[0], o.feet[1]),
+    );
     for (i, (_, p)) in PARAMS.iter().enumerate() {
         use Param::*;
         slots[i] = match p {
@@ -650,9 +739,9 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             // them so: an expression comparing exact values stays exact.
             HurtTime => m.hurt_time.max(0) as f32,
             DeathTime => m.death_time.max(0) as f32,
-            PosX => m.position.x as f32,
-            PosY => m.position.y as f32,
-            PosZ => m.position.z as f32,
+            PosX => lerp(m.previous.x, m.position.x) as f32,
+            PosY => height as f32,
+            PosZ => lerp(m.previous.z, m.position.z) as f32,
             // EMF's getEntityRX/RY: radians, lerped within the tick (`Mth.rotLerp`) from the
             // pitch and the body yaw. A pack's turn-in-place counter-rotation reads it.
             RotX => (m.previous_head_pitch
@@ -682,6 +771,7 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             // was synced, which doesn't count down) and never the start: 0 for now.
             AngerTime | AngerTimeStart => 0.0,
             Distance => (dx * dx + dy * dy + dz * dz).sqrt() as f32,
+            MoveForward | MoveStrafing if IN_GUI.get() => 0.0,
             MoveForward => forward,
             MoveStrafing => strafing,
             // How deep the entity is in its fluid, which is what `fluid_depth_down` measures
@@ -692,7 +782,7 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
                     FluidDepth => o.fluid_up + o.fluid_down - 1.0,
                     FluidDepthDown => o.fluid_down,
                     FluidDepthUp => o.fluid_up,
-                    _ => o.above_ground,
+                    _ => (o.above_ground + (height - o.feet[1]) as f32).max(0.0),
                 })
             }
             FluidDepth | FluidDepthDown => m.fluids.water.max(m.fluids.lava) as f32,
@@ -717,7 +807,13 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             // `Entity.isVehicle`: SetPassengers names its first rider.
             Ridden => flag(m.extra.rider.is_some() || m.rider.is_some()),
             Climbing => flag(m.climbing),
-            Jumping => flag(!m.on_ground && m.velocity.y > 0.0),
+            // `LivingEntity.jumping`: a player's own jump key, which nobody hears of for others.
+            Jumping => flag(match own {
+                Some(o) => o.jumping,
+                None => {
+                    &*m.kind.id != "minecraft:player" && !m.on_ground && m.velocity.y > 0.0
+                }
+            }),
             Paused => flag(frame.paused),
             InGui => flag(IN_GUI.get()),
             FirstPerson => flag(frame.first_person),
@@ -728,7 +824,6 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             Sitting => flag(m.sitting().unwrap_or(m.extra.sitting_pose)),
             Tamed => flag(m.extra.tame),
             Sprinting => flag(m.extra.sprinting),
-            Gliding => flag(m.extra.fall_flying),
             Sneaking => flag(m.extra.crouching),
             // A player's `isBlocking`: the item in use blocks attacks.
             Blocking => flag(m.extra.use_animation == UseAnimation::Block),
@@ -738,6 +833,7 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             // DATA_LIVING_ENTITY_FLAGS' using bit (the client counts the ticks).
             UsingItem => flag(m.extra.using_item > 0),
             // `isFallFlying`: with an elytra open.
+            Gliding => flag(m.extra.fall_flying),
             SwingProgressRight if swing_right => s.swing,
             SwingProgressLeft if !swing_right => s.swing,
             SwingProgressRight | SwingProgressLeft => 0.0,
@@ -1039,7 +1135,6 @@ mod tests {
         m.extra.sitting_pose = true;
         m.extra.tame = true;
         m.extra.sprinting = true;
-        m.extra.fall_flying = true;
         m.extra.crouching = true;
         // The player's main hand option set to left.
         m.extra.main_hand_left = true;
@@ -1062,14 +1157,14 @@ mod tests {
                  + is_crawling * 128 + is_swimming * 256 + is_using_item * 512 \
                  + is_holding_item_right * 1024 + is_holding_item_left * 2048 \
                  + is_swinging_right_arm * 4096 + is_swinging_left_arm * 8192 \
-                 + is_ridden * 16384 + is_gliding * 32768",
+                 + is_ridden * 16384",
             )],
         );
         let mut poses = Poses::new(&model);
         animation.run_in(&Frame::default(), &m, &still(), &mut poses);
         assert_eq!(
             poses.get("root")[0],
-            (31 + 64 + 128 + 256 + 512 + 2048 + 8192 + 16384 + 32768) as f32
+            (31 + 64 + 128 + 256 + 512 + 2048 + 8192 + 16384) as f32
         );
     }
 
@@ -1375,6 +1470,50 @@ mod tests {
     }
     /// What Fresh Moves, Fresh Animations: Player Extension and Detailed Animations ask of a
     /// player to hold a shield or a bow, glide, sleep or fly.
+    /// A cape and an armour read the variables the body's animation set, in the same frame.
+    #[test]
+    fn a_model_reads_the_variables_of_the_entitys_other_models() {
+        let model = bone("root", vec![]);
+        let body = animate(&model, &[("var.lean_of_test", "var.lean_of_test + 2"), ("root.tx", "0")]);
+        let cape = animate(&model, &[("var.own_of_test", "var.own_of_test + 1"), ("root.tx", "var.lean_of_test"), ("root.ty", "var.own_of_test")]);
+        let mut poses = Poses::new(&model);
+        let mut draw = |id: u32, counter: u32| {
+            body.run_with(id, counter, |_| {}, &mut poses);
+            cape.run_with(id, counter, |_| {}, &mut poses);
+            (poses.get("root")[0], poses.get("root")[1])
+        };
+        assert_eq!(draw(1, 1), (2.0, 1.0));
+        assert_eq!(draw(1, 2), (4.0, 2.0));
+        assert_eq!(draw(2, 2), (2.0, 1.0), "another entity starts from nothing");
+        assert_eq!(draw(1, 2), (4.0, 2.0), "drawn twice in a frame");
+    }
+
+    /// The height between two ticks: a jump goes up in every frame.
+    #[test]
+    fn the_position_is_lerped_within_the_tick() {
+        let model = bone("root", vec![]);
+        let animation = animate(&model, &[("root.tx", "pos_x"), ("root.ty", "pos_y"), ("root.tz", "is_jumping")]);
+        let mut m = mob();
+        m.previous = horizon_core::geometry::Vec3::new(2.0, 64.0, 0.0);
+        m.position = horizon_core::geometry::Vec3::new(4.0, 65.0, 0.0);
+        let mut s = still();
+        let mut read = |m: &Mob, partial: f32| {
+            s.partial = partial;
+            let mut poses = Poses::new(&model);
+            animation.run_in(&Frame::default(), m, &s, &mut poses);
+            [poses.get("root")[0], poses.get("root")[1], poses.get("root")[2]]
+        };
+        assert_eq!(read(&m, 0.25)[..2], [2.5, 64.25]);
+        assert_eq!(read(&m, 0.75)[..2], [3.5, 64.75]);
+        // The player at this device: its model stands lower while it sneaks, its feet don't.
+        m.extra.own = Some(std::sync::Arc::new(crate::mobs::cem_nbt::OwnFacts {
+            feet: [64.0, 64.5],
+            jumping: true,
+            ..Default::default()
+        }));
+        assert_eq!(read(&m, 0.5), [3.0, 64.25, 1.0]);
+    }
+
     #[test]
     fn nbt_and_gliding_answer_for_a_player() {
         use horizon_items::equipment::{MAINHAND, OFFHAND};

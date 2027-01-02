@@ -76,7 +76,6 @@ pub mod boundary;
 pub mod build_data;
 pub mod child;
 pub mod diff;
-pub mod published;
 pub mod records;
 pub mod scan;
 pub mod shape;

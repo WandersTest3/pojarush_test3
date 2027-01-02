@@ -174,10 +174,6 @@ impl Game<'_> {
                 // The server already knows about this translation, but not any walking
                 // the client hasn't reported, or a local obstruction the server didn't see.
                 remote.position_sender.displace_baseline(delta);
-                // And the base a relative teleport counts from after a client mod's move.
-                if let Some(base) = remote.local_position_base.as_mut() {
-                    *base = base.add_vector(delta);
-                }
                 if moved.subtract(delta).length_squared() > 1.0e-12 {
                     remote.position_sender.request_position();
                 }
@@ -195,7 +191,7 @@ impl Game<'_> {
         Ok(())
     }
 
-    pub(super) fn with_displacement_motion<R>(
+    fn with_displacement_motion<R>(
         &mut self,
         f: impl FnOnce(&mut MotionWorld<'_, '_, '_>) -> R,
     ) -> R {
@@ -454,7 +450,7 @@ impl Game<'_> {
                 .and_then(|m| m.attribute("minecraft:step_height").ok())
                 .map_or(0.6, |v| v as f32);
             let mut entities = Vec::new();
-            self.guest_entity_collisions(&mut entities, &mut Vec::new());
+            self.guest_entity_collisions(&mut entities);
             let context = CollisionContext::position(start.y)
                 .with_descending(guest.sneaking)
                 .with_entity_kind(EntityContextKind::Player);
@@ -716,7 +712,7 @@ impl Game<'_> {
         match t {
             Target::Mob(id) => Some(self.mobs.iter().find(|m| m.id == id)?.head_yaw),
             Target::Stand(id) => Some(self.armor_stands.iter().find(|a| a.id == id)?.head_yaw),
-            Target::Dragon(id) => Some(self.dragon.get(id)?.head_yaw),
+            Target::Dragon(id) => Some(self.dragon.as_ref().filter(|d| d.id == id)?.head_yaw),
             _ => Some(0.0),
         }
     }
@@ -731,7 +727,7 @@ impl Game<'_> {
         match t {
             Target::Mob(id) => Some(self.mobs.iter().find(|m| m.id == id)?.body_yaw),
             Target::Stand(id) => Some(self.armor_stands.iter().find(|a| a.id == id)?.body_yaw),
-            Target::Dragon(id) => Some(self.dragon.get(id)?.body_yaw),
+            Target::Dragon(id) => Some(self.dragon.as_ref().filter(|d| d.id == id)?.body_yaw),
             _ => None,
         }
     }
@@ -773,7 +769,7 @@ impl Game<'_> {
                 true
             }
             Some(Target::Dragon(id)) => {
-                let Some(dragon) = self.dragon.get_mut(id) else {
+                let Some(dragon) = self.dragon.as_mut().filter(|d| d.id == id) else {
                     return false;
                 };
                 dragon.head_yaw = yaw;
@@ -829,7 +825,7 @@ impl Game<'_> {
                 Ok(true)
             }
             Some(Target::Dragon(id)) => {
-                let Some(dragon) = self.dragon.get_mut(id) else {
+                let Some(dragon) = self.dragon.as_mut().filter(|d| d.id == id) else {
                     return Ok(false);
                 };
                 dragon.body_yaw = yaw;
@@ -936,11 +932,7 @@ impl Game<'_> {
     }
     /// Changes a player's velocity with `change` and sends their client the
     /// result: the acting player's record (`Target::Player`) or a guest's.
-    pub(super) fn native_player_motion(
-        &mut self,
-        target: Target,
-        change: impl FnOnce(Vec3) -> Vec3,
-    ) -> bool {
+    fn native_player_motion(&mut self, target: Target, change: impl FnOnce(Vec3) -> Vec3) -> bool {
         let conn = match target {
             Target::Player => self.lan_acting,
             Target::Guest(conn) => Some(conn),
@@ -1967,13 +1959,13 @@ mod tests {
             assert_eq!(game.mobs[1].body_yaw, 77.0);
             assert_eq!(game.mobs[1].yaw, 77.0);
 
-            // Armor stand override (26.4 snapToYRot) writes yBodyRot/yBodyRotO/yHeadRot/yHeadRotO.
+            // Armor stand override writes yBodyRotO/yRotO/yHeadRot without touching yBodyRot.
             let mut stand = horizon_client::entities::ArmorStand::new(14, Vec3::ZERO, 20.0);
             stand.body_yaw = 0.0;
             game.armor_stands.push(stand);
             let stand_ref = game.entity(14).unwrap();
             assert_eq!(stand_ref.set_body_yaw(game, 55.0), Ok(true));
-            assert_eq!(stand_ref.body_yaw(game), Some(55.0));
+            assert_eq!(stand_ref.body_yaw(game), Some(0.0));
             assert_eq!(stand_ref.head_yaw(game), Some(55.0));
 
             if let Some(path) = std::env::var_os("HORIZON_BODY_YAW_REFERENCE") {

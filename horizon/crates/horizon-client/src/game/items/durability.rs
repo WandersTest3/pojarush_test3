@@ -3,7 +3,7 @@ use super::Game;
 use horizon_client::items::ItemStack;
 use horizon_core::nbt::Tag;
 use horizon_world::item_durability::{self, DurabilityStack, DurabilityWorld};
-use std::io;
+use std::convert::Infallible;
 
 /// Who wears or uses a stack as it takes wear: `ItemStack.hurtAndBreak`'s entity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,20 +24,20 @@ struct World<'a, 'g> {
 }
 
 impl DurabilityWorld for World<'_, '_> {
-    type Error = io::Error;
+    type Error = Infallible;
     type Stack = DurabilityStack;
 
-    fn storage_error(error: std::convert::Infallible) -> Self::Error {
-        match error {}
+    fn storage_error(error: Infallible) -> Infallible {
+        error
     }
-    fn infinite_materials(&mut self, _: &mut DurabilityStack) -> Result<bool, Self::Error> {
+    fn infinite_materials(&mut self, _: &mut DurabilityStack) -> Result<bool, Infallible> {
         Ok(self.game.creative)
     }
     fn process_enchantments(
         &mut self,
         _: &mut DurabilityStack,
         amount: i32,
-    ) -> Result<i32, Self::Error> {
+    ) -> Result<i32, Infallible> {
         let loss = self
             .game
             .durability_loss(self.original, amount as u32, self.wearer);
@@ -47,22 +47,15 @@ impl DurabilityWorld for World<'_, '_> {
         &mut self,
         _: &mut DurabilityStack,
         damage: i32,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), Infallible> {
         self.game.trigger_item_durability(self.original, damage);
         Ok(())
     }
-    fn broken(
-        &mut self,
-        _: &mut DurabilityStack,
-        copy: DurabilityStack,
-    ) -> Result<(), Self::Error> {
+    fn broken(&mut self, _: &mut DurabilityStack, copy: DurabilityStack) -> Result<(), Infallible> {
         let mut stack = self.original.clone();
         stack.damage = copy.damage.unwrap_or(0) as u32;
         self.broken = Some(stack);
         Ok(())
-    }
-    fn invalid_damage_clamp(&mut self) -> Self::Error {
-        io::Error::other("invalid damage clamp range")
     }
 }
 

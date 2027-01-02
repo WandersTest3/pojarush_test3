@@ -79,9 +79,7 @@ impl Game<'_> {
             &self.skin_slots,
             &self.gui.atlas,
         );
-        let outcome = self
-            .spectator_gui
-            .on_hotbar_selected(slot, now, menu, &live);
+        let outcome = self.spectator_gui.on_hotbar_selected(slot, now, menu, &live);
         self.spectator_outcome(outcome);
     }
     /// `key.spectatorHotbar`: opens the menu, or uses the selected item.

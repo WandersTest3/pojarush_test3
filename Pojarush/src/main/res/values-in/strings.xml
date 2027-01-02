@@ -71,10 +71,9 @@
     <string name="registry_install">Pasang</string>
     <string name="registry_installed">Terpasang</string>
     <string name="loading_game">Memuat game…</string>
-    <string name="overlay_close_game">Tutup game</string>
+    <string name="overlay_close_game">Tutup Minecraft</string>
     <string name="ok">OK</string>
     <string name="skin_choose">Ganti skin</string>
-    <string name="skin_remove">Hapus skin</string>
     <string name="clean_logs">Hapus log dan laporan crash secara berkala</string>
     <string name="clean_junk_none">Tidak ada yang dihapus</string>
     <string name="clean_junk_done">%1$s dibebaskan</string>
@@ -167,7 +166,7 @@
     <string name="editor_stick_float_area_desc">Touching this far around the joystick moves it under your finger while you hold it; it goes back when you let go.</string>
     <string name="info_short">Info</string>
     <string name="info_title">Tentang Pojarush</string>
-    <string name="info_author">Dibuat dan dikelola oleh Wanders_Test3. Hak cipta dilindungi.</string>
+    <string name="info_author">Dibuat dan dikelola oleh Wanders_Test3, dengan Pojarush License 1.0.</string>
     <string name="info_website">Situs web</string>
     <string name="info_minecraft">Minecraft adalah merek dagang Mojang Synergies AB. Pojarush tidak berafiliasi dengan Mojang atau Microsoft.</string>
     <string name="birthday_soon">Ulang tahun Wanders_Test3 sudah dekat 👀</string>
@@ -309,8 +308,6 @@
     <string name="account_ely_password">Kata sandi</string>
     <string name="account_ely_hint">Dengan verifikasi dua langkah, ketik kata sandi, titik dua, lalu kodenya: sandi:123456</string>
     <string name="account_ely_login">Masuk ke Ely.by</string>
-    <string name="skin_title">Skin: %1$s</string>
-    <string name="skin_microsoft_note">Skin dan jubah berasal dari akun Microsoft-mu. Ubah di minecraft.net.</string>
     <string name="mods_folder">Folder: %1$s</string>
     <string name="graphics_api_desc">Berlaku saat game dimulai lagi. Jika Vulkan crash atau macet di ponselmu, coba OpenGL.</string>
     <string name="editor_modified">● diedit</string>
@@ -392,7 +389,7 @@
     <string name="update_now">Perbarui</string>
     <string name="update_later">Nanti</string>
     <string name="nav_music">Musik</string>
-    <string name="game_music_volume">Volume musik dalam game</string>
+    <string name="game_music_volume">Volume musik di Minecraft</string>
     <string name="music_add">Tambah musik</string>
     <string name="music_empty">Belum ada musik.</string>
     <string name="music_shuffle">Acak</string>
@@ -423,8 +420,7 @@
     <string name="donation_copy_pix">Salin kunci Pix</string>
     <string name="account_add_button">Tambah akun</string>
     <string name="donation_button">Donasi</string>
-    <string name="cape_choose">Pilih jubah (.png)</string>
-    <string name="cape_remove">Hapus jubah</string>
+    <string name="cape_choose">Ganti jubah</string>
     <string name="cape_size">Jubah adalah PNG yang lebarnya dua kali tingginya, misalnya 64x32</string>
     <string name="crash_silent">Game tertutup sendiri tanpa memberi tahu sebabnya.</string>
     <string name="crash_code">Game berhenti dengan kode %1$d.</string>
@@ -593,7 +589,6 @@
     <string name="hud_login_done">Masuk sebagai %1$s</string>
     <string name="hud_login_failed">Gagal masuk. Coba lagi dari launcher.</string>
     <string name="hud_login_again">Login GitHub-mu sudah tidak berlaku. Masuk lagi.</string>
-    <string name="hud_logout">Keluar</string>
     <string name="hud_post_summary">Deskripsi singkat</string>
     <string name="hud_post_picture">Launcher mengambil gambar ini dari kontrolmu, dan ikut dikirim.</string>
     <string name="hud_post_terms">Kontrol, ikonnya, dan teks ini akan terbuka untuk umum di situs, dengan nama GitHub-mu.</string>
@@ -702,8 +697,8 @@
     <string name="music_playlists">Daftar putar</string>
     <string name="music_sound">Suara</string>
     <string name="music_muffled">Teredam</string>
-    <string name="music_bass">Penguat bas</string>
-    <string name="music_strength">Kekuatan</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">Kekuatan (%1$s)</string>
     <string name="music_previous">Lagu sebelumnya</string>
     <string name="music_play">Putar</string>
     <string name="music_pause">Jeda</string>
@@ -721,8 +716,8 @@
     <string name="music_count">%1$d lagu</string>
     <string name="filter_loader">Pemuat mod</string>
     <string name="filter_all">Semua</string>
-    <string name="opening_title">Pembuka</string>
-    <string name="opening_none">Tanpa pembuka</string>
+    <string name="opening_title">Kedatangan</string>
+    <string name="opening_none">Tanpa kedatangan</string>
     <string name="opening_cave">Tersesat di gua</string>
     <string name="music_words">Lirik</string>
     <string name="music_words_looking">Mencari lirik…</string>
@@ -743,13 +738,9 @@
     <string name="java_why_broken">Berkas %1$s rusak. Hapus lalu unduh lagi.</string>
     <string name="java_why_graphics">Jendela game tidak bisa dibuka. Pilih renderer lain di pengaturan versi ini.</string>
     <string name="java_why_space">Tidak ada ruang tersisa di ponsel.</string>
-    <string name="opening_desc">Cara pemainmu datang saat launcher dibuka dan saat keluar dari Minecraft.</string>
-    <string name="opening_cave_desc">Pemainmu menggali keluar dari wallpaper, menutupnya lagi, lalu berdiri di sana.</string>
-    <string name="opening_donors">Untuk yang berdonasi %1$s atau lebih. Donasi dan kirim ID launcher-mu untuk mendapatkannya.</string>
+    <string name="opening_donors">Untuk yang berdonasi %1$s atau lebih.</string>
     <string name="sounds_missing">Minecraft ini diunduh tanpa suaranya, jadi tidak bersuara.</string>
     <string name="sounds_get">Unduh suaranya</string>
-    <string name="players_show">Tampilkan aku ke pemain Pojarush lain</string>
-    <string name="players_show_desc">Di dalam game, pemain Pojarush melihat skin dan jubahmu, juga tanpa akun berbayar, dan ikon di samping namamu. Untuk itu, nama, skin, dan jubahmu dikirim ke server Pojarush.</string>
     <string name="discord_link">Tautkan Discord</string>
     <string name="discord_link_desc">Temanmu melihat apa yang kamu mainkan, dan kamu bisa mengobrol dengan pemain Pojarush lain di dalam game. Kamu menyetujuinya di halaman Discord sendiri: launcher tidak pernah melihat kata sandimu.</string>
     <string name="discord_waiting">Menunggu Discord…</string>
@@ -792,8 +783,7 @@
     <string name="falcon_wrong_file">Pilih berkas %1$s.</string>
     <string name="falcon_mods_hint">Falcon hanya menjalankan mod yang dibuat untuknya, dalam berkas .wasm. Nyalakan dan matikan di dalam game, di Mods.</string>
     <string name="falcon_packs_hint">Pilih mana yang aktif di pengaturan game.</string>
-    <string name="opening_mlg">MLG air</string>
-    <string name="opening_mlg_desc">Pemainmu jatuh dari langit, mendarat di air dari ember, lalu berjalan mendekatimu.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s adalah mod %2$s, dan Nyx tidak bisa menjalankannya bersama mod lain versi ini di Minecraft %3$s</string>
     <string name="google_title">Amankan launcher-mu</string>
     <string name="google_desc">Masuk dengan Google sambil Minecraft diunduh. Akunmu akan punya ID launcher sendiri: ID itu kembali di ponsel lain atau setelah launcher dihapus, dan tidak lagi disimpan di berkas yang bisa dibuka siapa saja. Google hanya memberi Pojarush sebuah nomor: bukan email, nama, atau kata sandi.</string>
@@ -823,4 +813,19 @@
     <string name="multiplayer_joined_desc">Di game: Multipemain, dan dunianya ada di daftar. Jika tidak ada, pilih Koneksi Langsung dan pakai alamat ini.</string>
     <string name="multiplayer_failed">Tidak terhubung: %1$s</string>
     <string name="suggest_no_logs">Hanya untuk ide: log tidak dikirim dari sini. Jika game tertutup atau ada yang tidak berfungsi, matikan ini lalu laporkan, kalau tidak, tidak bisa diperbaiki.</string>
+    <string name="donation_closed">Donasi untuk sementara tidak tersedia.</string>
+    <string name="skin_add">Tambah skin</string>
+    <string name="skin_catalog">Katalog NameMC</string>
+    <string name="skin_none">Skin yang kamu tambahkan tersimpan di sini.</string>
+    <string name="skin_catalog_hint">Tekan Download di halaman skin untuk membawanya ke Pojarush.</string>
+    <string name="cape_add">Tambah jubah</string>
+    <string name="cape_none">Tanpa jubah</string>
+    <string name="cape_none_owned">Akun ini tidak punya jubah.</string>
+    <string name="music_title">Tampilkan judul lagu?</string>
+    <string name="music_title_x">Posisi horizontal</string>
+    <string name="music_title_y">Posisi vertikal</string>
+    <string name="skin_tab">Skin</string>
+    <string name="skin_java_hint">Skin baru muncul saat kamu masuk dunia lagi.</string>
+    <string name="graphics_aspect_own">Aslinya</string>
+    <string name="compile_found">%1$s adalah kode sumber untuk game Rust. Kompilasi sekarang di HP ini? Tanpa itu mod tidak jalan.</string>
 </resources>

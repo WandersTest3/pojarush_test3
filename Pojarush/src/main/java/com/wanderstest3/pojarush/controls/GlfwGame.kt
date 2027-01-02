@@ -15,5 +15,7 @@ interface GlfwGame {
     fun close()
     val grabbed: Boolean
     val typing: Boolean
+    /** Where the text field is, from 0 (the top) to 1, or null for a game that doesn't tell. */
+    val field: ClosedFloatingPointRange<Float>? get() = null
     val frames: Int
 }

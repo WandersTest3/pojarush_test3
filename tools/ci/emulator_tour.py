@@ -7,8 +7,10 @@ opens a Minecraft Java, and takes pictures (.github/workflows/emulator.yml).
 import gzip
 import json
 import re
+import struct
 import sys
 import time
+import zlib
 from pathlib import Path
 
 import emulator as e
@@ -127,6 +129,23 @@ def world(folder, name, game):
     adb("push", str(level), f"{folder}/saves/{name}/level.dat")
 
 
+def picture(path, width, height, colour):
+    """A PNG of the size of a skin or a cape, in squares of two shades of [colour]."""
+    def part(name, data):
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+    rows = b"".join(b"\0" + b"".join(bytes(c * (3 if (x // 2 + y // 2) % 2 else 2) // 3 for c in colour) + b"\xff" for x in range(width)) for y in range(height))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b""))
+
+
+def wardrobe():
+    """Skins and capes that the player put in the launcher before."""
+    for folder, size, colours in (("library", (64, 64), ((200, 60, 60), (60, 160, 80), (90, 90, 220))), ("capes", (64, 32), ((220, 180, 40), (120, 40, 160)))):
+        sh(f"mkdir -p {DATA}/files/pojarush/skins/{folder}")
+        for n, colour in enumerate(colours):
+            picture(Path("/tmp/look.png"), *size, colour)
+            adb("push", "/tmp/look.png", f"{DATA}/files/pojarush/skins/{folder}/look{n}.png")
+
+
 def shared_folder():
     """A game folder from before 3.0.6, which both Minecrafts in Rust had."""
     folder = f"{RUST}/game"
@@ -144,7 +163,7 @@ def folders():
     """Each has its own now, and nothing was lost on the way."""
     def there(folder):
         return sorted(sh(f"cd {RUST}/{folder} && find mods saves resourcepacks -mindepth 1 -maxdepth 1; cat horizon-mods.txt; grep fov options.txt").split())
-    expect("26.4.1's folder", there("game"), sorted(["mods/new.hmod", "saves/Old", "saves/New", "resourcepacks/pack.zip", "mod.new:true", "fov:0.5"]))
+    expect("26.4.1's folder", there("game-26.4.1"), sorted(["mods/new.hmod", "saves/Old", "saves/New", "resourcepacks/pack.zip", "mod.new:true", "fov:0.5"]))
     expect("26.3's folder", there("game-26.3"), sorted(["mods/old.hmod", "saves/Old", "resourcepacks/pack.zip", "mod.old:true", "fov:0.5"]))
 
 
@@ -188,6 +207,31 @@ def rust():
         shot(f"17-graphics-rust-{n}")
     home("18-home")
     frames("the skin on the home page", 14)
+
+
+def accounts():
+    """Who plays and how they look: a skin and a cape from those put in the launcher before."""
+    home("19-home")
+    look(word("nav_accounts"), "19-accounts", wait=4)
+    kept = f"ls {DATA}/files/pojarush/skins"
+    if look(word("skin_choose"), "19-skins", wait=5):
+        e.tap(WIDTH // 2, HEIGHT // 2)
+        time.sleep(3)
+        shot("19-skin-worn")
+        press(word("donation_close"), last=True)
+    time.sleep(1)
+    if look(word("cape_choose"), "19-capes", wait=5):
+        e.tap(WIDTH // 2, HEIGHT // 2)
+        time.sleep(3)
+        shot("19-cape-worn")
+        press(word("donation_close"), last=True)
+    time.sleep(2)
+    press("Alex", exact=False)
+    time.sleep(2)
+    shot("19-accounts-after")
+    print(sh(kept), flush=True)
+    expect("a skin and a cape are worn", [end in sh(kept) for end in ("wanders_test3.png", "wanders_test3.cape.png")], [True, True])
+    press(word("donation_close"), last=True)
 
 
 def report(name, area, other):
@@ -235,7 +279,10 @@ def music():
     press(word("music_next"))
     press(word("music_repeat"))
     press(word("music_favorites"), last=True)
-    look(word("music_favorites"), "26-music-favorites")
+    press(word("music_playlists"))
+    time.sleep(1)
+    look(word("music_favorites"), "26-music-favorites", last=True)
+    back()
     look(word("music_sound"), "27-music-sound")
     press(word("music_muffled"))
     press(word("music_bass"))
@@ -511,7 +558,7 @@ def opening():
     shot("97-others-below")
 
 
-PARTS = (rust, reports, music, java, downloads, manage, play, colours, opening)
+PARTS = (rust, accounts, reports, music, java, downloads, manage, play, colours, opening)
 
 
 def main():
@@ -524,6 +571,7 @@ def main():
     prefs("pojarush_controls", wallpaper_onboarding_done=True, language=e.LANGUAGE, show_to_players=False, virtual_mouse=False, fixed_resolution=True, fixed_width=WIDTH // 2, fixed_height=HEIGHT // 2)
     fake_rust()
     shared_folder()
+    wardrobe()
     if SONGS.is_dir():
         sh(f"mkdir -p {DATA}/files/menu_music")
         for song in SONGS.iterdir():
