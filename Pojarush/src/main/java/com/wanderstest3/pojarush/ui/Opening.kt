@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -83,8 +82,11 @@ object Openings {
     private var away = false
 
     fun load(activity: Activity) {
-        chosen = ControlSettings(activity).opening.takeIf { Donors.opens(activity, price(it)) } ?: NONE
+        chosen = allowed(activity)
     }
+
+    /** The chosen one, if it is still this player's. */
+    fun allowed(context: android.content.Context): String = ControlSettings(context).opening.takeIf { Donors.opens(context, price(it)) } ?: NONE
 
     /** What [opening] is for, in reais donated. */
     fun price(opening: String): Int = when (opening) {
@@ -178,11 +180,11 @@ private suspend fun picture(activity: Activity, area: Rect): Bitmap? {
 
 /** The chosen opening, once. It leaves the player standing where [SkinViewer] then shows it. */
 @Composable
-fun PlayerOpening(data: SkinData, modifier: Modifier, onEnd: () -> Unit) {
+fun PlayerOpening(data: SkinData, modifier: Modifier, which: String = Openings.coming, onEnd: () -> Unit) {
     val activity = LocalContext.current as Activity
     var second by remember { mutableFloatStateOf(-1f) }
     val area = remember { Rect() }
-    val opening = remember { Openings.coming }
+    val opening = remember { which }
     var scene by remember { mutableStateOf<OpeningScene?>(null) }
     LaunchedEffect(Unit) {
         // The wallpaper takes a moment to be there.
@@ -207,7 +209,7 @@ fun PlayerOpening(data: SkinData, modifier: Modifier, onEnd: () -> Unit) {
     ) {
         val at = second
         val now = scene
-        if (now != null && at >= 0f) drawIntoCanvas { now.draw(it.nativeCanvas, size.width, size.height, data, at) }
+        if (now != null && at >= 0f) drawIntoCanvas { now.draw(it.android, size.width, size.height, data, at) }
     }
 }
 
@@ -315,7 +317,7 @@ internal class CaveScene(wall: Bitmap?, game: List<Bitmap?> = emptyList()) : Ope
         // Still at it when the block breaks, as whoever holds the button down.
         if (at < MINED) act.swing = ((at + 0.12f) / SWING) % 1f
         if (at in LOWER_FROM - 0.08f..LOWER) act.swing = ((at - LOWER_FROM + 0.08f) / SWING) % 1f
-        for (hit in listOf(PUNCH, PUNCH + 0.19f, CLOSE_LOWER - 0.08f, CLOSE_UPPER - 0.08f)) if (at in hit..hit + 0.26f) act.swing = ((at - hit) / 0.26f).coerceAtMost(0.99f)
+        for (hit in listOf(PUNCH, PUNCH + 0.19f, CLOSE_LOWER - 0.08f, CLOSE_UPPER - 0.08f, GREET, GREET + 0.28f)) if (at in hit..hit + 0.26f) act.swing = ((at - hit) / 0.26f).coerceAtMost(0.99f)
         val holding = at >= TURN_FROM + 0.15f
         act.block = holding && at < CLOSE_UPPER + 0.18f
         act.item = when {

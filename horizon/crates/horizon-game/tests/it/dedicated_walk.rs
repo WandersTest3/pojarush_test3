@@ -53,23 +53,15 @@ fn join(port: u16, name: &str) -> horizon_protocol::Result<Connection> {
         })
         .encode(),
     )?;
-    let mut threshold = None;
-    let p = loop {
+    loop {
         let (id, payload) = c.recv()?;
         match login::Clientbound::decode(id, &payload)? {
-            login::Clientbound::SetupCompression(t) => threshold = Some(t.threshold),
-            login::Clientbound::LoginFinished(p) => break p,
+            login::Clientbound::Compression(p) => c.set_compression(p.threshold),
+            login::Clientbound::LoginFinished(_) => break,
             other => return Err(horizon_protocol::Error::new(format!("{other:?}"))),
         }
-    };
-    // LoginFinished's options turn compression on around the acknowledgement.
-    horizon_protocol::login_client::apply_connection_options(
-        &mut c,
-        p.options,
-        threshold,
-        None,
-        &login::Serverbound::LoginAcknowledged(Empty).encode(),
-    )?;
+    }
+    c.send(&login::Serverbound::LoginAcknowledged(Empty).encode())?;
     c.send(&cfg::Serverbound::ClientInformation(ClientInformation::new(3)).encode())?;
     loop {
         let (id, payload) = c.recv()?;

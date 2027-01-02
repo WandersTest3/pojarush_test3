@@ -16,14 +16,17 @@ pub fn sync_dir(folder: &Path) -> io::Result<()> {
     #[cfg(test)]
     SYNCED.with(|synced| synced.borrow_mut().push(folder.to_owned()));
     #[cfg(unix)]
-    match std::fs::File::open(folder)?.sync_all() {
+    match std::fs::File::open(folder).and_then(|folder| folder.sync_all()) {
         // Some filesystems (network and FUSE ones among them) refuse to sync
-        // a directory. A rename there is as durable as they make it; failing
+        // a directory, and the shared storage of some Android phones to open
+        // one for it. A rename there is as durable as they make it; failing
         // every upgrade and new world over it would be worse.
         Err(e)
             if matches!(
                 e.kind(),
-                io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported
+                io::ErrorKind::InvalidInput
+                    | io::ErrorKind::Unsupported
+                    | io::ErrorKind::PermissionDenied
             ) => {}
         result => result?,
     }

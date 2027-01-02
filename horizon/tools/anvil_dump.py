@@ -98,24 +98,11 @@ def read_dat(path):
     return read_named(raw)
 
 
-def region_locations(data, *, chunk=None):
-    """Yield the local coordinates, offset and count for occupied location slots."""
-    indices = range(1024) if chunk is None else (chunk[0] + 32 * chunk[1],)
-    for i in indices:
-        location = i * 4
-        off = int.from_bytes(data[location:location + 3], 'big')
-        count = int.from_bytes(data[location + 3:location + 4], 'big')
-        if off or count:
-            yield (i & 31, i >> 5), off, count
-
-
-def region_payloads(path, *, strict_inline=False, chunk=None, require_complete_locations=False):
+def region_payloads(path, *, strict_inline=False):
     """Yield (local chunk coordinates, uncompressed bytes) before decoding NBT.
 
     Exact comparisons require complete, disjoint inline records. The dump tool
     also reads external streams and old files with unreliable sector counts.
-    A census can require both halves of each occupied location (offset and
-    sector count) without disallowing external streams.
     """
     with open(path, 'rb') as stream:
         data = stream.read()
@@ -123,12 +110,13 @@ def region_payloads(path, *, strict_inline=False, chunk=None, require_complete_l
         if len(data) < 8192:
             raise ValueError(f'{path}: truncated region header')
         used = set()
-    for pos, off, count in region_locations(data, chunk=chunk):
-        if require_complete_locations and (not off or not count):
-            raise ValueError(f'{path}: chunk {pos} has incomplete location {off}+{count}')
-        if not off and not strict_inline:
+    for i in range(1024):
+        off = int.from_bytes(data[i * 4:i * 4 + 3], 'big')
+        if not off and (not strict_inline or not data[i * 4 + 3]):
             continue
+        pos = (i & 31, i >> 5)
         if strict_inline:
+            count = data[i * 4 + 3]
             if off < 2 or not count or (off + count) * 4096 > len(data):
                 raise ValueError(f'{path}: chunk {pos} has invalid sector extent {off}+{count}')
             sectors = range(off, off + count)
@@ -146,7 +134,7 @@ def region_payloads(path, *, strict_inline=False, chunk=None, require_complete_l
             # A chunk too large for the region: a stub here, its stream in c.X.Z.mcc beside the
             # region, named by absolute chunk coordinates.
             _, rx, rz, _ = os.path.basename(path).split('.')
-            mcc = 'c.%d.%d.mcc' % (int(rx) * 32 + pos[0], int(rz) * 32 + pos[1])
+            mcc = 'c.%d.%d.mcc' % (int(rx) * 32 + (i & 31), int(rz) * 32 + (i >> 5))
             with open(os.path.join(os.path.dirname(path), mcc), 'rb') as stream:
                 payload = stream.read()
         else:
@@ -166,12 +154,12 @@ def region_payloads(path, *, strict_inline=False, chunk=None, require_complete_l
             payload = zlib.decompress(payload)
         elif codec != 3:
             raise ValueError('%s: chunk (%d, %d) has unsupported compression type %d' % (
-                path, pos[0], pos[1], codec))
+                path, i & 31, i >> 5, codec))
         yield pos, payload
 
 
-def region_chunks(path, *, chunk=None):
-    return {pos: read_named(payload) for pos, payload in region_payloads(path, chunk=chunk)}
+def region_chunks(path):
+    return {pos: read_named(payload) for pos, payload in region_payloads(path)}
 
 
 def plain(v, full, typed=False):
@@ -189,16 +177,12 @@ def plain(v, full, typed=False):
     return v
 
 
-def select(v, path, *, typed=False):
+def select(v, path):
     for p in path:
         if isinstance(v, list):
             v = v[int(p)]
         elif isinstance(v, tuple):
-            kind, val = v
-            v = val[int(p)]
-            # A selected byte/long array element has the scalar type of its array.
-            if typed and kind in ('B', 'L'):
-                v = (kind.lower(), v)
+            v = v[1][int(p)]
         else:
             v = v[p]
     return v
@@ -217,18 +201,17 @@ def main(argv):
     path = argv[0]
     rest = argv[1:]
     if path.endswith('.mca'):
+        chunks = region_chunks(path)
         if len(rest) >= 2 and rest[0].lstrip('-').isdigit():
-            chunk = int(rest[0]) & 31, int(rest[1]) & 31
-            value = region_chunks(path, chunk=chunk)[chunk]
+            cx, cz = int(rest[0]) & 31, int(rest[1]) & 31
+            value = chunks[(cx, cz)]
             rest = rest[2:]
         else:
-            with open(path, 'rb') as stream:
-                locations = region_locations(stream.read(4096))
-            print(json.dumps(sorted(pos for pos, off, _ in locations if off)))
+            print(json.dumps(sorted(chunks)))
             return 0
     else:
         value = read_dat(path)
-    print(json.dumps(plain(select(value, rest, typed=typed), full, typed), indent=1))
+    print(json.dumps(plain(select(value, rest), full, typed), indent=1))
     return 0
 
 

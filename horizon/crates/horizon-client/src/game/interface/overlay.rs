@@ -20,12 +20,8 @@ impl Game<'_> {
     }
 
     pub(in crate::game) fn open_overlay_screen(&mut self, screen: &'static dyn OverlayScreen) {
-        self.set_screen(Screen::Overlay(screen.id()));
-        if self.screen != Screen::Overlay(screen.id()) {
-            // A mod's `screen_opening` answered.
-            return;
-        }
         self.native_input.mappings.release_all();
+        self.screen = Screen::Overlay(screen.id());
         self.keys.clear();
         self.left = false;
         self.right = false;
@@ -36,18 +32,12 @@ impl Game<'_> {
     }
 
     pub(in crate::game) fn close_overlay(&mut self) {
-        let overlay = self.overlay_screen();
-        self.set_screen(Screen::Playing);
-        if matches!(self.screen, Screen::Overlay(_)) {
-            // A mod's `screen_opening` kept the overlay.
-            return;
+        if let Some(screen) = self.overlay_screen() {
+            screen.closed();
         }
-        if let Some(overlay) = overlay {
-            overlay.closed();
-        }
-        if self.screen == Screen::Playing {
-            self.capture(true);
-        }
+        self.screen = Screen::Playing;
+        self.audio.resume();
+        self.capture(true);
     }
 
     /// The screen was already replaced (a server-driven close): deliver
@@ -240,16 +230,12 @@ impl Canvas for OverlayCanvas<'_, '_> {
     }
 
     fn background(&mut self) {
-        self.game.draw_screen_phase(
-            self.batch,
-            horizon_client::screen_draw::RenderPhase::Background,
-        );
+        self.game
+            .draw_screen_phase(self.batch, horizon_client::screen_draw::RenderPhase::Background);
     }
 
     fn foreground(&mut self) {
-        self.game.draw_screen_phase(
-            self.batch,
-            horizon_client::screen_draw::RenderPhase::Foreground,
-        );
+        self.game
+            .draw_screen_phase(self.batch, horizon_client::screen_draw::RenderPhase::Foreground);
     }
 }

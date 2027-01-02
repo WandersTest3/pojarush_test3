@@ -63,7 +63,6 @@ pub enum Species {
     Zombie,
     Husk,
     Drowned,
-    Frostbite,
     ZombieVillager,
     Skeleton,
     Stray,
@@ -131,37 +130,15 @@ pub struct Def {
     pub step_sound: Option<&'static str>,
     pub baby: Baby,
 }
-macro_rules! sounds {
-    ($voice:literal) => {
-        [
-            concat!("entity.", $voice, ".ambient"),
-            concat!("entity.", $voice, ".hurt"),
-            concat!("entity.", $voice, ".death"),
-        ]
-    };
-}
-
 macro_rules! def {
-    ($s:ident, $name:literal, $tex:literal, $anim:expr, $sounds:expr, $step:expr, $baby:expr) => {
-        def!(
-            $s,
-            $name,
-            concat!($name, "#main"),
-            $tex,
-            $anim,
-            $sounds,
-            $step,
-            $baby
-        )
-    };
-    ($s:ident, $name:literal, $model:expr, $tex:literal, $anim:expr, $sounds:expr, $step:expr, $baby:expr) => {
+    ($s:ident, $name:literal, $model:literal, $tex:literal, $anim:expr, [$a:literal, $h:literal, $d:literal], $step:expr, $baby:expr) => {
         Def {
             species: Species::$s,
             name: $name,
             model: $model,
             texture: $tex,
             anim: $anim,
-            sounds: $sounds,
+            sounds: [$a, $h, $d],
             step_sound: $step,
             baby: $baby,
         }
@@ -172,78 +149,107 @@ pub const ALL: &[Def] = &[
     def!(
         Pig,
         "pig",
+        "pig#main",
         "entity/pig/pig_temperate",
         A::Quadruped,
-        sounds!("pig"),
+        ["entity.pig.ambient", "entity.pig.hurt", "entity.pig.death"],
         Some("entity.pig.step"),
         Baby::Abs(0.45, 0.45, 0.40625)
     ),
     def!(
         Cow,
         "cow",
+        "cow#main",
         "entity/cow/cow_temperate",
         A::Quadruped,
-        sounds!("cow"),
+        ["entity.cow.ambient", "entity.cow.hurt", "entity.cow.death"],
         Some("entity.cow.step"),
         Baby::Abs(0.45, 0.7, 0.69)
     ),
     def!(
         Mooshroom,
         "mooshroom",
+        "mooshroom#main",
         "entity/cow/mooshroom_red",
         A::Quadruped,
-        sounds!("cow"),
+        ["entity.cow.ambient", "entity.cow.hurt", "entity.cow.death"],
         Some("entity.cow.step"),
         Baby::Abs(0.45, 0.7, 0.69)
     ),
     def!(
         Sheep,
         "sheep",
+        "sheep#main",
         "entity/sheep/sheep",
         A::Sheep,
-        sounds!("sheep"),
+        [
+            "entity.sheep.ambient",
+            "entity.sheep.hurt",
+            "entity.sheep.death"
+        ],
         Some("entity.sheep.step"),
         Baby::Abs(0.45, 0.65, 0.65625)
     ),
     def!(
         Chicken,
         "chicken",
+        "chicken#main",
         "entity/chicken/chicken_temperate",
         A::Chicken,
-        sounds!("chicken"),
+        [
+            "entity.chicken.ambient",
+            "entity.chicken.hurt",
+            "entity.chicken.death"
+        ],
         Some("entity.chicken.step"),
         Baby::Abs(0.3, 0.4, 0.28125)
     ),
     def!(
         Rabbit,
         "rabbit",
+        "rabbit#main",
         "entity/rabbit/rabbit_brown",
         A::Rabbit,
-        sounds!("rabbit"),
+        [
+            "entity.rabbit.ambient",
+            "entity.rabbit.hurt",
+            "entity.rabbit.death"
+        ],
         None,
         Baby::Abs(0.24, 0.4, 0.39)
     ),
     def!(
         ZombieHorse,
         "zombie_horse",
+        "zombie_horse#main",
         "entity/horse/horse_zombie",
         A::Horse,
-        sounds!("zombie_horse"),
+        [
+            "entity.zombie_horse.ambient",
+            "entity.zombie_horse.hurt",
+            "entity.zombie_horse.death"
+        ],
         Some("entity.horse.step"),
         Baby::Scale(0.7, None)
     ),
     def!(
         SkeletonHorse,
         "skeleton_horse",
+        "skeleton_horse#main",
         "entity/horse/horse_skeleton",
         A::Horse,
-        sounds!("skeleton_horse"),
+        [
+            "entity.skeleton_horse.ambient",
+            "entity.skeleton_horse.hurt",
+            "entity.skeleton_horse.death"
+        ],
         Some("entity.horse.step"),
         Baby::Scale(0.7, None)
     ),
     def!(
         Giant,
         "giant",
+        "giant#main",
         "entity/zombie/zombie",
         A::Humanoid { zombie_arms: true },
         ["", "entity.generic.hurt", "entity.generic.death"],
@@ -253,123 +259,181 @@ pub const ALL: &[Def] = &[
     def!(
         Horse,
         "horse",
+        "horse#main",
         "entity/horse/horse_brown",
         A::Horse,
-        sounds!("horse"),
+        [
+            "entity.horse.ambient",
+            "entity.horse.hurt",
+            "entity.horse.death"
+        ],
         Some("entity.horse.step"),
         Baby::Scale(0.7, None)
     ),
     def!(
         Donkey,
         "donkey",
+        "donkey#main",
         "entity/horse/donkey",
         A::Horse,
-        sounds!("donkey"),
+        [
+            "entity.donkey.ambient",
+            "entity.donkey.hurt",
+            "entity.donkey.death"
+        ],
         Some("entity.horse.step"),
         Baby::Scale(0.5, None)
     ),
     def!(
         Mule,
         "mule",
+        "mule#main",
         "entity/horse/mule",
         A::Horse,
-        sounds!("mule"),
+        [
+            "entity.mule.ambient",
+            "entity.mule.hurt",
+            "entity.mule.death"
+        ],
         Some("entity.horse.step"),
         Baby::Scale(0.5, None)
     ),
     def!(
         Llama,
         "llama",
+        "llama#main",
         "entity/llama/llama_creamy",
         A::Llama,
-        sounds!("llama"),
+        [
+            "entity.llama.ambient",
+            "entity.llama.hurt",
+            "entity.llama.death"
+        ],
         Some("entity.llama.step"),
         Baby::Scale(0.5, None)
     ),
     def!(
         TraderLlama,
         "trader_llama",
+        "trader_llama#main",
         "entity/llama/llama_creamy",
         A::Llama,
-        sounds!("llama"),
+        [
+            "entity.llama.ambient",
+            "entity.llama.hurt",
+            "entity.llama.death"
+        ],
         Some("entity.llama.step"),
         Baby::Scale(0.5, None)
     ),
     def!(
         Goat,
         "goat",
+        "goat#main",
         "entity/goat/goat",
         A::Goat,
-        sounds!("goat"),
+        [
+            "entity.goat.ambient",
+            "entity.goat.hurt",
+            "entity.goat.death"
+        ],
         Some("entity.goat.step"),
         Baby::Abs(0.45, 0.65, 0.59375)
     ),
     def!(
         Panda,
         "panda",
+        "panda#main",
         "entity/panda/panda",
         A::Panda,
-        sounds!("panda"),
+        [
+            "entity.panda.ambient",
+            "entity.panda.hurt",
+            "entity.panda.death"
+        ],
         Some("entity.panda.step"),
         Baby::Scale(0.5, Some(0.28125))
     ),
     def!(
         PolarBear,
         "polar_bear",
+        "polar_bear#main",
         "entity/bear/polarbear",
         A::PolarBear,
-        sounds!("polar_bear"),
+        [
+            "entity.polar_bear.ambient",
+            "entity.polar_bear.hurt",
+            "entity.polar_bear.death"
+        ],
         Some("entity.polar_bear.step"),
         Baby::Abs(0.7, 0.7, 0.34375)
     ),
     def!(
         Fox,
         "fox",
+        "fox#main",
         "entity/fox/fox",
         A::Fox,
-        sounds!("fox"),
+        ["entity.fox.ambient", "entity.fox.hurt", "entity.fox.death"],
         None,
         Baby::Scale(0.6, Some(0.34375))
     ),
     def!(
         Wolf,
         "wolf",
+        "wolf#main",
         "entity/wolf/wolf",
         A::Wolf,
-        sounds!("wolf"),
+        [
+            "entity.wolf.ambient",
+            "entity.wolf.hurt",
+            "entity.wolf.death"
+        ],
         Some("entity.wolf.step"),
         Baby::Abs(0.3, 0.425, 0.34375)
     ),
     def!(
         Cat,
         "cat",
+        "cat#main",
         "entity/cat/cat_tabby",
         A::Feline,
-        sounds!("cat"),
+        ["entity.cat.ambient", "entity.cat.hurt", "entity.cat.death"],
         None,
         Baby::Abs(0.3, 0.35, 0.34375)
     ),
     def!(
         Ocelot,
         "ocelot",
+        "ocelot#main",
         "entity/cat/ocelot",
         A::Feline,
-        sounds!("ocelot"),
+        [
+            "entity.ocelot.ambient",
+            "entity.ocelot.hurt",
+            "entity.ocelot.death"
+        ],
         None,
         Baby::Abs(0.3, 0.35, 0.34375)
     ),
     def!(
         Parrot,
         "parrot",
+        "parrot#main",
         "entity/parrot/parrot_red_blue",
         A::Parrot,
-        sounds!("parrot"),
+        [
+            "entity.parrot.ambient",
+            "entity.parrot.hurt",
+            "entity.parrot.death"
+        ],
         Some("entity.parrot.step"),
         Baby::None
     ),
     def!(
         Bee,
         "bee",
+        "bee#main",
         "entity/bee/bee",
         A::Bee,
         ["", "entity.bee.hurt", "entity.bee.death"],
@@ -379,6 +443,7 @@ pub const ALL: &[Def] = &[
     def!(
         Turtle,
         "turtle",
+        "turtle#main",
         "entity/turtle/turtle",
         A::Turtle,
         [
@@ -392,24 +457,35 @@ pub const ALL: &[Def] = &[
     def!(
         Armadillo,
         "armadillo",
+        "armadillo#main",
         "entity/armadillo/armadillo",
         A::Armadillo,
-        sounds!("armadillo"),
+        [
+            "entity.armadillo.ambient",
+            "entity.armadillo.hurt",
+            "entity.armadillo.death"
+        ],
         Some("entity.armadillo.step"),
         Baby::Scale(0.6, Some(0.21875))
     ),
     def!(
         Frog,
         "frog",
+        "frog#main",
         "entity/frog/frog_temperate",
         A::Frog,
-        sounds!("frog"),
+        [
+            "entity.frog.ambient",
+            "entity.frog.hurt",
+            "entity.frog.death"
+        ],
         Some("entity.frog.step"),
         Baby::None
     ),
     def!(
         Axolotl,
         "axolotl",
+        "axolotl#main",
         "entity/axolotl/axolotl_lucy",
         A::Axolotl,
         [
@@ -423,24 +499,35 @@ pub const ALL: &[Def] = &[
     def!(
         Squid,
         "squid",
+        "squid#main",
         "entity/squid/squid",
         A::Squid,
-        sounds!("squid"),
+        [
+            "entity.squid.ambient",
+            "entity.squid.hurt",
+            "entity.squid.death"
+        ],
         None,
         Baby::Abs(0.5, 0.5, 0.37)
     ),
     def!(
         GlowSquid,
         "glow_squid",
+        "glow_squid#main",
         "entity/squid/glow_squid",
         A::Squid,
-        sounds!("glow_squid"),
+        [
+            "entity.glow_squid.ambient",
+            "entity.glow_squid.hurt",
+            "entity.glow_squid.death"
+        ],
         None,
         Baby::Abs(0.5, 0.5, 0.37)
     ),
     def!(
         Tadpole,
         "tadpole",
+        "tadpole#main",
         "entity/tadpole/tadpole",
         A::Fish,
         ["", "entity.tadpole.hurt", "entity.tadpole.death"],
@@ -450,18 +537,24 @@ pub const ALL: &[Def] = &[
     def!(
         Cod,
         "cod",
+        "cod#main",
         "entity/fish/cod",
         A::Fish,
-        sounds!("cod"),
+        ["entity.cod.ambient", "entity.cod.hurt", "entity.cod.death"],
         None,
         Baby::None
     ),
     def!(
         Salmon,
         "salmon",
+        "salmon#main",
         "entity/fish/salmon",
         A::Fish,
-        sounds!("salmon"),
+        [
+            "entity.salmon.ambient",
+            "entity.salmon.hurt",
+            "entity.salmon.death"
+        ],
         None,
         Baby::None
     ),
@@ -471,7 +564,11 @@ pub const ALL: &[Def] = &[
         "tropical_fish_small#main",
         "entity/fish/tropical_a",
         A::Fish,
-        sounds!("tropical_fish"),
+        [
+            "entity.tropical_fish.ambient",
+            "entity.tropical_fish.hurt",
+            "entity.tropical_fish.death"
+        ],
         None,
         Baby::None
     ),
@@ -488,6 +585,7 @@ pub const ALL: &[Def] = &[
     def!(
         Dolphin,
         "dolphin",
+        "dolphin#main",
         "entity/dolphin/dolphin",
         A::Dolphin,
         [
@@ -501,33 +599,45 @@ pub const ALL: &[Def] = &[
     def!(
         Bat,
         "bat",
+        "bat#main",
         "entity/bat/bat",
         A::Bat,
-        sounds!("bat"),
+        ["entity.bat.ambient", "entity.bat.hurt", "entity.bat.death"],
         None,
         Baby::None
     ),
     def!(
         Villager,
         "villager",
+        "villager#main",
         "entity/villager/villager",
         A::Villager,
-        sounds!("villager"),
+        [
+            "entity.villager.ambient",
+            "entity.villager.hurt",
+            "entity.villager.death"
+        ],
         None,
         Baby::Abs(0.49, 0.98, 0.63)
     ),
     def!(
         WanderingTrader,
         "wandering_trader",
+        "wandering_trader#main",
         "entity/wandering_trader/wandering_trader",
         A::Villager,
-        sounds!("wandering_trader"),
+        [
+            "entity.wandering_trader.ambient",
+            "entity.wandering_trader.hurt",
+            "entity.wandering_trader.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         IronGolem,
         "iron_golem",
+        "iron_golem#main",
         "entity/iron_golem/iron_golem",
         A::IronGolem,
         ["", "entity.iron_golem.hurt", "entity.iron_golem.death"],
@@ -537,15 +647,21 @@ pub const ALL: &[Def] = &[
     def!(
         SnowGolem,
         "snow_golem",
+        "snow_golem#main",
         "entity/snow_golem/snow_golem",
         A::SnowGolem,
-        sounds!("snow_golem"),
+        [
+            "entity.snow_golem.ambient",
+            "entity.snow_golem.hurt",
+            "entity.snow_golem.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         CopperGolem,
         "copper_golem",
+        "copper_golem#main",
         "entity/copper_golem/copper_golem",
         A::CopperGolem,
         ["", "entity.copper_golem.hurt", "entity.copper_golem.death"],
@@ -555,96 +671,133 @@ pub const ALL: &[Def] = &[
     def!(
         Zombie,
         "zombie",
+        "zombie#main",
         "entity/zombie/zombie",
         A::Zombie,
-        sounds!("zombie"),
+        [
+            "entity.zombie.ambient",
+            "entity.zombie.hurt",
+            "entity.zombie.death"
+        ],
         Some("entity.zombie.step"),
         Baby::Abs(0.49, 0.98, 0.775)
     ),
     def!(
         Husk,
         "husk",
+        "husk#main",
         "entity/zombie/husk",
         A::Zombie,
-        sounds!("husk"),
+        [
+            "entity.husk.ambient",
+            "entity.husk.hurt",
+            "entity.husk.death"
+        ],
         Some("entity.husk.step"),
         Baby::Abs(0.49, 0.98, 0.825)
     ),
     def!(
         Drowned,
         "drowned",
+        "drowned#main",
         "entity/zombie/drowned",
         A::Drowned,
-        sounds!("drowned"),
+        [
+            "entity.drowned.ambient",
+            "entity.drowned.hurt",
+            "entity.drowned.death"
+        ],
         Some("entity.drowned.step"),
-        Baby::Abs(0.49, 0.98, 0.775)
-    ),
-    def!(
-        Frostbite,
-        "frostbite",
-        "entity/zombie/frostbite",
-        A::Zombie,
-        sounds!("frostbite"),
-        Some("entity.frostbite.step"),
         Baby::Abs(0.49, 0.98, 0.775)
     ),
     def!(
         ZombieVillager,
         "zombie_villager",
+        "zombie_villager#main",
         "entity/zombie_villager/zombie_villager",
         A::ZombieVillager,
-        sounds!("zombie_villager"),
+        [
+            "entity.zombie_villager.ambient",
+            "entity.zombie_villager.hurt",
+            "entity.zombie_villager.death"
+        ],
         Some("entity.zombie_villager.step"),
         Baby::Abs(0.49, 0.98, 0.67)
     ),
     def!(
         Skeleton,
         "skeleton",
+        "skeleton#main",
         "entity/skeleton/skeleton",
         A::Skeleton,
-        sounds!("skeleton"),
+        [
+            "entity.skeleton.ambient",
+            "entity.skeleton.hurt",
+            "entity.skeleton.death"
+        ],
         Some("entity.skeleton.step"),
         Baby::None
     ),
     def!(
         Stray,
         "stray",
+        "stray#main",
         "entity/skeleton/stray",
         A::Skeleton,
-        sounds!("stray"),
+        [
+            "entity.stray.ambient",
+            "entity.stray.hurt",
+            "entity.stray.death"
+        ],
         Some("entity.stray.step"),
         Baby::None
     ),
     def!(
         Parched,
         "parched",
+        "parched#main",
         "entity/skeleton/parched",
         A::Skeleton,
-        sounds!("parched"),
+        [
+            "entity.parched.ambient",
+            "entity.parched.hurt",
+            "entity.parched.death"
+        ],
         Some("entity.parched.step"),
         Baby::None
     ),
     def!(
         Bogged,
         "bogged",
+        "bogged#main",
         "entity/skeleton/bogged",
         A::Skeleton,
-        sounds!("bogged"),
+        [
+            "entity.bogged.ambient",
+            "entity.bogged.hurt",
+            "entity.bogged.death"
+        ],
         Some("entity.bogged.step"),
         Baby::None
     ),
     def!(
         WitherSkeleton,
         "wither_skeleton",
+        "wither_skeleton#main",
         "entity/skeleton/wither_skeleton",
         A::Skeleton,
-        sounds!("wither_skeleton"),
+        [
+            "entity.wither_skeleton.ambient",
+            "entity.wither_skeleton.hurt",
+            "entity.wither_skeleton.death"
+        ],
         Some("entity.wither_skeleton.step"),
         Baby::None
     ),
     def!(
         Creeper,
         "creeper",
+        "creeper#main",
         "entity/creeper/creeper",
         A::Creeper,
         ["", "entity.creeper.hurt", "entity.creeper.death"],
@@ -654,51 +807,77 @@ pub const ALL: &[Def] = &[
     def!(
         Spider,
         "spider",
+        "spider#main",
         "entity/spider/spider",
         A::Spider,
-        sounds!("spider"),
+        [
+            "entity.spider.ambient",
+            "entity.spider.hurt",
+            "entity.spider.death"
+        ],
         Some("entity.spider.step"),
         Baby::None
     ),
     def!(
         CaveSpider,
         "cave_spider",
+        "cave_spider#main",
         "entity/spider/cave_spider",
         A::Spider,
-        sounds!("spider"),
+        [
+            "entity.spider.ambient",
+            "entity.spider.hurt",
+            "entity.spider.death"
+        ],
         Some("entity.spider.step"),
         Baby::None
     ),
     def!(
         Enderman,
         "enderman",
+        "enderman#main",
         "entity/enderman/enderman",
         A::Enderman,
-        sounds!("enderman"),
+        [
+            "entity.enderman.ambient",
+            "entity.enderman.hurt",
+            "entity.enderman.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Endermite,
         "endermite",
+        "endermite#main",
         "entity/endermite/endermite",
         A::Silverfish,
-        sounds!("endermite"),
+        [
+            "entity.endermite.ambient",
+            "entity.endermite.hurt",
+            "entity.endermite.death"
+        ],
         Some("entity.endermite.step"),
         Baby::None
     ),
     def!(
         Silverfish,
         "silverfish",
+        "silverfish#main",
         "entity/silverfish/silverfish",
         A::Silverfish,
-        sounds!("silverfish"),
+        [
+            "entity.silverfish.ambient",
+            "entity.silverfish.hurt",
+            "entity.silverfish.death"
+        ],
         Some("entity.silverfish.step"),
         Baby::None
     ),
     def!(
         Slime,
         "slime",
+        "slime#main",
         "entity/slime/slime",
         A::Slime,
         ["", "entity.slime.hurt", "entity.slime.death"],
@@ -708,6 +887,7 @@ pub const ALL: &[Def] = &[
     def!(
         MagmaCube,
         "magma_cube",
+        "magma_cube#main",
         "entity/slime/magmacube",
         A::MagmaCube,
         ["", "entity.magma_cube.hurt", "entity.magma_cube.death"],
@@ -717,42 +897,63 @@ pub const ALL: &[Def] = &[
     def!(
         Witch,
         "witch",
+        "witch#main",
         "entity/witch/witch",
         A::Witch,
-        sounds!("witch"),
+        [
+            "entity.witch.ambient",
+            "entity.witch.hurt",
+            "entity.witch.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Phantom,
         "phantom",
+        "phantom#main",
         "entity/phantom/phantom",
         A::Phantom,
-        sounds!("phantom"),
+        [
+            "entity.phantom.ambient",
+            "entity.phantom.hurt",
+            "entity.phantom.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Evoker,
         "evoker",
+        "evoker#main",
         "entity/illager/evoker",
         A::Illager,
-        sounds!("evoker"),
+        [
+            "entity.evoker.ambient",
+            "entity.evoker.hurt",
+            "entity.evoker.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Illusioner,
         "illusioner",
+        "illusioner#main",
         "entity/illager/illusioner",
         A::Illager,
-        sounds!("illusioner"),
+        [
+            "entity.illusioner.ambient",
+            "entity.illusioner.hurt",
+            "entity.illusioner.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Allay,
         "allay",
+        "allay#main",
         "entity/allay/allay",
         A::Allay,
         [
@@ -766,6 +967,7 @@ pub const ALL: &[Def] = &[
     def!(
         Creaking,
         "creaking",
+        "creaking#main",
         "entity/creaking/creaking",
         A::Creaking,
         [
@@ -779,24 +981,35 @@ pub const ALL: &[Def] = &[
     def!(
         Camel,
         "camel",
+        "camel#main",
         "entity/camel/camel",
         A::Camel,
-        sounds!("camel"),
+        [
+            "entity.camel.ambient",
+            "entity.camel.hurt",
+            "entity.camel.death"
+        ],
         Some("entity.camel.step"),
         Baby::Abs(0.95, 1.4, 1.38)
     ),
     def!(
         HappyGhast,
         "happy_ghast",
+        "happy_ghast#main",
         "entity/ghast/happy_ghast",
         A::HappyGhast,
-        sounds!("happy_ghast"),
+        [
+            "entity.happy_ghast.ambient",
+            "entity.happy_ghast.hurt",
+            "entity.happy_ghast.death"
+        ],
         None,
         Baby::Scale(0.2375, Some(0.46875))
     ),
     def!(
         Sniffer,
         "sniffer",
+        "sniffer#main",
         "entity/sniffer/sniffer",
         A::Sniffer,
         [
@@ -810,6 +1023,7 @@ pub const ALL: &[Def] = &[
     def!(
         Breeze,
         "breeze",
+        "breeze#main",
         "entity/breeze/breeze",
         A::Breeze,
         [
@@ -823,153 +1037,234 @@ pub const ALL: &[Def] = &[
     def!(
         Wither,
         "wither",
+        "wither#main",
         "entity/wither/wither",
         A::Wither,
-        sounds!("wither"),
+        [
+            "entity.wither.ambient",
+            "entity.wither.hurt",
+            "entity.wither.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Ravager,
         "ravager",
+        "ravager#main",
         "entity/illager/ravager",
         A::Ravager,
-        sounds!("ravager"),
+        [
+            "entity.ravager.ambient",
+            "entity.ravager.hurt",
+            "entity.ravager.death"
+        ],
         Some("entity.ravager.step"),
         Baby::None
     ),
     def!(
         Vex,
         "vex",
+        "vex#main",
         "entity/illager/vex",
         A::Vex,
-        sounds!("vex"),
+        ["entity.vex.ambient", "entity.vex.hurt", "entity.vex.death"],
         None,
         Baby::None
     ),
     def!(
         Shulker,
         "shulker",
+        "shulker#main",
         "entity/shulker/shulker",
         A::Shulker,
-        sounds!("shulker"),
+        [
+            "entity.shulker.ambient",
+            "entity.shulker.hurt",
+            "entity.shulker.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Guardian,
         "guardian",
+        "guardian#main",
         "entity/guardian/guardian",
         A::Guardian,
-        sounds!("guardian"),
+        [
+            "entity.guardian.ambient",
+            "entity.guardian.hurt",
+            "entity.guardian.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         ElderGuardian,
         "elder_guardian",
+        "elder_guardian#main",
         "entity/guardian/guardian_elder",
         A::Guardian,
-        sounds!("elder_guardian"),
+        [
+            "entity.elder_guardian.ambient",
+            "entity.elder_guardian.hurt",
+            "entity.elder_guardian.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Pillager,
         "pillager",
+        "pillager#main",
         "entity/illager/pillager",
         A::Illager,
-        sounds!("pillager"),
+        [
+            "entity.pillager.ambient",
+            "entity.pillager.hurt",
+            "entity.pillager.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Vindicator,
         "vindicator",
+        "vindicator#main",
         "entity/illager/vindicator",
         A::Illager,
-        sounds!("vindicator"),
+        [
+            "entity.vindicator.ambient",
+            "entity.vindicator.hurt",
+            "entity.vindicator.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Piglin,
         "piglin",
+        "piglin#main",
         "entity/piglin/piglin",
         A::Piglin,
-        sounds!("piglin"),
+        [
+            "entity.piglin.ambient",
+            "entity.piglin.hurt",
+            "entity.piglin.death"
+        ],
         Some("entity.piglin.step"),
         Baby::Abs(0.49, 0.98, 0.78)
     ),
     def!(
         PiglinBrute,
         "piglin_brute",
+        "piglin_brute#main",
         "entity/piglin/piglin_brute",
         A::Piglin,
-        sounds!("piglin_brute"),
+        [
+            "entity.piglin_brute.ambient",
+            "entity.piglin_brute.hurt",
+            "entity.piglin_brute.death"
+        ],
         Some("entity.piglin_brute.step"),
         Baby::None
     ),
     def!(
         ZombifiedPiglin,
         "zombified_piglin",
+        "zombified_piglin#main",
         "entity/piglin/zombified_piglin",
         A::ZombifiedPiglin,
-        sounds!("zombified_piglin"),
+        [
+            "entity.zombified_piglin.ambient",
+            "entity.zombified_piglin.hurt",
+            "entity.zombified_piglin.death"
+        ],
         None,
         Baby::Abs(0.49, 0.98, 0.78)
     ),
     def!(
         Hoglin,
         "hoglin",
+        "hoglin#main",
         "entity/hoglin/hoglin",
         A::Hoglin,
-        sounds!("hoglin"),
+        [
+            "entity.hoglin.ambient",
+            "entity.hoglin.hurt",
+            "entity.hoglin.death"
+        ],
         Some("entity.hoglin.step"),
         Baby::Abs(0.75, 0.85, 0.625)
     ),
     def!(
         Zoglin,
         "zoglin",
+        "zoglin#main",
         "entity/hoglin/zoglin",
         A::Hoglin,
-        sounds!("zoglin"),
+        [
+            "entity.zoglin.ambient",
+            "entity.zoglin.hurt",
+            "entity.zoglin.death"
+        ],
         Some("entity.zoglin.step"),
         Baby::Abs(0.75, 0.85, 0.625)
     ),
     def!(
         Ghast,
         "ghast",
+        "ghast#main",
         "entity/ghast/ghast",
         A::Ghast,
-        sounds!("ghast"),
+        [
+            "entity.ghast.ambient",
+            "entity.ghast.hurt",
+            "entity.ghast.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Blaze,
         "blaze",
+        "blaze#main",
         "entity/blaze/blaze",
         A::Blaze,
-        sounds!("blaze"),
+        [
+            "entity.blaze.ambient",
+            "entity.blaze.hurt",
+            "entity.blaze.death"
+        ],
         None,
         Baby::None
     ),
     def!(
         Strider,
         "strider",
+        "strider#main",
         "entity/strider/strider",
         A::Strider,
-        sounds!("strider"),
+        [
+            "entity.strider.ambient",
+            "entity.strider.hurt",
+            "entity.strider.death"
+        ],
         Some("entity.strider.step"),
         Baby::Abs(0.45, 0.85, 0.4375)
     ),
     def!(
         Warden,
         "warden",
+        "warden#main",
         "entity/warden/warden",
         A::Warden,
-        sounds!("warden"),
+        [
+            "entity.warden.ambient",
+            "entity.warden.hurt",
+            "entity.warden.death"
+        ],
         None,
         Baby::None
     ),
@@ -980,25 +1275,39 @@ pub const ALL: &[Def] = &[
         "camel#main",
         "entity/camel/camel_husk",
         A::Camel,
-        sounds!("camel_husk"),
+        [
+            "entity.camel_husk.ambient",
+            "entity.camel_husk.hurt",
+            "entity.camel_husk.death"
+        ],
         Some("entity.camel_husk.step"),
         Baby::None
     ),
     def!(
         Nautilus,
         "nautilus",
+        "nautilus#main",
         "entity/nautilus/nautilus",
         A::Nautilus,
-        sounds!("nautilus"),
+        [
+            "entity.nautilus.ambient",
+            "entity.nautilus.hurt",
+            "entity.nautilus.death"
+        ],
         None,
         Baby::Scale(0.5, None)
     ),
     def!(
         ZombieNautilus,
         "zombie_nautilus",
+        "zombie_nautilus#main",
         "entity/nautilus/zombie_nautilus",
         A::Nautilus,
-        sounds!("zombie_nautilus"),
+        [
+            "entity.zombie_nautilus.ambient",
+            "entity.zombie_nautilus.hurt",
+            "entity.zombie_nautilus.death"
+        ],
         None,
         Baby::None
     ),
@@ -1006,6 +1315,7 @@ pub const ALL: &[Def] = &[
     def!(
         SulfurCube,
         "sulfur_cube",
+        "sulfur_cube#main",
         "entity/sulfur_cube/sulfur_cube_outer",
         A::Slime,
         ["", "entity.sulfur_cube.hurt", "entity.sulfur_cube.death"],
@@ -1053,7 +1363,6 @@ pub fn can_be_a_baby(s: Species) -> bool {
             | S::Donkey
             | S::Drowned
             | S::Fox
-            | S::Frostbite
             | S::GlowSquid
             | S::Goat
             | S::HappyGhast
@@ -1105,9 +1414,7 @@ impl Def {
         let mut v = vec![base];
         let extra: &[&str] = match self.species {
             Species::Pig => &["pig_baby", "cold_pig"],
-            // The player's other models live on the mannequin's player type so CEM can reshape
-            // them: the cape and the two elytra layers.
-            Species::Mannequin => &["player_slim", "elytra", "elytra_baby"],
+            Species::Mannequin => &["player_slim"],
             Species::Cow => &[
                 "cow_baby",
                 "cold_cow",
@@ -1153,7 +1460,6 @@ impl Def {
             Species::Zombie => &["zombie_baby"],
             Species::Husk => &["husk_baby"],
             Species::Drowned => &["drowned_baby"],
-            Species::Frostbite => &["frostbite_baby"],
             Species::ZombieVillager => &[
                 "zombie_villager_baby",
                 "zombie_villager_no_hat",
@@ -1184,7 +1490,6 @@ impl Def {
             S::Zombie
                 | S::Husk
                 | S::Drowned
-                | S::Frostbite
                 | S::ZombieVillager
                 | S::Skeleton
                 | S::Stray
@@ -1272,9 +1577,8 @@ impl Def {
             // WaterAnimal.handleAirSupply; Dolphin.handleAirSupply is empty.
             needs_water: (aquatic && s != S::Dolphin) || s == S::Nautilus,
             water_sensitive: matches!(s, S::Enderman | S::Blaze | S::SnowGolem | S::Strider),
-            // `Hoglin extends Animal`, though it is an `Enemy` too.
             animal: !matches!(s, S::Bat | S::SulfurCube | S::Mannequin)
-                && (s == S::Hoglin || !self.hostile_class())
+                && !self.hostile_class()
                 && !aquatic
                 && !matches!(
                     s,
@@ -1290,7 +1594,6 @@ impl Def {
             S::Zombie
                 | S::Husk
                 | S::Drowned
-                | S::Frostbite
                 | S::ZombieVillager
                 | S::Skeleton
                 | S::Stray

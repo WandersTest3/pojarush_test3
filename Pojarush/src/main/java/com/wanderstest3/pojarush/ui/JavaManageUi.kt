@@ -603,6 +603,7 @@ fun JavaGraphics(version: InstalledVersion?) {
                 FilterChip(selected = settings.api == id, onClick = { save(settings.copy(api = id)) }, label = { Text(stringResource(label)) })
             }
         } else Hint(stringResource(R.string.java_api_old, version.game))
+        if (!GraphicsApi.TELLS) return@PojarushCard
         Text(
             if (vulkan == null) stringResource(R.string.vulkan_status_none) else stringResource(if (vulkan.enough) R.string.java_vulkan_ok else R.string.java_vulkan_old, vulkan.version),
             style = MaterialTheme.typography.bodySmall,

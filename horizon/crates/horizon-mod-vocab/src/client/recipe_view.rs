@@ -114,16 +114,15 @@ impl RecipeWell {
 pub struct RecipeView {
     /// How the recipe is drawn.
     pub layout: RecipeLayout,
-    /// The grid's size (`Grid` only), 1 to 9 each; slots past it continue in
-    /// rows under it, 81 in all.
+    /// The grid's size (`Grid` only), 1 to 3 each; slots past it continue in
+    /// rows under it, 27 in all.
     pub width: u32,
     /// The grid's height, as `width`.
     pub height: u32,
     /// Each slot's stacks, at most 64 each: a grid's row by row, else the
     /// layout's inputs in order (`Smithing`: template, base, addition).
     pub slots: Vec<Vec<Stack>>,
-    /// Up to twelve, left to right after the arrow, wrapping onto further
-    /// rows under the first result.
+    /// Up to four, left to right after the arrow.
     pub results: Vec<RecipeResult>,
     /// Fluids the recipe takes, `amount` in millibuckets, each in a well with
     /// its amount under it; at most eight. A well shows the fluid's client

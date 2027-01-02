@@ -1,10 +1,5 @@
 package com.wanderstest3.pojarush.ui
 
-import android.annotation.SuppressLint
-import android.webkit.CookieManager
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,7 +48,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.javaedition.Art
@@ -377,44 +371,6 @@ fun PickDialog(title: String, options: List<String>, selected: String?, onDismis
                     }
                 }
             }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
-/** OptiFine's own download page: its author gives the file nowhere else. */
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun OptiFinePage(file: String, onDismiss: () -> Unit, onFile: (url: String, cookies: String, agent: String) -> Unit) {
-    PojarushAlert(
-        onDismissRequest = onDismiss,
-        title = { Text("OptiFine") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Hint(stringResource(R.string.java_optifine_page))
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 460.dp).clip(RoundedCornerShape(10.dp)),
-                factory = { context ->
-                    WebView(context).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        fun take(url: String): Boolean {
-                            if (!OptiFine.isFile(url)) return false
-                            onFile(url, CookieManager.getInstance().getCookie(url).orEmpty(), settings.userAgentString)
-                            return true
-                        }
-                        webViewClient = object : WebViewClient() {
-                            // What the page's advertisements open stays out of the launcher.
-                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                                take(request.url.toString()) || request.url.host?.removePrefix("www.") != "optifine.net"
-                        }
-                        setDownloadListener { url, _, _, _, _ -> take(url) }
-                        loadUrl(OptiFine.page(file))
-                    }
-                },
-                onRelease = { it.destroy() },
-            )
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

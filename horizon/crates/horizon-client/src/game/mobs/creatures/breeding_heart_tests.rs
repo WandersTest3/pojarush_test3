@@ -24,7 +24,7 @@ fn a_bred_turtle_posts_no_heart_burst_but_a_bred_frog_does() {
             horizon_client::mobs::BreedExperience::Deferred,
         );
         let burst = game
-            .queued_entity_packets()
+            .lan_entity_events
             .iter()
             .filter(|(id, event)| *id == 1 && *event == 18)
             .count();

@@ -30,8 +30,6 @@ impl Game<'_> {
                 .as_ref()
                 .map(|p| [p.position.x, p.position.y, p.position.z]);
             e.vehicle = g.vehicle_loot_entity(g.riding).map(Box::new);
-            // `Entity.get(CUSTOM_DATA)` of the player, as `custom_data_of` answers it (empty without one).
-            e.custom_data = g.custom_data_of(super::super::commands::Target::Player);
             let slots = [
                 ("mainhand", g.stack_in(g.selected)),
                 ("offhand", g.stack_in(crate::game::shield::OFFHAND_SLOT)),
@@ -92,31 +90,14 @@ impl Game<'_> {
         &self,
         mount: Option<u32>,
     ) -> Option<horizon_world::loot::LootEntity> {
-        let mut e = resolve_vehicle_loot_entity(
+        resolve_vehicle_loot_entity(
             mount,
             &self.mobs,
             &self.boats,
             &self.carts,
             |id| self.cart_loaded_on_fire(id),
             |m| self.raid_at_mob(m),
-        )?;
-        // Any vehicle carries its saved `data` compound (`Entity.get(
-        // CUSTOM_DATA)`): a mob as `mob_loot_entity` fills it, a boat or
-        // cart as `custom_data_of` answers for those targets — empty when
-        // it has none, so an empty-data predicate still matches.
-        if let Some(id) = mount {
-            e.custom_data = Some(horizon_core::nbt::Tag::Compound(
-                self.persist
-                    .raw
-                    .get(&id)
-                    .and_then(|raw| match raw.get("data") {
-                        Some(horizon_core::nbt::Tag::Compound(data)) => Some(data.clone()),
-                        _ => None,
-                    })
-                    .unwrap_or_default(),
-            ));
-        }
-        Some(e)
+        )
     }
 }
 
@@ -159,14 +140,13 @@ fn resolve_vehicle_loot_entity(
 
 #[cfg(test)]
 mod vehicle_loot_tests {
-    use super::{resolve_vehicle_loot_entity, to_loot};
+    use super::resolve_vehicle_loot_entity;
     use crate::game::{
         boats::Boat,
         minecarts::{CartKind, Minecart},
     };
     use horizon_client::mobs::{Anim, Brain, Mob, MobType, Part, Species, drops};
     use horizon_core::geometry::Vec3;
-    use horizon_items::items::ItemStack;
     use horizon_world::loot::LootData;
     use std::sync::Arc;
 
@@ -214,8 +194,6 @@ mod vehicle_loot_tests {
             water_slowdown: 0.8,
             air_speed: 0.02,
             baby_scale: 0.5,
-            always_baby: false,
-            experience_multiplier: 1.0,
             head_rot_speed: 10.0,
             max_head_x_rot: 40.0,
             max_head_y_rot: 75.0,
@@ -337,40 +315,6 @@ mod vehicle_loot_tests {
         assert_eq!(chest_cart.kind, "minecraft:chest_minecart");
         assert!(!chest_cart.living);
         assert!(!chest_cart.on_fire);
-    }
-
-    /// `EntityEquipmentPredicate` runs `ItemPredicate.test` on the whole held stack, a
-    /// player's and a mob's.
-    #[test]
-    fn equipment_predicates_read_the_held_stacks_components() {
-        let potion = ItemStack::new("minecraft:potion", 1).with_potion("minecraft:swiftness");
-        let mut zombie = Mob::new(
-            1,
-            test_mob_type("minecraft:zombie", Species::Zombie, false),
-            Vec3::new(1.0, 64.0, 2.0),
-            0.0,
-        );
-        let mut player = drops::loot_entity(&zombie, None);
-        player.equipment = vec![("mainhand".into(), to_loot(&potion))];
-        zombie
-            .extra
-            .set_slot_stack(horizon_items::equipment::MAINHAND, Some(potion));
-        let mob = drops::loot_entity(&zombie, None);
-        let data = empty_loot_data();
-        for (potion, holds) in [("minecraft:swiftness", true), ("minecraft:healing", false)] {
-            let predicate = serde_json::json!({"minecraft:equipment": {"mainhand": {
-                "predicates": {"minecraft:potion_contents": {"potions": potion}}}}});
-            assert_eq!(
-                data.entity_matches(&predicate, Some(&player)),
-                holds,
-                "player {potion}"
-            );
-            assert_eq!(
-                data.entity_matches(&predicate, Some(&mob)),
-                holds,
-                "mob {potion}"
-            );
-        }
     }
 
     #[test]

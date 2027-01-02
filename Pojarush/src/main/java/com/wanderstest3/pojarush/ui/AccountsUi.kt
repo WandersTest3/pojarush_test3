@@ -1,17 +1,11 @@
 package com.wanderstest3.pojarush.ui
 
-import android.app.Activity
-import android.content.Intent
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,8 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wanderstest3.pojarush.Accounts
 import com.wanderstest3.pojarush.ElyAuth
-import com.wanderstest3.pojarush.MicrosoftAuth
-import com.wanderstest3.pojarush.MicrosoftLoginActivity
 import com.wanderstest3.pojarush.Profile
 import com.wanderstest3.pojarush.R
 import com.wanderstest3.pojarush.SkinData
@@ -180,22 +172,9 @@ fun AddAccountPanel(onAdded: () -> Unit) {
     var elyPass by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val code = result.data?.getStringExtra(MicrosoftLoginActivity.EXTRA_CODE)
-        if (result.resultCode != Activity.RESULT_OK || code == null) {
-            error = result.data?.getStringExtra(MicrosoftLoginActivity.EXTRA_ERROR)
-            return@rememberLauncherForActivityResult
-        }
-        busy = true
-        scope.launch {
-            runCatching { withContext(Dispatchers.IO) { MicrosoftAuth.loginWithCode(code) } }
-                .onSuccess {
-                    Accounts.save(it)
-                    onAdded()
-                }
-                .onFailure { e -> error = e.message }
-            busy = false
-        }
+    val login = rememberMicrosoftLogin(onBusy = { busy = it }, onFail = { error = it }) {
+        Accounts.save(it)
+        onAdded()
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Hint(stringResource(R.string.account_add_which))
@@ -210,7 +189,7 @@ fun AddAccountPanel(onAdded: () -> Unit) {
                     Modifier.weight(1f).liquidGlass(shape, selected = kind == k).clip(shape).clickable(enabled = !busy) {
                         error = null
                         kind = k
-                        if (k == AccountKind.Microsoft) login.launch(Intent(context, MicrosoftLoginActivity::class.java))
+                        if (k == AccountKind.Microsoft) login()
                     }.padding(vertical = 10.dp, horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) { OneLine(if (k == AccountKind.Microsoft && busy) stringResource(R.string.account_signing_in) else label, fontWeight = FontWeight.Bold) }

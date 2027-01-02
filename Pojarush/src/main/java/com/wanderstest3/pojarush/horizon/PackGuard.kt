@@ -37,8 +37,17 @@ object PackGuard {
             prefs(context).edit().putString(HELD, GameFiles.chosenPacks()).apply()
             return context.getString(R.string.crash_pack_shaders)
         }
+        if (driver && seconds(log) < 30 && log.any { "(Vulkan, " in it } && OpenGl.take(context)) return context.getString(R.string.crash_vulkan)
         null
     }.getOrNull()
+
+    /** How long the game was open, by its [log]. */
+    internal fun seconds(log: List<String>): Int {
+        val times = log.mapNotNull { TIME.find(it) }.map { m -> m.groupValues.drop(1).fold(0) { all, part -> all * 60 + part.toInt() } }
+        return if (times.isEmpty()) Int.MAX_VALUE else Math.floorMod(times.last() - times.first(), 24 * 3600)
+    }
+
+    private val TIME = Regex("^\\[(\\d\\d):(\\d\\d):(\\d\\d)]")
 
     /** The game gives up when the graphics driver stops twice: a shader pack that was on is turned off then too. */
     fun look(context: Context, said: String): String? = runCatching {

@@ -237,7 +237,7 @@ impl Game<'_> {
             return Ok(false);
         }
         if self.lan_acting.is_some() {
-            for bounds in self.lan_building_boxes.bounds(dim, self.lan.as_ref()) {
+            for bounds in self.lan_building_boxes.bounds(dim) {
                 if check(bounds)? {
                     return Ok(false);
                 }

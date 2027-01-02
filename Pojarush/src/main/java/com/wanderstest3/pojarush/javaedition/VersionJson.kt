@@ -31,7 +31,7 @@ class VersionJson private constructor(val id: String, val json: JSONObject, /** 
     val assetIndex: JSONObject? get() = json.optJSONObject("assetIndex")
     val assets: String get() = assetIndex?.optString("id") ?: json.optString("assets", "legacy")
 
-    /** Every library for Linux on this phone's processor, without the natives of a computer. */
+    /** Every library for this system and its processor. */
     val libraries: List<Library> by lazy {
         val out = LinkedHashMap<String, Library>()
         json.optJSONArray("libraries").objects().forEach { o ->
@@ -106,16 +106,16 @@ class VersionJson private constructor(val id: String, val json: JSONObject, /** 
         internal fun JSONArray?.objects(): List<JSONObject> =
             (0 until (this?.length() ?: 0)).mapNotNull { this?.optJSONObject(it) }
 
-        /** Mojang's rules, for Linux without any of the launcher features they ask about. */
+        /** Mojang's rules, without any of the launcher features they ask about. */
         internal fun allowed(rules: JSONArray?): Boolean {
             if (rules == null || rules.length() == 0) return true
             var allow = false
             for (rule in rules.objects()) {
                 val os = rule.optJSONObject("os")
                 val fits = rule.optJSONObject("features") == null && (os == null || (
-                    os.optString("name", "linux") == "linux" &&
+                    os.optString("name", JavaPlatform.OS) == JavaPlatform.OS &&
                         os.optString("arch").let { it.isEmpty() || it == JavaFiles.arch } &&
-                        !os.has("version")
+                        (!os.has("version") || JavaPlatform.isVersion(os.getString("version")))
                     ))
                 if (fits) allow = rule.optString("action") == "allow"
             }
@@ -147,7 +147,7 @@ class VersionJson private constructor(val id: String, val json: JSONObject, /** 
         internal fun library(o: JSONObject): Library? {
             val name = o.getString("name")
             val classifier = name.split(':').getOrElse(3) { "" }
-            if (classifier.startsWith("natives-")) return null
+            if (classifier.startsWith("natives-") && (JavaPlatform.OWN_NATIVES || classifier != "natives-${JavaPlatform.OS}")) return null
             val artifact = o.optJSONObject("downloads")?.optJSONObject("artifact")
             if (artifact != null) {
                 val path = artifact.optString("path").ifEmpty { path(name) }

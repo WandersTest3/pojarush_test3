@@ -15,10 +15,11 @@ use horizon_shader_api::stages::{
     RAY_LIGHT_CELL, RAY_LIGHT_GRID, RAY_LIGHT_HEADER, RAY_LIGHT_MAX, RAY_LIGHT_PER_CELL,
     RAY_LIGHT_WORDS,
 };
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
-use super::block_light::{SectionLights, SectionSources};
+use super::block_light::SectionLights;
 use horizon_items::blocks::Fluid;
 
 /// The grid moves in steps of this many blocks.
@@ -66,7 +67,7 @@ pub fn source(
 
 /// The id `RayHit.material` reports on the first face, of `layers`, whose sprite layer has one
 /// in `materials` (sorted by layer); 0 where none does.
-pub(super) fn material_of(layers: impl IntoIterator<Item = u32>, materials: &[(u32, u32)]) -> u32 {
+fn material_of(layers: impl IntoIterator<Item = u32>, materials: &[(u32, u32)]) -> u32 {
     let id = |layer| (materials.binary_search_by_key(&layer, |m| m.0).ok()).map(|i| materials[i].1);
     layers.into_iter().find_map(id).unwrap_or(0)
 }
@@ -104,7 +105,7 @@ struct Job {
     epoch: u64,
     origin: [i32; 3],
     camera: DVec3,
-    blocks: Vec<SectionSources>,
+    blocks: Vec<Arc<[([i32; 3], u32)]>>,
     words: Vec<u32>,
 }
 
@@ -323,7 +324,7 @@ fn gather(
     origin: [i32; 3],
     min_y: i32,
     sections: &SectionLights,
-    blocks: &mut Vec<SectionSources>,
+    blocks: &mut Vec<Arc<[([i32; 3], u32)]>>,
 ) {
     let span = RAY_LIGHT_GRID as i32 * RAY_LIGHT_CELL as i32;
     let lo = origin.map(|v| (v - 15).div_euclid(16));
@@ -363,12 +364,12 @@ fn nearest_first(a: &Found, b: &Found) -> std::cmp::Ordering {
 fn find(
     table: &Sources,
     (origin, camera): ([i32; 3], DVec3),
-    blocks: &[SectionSources],
+    blocks: &[Arc<[([i32; 3], u32)]>],
     found: &mut Vec<Found>,
 ) {
     let corner = IVec3::from(origin).as_dvec3();
     found.clear();
-    for (block, state) in blocks.iter().flat_map(|lights| lights.iter()) {
+    for &(block, state) in blocks.iter().flat_map(|lights| lights.iter()) {
         let Some(source) = table.get(&state) else {
             continue;
         };
@@ -632,7 +633,7 @@ mod tests {
             if (0..3).any(|i| key[i] < lo[i] || key[i] > hi[i]) {
                 continue;
             }
-            for (block, state) in lights.iter() {
+            for &(block, state) in lights.iter() {
                 let Some(source) = table.get(&state) else {
                     continue;
                 };
@@ -903,7 +904,7 @@ mod tests {
             (job.origin, job.camera) = (origin, camera);
             gather(origin, MIN_Y, &sections, &mut job.blocks);
             let start = Instant::now();
-            let copied: Vec<_> = job.blocks.iter().flat_map(|l| l.iter()).collect();
+            let copied: Vec<_> = job.blocks.iter().flat_map(|l| l.iter().copied()).collect();
             let copy = start.elapsed().as_secs_f64() * 1e6;
             assert_eq!(copied.len(), blocks.len());
             let start = Instant::now();

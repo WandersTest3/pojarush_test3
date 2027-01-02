@@ -83,9 +83,8 @@ fn tick_breeding(
     set_base(&mut partner, Attr::MovementSpeed, 0.3);
     parent.health = 20.0;
     partner.health = 28.0;
-    // `setOffspringAttribute` reads the jump's attribute base, as the others.
-    set_base(&mut parent, Attr::JumpStrength, 0.5);
-    set_base(&mut partner, Attr::JumpStrength, 0.9);
+    parent.extra.vector[0] = 0.5;
+    partner.extra.vector[0] = 0.9;
     // The camel's client animation delay must not add an unrelated draw.
     parent.extra.ints[0] = 1000;
     parent.ai.targets.clear();

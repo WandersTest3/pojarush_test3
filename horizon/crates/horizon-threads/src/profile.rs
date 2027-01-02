@@ -116,14 +116,9 @@ pub struct Session {
 
 /// Starts sampling the opted-in threads `config` selects, with a writer thread draining them.
 pub fn start(config: Config) -> io::Result<Session> {
-    start_filtered(config, |_| true)
-}
-
-/// Reserve threads for a second session in the same process before arming any timers.
-pub fn start_filtered(config: Config, include: impl Fn(&str) -> bool) -> io::Result<Session> {
-    let wanted = &config.threads;
+    let wanted = config.threads.clone();
     let mut session = sampler::start(config.sampler, |name| {
-        include(name) && (wanted.is_empty() || wanted.iter().any(|w| w == name))
+        wanted.is_empty() || wanted.iter().any(|w| w == name)
     })?;
     let shared = Arc::new(Shared::default());
     let slow_ns = (config.ticks_over_ms.max(0.0) * 1e6) as u64;

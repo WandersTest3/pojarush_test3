@@ -1,8 +1,6 @@
 package com.wanderstest3.pojarush.horizon
 
 import android.content.Context
-import android.content.Intent
-import android.system.Os
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +61,8 @@ object HorizonManager {
     private fun rootOf(version: RustVersion) = File(privateRoot, version.folder)
     val staging: File get() = File(privateRoot, "minecraft")
     private val javaShim: File get() = File(privateRoot, "java")
+    /** The Java the exporters run with. */
+    private var prepareJava = javaShim
     val publicRoot: File get() = File(Paths.publicRoot, "horizon")
     /** The chosen version's own folder. */
     val gameDir: File get() = version.gameDir
@@ -86,13 +86,9 @@ object HorizonManager {
     val crashDir: File get() = File(gameDir, "crash-reports")
     val gameLog: File get() = File(logsDir, "latest.log")
 
-    private val nativeDir: File get() = Paths.nativeDir
-    private val gameLibrary: File get() = File(nativeDir, "libhorizon_android.so")
-    private val prepareBinary: File get() = File(nativeDir, version.prepareLibrary)
-    private val javaLauncher: File get() = File(nativeDir, "libpojajava.so")
+    private val prepareBinary: File get() = HorizonPlatform.prepare(version)
 
-    fun isSupported(): Boolean =
-        gameLibrary.isFile && prepareBinary.isFile && javaLauncher.isFile
+    fun isSupported(): Boolean = prepareBinary.isFile && HorizonPlatform.supported()
 
     /** Whether the game files are there and in the format this version reads: older ones are
      * prepared again (from the Minecraft download kept on the phone) before the game opens. */
@@ -480,41 +476,9 @@ object HorizonManager {
         runCatching { String(tail(file, 256 * 1024), Charsets.UTF_8).lines().takeLast(lines).joinToString("\n") }.getOrDefault("")
 
     fun cancel() {
-        process?.let(::killTree)
+        process?.let(HorizonPlatform::end)
         job?.cancel()
         _state.value = State.Idle
-    }
-
-    private fun pidOf(process: Process): Int? = runCatching {
-        if (android.os.Build.VERSION.SDK_INT >= 33) process.pid().toInt()
-        else process.javaClass.getDeclaredField("pid").apply { isAccessible = true }.getInt(process)
-    }.getOrNull()
-
-    private fun descendants(root: Int): List<Int> {
-        val children = HashMap<Int, MutableList<Int>>()
-        File("/proc").listFiles()?.forEach { dir ->
-            val pid = dir.name.toIntOrNull() ?: return@forEach
-            val stat = runCatching { File(dir, "stat").readText() }.getOrNull() ?: return@forEach
-            val ppid = stat.substringAfterLast(')').trim().split(' ').getOrNull(1)?.toIntOrNull() ?: return@forEach
-            children.getOrPut(ppid) { mutableListOf() }.add(pid)
-        }
-        val out = mutableListOf<Int>()
-        val queue = ArrayDeque(listOf(root))
-        while (queue.isNotEmpty()) {
-            val next = queue.removeFirst()
-            children[next]?.forEach {
-                out += it
-                queue += it
-            }
-        }
-        return out
-    }
-
-    private fun killTree(process: Process) {
-        val pid = pidOf(process)
-        val tree = pid?.let(::descendants).orEmpty()
-        runCatching { process.destroyForcibly() }
-        tree.forEach { child -> runCatching { android.system.Os.kill(child, android.system.OsConstants.SIGKILL) } }
     }
 
     private fun installBundle(context: Context) {
@@ -561,11 +525,7 @@ object HorizonManager {
     private fun findJava(context: Context): File {
         step("Looking for Java ${JavaRuntime.MAJOR}")
         val home = JavaRuntime.ensure(context) { step(it) }
-        val bin = File(javaShim, "bin")
-        bin.mkdirs()
-        val link = File(bin, "java")
-        if (link.exists() || runCatching { Os.lstat(link.absolutePath) }.isSuccess) link.delete()
-        Os.symlink(javaLauncher.absolutePath, link.absolutePath)
+        prepareJava = HorizonPlatform.java(home, javaShim)
         appendLog("Java: ${home.absolutePath}")
         return home
     }
@@ -710,9 +670,9 @@ object HorizonManager {
             .redirectErrorStream(true)
             .apply {
                 environment().apply {
-                    put("JAVA_HOME", javaShim.absolutePath)
+                    put("JAVA_HOME", prepareJava.absolutePath)
                     put("POJARUSH_JAVA_HOME", javaHome.absolutePath)
-                    put("PATH", "${javaShim.absolutePath}/bin:" + (get("PATH") ?: "/system/bin"))
+                    put("PATH", "${prepareJava.absolutePath}/bin" + File.pathSeparator + (get("PATH") ?: "/system/bin"))
                     put("HOME", privateRoot.absolutePath)
                     put("TMPDIR", tmp.absolutePath)
                     val heap = javaHeapMb.takeIf { it > 0 }
@@ -735,7 +695,7 @@ object HorizonManager {
                 if (idle > PREPARE_STALL_MS) {
                     stalled.set(true)
                     appendLog("No output from horizon-prepare for ${idle / 60_000} minutes; stopping it.")
-                    killTree(process)
+                    HorizonPlatform.end(process)
                     break
                 }
             }
@@ -756,13 +716,7 @@ object HorizonManager {
         if (code != 0) throw IOException("horizon-prepare stopped with exit code $code; see ${gameLog.absolutePath}")
     }
 
-    private fun gamePids(context: Context): List<Int> {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-        val name = context.packageName + ":horizon"
-        return am.runningAppProcesses.orEmpty().filter { it.processName == name }.map { it.pid }
-    }
-
-    fun isGameRunning(context: Context): Boolean = gamePids(context).isNotEmpty()
+    fun isGameRunning(context: Context): Boolean = HorizonPlatform.running(context)
 
     /** Ends a game still running (not on the main thread): one that is closing by itself gets
      * [grace] milliseconds to finish saving its world. */
@@ -777,7 +731,7 @@ object HorizonManager {
         }
         if (waitGone(grace)) return
         GameExit.closed()
-        gamePids(context).forEach { android.os.Process.killProcess(it) }
+        HorizonPlatform.stop(context)
         waitGone(3000)
     }
 
@@ -794,10 +748,8 @@ object HorizonManager {
         stopRunningGame(context, grace = 4000)
         GameDefaults.apply(context)
         archiveLog(com.wanderstest3.pojarush.controls.ControlSettings(context).cleanLogs)
-        val fade = android.app.ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out)
         com.wanderstest3.pojarush.ui.Openings.leave()
-        com.wanderstest3.pojarush.music.MusicOnScreen.giveWay(context)
-        context.startActivity(launchIntent(context, profile), fade.toBundle())
+        HorizonPlatform.play(context, profile)
         return true
     }
 
@@ -816,7 +768,7 @@ object HorizonManager {
 
     /** The standard library the game links WebAssembly mods with, out of the APK's assets: the
      * game reads it as a file. */
-    private val wasmStd: File get() = File(privateRoot, "horizon-wasm-std.wasm")
+    internal val wasmStd: File get() = File(privateRoot, "horizon-wasm-std.wasm")
 
     private fun installWasmStd(context: Context) {
         val prefs = context.getSharedPreferences("bundled_mods", Context.MODE_PRIVATE)
@@ -830,7 +782,8 @@ object HorizonManager {
         }.onFailure { Log.w(TAG, "WebAssembly mods are off: ${it.message}") }
     }
 
-    fun launchIntent(context: Context, profile: Profile?): Intent {
+    /** Leaves everything ready for the chosen version, and gives what its program is started with. */
+    internal fun arguments(context: Context, profile: Profile?): ArrayList<String> {
         privateRoot.mkdirs()
         ensureFolders()
         installWasmStd(context)
@@ -852,34 +805,14 @@ object HorizonManager {
                 .put("user_type", "msa")
             if (profile.xuid.isNotBlank()) json.put("xuid", profile.xuid)
             session.writeText(json.toString())
-            runCatching { Os.chmod(session.absolutePath, "600".toInt(8)) }
+            session.setReadable(false, false)
+            session.setReadable(true, true)
             args += listOf("--session-file", session.absolutePath)
         }
         if (profile != null && !profile.microsoft) com.wanderstest3.pojarush.Skins.prepareForGame(profile)
-        val engine = version.engineFile
-        return Intent(context, if (engine == null) HorizonActivity::class.java else DownloadedEngineActivity::class.java)
-            .putStringArrayListExtra(HorizonActivity.EXTRA_ARGS, args)
-            .putExtra(HorizonActivity.EXTRA_ENGINE, engine?.absolutePath)
-            .putExtra(HorizonActivity.EXTRA_GAME_DIR, gameDir.absolutePath)
-            .putExtra(HorizonActivity.EXTRA_HOME, homeDir.absolutePath)
-            .putExtra(HorizonActivity.EXTRA_LOGS, gameDir.absolutePath)
-            .putExtra(HorizonActivity.EXTRA_CACHE, cacheRoot.apply { mkdirs() }.absolutePath)
-            .putExtra(HorizonActivity.EXTRA_WASM_STD, wasmStd.absolutePath)
-            .putExtra(HorizonActivity.EXTRA_DEFAULTS, GameDefaults.folder(context).absolutePath)
-            .putExtra(HorizonActivity.EXTRA_GRAPHICS_API, graphicsApi(context))
-            .putExtra(HorizonActivity.EXTRA_SKIN_MODEL, com.wanderstest3.pojarush.controls.ControlSettings(context).skinModel)
-            .putExtra(HorizonActivity.EXTRA_SKIN_PATH, profile?.takeIf { !it.microsoft }?.let { com.wanderstest3.pojarush.Skins.gameFile(it).absolutePath }.orEmpty())
-            .putExtra(HorizonActivity.EXTRA_CAPE_PATH, profile?.takeIf { !it.microsoft }?.let { com.wanderstest3.pojarush.Skins.gameCape(it) }?.absolutePath.orEmpty())
-            .putExtra(HorizonActivity.EXTRA_DATE, com.wanderstest3.pojarush.controls.ControlSettings(context).gameDate)
+        com.wanderstest3.pojarush.multiplayer.Friends.destination(version.game)?.let { args += listOf("--quickPlayMultiplayer", it) }
+        return args
     }
 
-    /// The renderer the game opens: the setting, and OpenGL in automatic mode on a phone that
-    /// reports no Vulkan (wgpu would otherwise try a Vulkan driver that is not there).
-    fun graphicsApi(context: Context): String {
-        val chosen = com.wanderstest3.pojarush.controls.ControlSettings(context).graphicsApi
-        // Said even in automatic mode: the game's own video settings may ask for OpenGL.
-        if (chosen != "vulkan" && OpenGl.broken(context)) return "vulkan"
-        if (chosen != "auto") return chosen
-        return if (com.wanderstest3.pojarush.ui.vulkanSupport(context) == null) "opengl" else "auto"
-    }
+
 }

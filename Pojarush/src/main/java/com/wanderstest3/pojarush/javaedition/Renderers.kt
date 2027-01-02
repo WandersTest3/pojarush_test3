@@ -119,6 +119,9 @@ object GraphicsApi {
     /** `VK_API_VERSION_1_2`, the least the game's Vulkan asks for. */
     private const val LEAST = (1 shl 22) or (2 shl 12)
 
+    /** Whether the launcher can tell what Vulkan there is. */
+    const val TELLS = true
+
     fun hasChoice(game: String): Boolean = Mojang.compare(game, FIRST_WITH_VULKAN) >= 0
 
     data class Vulkan(val version: String, val enough: Boolean)

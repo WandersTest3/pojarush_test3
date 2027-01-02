@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.content.Context
 import com.wanderstest3.pojarush.horizon.HorizonManager
+import com.wanderstest3.pojarush.javaedition.BlockIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -16,11 +17,12 @@ data class SkinData(val skin: Bitmap?, val cape: Bitmap?, val slim: Boolean)
 
 object Skins {
     /** What the game draws a name without a skin of its own with: Alex or Steve, by the arms chosen
-     * in the launcher. It comes from the prepared game files. */
-    private fun defaultSkin(slim: Boolean): Bitmap? {
+     * in the launcher. It comes from the prepared game files, or from any Minecraft Java there is. */
+    fun defaultSkin(slim: Boolean): Bitmap? {
         val name = if (slim) "slim/alex" else "wide/steve"
         val file = File(HorizonManager.resources, "assets/minecraft/textures/entity/player/$name.png")
         return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inScaled = false })
+            ?: listOf("player/$name", name.substringAfter('/')).firstNotNullOfOrNull { BlockIcons.textures(listOf("entity/$it")).first() }
     }
 
     /** Kept in Android/data, which the gallery does not scan; older versions kept skins in the public folder. */

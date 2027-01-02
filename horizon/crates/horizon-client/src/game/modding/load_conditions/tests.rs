@@ -245,9 +245,7 @@ fn load_conditions_recipe_reload_counts_and_failed_candidates_keep_old_recipes()
                     let stack = game
                         .reload_datapacks(true, &game.level.enabled_features.clone())
                         .unwrap();
-                    // The five conditions, each as often as the others.
-                    let asked = count.load(Ordering::SeqCst);
-                    assert!(asked > 0 && asked.is_multiple_of(5), "{asked}");
+                    assert_eq!(count.load(Ordering::SeqCst), 5);
                     assert!(game.recipes().recipe("testmod:not_false").is_some());
                     assert!(game.recipes().recipe("testmod:not_true").is_none());
                     assert!(game.recipes().recipe("testmod:nested").is_some());
@@ -272,9 +270,7 @@ fn load_conditions_recipe_reload_counts_and_failed_candidates_keep_old_recipes()
                 count.store(0, Ordering::SeqCst);
                 game.reload_datapacks(true, &game.level.enabled_features.clone())
                     .unwrap();
-                // The five conditions, each as often as the others.
-                let asked = count.load(Ordering::SeqCst);
-                assert!(asked > 0 && asked.is_multiple_of(5), "{asked}");
+                assert_eq!(count.load(Ordering::SeqCst), 5);
                 assert!(
                     game.items()
                         .block_tags

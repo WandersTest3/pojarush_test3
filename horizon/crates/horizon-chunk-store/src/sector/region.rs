@@ -340,6 +340,7 @@ impl Region {
         .expect("an empty region has no extents")
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn build(
         rx: i32,
         rz: i32,
@@ -941,8 +942,7 @@ impl Region {
             w.replaced(key.kind, slot, old, shift);
         }
         w.dirty = true;
-        self.stage_locked(&mut w, epoch, None)?;
-        Ok(())
+        self.stage_locked(&mut w, epoch)
     }
 
     /// Move the record in `slot` to `to`, for defragmentation. Returns the bytes moved.
@@ -988,16 +988,7 @@ impl Region {
 
     pub fn stage(&self, epoch: Epoch) -> io::Result<()> {
         let mut w = self.w.lock().unwrap();
-        self.stage_locked(&mut w, epoch, None)?;
-        Ok(())
-    }
-
-    /// Re-stage the unchanged index in a free hole strictly below `limit` units,
-    /// so a later flush can free a tail-stranded index and truncate the file.
-    /// Returns the index byte length written, or 0 if no fitting hole exists.
-    pub fn stage_index_below(&self, epoch: Epoch, limit: u32) -> io::Result<u64> {
-        let mut w = self.w.lock().unwrap();
-        self.stage_locked(&mut w, epoch, Some(limit))
+        self.stage_locked(&mut w, epoch)
     }
 
     /// Keep the newest access timestamp, even if concurrent readers publish out of order.
@@ -1030,25 +1021,11 @@ impl Region {
     /// completed write even if the store is never closed; nothing is synced here. The
     /// root replaces the one of the previous batch, whose index extent is free at once:
     /// no durable root references it.
-    fn stage_locked(
-        &self,
-        w: &mut RegionWriter,
-        epoch: Epoch,
-        index_below: Option<u32>,
-    ) -> io::Result<u64> {
+    fn stage_locked(&self, w: &mut RegionWriter, epoch: Epoch) -> io::Result<()> {
         let seq = w.next_seq()?;
         let index = encode_index(&self.snapshot());
         let units = units_for(index.len(), self.shift);
-        let unit = match index_below {
-            Some(limit) => {
-                let Some(to) = w.alloc.lowest_hole_below(units, limit) else {
-                    return Ok(0);
-                };
-                w.alloc.take_at(to, units);
-                to
-            }
-            None => w.alloc.alloc(units)?,
-        };
+        let unit = w.alloc.alloc(units)?;
         self.file.write_classified(
             &index,
             (unit as u64) << self.shift,
@@ -1083,7 +1060,7 @@ impl Region {
         }) {
             w.alloc.free(old.index.0, old.index.1);
         }
-        Ok(index.len() as u64)
+        Ok(())
     }
 
     /// After a write or sync of this file failed: wipe the root slot that does not hold
@@ -1216,9 +1193,6 @@ impl RegionWriter {
     }
     pub fn alloc(&mut self) -> &mut Alloc {
         &mut self.alloc
-    }
-    pub fn durable_index(&self) -> Option<(u32, u32)> {
-        self.durable_index
     }
     pub fn has_pending(&self) -> bool {
         !self.pending_free.is_empty()

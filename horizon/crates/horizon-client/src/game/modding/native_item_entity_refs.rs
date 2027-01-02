@@ -278,8 +278,7 @@ impl Game<'_> {
     /// `remove_orb`. Returns `true` when one count of the orb was taken.
     pub(in crate::game) fn host_take_orb(&mut self, orb_id: u32) -> bool {
         use horizon_core::random::RandomSource;
-        let uuid = horizon_client::lan::playerdata::ints_uuid(self.acting_uuid());
-        if self.xp_delay > 0 || self.staff_vanished(uuid) {
+        if self.xp_delay > 0 {
             return false;
         }
         let Some(index) = self.orbs.iter().position(|o| o.id == orb_id) else {
@@ -298,10 +297,7 @@ impl Game<'_> {
                 &mut orb.count,
                 &mut canceled,
             );
-            if canceled
-                || self.staff_vanished(player)
-                || self.target_removed(&crate::game::commands::Target::Orb(orb_id))
-            {
+            if canceled || self.target_removed(&crate::game::commands::Target::Orb(orb_id)) {
                 return false;
             }
             let Some(at) = self.orbs.iter().position(|o| o.id == orb_id) else {
@@ -587,7 +583,7 @@ mod tests {
             with_game(|game| {
                 let host = host_player_ref(game);
                 open_to_lan(game);
-                let mut g = guest(2);
+                let mut g = guest(1);
                 g.loaded = true;
                 g.placed = true;
                 let guest_uuid = g.uuid;
@@ -720,11 +716,6 @@ mod tests {
         let host_take = || {
             let mut out = (false, 0);
             with_game(|game| {
-                let body = horizon_client::motion::PlayerMotion::new(
-                    game.motion,
-                    horizon_core::geometry::Vec3::ZERO,
-                );
-                game.player = Some(body.unwrap());
                 let p = game.player.as_ref().unwrap().position;
                 game.orbs.push(horizon_client::entities::ExperienceOrb::new(
                     42,

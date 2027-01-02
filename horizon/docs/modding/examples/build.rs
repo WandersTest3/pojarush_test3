@@ -11,8 +11,7 @@ fn main() {
         .collect();
     files.sort();
     assert!(!files.is_empty(), "no standalone book examples discovered");
-    // Expand at the invocation in src/lib.rs so cached output survives a checkout move.
-    let mut modules = String::from("macro_rules! declare_book_examples { () => {\n");
+    let mut modules = String::new();
     for file in files {
         let name = file
             .file_stem()
@@ -24,9 +23,11 @@ fn main() {
                 .all(|c| c.is_ascii_lowercase() || c == b'_' || c.is_ascii_digit()),
             "invalid example module name: {name}"
         );
-        modules.push_str(&format!("pub mod {name};\n"));
+        modules.push_str(&format!(
+            "#[path = {:?}] pub mod {name};\n",
+            file.canonicalize().expect("example path")
+        ));
     }
-    modules.push_str("}; }\n");
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR")).join("example_modules.rs"),
         modules,

@@ -23,10 +23,6 @@ pub(super) struct Proposal {
     pub location: Location,
     pub original: ItemStack,
     pub replacement: Option<ItemStack>,
-    /// The stack the entity held before it was replaced or removed.
-    pub last_stack: ItemStack,
-    /// Why it was removed, when it is.
-    pub removed_for: mod_api::LeaveReason,
 }
 
 pub(super) struct Scope {
@@ -67,18 +63,12 @@ impl Scope {
         location: Location,
         original: &ItemStack,
         replacement: Option<ItemStack>,
-        removal: mod_api::LeaveReason,
     ) {
         let proposals = self.items.get_or_insert_with(Vec::new);
         if let Some(proposal) = proposals.iter_mut().find(|p| p.id == id) {
             if proposal.location != location {
                 self.poisoned = true;
             } else {
-                if let Some(stack) = &replacement {
-                    proposal.last_stack = stack.clone();
-                } else if proposal.replacement.is_some() {
-                    proposal.removed_for = removal;
-                }
                 proposal.replacement = replacement;
             }
         } else {
@@ -86,8 +76,6 @@ impl Scope {
                 id,
                 location,
                 original: original.clone(),
-                last_stack: replacement.clone().unwrap_or_else(|| original.clone()),
-                removed_for: removal,
                 replacement,
             });
         }
@@ -123,23 +111,6 @@ impl Game<'_> {
         id: u32,
         replacement: Option<ItemStack>,
     ) -> Option<bool> {
-        self.stage_tick_item_with(id, replacement, mod_api::LeaveReason::Discarded)
-    }
-
-    pub(super) fn stage_tick_item_removal(
-        &mut self,
-        id: u32,
-        reason: mod_api::LeaveReason,
-    ) -> Option<bool> {
-        self.stage_tick_item_with(id, None, reason)
-    }
-
-    fn stage_tick_item_with(
-        &mut self,
-        id: u32,
-        replacement: Option<ItemStack>,
-        removal: mod_api::LeaveReason,
-    ) -> Option<bool> {
         let key = self.block_entity_tick_key?;
         if self.block_entity_tick_items.is_none() {
             let mut scope = Scope::new(key.pos, key.placeholder_identity, key.failure_generation);
@@ -170,7 +141,7 @@ impl Game<'_> {
             if scope.generation.is_none() {
                 scope.generation = generation;
             }
-            scope.propose(id, location, &original, replacement, removal);
+            scope.propose(id, location, &original, replacement);
         }
         Some(true)
     }
@@ -248,13 +219,7 @@ impl Game<'_> {
                     if let Some(stack) = proposal.replacement {
                         self.dropped[index].stack = stack;
                     } else {
-                        let entity = self.dropped.remove(index);
-                        self.note_leave(
-                            entity.id,
-                            proposal.removed_for,
-                            Some(&proposal.last_stack),
-                        );
-                        removed.push((entity.id, proposal.removed_for));
+                        removed.push(self.dropped.remove(index).id);
                     }
                 }
             }
@@ -270,8 +235,8 @@ impl Game<'_> {
         }
         self.block_entity_tick_key = parent.0;
         self.block_entity_tick_items = parent.1;
-        for (id, reason) in removed {
-            self.native_entity_left(id, reason);
+        for id in removed {
+            self.native_entity_left(id);
         }
     }
 

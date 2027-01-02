@@ -12,7 +12,6 @@ mod dispatch;
 
 use dispatch::{args, args_os};
 
-mod advancement_predicate_probe;
 mod allay_interaction_fixture;
 mod ambient_fixture;
 mod arrow_probe;
@@ -95,7 +94,6 @@ mod pick_block_data_fixture;
 mod place_recipe_fixture;
 mod player_sync_fixture;
 mod portal_tickets_fixture;
-mod profiler_chart_probe;
 mod raid_fixture;
 mod random_tick_sections_probe;
 mod recipe_book_fixture;
@@ -144,7 +142,6 @@ mod world_options_fixture;
 mod zombie_cure_sound_probe;
 
 probes! {
-    advancement_predicate_probe,
     ambient_fixture,
     arrow_probe,
     audio_attributes_fixture,
@@ -223,7 +220,6 @@ probes! {
     place_recipe_fixture,
     player_sync_fixture,
     portal_tickets_fixture,
-    profiler_chart_probe,
     raid_fixture,
     random_tick_sections_probe,
     recipe_book_fixture,

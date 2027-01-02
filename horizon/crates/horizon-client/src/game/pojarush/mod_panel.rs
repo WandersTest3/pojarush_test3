@@ -31,8 +31,6 @@ impl Game<'_> {
         self.panel.wasm = Some(Shown {
             owner,
             version,
-            items_version: version,
-            recipes_version: version,
             items,
             recipes,
         });

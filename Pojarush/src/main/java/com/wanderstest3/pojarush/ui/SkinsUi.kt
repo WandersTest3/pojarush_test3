@@ -1,7 +1,5 @@
 package com.wanderstest3.pojarush.ui
 
-import android.app.Activity
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -48,7 +46,6 @@ import com.wanderstest3.pojarush.MojangLook
 import com.wanderstest3.pojarush.Players
 import com.wanderstest3.pojarush.Profile
 import com.wanderstest3.pojarush.R
-import com.wanderstest3.pojarush.SkinCatalogActivity
 import com.wanderstest3.pojarush.SkinData
 import com.wanderstest3.pojarush.SkinLibrary
 import com.wanderstest3.pojarush.Skins
@@ -164,14 +161,11 @@ fun SkinGrid(profile: Profile, modifier: Modifier = Modifier, catalog: Boolean =
         onWorn()
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) add { bytesOf(context, uri) } }
-    val site = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val file = result.data?.getStringExtra(SkinCatalogActivity.FILE)
-        if (result.resultCode == Activity.RESULT_OK && file != null) add { File(file).readBytes() }
-    }
+    val site = rememberSkinSite { file -> add { file.readBytes() } }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AreaButton("+  " + stringResource(R.string.skin_add), enabled = !doing.busy) { picker.launch(arrayOf("image/*")) }
-            if (catalog) AreaButton(stringResource(R.string.skin_catalog), enabled = !doing.busy) { site.launch(Intent(context, SkinCatalogActivity::class.java)) }
+            if (catalog) AreaButton(stringResource(R.string.skin_catalog), enabled = !doing.busy, onClick = site)
         }
         if (doing.busy) BusyBar()
         val all = looks ?: return@Column

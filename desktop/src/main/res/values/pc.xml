@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pc_next">Next</string>
+    <string name="pc_open_page">Open the page</string>
+    <string name="pc_choose_file">Choose the file</string>
+    <string name="pc_login_code">x</string>
+</resources>

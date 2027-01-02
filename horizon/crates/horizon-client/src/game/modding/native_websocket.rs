@@ -509,6 +509,7 @@ fn connect_task(
     Ok(ws)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run(
     allowed: Allowed,
     owner: &'static str,

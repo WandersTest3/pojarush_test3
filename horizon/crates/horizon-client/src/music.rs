@@ -4,7 +4,7 @@
 //! types and biomes (a biome value overrides its dimension's).
 use crate::options_ui::{MusicGroup, MusicTrack};
 use crate::sound_engine::{InstanceId, MUSIC, PlayResult, SoundEngine, SoundInstance, Sounds};
-use crate::sound_events::SoundRegistry;
+use crate::sound_events::{Sentinel, SoundRegistry};
 use horizon_core::random::{LegacyRandom, RandomSource};
 pub use mod_api::client::music::{Music, MusicLayer};
 use serde_json::Value;
@@ -537,7 +537,7 @@ impl MusicManager {
                 None => self.off.iter().any(|off| off == id),
             });
         instance.random = random;
-        let Some(sound) = sound else {
+        let Some(sound) = sound.filter(|s| s.sentinel == Sentinel::None) else {
             // Nothing left to play (every track of the situation is off, or
             // the event is unknown): retry after a normal delay, so turning
             // a track back on is heard without reloading the music.
@@ -571,24 +571,16 @@ impl MusicManager {
             self.set_current(None, sounds);
         }
         let (id, result) = sounds.play_instance(instance, true);
+        self.set_current(Some(id), sounds);
+        self.forced = only.is_some();
         match result {
             PlayResult::Started => {
                 self.toast_requests.push(true);
                 self.toast_shown = true;
-                self.set_current(Some(id), sounds);
             }
-            PlayResult::StartedSilently => {
-                self.toast_shown = false;
-                self.set_current(Some(id), sounds);
-            }
-            // Vanilla hides the toast and keeps no current music.
-            PlayResult::NotStarted => {
-                self.toast_requests.push(false);
-                sounds.release(id);
-                self.set_current(None, sounds);
-            }
+            PlayResult::StartedSilently => self.toast_shown = false,
+            PlayResult::NotStarted => {}
         }
-        self.forced = only.is_some() && self.current.is_some();
         self.next_song_delay = i32::MAX;
         true
     }

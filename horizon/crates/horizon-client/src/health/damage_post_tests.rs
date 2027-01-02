@@ -86,7 +86,6 @@ fn player_damage_post_preserves_source_position_and_direct_entity() {
             can_harm_player: true,
             entity: 77,
             victim,
-            hit_entity: None,
             causing: 42,
             invulnerable: false,
             permanently_invulnerable: false,
@@ -118,7 +117,6 @@ fn player_damage_post_preserves_source_position_and_direct_entity() {
             canceled: false,
             dealt: 0.0,
             shoulders_to_remove: false,
-            stopped_sleeping: false,
         };
         HurtWorld::damage_post(&mut env, &mut state, &container).unwrap();
     }
@@ -141,7 +139,6 @@ fn player_damage_post_preserves_source_position_and_direct_entity() {
             can_harm_player: true,
             entity: 77,
             victim,
-            hit_entity: None,
             causing: 42,
             invulnerable: false,
             permanently_invulnerable: false,
@@ -173,7 +170,6 @@ fn player_damage_post_preserves_source_position_and_direct_entity() {
             canceled: false,
             dealt: 0.0,
             shoulders_to_remove: false,
-            stopped_sleeping: false,
         };
         HurtWorld::damage_post(&mut env, &mut state, &container).unwrap();
     }

@@ -29,8 +29,10 @@ impl Game<'_> {
         let levels = self.tickets.levels();
         for (m, climbing) in self.mobs.iter_mut().zip(climbing) {
             m.on_climbable = climbing;
-            m.entity_ticking =
-                levels.entity_ticking_at(m.position.x.floor() as i32, m.position.z.floor() as i32);
+            m.entity_ticking = levels.entity_ticking_at(
+                m.position.x.floor() as i32,
+                m.position.z.floor() as i32,
+            );
         }
         let items = self.items();
         snapshot.extend(par_map(&self.mobs, MIN_MOBS, |part, out| {
@@ -100,7 +102,6 @@ pub(crate) fn hookless<'w>(base: &MobWorld<'w>) -> impl Fn() -> MobWorld<'w> + S
         player_selection: _,
         controlling_player_movement,
         nearest_player,
-        compact_tickets,
         others,
         live_mobs: _,
         dragon,
@@ -113,7 +114,6 @@ pub(crate) fn hookless<'w>(base: &MobWorld<'w>) -> impl Fn() -> MobWorld<'w> + S
         village: _,
         species_slots: _,
         others_solid,
-        solid_entities,
         daylight,
         monsters_burn,
         entity_tags,
@@ -172,7 +172,6 @@ pub(crate) fn hookless<'w>(base: &MobWorld<'w>) -> impl Fn() -> MobWorld<'w> + S
         player_selection: None,
         controlling_player_movement,
         nearest_player,
-        compact_tickets,
         others,
         live_mobs: None,
         dragon,
@@ -185,7 +184,6 @@ pub(crate) fn hookless<'w>(base: &MobWorld<'w>) -> impl Fn() -> MobWorld<'w> + S
         village: None,
         species_slots: None,
         others_solid,
-        solid_entities,
         daylight,
         monsters_burn,
         entity_tags,

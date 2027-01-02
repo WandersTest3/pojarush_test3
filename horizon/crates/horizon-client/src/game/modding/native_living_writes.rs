@@ -853,9 +853,7 @@ mod tests {
     #[test]
     #[ignore = "daily"]
     fn a_mobs_waypoint_reaches_the_guests_around_it() {
-        use horizon_protocol::packets::play::{
-            Clientbound as C, TrackedWaypoint, waypoint_operation,
-        };
+        use horizon_protocol::packets::play::{Clientbound as C, TrackedWaypoint, waypoint_operation};
         with_game(|game| {
             guest_server(game, false, true);
             let (_, observer) = guest(game, 13);

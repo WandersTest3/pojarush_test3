@@ -97,10 +97,8 @@ pub(super) fn atlas_sprites(
             order += 1;
         }
     }
-    let textures =
-        atlas_sources::SharedTextures::new(|resource: &str| decode_resource(root, resource).ok());
     let load = |texture: &str, directory: &str| {
-        textures.get(&atlas_sources::texture_resource(texture, directory))
+        decode_resource(root, &atlas_sources::texture_resource(texture, directory)).ok()
     };
     let first = |(name, origins): &(String, Vec<(usize, SpriteOrigin)>)| {
         origins.iter().find_map(|(order, origin)| {

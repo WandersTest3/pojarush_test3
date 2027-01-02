@@ -36,6 +36,7 @@ object Lwjgl {
 
     /** [version]'s libraries, with LWJGL's jars being the ones the natives are for. */
     fun replace(version: VersionJson): List<VersionJson.Library> {
+        if (!JavaPlatform.OWN_NATIVES) return version.libraries
         val natives = natives(version)
         if (natives == "lwjgl-2") return version.libraries.filter { it.group != "org.lwjgl.lwjgl" }
         if (natives != "lwjgl-$COMMON") return version.libraries

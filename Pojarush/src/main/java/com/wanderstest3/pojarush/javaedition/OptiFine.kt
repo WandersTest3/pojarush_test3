@@ -28,8 +28,14 @@ object OptiFine {
 
     internal fun linkIn(page: String): String? = Regex("downloadx\\?f=[^'\"<>\\s]+").find(page)?.let { "$SITE/" + it.value.replace("&amp;", "&") }
 
-    /** Takes the file as the page's own browser would. */
+    /** Takes the file as the page's own browser would, or from where that browser left it. */
     fun fetch(url: String, target: File, cookies: String = "", agent: String = Fetcher.AGENT) {
+        if (url.startsWith("file:")) {
+            val file = File(java.net.URI(url))
+            if (runCatching { ZipFile(file).use { it.getEntry("optifine/Patcher.class") } }.getOrNull() == null) throw IOException(file.name)
+            file.copyTo(target, overwrite = true)
+            return
+        }
         val request = okhttp3.Request.Builder().url(url).header("User-Agent", agent).header("Referer", page(target.name))
             .apply { if (cookies.isNotEmpty()) header("Cookie", cookies) }.build()
         com.wanderstest3.pojarush.Http.downloads.newCall(request).execute().use { r ->

@@ -309,6 +309,7 @@ fn phase_json(phase: &PhaseStat) -> String {
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn print_json(
     phases: &[PhaseStat],
     mode: &str,

@@ -1,8 +1,6 @@
 package com.wanderstest3.pojarush
 
 import android.content.Context
-import android.content.res.Configuration
-import java.util.Locale
 
 object Locales {
     val all: List<Pair<String, String>> = listOf(
@@ -29,15 +27,4 @@ object Locales {
 
     fun saved(context: Context): String =
         context.applicationContext.getSharedPreferences("pojarush_controls", Context.MODE_PRIVATE).getString("language", "").orEmpty()
-
-    fun wrap(base: Context): Context {
-        val tag = saved(base)
-        if (tag.isEmpty()) return base
-        val locale = Locale.forLanguageTag(tag)
-        Locale.setDefault(locale)
-        val config = Configuration(base.resources.configuration)
-        config.setLocale(locale)
-        config.setLayoutDirection(locale)
-        return base.createConfigurationContext(config)
-    }
 }

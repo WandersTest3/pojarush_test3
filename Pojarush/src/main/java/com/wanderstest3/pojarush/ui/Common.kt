@@ -1,8 +1,6 @@
 package com.wanderstest3.pojarush.ui
 
 import android.content.Context
-import android.os.Build
-import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -150,7 +148,7 @@ private val PixelFont = androidx.compose.ui.text.font.FontFamily(
     androidx.compose.ui.text.font.Font(com.wanderstest3.pojarush.R.font.monocraft_bold, FontWeight.Bold),
 )
 
-private fun hasPixelLetters() = Locale.getDefault().language != "vi"
+internal fun hasPixelLetters() = Locale.getDefault().language != "vi"
 
 private fun androidx.compose.material3.Typography.withFont(f: androidx.compose.ui.text.font.FontFamily): androidx.compose.material3.Typography {
     // Its ligatures are for programs: here they would turn "->" and "..." into something else.
@@ -162,16 +160,6 @@ private fun androidx.compose.material3.Typography.withFont(f: androidx.compose.u
         bodyLarge = bodyLarge.of(), bodyMedium = bodyMedium.of(), bodySmall = bodySmall.of(),
         labelLarge = labelLarge.of(), labelMedium = labelMedium.of(), labelSmall = labelSmall.of(),
     )
-}
-
-fun launcherTypeface(context: Context): android.graphics.Typeface? {
-    val settings = com.wanderstest3.pojarush.controls.ControlSettings(context)
-    return when (settings.fontMode) {
-        "custom" -> java.io.File(settings.customFont).takeIf { settings.customFont.isNotEmpty() && it.isFile }
-            ?.let { runCatching { android.graphics.Typeface.Builder(it).build() }.getOrNull() }
-        "minecraft" -> if (!hasPixelLetters()) null else runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, com.wanderstest3.pojarush.R.font.monocraft) }.getOrNull()
-        else -> null
-    }
 }
 
 @Composable
@@ -715,15 +703,8 @@ fun SettingSwitch(label: String, value: Boolean, description: String? = null, on
     }
 }
 
-fun screenSize(context: Context): Pair<Int, Int> {
-    val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    val (w, h) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        wm.maximumWindowMetrics.bounds.let { it.width() to it.height() }
-    } else {
-        val m = android.util.DisplayMetrics()
-        @Suppress("DEPRECATION")
-        wm.defaultDisplay.getRealMetrics(m)
-        m.widthPixels to m.heightPixels
-    }
-    return maxOf(w, h) to minOf(w, h)
+fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024 * 1024 -> String.format(java.util.Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
+    bytes >= 1024L * 1024 -> String.format(java.util.Locale.ROOT, "%.0f MB", bytes / (1024.0 * 1024))
+    else -> String.format(java.util.Locale.ROOT, "%.0f KB", bytes / 1024.0)
 }

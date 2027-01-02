@@ -243,9 +243,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             .map(|id| {
                 registry
                     .state(BlockStateId(id))
-                    .map_or(PreRemove::Nothing, |_| {
-                        pre_remove(&behaviours, BlockStateId(id))
-                    })
+                    .map_or(PreRemove::Nothing, |s| pre_remove(&s.name))
             })
             .collect(),
     );
@@ -406,7 +404,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             for z in -3..=3 {
                 let chunk = ChunkPos::new(x, z);
                 if let Some(c) = ticks.blocks.chunk(chunk) {
-                    for t in c.queued().iter() {
+                    for t in c.queued() {
                         let block = horizon_world::level::BlockId(t.kind.0 as u16);
                         rows.push(format!(
                             "bt {} {} {} {}",
@@ -418,9 +416,9 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 if let Some(c) = ticks.fluids.chunk(chunk) {
-                    for t in c.queued().iter() {
-                        // 26.4's fluid registry: flowing levels tick as their fluid.
-                        let name = ["empty", "water", "water", "lava", "lava"][t.kind.0 as usize];
+                    for t in c.queued() {
+                        let name = ["empty", "flowing_water", "water", "flowing_lava", "lava"]
+                            [t.kind.0 as usize];
                         rows.push(format!(
                             "ft {} minecraft:{} {} {}",
                             p(t.pos),
@@ -446,18 +444,13 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = writeln!(result, "S {} {}", p(*pos), sound);
                 }
                 LevelEvent::DropResources { state, .. } => {
-                    // `BlockBehaviour.getDrops` returns an empty list before
-                    // asking the loot-table registry when `drops` is empty
-                    // (`noLootTable()`): no `D` line matches vanilla.
-                    if !behaviours.data(*state).no_loot {
-                        let name = behaviours.table.name(*state);
-                        let short = name.strip_prefix("minecraft:").unwrap_or(name);
-                        // `Blocks.wallVariant` reuses the standing block's loot table.
-                        let short = short.replacen("_wall_", "_", 1);
-                        let short = short.strip_prefix("wall_").unwrap_or(&short);
-                        let short = short.replacen("wall_", "", 1);
-                        let _ = writeln!(result, "D minecraft:blocks/{short}");
-                    }
+                    let name = behaviours.table.name(*state);
+                    let short = name.strip_prefix("minecraft:").unwrap_or(name);
+                    // `Blocks.wallVariant` reuses the standing block's loot table.
+                    let short = short.replacen("_wall_", "_", 1);
+                    let short = short.strip_prefix("wall_").unwrap_or(&short);
+                    let short = short.replacen("wall_", "", 1);
+                    let _ = writeln!(result, "D minecraft:blocks/{short}");
                 }
                 // Block updates place no templates.
                 LevelEvent::ContainerLootTable { .. } => {}
@@ -477,8 +470,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 // Dispensing from the fixture's empty block entities, as the
                 // client does: the fail event, plus `block_activate` for a
-                // dispenser or dropper (26.4 emits it for both on an empty
-                // dispense); a crafter without a recipe only fails.
+                // dispenser; a crafter without a recipe only fails.
                 LevelEvent::BlockEvent {
                     kind: "dispense",
                     pos,
@@ -487,7 +479,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "minecraft:crafter" => {
                         let _ = writeln!(result, "L 1050 {} 0", p(*pos));
                     }
-                    "minecraft:dispenser" | "minecraft:dropper" => {
+                    "minecraft:dispenser" => {
                         let _ = writeln!(result, "L 1001 {} 0", p(*pos));
                         let _ = writeln!(result, "G {} minecraft:block_activate", p(*pos));
                     }

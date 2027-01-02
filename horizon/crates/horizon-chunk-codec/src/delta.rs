@@ -1,6 +1,4 @@
-use crate::{
-    ChunkCodec, Codec, TableResolver, is_native_record, native, read_tag, tables::TableHashes,
-};
+use crate::{ChunkCodec, Codec, is_native_record, native, read_tag, tables::TableHashes};
 use horizon_client_lib::{
     chunk::{Chunk, Section},
     save::{BackendChunk, BackendContext},
@@ -148,10 +146,10 @@ impl DurableLoad {
                 "native chunk does not match its store position",
             ));
         }
-        let baseline = (stamp != 0).then(|| Baseline::new(&chunk, stamp, base.len(), mask, tables));
+        let baseline = Baseline::new(&chunk, stamp, base.len(), mask, tables);
         Ok(Self {
             chunk: BackendChunk::Chunk(chunk),
-            baseline,
+            baseline: Some(baseline),
             position,
         })
     }
@@ -208,16 +206,8 @@ pub struct DeltaCodec {
 
 impl DeltaCodec {
     pub fn new(codec: Codec) -> Self {
-        Self::from_codec(ChunkCodec::new(codec))
-    }
-
-    pub fn with_resolver(codec: Codec, resolver: Arc<dyn TableResolver>) -> Self {
-        Self::from_codec(ChunkCodec::with_resolver(codec, resolver))
-    }
-
-    fn from_codec(codec: ChunkCodec) -> Self {
         Self {
-            codec: Arc::new(codec),
+            codec: Arc::new(ChunkCodec::new(codec)),
             entries: HashMap::new(),
             ticket: 0,
             issuer: Arc::new(()),
@@ -350,19 +340,8 @@ impl DeltaCodec {
             mask,
             tables,
         } = self.codec.decode_native(base, delta, context)?;
-        if stamp != 0 {
-            let baseline = Baseline::new(&chunk, stamp, base.len(), mask, tables);
-            self.install_baseline((chunk.x, chunk.z), baseline);
-        } else {
-            let position = (chunk.x, chunk.z);
-            match self.entries.get_mut(&position) {
-                Some(Baseline {
-                    pending: Some(pending),
-                    ..
-                }) => pending.invalidated = true,
-                _ => self.forget(position),
-            }
-        }
+        let baseline = Baseline::new(&chunk, stamp, base.len(), mask, tables);
+        self.install_baseline((chunk.x, chunk.z), baseline);
         Ok(chunk)
     }
 

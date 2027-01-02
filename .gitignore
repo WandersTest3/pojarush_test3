@@ -56,3 +56,7 @@ falcon/build/
 libfalcon_game.so
 Pojarush/src/main/assets/falcon/
 discord/*.enc
+
+# The games the PC launcher comes with (desktop/README.md)
+/desktop/games/
+/desktop/build/

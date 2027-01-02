@@ -53,7 +53,6 @@ watched = ["minecraft:diamond", "minecraft:netherite_ingot", "..."]   # see belo
 [antidupe.velocity]
 enabled = true
 window_s = 600
-max_windows = 16384
 ```
 
 - **`track`.** `unstackable` (the default) follows every item that doesn't stack: tools, weapons, armour, shulker

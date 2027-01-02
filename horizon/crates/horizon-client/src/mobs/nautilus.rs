@@ -13,11 +13,8 @@ use super::{
 };
 use crate::blocks::Fluid;
 use crate::health::DamageLevel;
-use horizon_core::{
-    geometry::{Vec3, trig::Mth},
-    random::RandomSource,
-};
-use horizon_world::{move_gate::MoveGate, view_direction::view_vector};
+use horizon_core::{geometry::Vec3, random::RandomSource};
+use horizon_world::move_gate::MoveGate;
 use std::collections::HashMap;
 
 // Nautilus state: `tame`/`owner`, the saddle, `head` the body armour,
@@ -191,7 +188,7 @@ pub fn travel(
 }
 /// `tickRidden` and `getRiddenInput`: turn half way to the rider, swim along
 /// their look, faster in water (`getRiddenSpeed`), and dash on the jump.
-pub fn ridden(m: &mut Mob, w: Option<&MobWorld>) {
+pub fn ridden(m: &mut Mob) {
     let Some(r) = m.rider else { return };
     let diff = super::living::wrap(r.yaw - m.yaw);
     m.yaw += diff * 0.5;
@@ -202,8 +199,8 @@ pub fn ridden(m: &mut Mob, w: Option<&MobWorld>) {
     m.ai.mov.operation = Operation::Wait;
     let (mut forward, mut up) = (0.0, 0.0);
     if r.forward != 0.0 {
-        let mut f = r.pitch.to_radians().mcos();
-        let mut u = -r.pitch.to_radians().msin();
+        let mut f = r.pitch.to_radians().cos();
+        let mut u = -r.pitch.to_radians().sin();
         if r.forward < 0.0 {
             f *= -0.5;
             u *= -0.5;
@@ -218,7 +215,7 @@ pub fn ridden(m: &mut Mob, w: Option<&MobWorld>) {
     m.ai.zza = forward;
     if r.jump > 0.0 {
         if m.extra.anim_ticks <= 0 && !m.extra.flag2 {
-            dash(m, r.jump, w);
+            dash(m, r.jump);
         }
         if let Some(rider) = m.rider.as_mut() {
             rider.jump = 0.0;
@@ -241,14 +238,17 @@ pub fn on_player_jump(m: &mut Mob, data: i32) -> bool {
     true
 }
 /// `executeRidersJump` (with `handleStartJump`'s sound): along the rider's
-/// look, 1.2 in water and 0.5 on land, times the blocks' speed factor (honey
-/// and soul sand slow it to 0.4).
-fn dash(m: &mut Mob, amount: f32, w: Option<&MobWorld>) {
+/// look, 1.2 in water and 0.5 on land.
+fn dash(m: &mut Mob, amount: f32) {
     let Some(r) = m.rider else { return };
-    let speed_factor = super::equine::block_speed_factor(m, w);
-    let look = view_vector(r.pitch, r.yaw);
+    let (yaw, pitch) = (r.yaw.to_radians(), r.pitch.to_radians());
+    let look = Vec3::new(
+        f64::from(-yaw.sin() * pitch.cos()),
+        f64::from(-pitch.sin()),
+        f64::from(yaw.cos() * pitch.cos()),
+    );
     let power = if m.fluids.in_water { 1.2 } else { 0.5 };
-    let k = f64::from(power * amount) * m.movement_speed() * f64::from(speed_factor);
+    let k = f64::from(power * amount) * m.movement_speed();
     m.velocity = Vec3::new(
         m.velocity.x + look.x * k,
         m.velocity.y + look.y * k,
@@ -383,7 +383,15 @@ fn bubbles(m: &mut Mob, events: &mut Vec<MobEvent>) {
     if f64::from(m.random.next_float()) >= chance {
         return;
     }
-    let dir = view_vector(m.head_pitch.clamp(-10.0, 10.0), m.yaw);
+    let (yaw, pitch) = (
+        m.yaw.to_radians(),
+        m.head_pitch.clamp(-10.0, 10.0).to_radians(),
+    );
+    let dir = [
+        f64::from(-yaw.sin() * pitch.cos()),
+        f64::from(-pitch.sin()),
+        f64::from(yaw.cos() * pitch.cos()),
+    ];
     let spread = m.random.next_double() * 0.8 * (1.0 + speed);
     let velocity = [
         (f64::from(m.random.next_float()) - 0.5) * spread,
@@ -393,9 +401,9 @@ fn bubbles(m: &mut Mob, events: &mut Vec<MobEvent>) {
     events.push(MobEvent::ParticleAt {
         kind: "bubble",
         at: [
-            m.position.x - dir.x * 1.1,
-            m.position.y - dir.y + 0.25,
-            m.position.z - dir.z * 1.1,
+            m.position.x - dir[0] * 1.1,
+            m.position.y - dir[1] + 0.25,
+            m.position.z - dir[2] * 1.1,
         ],
         velocity,
     });
@@ -582,13 +590,12 @@ impl Goal for Charge {
         let amount = m.attrs.attack_damage;
         cx.events.push(match who {
             Who::Player => {
-                cx.w.route_player_event(MobEvent::AttackPlayer(amount, from, m.id, None))
+                cx.w.route_player_event(MobEvent::AttackPlayer(amount, from, m.id))
             }
             Who::Mob(id) => MobEvent::AttackMob {
                 target: id,
                 amount,
                 source: super::Damage::mob(m.id, from),
-                motion: None,
             },
         });
         let level = |e: &str| {
@@ -890,17 +897,6 @@ mod tests {
         m
     }
 
-    /// `AbstractNautilus.getRiddenInput` takes its sine and cosine from `Mth`'s table, a little off the real ones.
-    #[test]
-    fn a_rider_steers_by_the_games_sine_table() {
-        let mut m = ridden();
-        let rider = m.rider.as_mut().expect("the rider");
-        (rider.pitch, rider.forward) = (35.0, 1.0);
-        super::ridden(&mut m, None);
-        // `Mth.cos` and `-Mth.sin` of 35 degrees, printed by the game's own class.
-        assert_eq!([m.ai.zza, m.ai.yya], [0.8191276, -0.5736113]);
-    }
-
     /// `AbstractNautilus.onPlayerJump` keeps the released bar's scale (0.4 to
     /// 1.0, none while the dash clock runs) and `tickRidden` spends it:
     /// `executeRidersJump` pushes along the rider's look at 0.5 on land,
@@ -910,11 +906,7 @@ mod tests {
         let mut m = ridden();
         assert!(on_player_jump(&mut m, 100));
         assert_eq!(m.rider.expect("the rider stays on").jump, 1.0);
-        super::super::equine::ridden_step(
-            &mut m,
-            crate::test_resources::server_loop_context(),
-            None,
-        );
+        super::super::equine::ridden_step(&mut m, crate::test_resources::server_loop_context());
         assert_eq!(
             m.rider.expect("the rider stays on").jump,
             0.0,
