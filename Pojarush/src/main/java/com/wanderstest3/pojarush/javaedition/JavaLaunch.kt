@@ -114,6 +114,7 @@ object JavaLaunch {
         if (version.libraries.any { it.group == "org.lwjgl" && it.artifact == "lwjgl-shaderc" }) component("shaders")
         installed.gameDir.mkdirs()
         listOf("mods", "resourcepacks", "saves").forEach { File(installed.gameDir, it).mkdirs() }
+        com.wanderstest3.pojarush.Media.hideWorlds(context, File(installed.gameDir, "saves"))
         if (inWindow(version)) {
             val sounds = Installer.legacyAssets(version.assets)
             sounds.walkTopDown().filter { it.isFile }.forEach { from ->

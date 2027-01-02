@@ -347,7 +347,8 @@ class ControlsView(
     private val cursorPath = Path()
     private var cursorDrawable: Drawable? = null
     private var menuDrawable: Drawable? = null
-    private val appIcon: Drawable? = runCatching { context.packageManager.getApplicationIcon(context.packageName) }.getOrNull()
+    /** The launcher's own picture: Android's copy of it may still be the one from before an update, and has a margin. */
+    private val appIcon: Drawable? = runCatching { context.getDrawable(com.wanderstest3.pojarush.R.drawable.ic_launcher_art) }.getOrNull()
     private val images = HashMap<String, Bitmap?>()
     private val imagePaint = Paint().apply { isFilterBitmap = false }
     private val dstRect = Rect()

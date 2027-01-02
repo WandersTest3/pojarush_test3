@@ -240,9 +240,9 @@ class JavaLink(private val optionsFile: File, private val guesses: Boolean, priv
 
     override fun isCaptured(): Boolean = game.grabbed
     override fun isTyping(): Boolean = game.typing && (!guesses || settings.autoKeyboard)
-    override fun fieldTop(): Float = 0f
-    /** The game doesn't say where its text field is: the chat's is at the bottom, and any other was clicked on or is in the upper half. */
-    override fun fieldBottom(): Float = if (chatOpen) 1f else if (clickedAt > 0f) (clickedAt + 0.05f).coerceAtMost(1f) else 0.4f
+    override fun fieldTop(): Float = game.field?.start ?: 0f
+    /** Minecraft Java doesn't say where its text field is: the chat's is at the bottom, and any other was clicked on or is in the upper half. */
+    override fun fieldBottom(): Float = game.field?.endInclusive ?: if (chatOpen) 1f else if (clickedAt > 0f) (clickedAt + 0.05f).coerceAtMost(1f) else 0.4f
     override fun hudDragStart(x: Float, y: Float): Boolean = false
     override fun hudDragMove(x: Float, y: Float, done: Boolean) {}
     override fun isReady(): Boolean = game.frames > 2

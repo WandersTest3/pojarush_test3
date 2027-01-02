@@ -71,10 +71,9 @@
     <string name="registry_install">Установить</string>
     <string name="registry_installed">Установлено</string>
     <string name="loading_game">Загрузка игры…</string>
-    <string name="overlay_close_game">Закрыть игру</string>
+    <string name="overlay_close_game">Закрыть Minecraft</string>
     <string name="ok">ОК</string>
     <string name="skin_choose">Сменить скин</string>
-    <string name="skin_remove">Убрать скин</string>
     <string name="clean_logs">Регулярно очищать журналы и отчёты о сбоях</string>
     <string name="clean_junk_none">Нечего очищать</string>
     <string name="clean_junk_done">Освобождено: %1$s</string>
@@ -309,8 +308,6 @@
     <string name="account_ely_password">Пароль</string>
     <string name="account_ely_hint">С двухфакторной защитой введите пароль, двоеточие и код: пароль:123456</string>
     <string name="account_ely_login">Войти в Ely.by</string>
-    <string name="skin_title">Скин: %1$s</string>
-    <string name="skin_microsoft_note">Скин и плащ берутся из аккаунта Microsoft. Измените их на minecraft.net.</string>
     <string name="mods_folder">Папка: %1$s</string>
     <string name="graphics_api_desc">Применится при следующем запуске игры. Если Vulkan вылетает или зависает на вашем телефоне, попробуйте OpenGL.</string>
     <string name="editor_modified">● изменено</string>
@@ -392,7 +389,7 @@
     <string name="update_now">Обновить</string>
     <string name="update_later">Позже</string>
     <string name="nav_music">Музыка</string>
-    <string name="game_music_volume">Громкость музыки в игре</string>
+    <string name="game_music_volume">Громкость музыки в Minecraft</string>
     <string name="music_add">Добавить музыку</string>
     <string name="music_empty">Музыка ещё не добавлена.</string>
     <string name="music_shuffle">Перемешать</string>
@@ -423,8 +420,7 @@
     <string name="donation_copy_pix">Копировать ключ Pix</string>
     <string name="account_add_button">Добавить аккаунт</string>
     <string name="donation_button">Поддержать</string>
-    <string name="cape_choose">Выбрать плащ (.png)</string>
-    <string name="cape_remove">Убрать плащ</string>
+    <string name="cape_choose">Сменить плащ</string>
     <string name="cape_size">Плащ — это PNG, ширина которого вдвое больше высоты, например 64x32</string>
     <string name="crash_silent">Игра закрылась сама, не указав причину.</string>
     <string name="crash_code">Игра остановилась с кодом %1$d.</string>
@@ -702,8 +698,8 @@
     <string name="music_playlists">Плейлисты</string>
     <string name="music_sound">Звук</string>
     <string name="music_muffled">Приглушённый</string>
-    <string name="music_bass">Усиление баса</string>
-    <string name="music_strength">Сила</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">Сила (%1$s)</string>
     <string name="music_previous">Предыдущая песня</string>
     <string name="music_play">Воспроизвести</string>
     <string name="music_pause">Пауза</string>
@@ -721,8 +717,8 @@
     <string name="music_count">Песен: %1$d</string>
     <string name="filter_loader">Загрузчик модов</string>
     <string name="filter_all">Все</string>
-    <string name="opening_title">Появление</string>
-    <string name="opening_none">Без появления</string>
+    <string name="opening_title">Прибытие</string>
+    <string name="opening_none">Без прибытия</string>
     <string name="opening_cave">Потерянный в пещере</string>
     <string name="music_words">Текст</string>
     <string name="music_words_looking">Поиск текста…</string>
@@ -743,13 +739,9 @@
     <string name="java_why_broken">Файл %1$s повреждён. Удалите его и скачайте заново.</string>
     <string name="java_why_graphics">Не удалось открыть окно игры. Выберите другой рендерер в настройках этой версии.</string>
     <string name="java_why_space">На телефоне не осталось места.</string>
-    <string name="opening_desc">Как появляется ваш игрок при открытии лаунчера и после выхода из Minecraft.</string>
-    <string name="opening_cave_desc">Ваш игрок прокапывается сквозь обои, закрывает их и остаётся стоять.</string>
-    <string name="opening_donors">Для тех, кто пожертвовал %1$s или больше. Пожертвуйте и пришлите ID своего лаунчера, чтобы получить.</string>
+    <string name="opening_donors">Для тех, кто пожертвовал %1$s или больше.</string>
     <string name="sounds_missing">Этот Minecraft скачан без звуков, поэтому он беззвучный.</string>
     <string name="sounds_get">Скачать звуки</string>
-    <string name="players_show">Показывать меня другим игрокам Pojarush</string>
-    <string name="players_show_desc">В игре те, кто играет с Pojarush, видят ваш скин и плащ, даже без платного аккаунта, и значок рядом с именем. Для этого ваше имя, скин и плащ отправляются на сервер Pojarush.</string>
     <string name="discord_link">Привязать Discord</string>
     <string name="discord_link_desc">Друзья видят, во что вы играете, а в игре можно говорить с другими игроками Pojarush. Вы соглашаетесь на странице самого Discord: лаунчер никогда не видит ваш пароль.</string>
     <string name="discord_waiting">Ожидание Discord…</string>
@@ -792,8 +784,7 @@
     <string name="falcon_wrong_file">Выберите файл %1$s.</string>
     <string name="falcon_mods_hint">Falcon запускает только моды, сделанные для него, в файлах .wasm. Они включаются и выключаются в игре, в разделе Mods.</string>
     <string name="falcon_packs_hint">Какие включены, выбирается в настройках игры.</string>
-    <string name="opening_mlg">MLG с водой</string>
-    <string name="opening_mlg_desc">Ваш игрок падает с неба, приземляется в воду из ведра и подходит к вам.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s — мод для %2$s, и Nyx не может запустить его вместе с другими модами этой версии в Minecraft %3$s</string>
     <string name="google_title">Защитите свой лаунчер</string>
     <string name="google_desc">Войдите через Google, пока скачивается Minecraft. У вашей учётной записи будет свой ID лаунчера: он вернётся на другом телефоне или после удаления лаунчера и больше не будет лежать в файле, который может открыть кто угодно. Google сообщает Pojarush только номер: ни почты, ни имени, ни пароля.</string>
@@ -823,4 +814,18 @@
     <string name="multiplayer_joined_desc">В игре: «Сетевая игра», и мир есть в списке. Если его нет, выберите «Прямое подключение» и введите этот адрес.</string>
     <string name="multiplayer_failed">Не подключилось: %1$s</string>
     <string name="suggest_no_logs">Только для идей: логи отсюда не отправляются. Если игра закрывается или что-то не работает, выключите это и сообщите о проблеме, иначе её не исправить.</string>
+    <string name="donation_closed">Пожертвования временно недоступны.</string>
+    <string name="skin_add">Добавить скин</string>
+    <string name="skin_catalog">Каталог NameMC</string>
+    <string name="skin_none">Добавленные скины остаются здесь.</string>
+    <string name="skin_catalog_hint">Нажмите Download на странице скина, чтобы перенести его в Pojarush.</string>
+    <string name="cape_add">Добавить плащ</string>
+    <string name="cape_none">Без плаща</string>
+    <string name="cape_none_owned">У этого аккаунта нет плащей.</string>
+    <string name="music_title">Показывать названия песен?</string>
+    <string name="music_title_x">Положение по горизонтали</string>
+    <string name="music_title_y">Положение по вертикали</string>
+    <string name="skin_tab">Скин</string>
+    <string name="skin_java_hint">Новый скин появится, когда вы снова войдёте в мир.</string>
+    <string name="graphics_aspect_own">Своё</string>
 </resources>

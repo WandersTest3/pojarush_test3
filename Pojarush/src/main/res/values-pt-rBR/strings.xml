@@ -125,10 +125,7 @@
     <string name="account_ely_password">Senha</string>
     <string name="account_ely_hint">Com autenticação em duas etapas, digite a senha, dois-pontos e o código: senha:123456</string>
     <string name="account_ely_login">Entrar no Ely.by</string>
-    <string name="skin_title">Skin: %1$s</string>
     <string name="skin_choose">Mudar Skin</string>
-    <string name="skin_remove">Remover skin</string>
-    <string name="skin_microsoft_note">A skin e a capa vêm da sua conta Microsoft. Altere-as em minecraft.net.</string>
     <string name="mods_tab_mods">Mods</string>
     <string name="mods_tab_resource">Resource packs</string>
     <string name="mods_tab_shaders">Shaders</string>
@@ -212,7 +209,7 @@
     <string name="registry_installed_toast">%1$s instalado</string>
     <string name="loading_game">Carregando o jogo…</string>
     <string name="loading_game_slow">Ainda carregando os recursos, quase lá…</string>
-    <string name="overlay_close_game">Fechar jogo</string>
+    <string name="overlay_close_game">Fechar Minecraft</string>
     <string name="editor_opacity">Opacidade do botão</string>
     <string name="editor_export">Exportar</string>
     <string name="editor_import">Importar</string>
@@ -285,7 +282,7 @@
     <string name="update_now">Atualizar</string>
     <string name="update_later">Depois</string>
     <string name="nav_music">Música</string>
-    <string name="game_music_volume">Volume da música no jogo</string>
+    <string name="game_music_volume">Volume da música no Minecraft</string>
     <string name="music_add">Adicionar músicas</string>
     <string name="music_empty">Nenhuma música adicionada ainda.</string>
     <string name="music_shuffle">Aleatório</string>
@@ -330,7 +327,7 @@
     <string name="skin_arms_alex">Alex</string>
     <string name="editor_stick_float_area">Área de tolerância</string>
     <string name="editor_stick_float_area_desc">Tocar até esta distância em volta do joystick faz ele ir para baixo do dedo enquanto você segura; ao soltar, volta ao lugar.</string>
-    <string name="info_short">Info</string>
+    <string name="info_short">Sobre</string>
     <string name="info_title">Sobre o Pojarush</string>
     <string name="info_author">Criado e mantido por Wanders_Test3. Todos os direitos reservados.</string>
     <string name="info_website">Site</string>
@@ -422,8 +419,7 @@
     <string name="donation_copy_pix">Copiar chave Pix</string>
     <string name="account_add_button">Adicionar conta</string>
     <string name="donation_button">Doação</string>
-    <string name="cape_choose">Escolher capa (.png)</string>
-    <string name="cape_remove">Remover capa</string>
+    <string name="cape_choose">Mudar capa</string>
     <string name="cape_size">A capa é um PNG com o dobro da altura na largura, como 64x32</string>
     <string name="crash_silent">O jogo fechou sozinho sem dizer o motivo.</string>
     <string name="crash_code">O jogo parou com o código %1$d.</string>
@@ -720,8 +716,8 @@
     <string name="music_playlists">Playlists</string>
     <string name="music_sound">Som</string>
     <string name="music_muffled">Abafado</string>
-    <string name="music_bass">Reforço de graves (bass)</string>
-    <string name="music_strength">Intensidade</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">Intensidade (do %1$s)</string>
     <string name="music_previous">Música anterior</string>
     <string name="music_play">Tocar</string>
     <string name="music_pause">Pausar</string>
@@ -739,8 +735,8 @@
     <string name="music_count">Músicas: %1$d</string>
     <string name="filter_loader">Mod loader</string>
     <string name="filter_all">Todos</string>
-    <string name="opening_title">Abertura</string>
-    <string name="opening_none">Sem abertura</string>
+    <string name="opening_title">Chegada</string>
+    <string name="opening_none">Sem chegada</string>
     <string name="opening_cave">Perdido na caverna</string>
     <string name="music_words">Letra</string>
     <string name="music_words_looking">Procurando a letra…</string>
@@ -761,13 +757,9 @@
     <string name="java_why_broken">O arquivo %1$s está danificado. Apague e baixe de novo.</string>
     <string name="java_why_graphics">Não deu para abrir a janela do jogo. Escolha outro renderizador nas configurações desta versão.</string>
     <string name="java_why_space">Não tem mais espaço no celular.</string>
-    <string name="opening_desc">Como seu player chega quando o launcher abre e quando você sai do Minecraft.</string>
-    <string name="opening_cave_desc">Seu player quebra o papel de parede por dentro, coloca de volta e fica parado ali.</string>
-    <string name="opening_donors">Para quem doou %1$s ou mais. Doe e mande o ID do seu launcher para ter.</string>
+    <string name="opening_donors">Para quem doou %1$s ou mais.</string>
     <string name="sounds_missing">Este Minecraft foi baixado sem os sons, por isso ele está mudo.</string>
     <string name="sounds_get">Baixar os sons</string>
-    <string name="players_show">Me mostrar para outros players do Pojarush</string>
-    <string name="players_show_desc">No jogo, quem joga com o Pojarush vê sua skin e sua capa, mesmo sem conta paga, e um ícone do lado do seu nome. Para isso, seu nome, skin e capa vão para o servidor do Pojarush.</string>
     <string name="discord_link">Vincular o Discord</string>
     <string name="discord_link_desc">Seus amigos veem o que você joga, e dá para conversar com outros players do Pojarush dentro do jogo. Você autoriza na página do próprio Discord: o launcher nunca vê sua senha.</string>
     <string name="discord_waiting">Esperando o Discord…</string>
@@ -810,8 +802,7 @@
     <string name="falcon_wrong_file">Escolha um arquivo %1$s.</string>
     <string name="falcon_mods_hint">O Falcon só roda mods feitos para ele, em arquivos .wasm. Eles são ligados e desligados no jogo, em Mods.</string>
     <string name="falcon_packs_hint">Escolha quais ficam ligados nas opções do jogo.</string>
-    <string name="opening_mlg">MLG de água</string>
-    <string name="opening_mlg_desc">Seu player cai do céu, pousa na água de um balde e vem andando até você.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s é um mod de %2$s, e o Nyx não consegue rodá-lo junto com os outros mods desta versão no Minecraft %3$s</string>
     <string name="google_title">Proteja o seu launcher</string>
     <string name="google_desc">Entre com o Google enquanto o Minecraft baixa. Sua conta terá um ID do launcher só dela: ele volta em outro celular ou se você apagar o launcher, e deixa de ficar num arquivo que qualquer um abre. O Google só passa um número ao Pojarush: nem seu e-mail, nem nome, nem senha.</string>
@@ -841,4 +832,18 @@
     <string name="multiplayer_joined_desc">No jogo: Multijogador, e o mundo aparece na lista. Se não aparecer, use Conexão direta com este endereço.</string>
     <string name="multiplayer_failed">Não conectou: %1$s</string>
     <string name="suggest_no_logs">Só para ideias: daqui não vão os logs. Se o jogo fecha ou algo não funciona, desligue isto e reporte, senão não dá para corrigir.</string>
+    <string name="donation_closed">As doações estão temporariamente indisponíveis.</string>
+    <string name="skin_add">Adicionar skin</string>
+    <string name="skin_catalog">Ver do catálogo (NameMC)</string>
+    <string name="skin_none">As skins que você adicionar ficam aqui.</string>
+    <string name="skin_catalog_hint">Toque em Download na página de uma skin para trazê-la ao Pojarush.</string>
+    <string name="cape_add">Adicionar capa</string>
+    <string name="cape_none">Sem capa</string>
+    <string name="cape_none_owned">Esta conta não tem capas.</string>
+    <string name="music_title">Mostrar título das músicas?</string>
+    <string name="music_title_x">Posição horizontal</string>
+    <string name="music_title_y">Posição vertical</string>
+    <string name="skin_tab">Skin</string>
+    <string name="skin_java_hint">A skin nova aparece na próxima vez que você entrar em um mundo.</string>
+    <string name="graphics_aspect_own">A própria</string>
 </resources>

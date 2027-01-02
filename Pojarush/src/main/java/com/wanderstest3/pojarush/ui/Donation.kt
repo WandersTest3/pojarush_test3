@@ -44,6 +44,9 @@ import com.wanderstest3.pojarush.horizon.HorizonManager
 import kotlinx.coroutines.delay
 
 object Donation {
+    /** Closed for a while: nobody is asked, and the button only says so. */
+    const val OPEN = false
+
     const val PIX_KEY = "uandersonmoney@gmail.com"
     const val PAYPAL_EMAIL = "leozingameplay2139@gmail.com"
 
@@ -121,7 +124,7 @@ fun DonationHost(donation: DonationState) {
     var automatic by donation::automatic
 
     LaunchedEffect(resumed, busy, step, stage) {
-        if (!resumed || busy || step != null || stage >= Donation.STAGE_DONE) return@LaunchedEffect
+        if (!Donation.OPEN || !resumed || busy || step != null || stage >= Donation.STAGE_DONE) return@LaunchedEffect
         var elapsed = Donation.elapsed(context)
         val target = Donation.targetMs(stage)
         while (elapsed < target) {
@@ -144,6 +147,7 @@ fun DonationHost(donation: DonationState) {
 
     if (donation.info) InfoDialog { donation.info = false }
     if (!busy) BirthdayHost {
+        if (!Donation.OPEN) return@BirthdayHost Toast.makeText(context, R.string.donation_closed, Toast.LENGTH_SHORT).show()
         Donation.showButton(context)
         donation.buttonVisible = true
         automatic = false

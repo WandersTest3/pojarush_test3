@@ -71,10 +71,9 @@
     <string name="registry_install">Instalar</string>
     <string name="registry_installed">Instalado</string>
     <string name="loading_game">Cargando el juego…</string>
-    <string name="overlay_close_game">Cerrar el juego</string>
+    <string name="overlay_close_game">Cerrar Minecraft</string>
     <string name="ok">Aceptar</string>
     <string name="skin_choose">Cambiar skin</string>
-    <string name="skin_remove">Quitar skin</string>
     <string name="clean_logs">Borrar registros e informes de fallos periódicamente</string>
     <string name="clean_junk_none">Nada que borrar</string>
     <string name="clean_junk_done">%1$s liberados</string>
@@ -309,8 +308,6 @@
     <string name="account_ely_password">Contraseña</string>
     <string name="account_ely_hint">Con verificación en dos pasos, escribe la contraseña, dos puntos y el código: contraseña:123456</string>
     <string name="account_ely_login">Iniciar sesión en Ely.by</string>
-    <string name="skin_title">Skin: %1$s</string>
-    <string name="skin_microsoft_note">La skin y la capa vienen de tu cuenta Microsoft. Cámbialas en minecraft.net.</string>
     <string name="mods_folder">Carpeta: %1$s</string>
     <string name="graphics_api_desc">Se aplica la próxima vez que inicie el juego. Si Vulkan se cierra o se congela en tu teléfono, prueba OpenGL.</string>
     <string name="editor_modified">● editado</string>
@@ -392,7 +389,7 @@
     <string name="update_now">Actualizar</string>
     <string name="update_later">Más tarde</string>
     <string name="nav_music">Música</string>
-    <string name="game_music_volume">Volumen de la música en el juego</string>
+    <string name="game_music_volume">Volumen de la música en Minecraft</string>
     <string name="music_add">Añadir música</string>
     <string name="music_empty">Aún no añadiste música.</string>
     <string name="music_shuffle">Aleatorio</string>
@@ -423,8 +420,7 @@
     <string name="donation_copy_pix">Copiar clave Pix</string>
     <string name="account_add_button">Añadir cuenta</string>
     <string name="donation_button">Donar</string>
-    <string name="cape_choose">Elegir capa (.png)</string>
-    <string name="cape_remove">Quitar capa</string>
+    <string name="cape_choose">Cambiar capa</string>
     <string name="cape_size">Una capa es un PNG el doble de ancho que de alto, como 64x32</string>
     <string name="crash_silent">El juego se cerró solo sin decir por qué.</string>
     <string name="crash_code">El juego se detuvo con el código %1$d.</string>
@@ -702,8 +698,8 @@
     <string name="music_playlists">Listas</string>
     <string name="music_sound">Sonido</string>
     <string name="music_muffled">Apagado</string>
-    <string name="music_bass">Potenciador de graves</string>
-    <string name="music_strength">Intensidad</string>
+    <string name="music_bass">Bass booster</string>
+    <string name="music_strength">Intensidad (%1$s)</string>
     <string name="music_previous">Canción anterior</string>
     <string name="music_play">Reproducir</string>
     <string name="music_pause">Pausar</string>
@@ -721,8 +717,8 @@
     <string name="music_count">Canciones: %1$d</string>
     <string name="filter_loader">Cargador de mods</string>
     <string name="filter_all">Todos</string>
-    <string name="opening_title">Apertura</string>
-    <string name="opening_none">Sin apertura</string>
+    <string name="opening_title">Llegada</string>
+    <string name="opening_none">Sin llegada</string>
     <string name="opening_cave">Perdido en la cueva</string>
     <string name="music_words">Letra</string>
     <string name="music_words_looking">Buscando la letra…</string>
@@ -743,13 +739,9 @@
     <string name="java_why_broken">El archivo %1$s está dañado. Bórralo y descárgalo de nuevo.</string>
     <string name="java_why_graphics">No se pudo abrir la ventana del juego. Elige otro renderizador en los ajustes de esta versión.</string>
     <string name="java_why_space">No queda espacio en el teléfono.</string>
-    <string name="opening_desc">Cómo llega tu jugador al abrir el launcher y al salir de Minecraft.</string>
-    <string name="opening_cave_desc">Tu jugador sale picando del fondo, lo vuelve a tapar y se queda ahí de pie.</string>
-    <string name="opening_donors">Para quien donó %1$s o más. Dona y envía el ID de tu launcher para tenerla.</string>
+    <string name="opening_donors">Para quien donó %1$s o más.</string>
     <string name="sounds_missing">Este Minecraft se descargó sin sus sonidos, por eso está en silencio.</string>
     <string name="sounds_get">Descargar los sonidos</string>
-    <string name="players_show">Mostrarme a otros jugadores de Pojarush</string>
-    <string name="players_show_desc">En el juego, quien juega con Pojarush ve tu skin y tu capa, también sin cuenta de pago, y un icono junto a tu nombre. Para eso, tu nombre, skin y capa van al servidor de Pojarush.</string>
     <string name="discord_link">Vincular Discord</string>
     <string name="discord_link_desc">Tus amigos ven a qué juegas y puedes hablar con otros jugadores de Pojarush dentro del juego. Aceptas en la propia página de Discord: el launcher nunca ve tu contraseña.</string>
     <string name="discord_waiting">Esperando a Discord…</string>
@@ -792,8 +784,7 @@
     <string name="falcon_wrong_file">Elige un archivo %1$s.</string>
     <string name="falcon_mods_hint">Falcon solo ejecuta mods hechos para él, en archivos .wasm. Se activan y desactivan en el juego, en Mods.</string>
     <string name="falcon_packs_hint">Elige cuáles están activos en las opciones del juego.</string>
-    <string name="opening_mlg">MLG de agua</string>
-    <string name="opening_mlg_desc">Tu jugador cae del cielo, aterriza en el agua de un cubo y viene caminando hacia ti.</string>
+    <string name="opening_mlg">Mlg</string>
     <string name="java_check_mixed">%1$s es un mod de %2$s, y Nyx no puede ejecutarlo junto con los otros mods de esta versión en Minecraft %3$s</string>
     <string name="google_title">Protege tu launcher</string>
     <string name="google_desc">Inicia sesión con Google mientras se descarga Minecraft. Tu cuenta tendrá su propio ID del launcher: vuelve en otro teléfono o si borras el launcher, y deja de estar en un archivo que cualquiera puede abrir. Google solo le da un número a Pojarush: ni tu correo, ni tu nombre, ni tu contraseña.</string>
@@ -823,4 +814,18 @@
     <string name="multiplayer_joined_desc">En el juego: Multijugador, y el mundo está en la lista. Si no está, elige Conexión directa y usa esta dirección.</string>
     <string name="multiplayer_failed">No se conectó: %1$s</string>
     <string name="suggest_no_logs">Solo para ideas: desde aquí no se envían registros. Si el juego se cierra o algo no funciona, desactiva esto y repórtalo; si no, no se puede corregir.</string>
+    <string name="donation_closed">Las donaciones no están disponibles por el momento.</string>
+    <string name="skin_add">Añadir skin</string>
+    <string name="skin_catalog">Catálogo de NameMC</string>
+    <string name="skin_none">Las skins que añadas se quedan aquí.</string>
+    <string name="skin_catalog_hint">Pulsa Download en la página de una skin para traerla a Pojarush.</string>
+    <string name="cape_add">Añadir capa</string>
+    <string name="cape_none">Sin capa</string>
+    <string name="cape_none_owned">Esta cuenta no tiene capas.</string>
+    <string name="music_title">¿Mostrar el título de las canciones?</string>
+    <string name="music_title_x">Posición horizontal</string>
+    <string name="music_title_y">Posición vertical</string>
+    <string name="skin_tab">Skin</string>
+    <string name="skin_java_hint">La nueva skin aparece la próxima vez que entres en un mundo.</string>
+    <string name="graphics_aspect_own">La propia</string>
 </resources>
