@@ -268,7 +268,9 @@ object JavaLaunch {
         options += "-Djava.class.path=${path.joinToString(":") { it.absolutePath }}"
 
         val arguments = version.gameArguments.map(::fill).toMutableList()
-        installed.settings.server.trim().takeIf { it.isNotEmpty() }?.let { server ->
+        // Minecraft Java lets a player without a session into a friend's world only from its list of worlds.
+        val friend = com.wanderstest3.pojarush.multiplayer.Friends.destination(version.game)?.takeIf { profile.microsoft }
+        (friend ?: installed.settings.server.trim()).takeIf { it.isNotEmpty() }?.let { server ->
             if (Mojang.compare(version.game, "1.20") >= 0) arguments += listOf("--quickPlayMultiplayer", server)
             else {
                 arguments += listOf("--server", server.substringBeforeLast(':', server))

@@ -1,0 +1,97 @@
+name: Windows
+
+# The games' programs for Pojarush on a PC (windows/): the engine in horizon/, and Falcon at the commit in falcon/COMMIT.
+# They hold no Mojang file and are kept as this run's artifacts.
+on:
+  push:
+    branches: ['ci/windows*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    if: ${{ startsWith(github.ref_name, 'ci/windows-engine') }}
+    runs-on: windows-latest
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            horizon
+            tools
+
+      - name: Build
+        env:
+          # The C runtime linked in: the game runs without the Visual C++ redistributable.
+          RUSTFLAGS: -C target-feature=+crt-static
+          CARGO_INCREMENTAL: '0'
+        run: |
+          rust=$(tr -d '[:space:]' < horizon/tools/ci/rust-version)
+          rustup toolchain install "$rust" --profile minimal
+          rustup default "$rust"
+          cd horizon
+          cargo build --release --locked -p horizon-game -p horizon-prepare
+          mkdir -p ../engine
+          cp target/release/horizon-client.exe target/release/horizon-prepare.exe ../engine/
+          ls -la ../engine
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-windows
+          path: engine
+          retention-days: 7
+
+  falcon:
+    if: ${{ github.ref_name == 'ci/windows-falcon' }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: falcon
+
+      - name: Falcon, and the compiler its own builds use
+        shell: bash
+        run: |
+          git init -q src
+          git -C src remote add origin https://github.com/itarqos5/Falcon
+          git -C src fetch -q --depth 1 origin "$(cat falcon/COMMIT)"
+          git -C src checkout -q FETCH_HEAD
+          url=$(grep -oP 'TOOLCHAIN: \K\S+' src/.github/workflows/windows.yml)
+          curl -sSfL -o "$RUNNER_TEMP/mingw.zip" "$url"
+          sum=$(sha256sum "$RUNNER_TEMP/mingw.zip" | cut -d' ' -f1)
+          grep -qi "$sum" src/.github/workflows/windows.yml || { echo "another compiler than Falcon's"; exit 1; }
+          7z x "$RUNNER_TEMP/mingw.zip" "-o$RUNNER_TEMP/tc" > /dev/null
+          cygpath -w "$RUNNER_TEMP/tc/mingw64/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        shell: pwsh
+        run: |
+          Set-Location src
+          & "$env:ProgramFiles\CMake\bin\cmake.exe" --preset release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+          if ($LASTEXITCODE) { exit 1 }
+          # The client that asks Mojang whether the account owns the game.
+          & "$env:ProgramFiles\CMake\bin\cmake.exe" --build build --target falcon_client_licensed -j 4
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory ..\out | Out-Null
+          Copy-Item build\licensed\Falcon.exe ..\out\
+          Copy-Item ..\falcon\LICENSE ..\out\LICENSE.txt
+          Copy-Item ..\falcon\NOTICE ..\out\NOTICE.txt
+          Get-ChildItem ..\out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: falcon-windows
+          path: out
+          retention-days: 7

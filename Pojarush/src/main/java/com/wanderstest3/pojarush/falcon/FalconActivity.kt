@@ -41,6 +41,7 @@ class FalconActivity : GlfwActivity() {
 
     override fun launch(width: Int, height: Int) {
         com.wanderstest3.pojarush.discord.Discord.play(this, "Falcon ${Falcon.GAME} · C++")
+        com.wanderstest3.pojarush.multiplayer.Friends.playing(this, Falcon.log, "C++ ${Falcon.GAME}")
         // World generation recurses far deeper than a thread's usual stack.
         Thread(null, {
             FalconBridge.nativeRun(plan.arguments.map { it.toByteArray() }.toTypedArray(), plan.token.toByteArray())
@@ -50,6 +51,7 @@ class FalconActivity : GlfwActivity() {
 
     private fun ended() {
         KeepAliveService.stop(this, service)
+        com.wanderstest3.pojarush.multiplayer.Friends.stopped(this)
         val error = FalconBridge.error
         if (error == null || isFinishing) return leave()
         android.app.AlertDialog.Builder(this).setTitle("Falcon").setMessage(error).setCancelable(false).setPositiveButton(android.R.string.ok) { _, _ -> leave() }.show()

@@ -792,8 +792,8 @@
     <string name="google_done">Gotowe: ID tego launchera należy teraz do twojego konta Google.</string>
     <string name="google_failed">Logowanie się nie udało. Spróbuj ponownie.</string>
     <string name="multiplayer_title">Znajomi</string>
-    <string name="multiplayer_host">Otwórz mój świat dla znajomych</string>
-    <string name="multiplayer_host_desc">Kto ma kod, gra w twoim świecie przez internet, bez tej samej sieci Wi-Fi. Potrzebna jest ta sama wersja Minecrafta i te same mody.</string>
+    <string name="multiplayer_host">Utwórz lobby</string>
+    <string name="multiplayer_host_desc">Znajomi stoją obok ciebie na stronie głównej. Gdy otworzysz świat w sieci LAN w Minecrafcie, będą mogli wejść przez internet, bez tego samego Wi-Fi. Potrzebują tej samej wersji Minecrafta i tych samych modów.</string>
     <string name="multiplayer_host_button">Utwórz pokój</string>
     <string name="multiplayer_join">Dołącz do świata znajomego</string>
     <string name="multiplayer_join_button">Dołącz</string>
@@ -804,7 +804,7 @@
     <string name="multiplayer_port">Port</string>
     <string name="multiplayer_connecting">Łączenie… może to potrwać minutę.</string>
     <string name="multiplayer_room">Kod twojego pokoju</string>
-    <string name="multiplayer_room_desc">Wyślij go znajomym. Pokój istnieje, dopóki twoja gra jest otwarta.</string>
+    <string name="multiplayer_room_desc">Wyślij go znajomym.</string>
     <string name="multiplayer_players">W pokoju: %1$s</string>
     <string name="multiplayer_copy">Kopiuj</string>
     <string name="multiplayer_copied">Skopiowano</string>
@@ -828,4 +828,15 @@
     <string name="skin_java_hint">Nowy skin pojawi się, gdy następnym razem wejdziesz do świata.</string>
     <string name="graphics_aspect_own">Własne</string>
     <string name="compile_found">%1$s to kod źródłowy dla gry w Ruście. Skompilować go teraz na tym telefonie? Bez tego nie działa.</string>
+    <string name="lobby_title">Lobby znajomych</string>
+    <string name="lobby_notification">Pozostaje otwarte, gdy grasz.</string>
+    <string name="lobby_no_world">%1$s nie otworzył jeszcze świata.</string>
+    <string name="lobby_waiting">Czekanie na znajomych…</string>
+    <string name="lobby_open_hint">Otwórz świat, wstrzymaj grę i wybierz Otwórz w sieci LAN: wtedy znajomi będą mogli wejść.</string>
+    <string name="lobby_world_open">Świat otwarty</string>
+    <string name="lobby_go_in">Świat jest otwarty. Naciśnij Graj, aby wejść.</string>
+    <string name="lobby_playing">W grze</string>
+    <string name="lobby_wait_world">Gdy %1$s otworzy świat, będziesz mógł wejść.</string>
+    <string name="bits_hint">Twój telefon jest 64-bitowy, a to jest 32-bitowy Pojarush, któremu szybciej kończy się pamięć. Zainstaluj na nim plik APK arm64-v8: nic nie zginie.</string>
+    <string name="crash_vulkan">Sterownik Vulkan tego telefonu zamknął grę przy uruchamianiu. Od teraz otwiera się ona z OpenGL, chyba że wybierzesz Vulkan w Grafice.</string>
 </resources>

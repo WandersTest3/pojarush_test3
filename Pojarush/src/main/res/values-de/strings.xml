@@ -792,8 +792,8 @@
     <string name="google_done">Fertig: Die ID dieses Launchers gehört jetzt zu deinem Google-Konto.</string>
     <string name="google_failed">Die Anmeldung hat nicht geklappt. Versuche es noch einmal.</string>
     <string name="multiplayer_title">Freunde</string>
-    <string name="multiplayer_host">Meine Welt für Freunde öffnen</string>
-    <string name="multiplayer_host_desc">Wer den Code hat, spielt über das Internet in deiner Welt, ohne dasselbe WLAN. Nötig sind dieselbe Minecraft-Version und dieselben Mods.</string>
+    <string name="multiplayer_host">Lobby erstellen</string>
+    <string name="multiplayer_host_desc">Deine Freunde stehen auf der Startseite neben dir. Wenn du in Minecraft eine Welt im LAN öffnest, können sie übers Internet beitreten, ohne dasselbe WLAN. Sie brauchen dieselbe Minecraft-Version und dieselben Mods.</string>
     <string name="multiplayer_host_button">Raum erstellen</string>
     <string name="multiplayer_join">Der Welt eines Freundes beitreten</string>
     <string name="multiplayer_join_button">Beitreten</string>
@@ -804,7 +804,7 @@
     <string name="multiplayer_port">Port</string>
     <string name="multiplayer_connecting">Verbinden… das kann eine Minute dauern.</string>
     <string name="multiplayer_room">Code deines Raums</string>
-    <string name="multiplayer_room_desc">Schick ihn deinen Freunden. Der Raum besteht, solange dein Spiel offen ist.</string>
+    <string name="multiplayer_room_desc">Schick ihn deinen Freunden.</string>
     <string name="multiplayer_players">Im Raum: %1$s</string>
     <string name="multiplayer_copy">Kopieren</string>
     <string name="multiplayer_copied">Kopiert</string>
@@ -828,4 +828,15 @@
     <string name="skin_java_hint">Der neue Skin erscheint, wenn du das nächste Mal eine Welt betrittst.</string>
     <string name="graphics_aspect_own">Eigenes</string>
     <string name="compile_found">%1$s ist Quellcode für das Spiel in Rust. Jetzt auf diesem Handy kompilieren? Ohne das läuft es nicht.</string>
+    <string name="lobby_title">Freunde-Lobby</string>
+    <string name="lobby_notification">Sie bleibt offen, während du spielst.</string>
+    <string name="lobby_no_world">%1$s hat noch keine Welt geöffnet.</string>
+    <string name="lobby_waiting">Warten auf Freunde…</string>
+    <string name="lobby_open_hint">Öffne eine Welt, pausiere und wähle Im LAN öffnen: Dann können deine Freunde beitreten.</string>
+    <string name="lobby_world_open">Welt offen</string>
+    <string name="lobby_go_in">Die Welt ist offen. Tippe auf Spielen, um beizutreten.</string>
+    <string name="lobby_playing">Spielt</string>
+    <string name="lobby_wait_world">Wenn %1$s eine Welt öffnet, kannst du beitreten.</string>
+    <string name="bits_hint">Dein Handy hat 64 Bit, dies ist aber das 32-Bit-Pojarush, dem der Speicher früher ausgeht. Installiere die arm64-v8-APK darüber: Es geht nichts verloren.</string>
+    <string name="crash_vulkan">Der Vulkan-Treiber dieses Handys hat das Spiel beim Öffnen beendet. Ab jetzt öffnet es mit OpenGL, außer du wählst Vulkan unter Grafik.</string>
 </resources>
