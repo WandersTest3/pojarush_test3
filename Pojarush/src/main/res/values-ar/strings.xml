@@ -607,8 +607,8 @@
     <string name="google_done">تم: معرّف هذا اللانشر أصبح تابعًا لحساب Google الخاص بك.</string>
     <string name="google_failed">لم ينجح تسجيل الدخول. حاول مرة أخرى.</string>
     <string name="multiplayer_title">الأصدقاء</string>
-    <string name="multiplayer_host">فتح عالمي للأصدقاء</string>
-    <string name="multiplayer_host_desc">من لديه الرمز يلعب في عالمك عبر الإنترنت دون شبكة Wi-Fi نفسها. يلزم إصدار Minecraft نفسه والمودات نفسها.</string>
+    <string name="multiplayer_host">إنشاء ردهة</string>
+    <string name="multiplayer_host_desc">يقف أصدقاؤك بجانبك في الصفحة الرئيسية. عندما تفتح عالمًا على الشبكة المحلية في ماينكرافت يمكنهم الدخول عبر الإنترنت دون شبكة Wi-Fi نفسها. يلزم إصدار ماينكرافت نفسه والمودات نفسها.</string>
     <string name="multiplayer_host_button">إنشاء غرفة</string>
     <string name="multiplayer_join">دخول عالم صديق</string>
     <string name="multiplayer_join_button">دخول</string>
@@ -619,7 +619,7 @@
     <string name="multiplayer_port">المنفذ</string>
     <string name="multiplayer_connecting">جارٍ الاتصال… قد يستغرق دقيقة.</string>
     <string name="multiplayer_room">رمز غرفتك</string>
-    <string name="multiplayer_room_desc">أرسله إلى أصدقائك. تبقى الغرفة ما دامت لعبتك مفتوحة.</string>
+    <string name="multiplayer_room_desc">أرسله إلى أصدقائك.</string>
     <string name="multiplayer_players">في الغرفة: %1$s</string>
     <string name="multiplayer_copy">نسخ</string>
     <string name="multiplayer_copied">تم النسخ</string>
@@ -645,4 +645,15 @@
     <string name="skin_java_hint">يظهر السكن الجديد في المرة القادمة التي تدخل فيها عالمًا.</string>
     <string name="graphics_aspect_own">الأصلي</string>
     <string name="compile_found">%1$s هو شيفرة مصدرية للعبة بلغة Rust. هل تريد تجميعه الآن على هذا الهاتف؟ بدون ذلك لن يعمل.</string>
+    <string name="lobby_title">ردهة الأصدقاء</string>
+    <string name="lobby_notification">تبقى مفتوحة أثناء لعبك.</string>
+    <string name="lobby_no_world">لم يفتح %1$s عالمًا بعد.</string>
+    <string name="lobby_waiting">في انتظار الأصدقاء…</string>
+    <string name="lobby_open_hint">افتح عالمًا ثم أوقف اللعبة مؤقتًا واختر الفتح على الشبكة المحلية، وعندها يمكن لأصدقائك الدخول.</string>
+    <string name="lobby_world_open">العالم مفتوح</string>
+    <string name="lobby_go_in">العالم مفتوح. اضغط «العب» للدخول.</string>
+    <string name="lobby_playing">يلعب الآن</string>
+    <string name="lobby_wait_world">عندما يفتح %1$s عالمًا يمكنك الدخول.</string>
+    <string name="bits_hint">هاتفك بمعمارية 64 بت لكن هذه نسخة Pojarush بمعمارية 32 بت وتنفد ذاكرتها أسرع. ثبّت ملف arm64-v8 فوقها، ولن تفقد شيئًا.</string>
+    <string name="crash_vulkan">أغلق برنامج تشغيل Vulkan في هذا الهاتف اللعبة عند فتحها. من الآن فصاعدًا تُفتح باستخدام OpenGL ما لم تختر Vulkan في الرسومات.</string>
 </resources>

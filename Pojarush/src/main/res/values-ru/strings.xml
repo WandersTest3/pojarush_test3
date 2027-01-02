@@ -792,8 +792,8 @@
     <string name="google_done">Готово: ID этого лаунчера теперь принадлежит вашей учётной записи Google.</string>
     <string name="google_failed">Войти не получилось. Попробуйте ещё раз.</string>
     <string name="multiplayer_title">Друзья</string>
-    <string name="multiplayer_host">Открыть мой мир друзьям</string>
-    <string name="multiplayer_host_desc">У кого есть код, тот играет в вашем мире через интернет, без общего Wi-Fi. Нужны та же версия Minecraft и те же моды.</string>
+    <string name="multiplayer_host">Создать лобби</string>
+    <string name="multiplayer_host_desc">Друзья стоят рядом с вами на главной странице. Когда вы откроете мир для сети в Minecraft, они смогут войти через интернет, без общей сети Wi-Fi. Нужны та же версия Minecraft и те же моды.</string>
     <string name="multiplayer_host_button">Создать комнату</string>
     <string name="multiplayer_join">Войти в мир друга</string>
     <string name="multiplayer_join_button">Войти</string>
@@ -804,7 +804,7 @@
     <string name="multiplayer_port">Порт</string>
     <string name="multiplayer_connecting">Подключение… это может занять минуту.</string>
     <string name="multiplayer_room">Код вашей комнаты</string>
-    <string name="multiplayer_room_desc">Отправьте его друзьям. Комната живёт, пока открыта ваша игра.</string>
+    <string name="multiplayer_room_desc">Отправьте его друзьям.</string>
     <string name="multiplayer_players">В комнате: %1$s</string>
     <string name="multiplayer_copy">Копировать</string>
     <string name="multiplayer_copied">Скопировано</string>
@@ -828,4 +828,15 @@
     <string name="skin_java_hint">Новый скин появится, когда вы снова войдёте в мир.</string>
     <string name="graphics_aspect_own">Своё</string>
     <string name="compile_found">%1$s — это исходный код для игры на Rust. Скомпилировать сейчас на этом телефоне? Без этого мод не работает.</string>
+    <string name="lobby_title">Лобби друзей</string>
+    <string name="lobby_notification">Оно остаётся открытым, пока вы играете.</string>
+    <string name="lobby_no_world">%1$s ещё не открыл мир.</string>
+    <string name="lobby_waiting">Ждём друзей…</string>
+    <string name="lobby_open_hint">Откройте мир, нажмите паузу и выберите «Открыть для сети»: тогда друзья смогут войти.</string>
+    <string name="lobby_world_open">Мир открыт</string>
+    <string name="lobby_go_in">Мир открыт. Нажмите «Играть», чтобы войти.</string>
+    <string name="lobby_playing">Играет</string>
+    <string name="lobby_wait_world">Когда %1$s откроет мир, вы сможете войти.</string>
+    <string name="bits_hint">Ваш телефон 64-битный, а это 32-битный Pojarush, которому раньше не хватает памяти. Установите поверх APK arm64-v8: ничего не пропадёт.</string>
+    <string name="crash_vulkan">Драйвер Vulkan этого телефона закрыл игру при запуске. Теперь она открывается с OpenGL, если вы не выберете Vulkan в графике.</string>
 </resources>

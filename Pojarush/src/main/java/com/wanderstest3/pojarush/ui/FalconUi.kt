@@ -61,10 +61,9 @@ fun FalconStatus() {
         !Falcon.installed -> stringResource(R.string.falcon_missing, Falcon.GAME)
         else -> null
     }
-    PojarushCard {
+    if (why != null) PojarushCard {
         CardTitle("Falcon ${Falcon.GAME}")
-        if (why != null) Text(why, style = MaterialTheme.typography.bodySmall)
-        Hint(Falcon.CREDIT)
+        Text(why, style = MaterialTheme.typography.bodySmall)
     }
 }
 

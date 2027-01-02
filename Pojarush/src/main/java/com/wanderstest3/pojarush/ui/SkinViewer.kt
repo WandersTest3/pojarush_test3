@@ -44,6 +44,9 @@ fun SkinViewer(
     headPitch: () -> Float = { 0f },
     pixels: Int = PPU,
     smooth: Boolean = false,
+    light: Float = 1f,
+    /** Where it turns to by itself, until somebody turns it. */
+    restAngle: Float? = null,
 ) {
     var angle by remember { mutableFloatStateOf(startAngle) }
     var ticks by remember { mutableFloatStateOf(0f) }
@@ -52,28 +55,51 @@ fun SkinViewer(
     val aim by rememberUpdatedState(headPitch)
     // What a drag turned it by since the last picture.
     val turned = remember { floatArrayOf(0f) }
-    var crouch by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(headOnly, spin) {
+    val crouch = remember { floatArrayOf(0f) }
+    val shown by rememberUpdatedState(data)
+    val yaw by rememberUpdatedState(headYaw)
+    val rest by rememberUpdatedState(restAngle)
+    val paint = remember { Paint().apply { isFilterBitmap = false; isAntiAlias = false } }
+    /** The picture on the screen. The next one is drawn meanwhile, away from what draws the launcher. */
+    var picture by remember { mutableStateOf<Raster?>(null) }
+    LaunchedEffect(headOnly, spin, pixels) {
         var last = withFrameNanos { it }
+        // Two that wait: the last one may still be on its way to the screen.
+        val spare = ArrayDeque<Raster>()
+        var free = false
+
         while (true) {
             if (headOnly && !spin) snapshotFlow { held }.first { it }
             if (!smooth) delay(Ticks.wait(Ticks.SKIN))
             // No frame comes while the launcher isn't on the screen, and it waits here.
             val now = withFrameNanos { it }
-            if (smooth && now - last < SMOOTH_GAP) continue
+            if (smooth && now - last < SkinPace.gap) continue
             val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.2f)
             last = now
             if (!headOnly) ticks += dt * 20f
             // In as few pictures as the rest of it: crouching isn't any smoother than walking around is.
             val bend = if (smooth) dt * CROUCH_STEP * 1000f / Ticks.SKIN else CROUCH_STEP
-            crouch = (crouch + if (held && crouches) bend else -bend).coerceIn(0f, 1f)
+            crouch[0] = (crouch[0] + if (held && crouches) bend else -bend).coerceIn(0f, 1f)
             angle = (angle + turned[0] + if (spin && !held) dt * 37.5f else 0f) % 360f
+            if (turned[0] != 0f) free = true
             turned[0] = 0f
+            if (!free) rest?.let { angle += (it - angle) * (1f - kotlin.math.exp(-dt * 7f)) }
             nod += (aim() - nod) * if (smooth) 1f - kotlin.math.exp(-dt * 8f) else 0.4f
+            val wanted = if (smooth) min(pixels, SkinPace.pixels) else pixels
+            val onto = (if (spare.size > 1) spare.removeFirst() else null)?.takeIf { it.ppu == wanted } ?: Raster(wanted)
+            val at = angle
+            val tick = ticks
+            val low = crouch[0]
+            val look = nod
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val begun = System.nanoTime()
+                paintModel(shown, at, tick, low, headOnly, onto, yaw, look)
+                if (smooth) SkinPace.took(System.nanoTime() - begun)
+            }
+            picture?.let(spare::addLast)
+            picture = onto
         }
     }
-    val paint = remember { Paint().apply { isFilterBitmap = false; isAntiAlias = false } }
-    val raster = remember(pixels) { Raster(pixels) }
     Canvas(
         modifier = modifier.pointerInput(Unit) {
             awaitEachGesture {
@@ -95,10 +121,29 @@ fun SkinViewer(
             }
         }
     ) {
-        val a = angle
-        val t = ticks
-        val low = crouch
-        drawIntoCanvas { c -> drawModel(c.nativeCanvas, size.width, size.height, data, a, t, low, paint, headOnly, raster, headYaw, nod) }
+        picture?.let { now -> drawIntoCanvas { c -> showModel(c.nativeCanvas, size.width, size.height, paint, headOnly, now, light) } }
+    }
+}
+
+/** How well this phone draws the player: with bigger pixels, and then fewer pictures, where a picture takes too long. */
+private object SkinPace {
+    @Volatile var pixels = PPU
+        private set
+    @Volatile var gap = SMOOTH_GAP
+        private set
+    private var usual = 0f
+    private var seen = 0
+
+    @Synchronized
+    fun took(nanos: Long) {
+        // The first ones are slow everywhere: the code isn't compiled yet.
+        if (++seen < 90) return
+        val ms = nanos / 1_000_000f
+        usual = if (usual == 0f) ms else usual * 0.95f + ms * 0.05f
+        if (seen < 180 || usual < 11f) return
+        if (pixels > 3) pixels-- else gap = SMOOTH_GAP * 2
+        usual = 0f
+        seen = 89
     }
 }
 
@@ -461,9 +506,19 @@ internal fun drawModel(
     crouch: Float, paint: Paint, headOnly: Boolean, r: Raster,
     headYaw: Float = 0f, headPitch: Float = 0f, act: Act? = null, light: Float = 1f,
 ) {
-    val skin = data.skin ?: return
+    if (data.skin == null) return
+    paintModel(data, angle, ticks, crouch, headOnly, r, headYaw, headPitch, act)
+    showModel(canvas, w, h, paint, headOnly, r, light)
+}
+
+/** Makes the picture of the player in [r]. */
+internal fun paintModel(
+    data: SkinData, angle: Float, ticks: Float, crouch: Float, headOnly: Boolean, r: Raster,
+    headYaw: Float = 0f, headPitch: Float = 0f, act: Act? = null,
+) {
     java.util.Arrays.fill(r.color, 0)
     java.util.Arrays.fill(r.depth, Float.NEGATIVE_INFINITY)
+    val skin = data.skin ?: return
     val view = View(angle, if (headOnly) 0f else 0.14f, r)
     val p = Painter(r, view)
     val tex = texelsOf(skin)
@@ -530,6 +585,10 @@ internal fun drawModel(
     }
     layer(blend = true, inf = 0.25f, overlay = true)
     r.bitmap.setPixels(r.color, 0, r.width, 0, 0, r.width, r.height)
+}
+
+/** Draws the picture in [r]. */
+internal fun showModel(canvas: android.graphics.Canvas, w: Float, h: Float, paint: Paint, headOnly: Boolean, r: Raster, light: Float = 1f) {
     paint.isFilterBitmap = false
     paint.colorFilter = if (light >= 1f) null else android.graphics.LightingColorFilter((255 * light).toInt() * 0x010101, 0)
     if (headOnly) {

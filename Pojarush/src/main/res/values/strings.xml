@@ -813,8 +813,8 @@
     <string name="google_done">Done: this launcher\'s ID is now your Google account\'s.</string>
     <string name="google_failed">The sign-in didn\'t work. Try again.</string>
     <string name="multiplayer_title">Friends</string>
-    <string name="multiplayer_host">Open my world to friends</string>
-    <string name="multiplayer_host_desc">Whoever has the code plays in your world over the internet, without the same Wi-Fi. They need the same Minecraft version and mods.</string>
+    <string name="multiplayer_host">Make a lobby</string>
+    <string name="multiplayer_host_desc">Your friends stand beside you on the home page. When you open a world to the LAN in Minecraft, they can come in, over the internet, without the same Wi-Fi. They need the same Minecraft version and mods.</string>
     <string name="multiplayer_host_button">Make a room</string>
     <string name="multiplayer_join">Join a friend\'s world</string>
     <string name="multiplayer_join_button">Join</string>
@@ -825,7 +825,7 @@
     <string name="multiplayer_port">Port</string>
     <string name="multiplayer_connecting">Connecting… it can take a minute.</string>
     <string name="multiplayer_room">Your room\'s code</string>
-    <string name="multiplayer_room_desc">Send it to your friends. The room lasts while your game is open.</string>
+    <string name="multiplayer_room_desc">Send it to your friends.</string>
     <string name="multiplayer_players">In the room: %1$s</string>
     <string name="multiplayer_copy">Copy</string>
     <string name="multiplayer_copied">Copied</string>
@@ -849,4 +849,15 @@
     <string name="skin_java_hint">The new skin shows the next time you enter a world.</string>
     <string name="graphics_aspect_own">Its own</string>
     <string name="compile_found">%1$s is source code for the game in Rust. Compile it on this phone now? Without that it doesn\'t run.</string>
+    <string name="lobby_title">Friends lobby</string>
+    <string name="lobby_notification">It stays open while you play.</string>
+    <string name="lobby_no_world">%1$s hasn\'t opened a world yet.</string>
+    <string name="lobby_waiting">Waiting for friends…</string>
+    <string name="lobby_open_hint">Open a world, pause and choose Open to LAN: your friends can come in then.</string>
+    <string name="lobby_world_open">World open</string>
+    <string name="lobby_go_in">The world is open. Press Play to go in.</string>
+    <string name="lobby_playing">Playing</string>
+    <string name="lobby_wait_world">When %1$s opens a world, you can go in.</string>
+    <string name="bits_hint">Your phone is 64-bit, but this is the 32-bit Pojarush, which runs out of memory sooner. Install the arm64-v8 APK over it: nothing is lost.</string>
+    <string name="crash_vulkan">This phone\'s Vulkan driver closed the game as it opened. From now on it opens with OpenGL, unless you choose Vulkan in Graphics.</string>
 </resources>

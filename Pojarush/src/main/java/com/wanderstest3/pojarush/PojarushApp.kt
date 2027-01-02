@@ -14,7 +14,7 @@ class PojarushApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Paths.init(this)
-        if (process == "driver") return
+        if (process == "driver" || process == "friends") return
         com.wanderstest3.pojarush.horizon.HorizonManager.attach(this)
         Accounts.init(this)
         com.wanderstest3.pojarush.ui.UiPrefs.load(this)
@@ -29,7 +29,7 @@ class PojarushApp : Application() {
     }
 
     companion object {
-        /** What this process is, by the name after the package's: `horizon`, `java`, `falcon`, `driver`, or empty for the launcher itself. */
+        /** What this process is, by the name after the package's: `horizon`, `java`, `falcon`, `friends`, `driver`, or empty for the launcher itself. */
         val process: String by lazy {
             (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getProcessName() else runCatching { File("/proc/self/cmdline").readText().substringBefore('\u0000') }.getOrDefault(""))
                 .substringAfter(':', "")
@@ -108,7 +108,7 @@ object Http {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             // Only one process can use a cache folder.
-            .cache(if (PojarushApp.inGame) null else okhttp3.Cache(File(Paths.cache, "http"), 24L * 1024 * 1024))
+            .cache(if (PojarushApp.process.isNotEmpty()) null else okhttp3.Cache(File(Paths.cache, "http"), 24L * 1024 * 1024))
             .build()
     }
 

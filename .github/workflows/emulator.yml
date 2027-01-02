@@ -253,6 +253,22 @@ jobs:
           done
           ls -la
 
+      - name: A world of an older Minecraft
+        run: |
+          git log -1 --format=%B | grep -q '^scenes:.*old-world' || exit 0
+          mkdir -p "$RUNNER_TEMP/server" && cd "$RUNNER_TEMP/server"
+          python3 - <<'EOF'
+          import json, urllib.request as u
+          get = lambda url: json.load(u.urlopen(url))
+          versions = get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")["versions"]
+          server = get(next(v["url"] for v in versions if v["id"] == "1.21.1"))["downloads"]["server"]["url"]
+          open("server.jar", "wb").write(u.urlopen(server).read())
+          EOF
+          echo eula=true > eula.txt
+          printf 'online-mode=false\nview-distance=5\nlevel-seed=5\n' > server.properties
+          (sleep 75; echo stop) | timeout 400 "$JAVA_HOME_21_X64/bin/java" -Xmx2G -jar server.jar nogui | tail -3
+          mv world "$GITHUB_WORKSPACE/old-world"
+
       - name: Resource packs with animated models
         run: |
           mkdir -p animated && cd animated
